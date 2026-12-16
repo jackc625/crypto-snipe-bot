@@ -28,7 +28,7 @@ import { asTradeId, positionLogFields, type PositionRef } from '../utils/positio
 import { getExitState, insertDryRunEvent, selectPendingDryRunEvents, writeDryRunOutcome, getDryRunPositionFacts, type DryRunEventRow } from '../utils/db.ts';
 import { logger } from '../infra/logger.ts';
 import { readEnvNumber } from '../utils/envNumber.ts';
-import { withTimeout } from '../utils/withTimeout.ts';
+import { withTimeout } from '../infra/withTimeout.ts';
 
 const log = logger.child({ module: 'antiRug:dryRunOutcomes' });
 

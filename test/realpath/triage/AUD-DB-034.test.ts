@@ -30,7 +30,7 @@ import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
-import { defaultLockDir } from '../../../src/utils/processLock.ts';
+import { defaultLockDir } from '../../../src/infra/processLock.ts';
 import { makeTempRepo } from '../../integration/fixtures/tempRepo.ts';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex.ts';
 import { fixedBug } from '../harness/fixedBug.ts';

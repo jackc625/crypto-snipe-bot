@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // ---- ABI imports are direct -- no mocking needed for abis.ts ----
-import { V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from '../../src/utils/abis.ts';
+import { V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from '../../src/infra/abis.ts';
 
 // ---- Mock dependencies required before chainRegistry import ----
 

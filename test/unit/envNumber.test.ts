@@ -264,7 +264,7 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
         const fs = await import('node:fs');
         const path = await import('node:path');
         const { isSecretSettingName } = await import('../../src/utils/envNumber.ts');
-        const { isSecretEnvName } = await import('../../src/utils/redact.ts');
+        const { isSecretEnvName } = await import('../../src/infra/redact.ts');
         const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', '.env.example'), 'utf8');
         const keys = [...text.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]);
         expect(keys.length).toBeGreaterThan(40);

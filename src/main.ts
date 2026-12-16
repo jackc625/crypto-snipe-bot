@@ -50,7 +50,7 @@ import {
     legacyPerUserLockDirs,
     refuseIfDatabaseOpenElsewhere,
     refuseIfLegacyPerUserLockHeld,
-} from './utils/processLock.ts';
+} from './infra/processLock.ts';
 
 /** The deliberate-buy instruction parsed from the command line (the shape src/bot.ts DeliberateBuyInstruction takes). */
 export interface DeliberateBuyArgs {

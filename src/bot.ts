@@ -34,8 +34,8 @@ import { isMutableTokenForChain } from './utils/honeypot/bytecodeScan.ts';
 // for any reason/revert string that flows into Telegram markdown + dashboard WS.
 import { sanitizeReason } from './utils/honeypot/sanitize.ts';
 import { buildV2NewTokenAlert, buildV3NewTokenAlert } from './newTokenAlert.ts';
-import { escapeTelegramMarkdown } from './utils/telegramMarkdown.ts';
-import { redactText } from './utils/redact.ts';
+import { escapeTelegramMarkdown } from './infra/telegramMarkdown.ts';
+import { redactText } from './infra/redact.ts';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
 import { sendTelegramAlert } from './utils/notifier.ts';
@@ -89,7 +89,7 @@ import { getProvider, getWallet, type WsSubscriber } from './utils/provider.ts';
 import { chunkRanges, getLogsChunked } from './utils/logRange.ts';
 import { withinRpcTimeout } from './utils/boundedRequest.ts';
 import { scanForWalletNonce } from './utils/walletNonceScan.ts';
-import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis.ts';
+import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './infra/abis.ts';
 import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from './utils/txManager.ts';
 import type { TransactionReceipt, TransactionRequest } from 'ethers';
 // Phase 21.3 / Plan 21.3-03 (STOP-THE-LINE-05-B/C): the deliberate buy's

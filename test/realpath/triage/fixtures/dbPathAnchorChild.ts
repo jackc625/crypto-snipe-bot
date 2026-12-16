@@ -36,7 +36,7 @@ async function open(): Promise<void> {
 
 async function resolve(): Promise<void> {
     const { resolveDbPath } = await import('../../../../src/utils/dbPath.ts');
-    const { findRepoRoot } = await import('../../../../src/utils/repoRoot.ts');
+    const { findRepoRoot } = await import('../../../../src/infra/repoRoot.ts');
     const root = findRepoRoot(DB_MODULE);
     result({
         cwd: process.cwd(),

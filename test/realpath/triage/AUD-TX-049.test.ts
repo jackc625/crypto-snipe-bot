@@ -26,7 +26,7 @@ import { describe, it } from 'vitest';
 import { Contract, JsonRpcProvider, Network, ethers } from 'ethers';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
-import { ROUTER_ABI } from '../../../src/utils/abis.ts';
+import { ROUTER_ABI } from '../../../src/infra/abis.ts';
 
 const GWEI = 1_000_000_000n;
 

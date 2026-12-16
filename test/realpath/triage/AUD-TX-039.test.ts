@@ -31,7 +31,7 @@ import { Contract, ethers } from 'ethers';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { probeWalletLock } from './fixtures/AUD-TX-002-lock.ts';
-import { ROUTER_ABI } from '../../../src/utils/abis.ts';
+import { ROUTER_ABI } from '../../../src/infra/abis.ts';
 
 /** The snipe's V2 buy transaction builder for this scenario (60 s deadline). */
 function buyBuilder(sc: Scenario<'v2'>): () => Promise<ethers.TransactionRequest> {

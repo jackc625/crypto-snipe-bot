@@ -63,7 +63,7 @@ import {
 } from './nonceAuthority.ts';
 import { readEnvNumber } from './envNumber.ts';
 import { rpcTimeoutMs } from './boundedRequest.ts';
-import { withTimeout } from './withTimeout.ts';
+import { withTimeout } from '../infra/withTimeout.ts';
 import { sendChainAlert, sendCtxAlert } from './notifier.ts';
 import { logger } from '../infra/logger.ts';
 

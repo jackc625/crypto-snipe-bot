@@ -61,7 +61,7 @@ import { serveThirdParty, type ThirdParty } from '../../fixtures/buyKillParent.t
 import { withSentinelWalletMutex } from '../../harness/sentinelWalletMutex.ts';
 import { createScenario, createTempDbFile, restartGraph, type Scenario } from '../../harness/world.ts';
 import { killProcessTree, spawnRailedChildAsync, watchProcessTree, type ProcessTreeExit } from '../../../rails/spawnRailedChild.ts';
-import { openDatabaseExclusively } from '../../../../src/utils/processLock.ts';
+import { openDatabaseExclusively } from '../../../../src/infra/processLock.ts';
 
 const ENTRY = 'test/realpath/triage/fixtures/deliberateLauncherEntry.ts';
 const FORWARD_SEAM = path.resolve(import.meta.dirname, 'launcherForwardSeam.cjs');

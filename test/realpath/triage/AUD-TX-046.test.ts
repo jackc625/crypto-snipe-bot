@@ -24,7 +24,7 @@ import { labelAddress } from '../harness/chain.ts';
 import { recordedAlerts } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
-import { ROUTER_ABI } from '../../../src/utils/abis.ts';
+import { ROUTER_ABI } from '../../../src/infra/abis.ts';
 
 const GWEI = 1_000_000_000n;
 const OTHER = labelAddress('aud-tx-046.other-tool-target');

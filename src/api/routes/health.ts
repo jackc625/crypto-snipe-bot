@@ -14,7 +14,7 @@ import { Router } from 'express';
 import type { ChainContext } from '../../chainRegistry.ts';
 import { getOpenPositionCount } from '../../utils/db.ts';
 import { getPortfolioExposure, nativeCurrencyOf, pnlEvents } from '../../riskManager.ts';
-import { weiToEth } from '../../utils/amounts.ts';
+import { weiToEth } from '../../infra/amounts.ts';
 import { readAntiRugHealth } from '../../anti-rug/health.ts';
 import { asyncHandler } from '../middleware/errorHandler.ts';
 import { getStuckWallets } from '../../utils/nonceAuthority.ts';

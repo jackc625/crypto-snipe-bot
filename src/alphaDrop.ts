@@ -5,7 +5,7 @@
 
 import { Contract } from 'ethers';
 import type { ChainContext, DexConfigV2, DexConfigV3 } from './chainRegistry.ts';
-import { PAIR_ABI, FACTORY_ABI, V3_FACTORY_ABI } from './utils/abis.ts';
+import { PAIR_ABI, FACTORY_ABI, V3_FACTORY_ABI } from './infra/abis.ts';
 import { sendTelegramAlert } from './utils/notifier.ts';
 import { logger } from './infra/logger.ts';
 

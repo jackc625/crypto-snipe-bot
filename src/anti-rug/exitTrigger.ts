@@ -63,7 +63,7 @@ import { sendCtxAlert } from '../utils/notifier.ts';
 import { broadcast } from '../api/ws/broadcaster.ts';
 import { logger } from '../infra/logger.ts';
 import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker.ts';
-import { withTimeout } from '../utils/withTimeout.ts';
+import { withTimeout } from '../infra/withTimeout.ts';
 import { recordDryRunDetection } from './dryRunOutcomes.ts';
 
 const log = logger.child({ module: 'antiRug:exitTrigger' });

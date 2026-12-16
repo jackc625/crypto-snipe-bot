@@ -36,7 +36,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
 import Database from 'better-sqlite3';
-import { findRepoRoot } from '../src/utils/repoRoot.ts';
+import { findRepoRoot } from '../src/infra/repoRoot.ts';
 import { probeExistingDb, resolveDbPath, type DbProbe } from '../src/utils/dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../src/utils/dbSchema.ts';
 

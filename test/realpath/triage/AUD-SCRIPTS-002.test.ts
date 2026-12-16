@@ -154,7 +154,7 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
                 fs.writeFileSync(p, lines.join('\n') + '\n');
             };
             // Stubs with the real modules' paths and export names: the classifier resolves calls to these declarations.
-            put('src/utils/processLock.ts', [
+            put('src/infra/processLock.ts', [
                 "export function defaultLockDir(): string { return 'locks'; }",
                 'export function acquireProcessLock(lockDir: string, address: string): { lockFile: string } { return { lockFile: lockDir + address }; }',
                 'export function tryAcquireThenRelease(lockDir: string, address: string): { held: boolean } { return { held: lockDir === address }; }',

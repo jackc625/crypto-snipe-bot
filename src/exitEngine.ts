@@ -6,11 +6,11 @@ import { ethers, Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
 import { CONFIG } from './config.ts';
 import { readEnvNumber } from './utils/envNumber.ts';
-import { withTimeout } from './utils/withTimeout.ts';
+import { withTimeout } from './infra/withTimeout.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
 import { logger } from './infra/logger.ts';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry.ts';
-import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis.ts';
+import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './infra/abis.ts';
 import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './utils/exitBudget.ts';
 import {
     tryAcquireSellLock,
@@ -63,7 +63,7 @@ import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState
 import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types.ts';
 import { TakeoverLostRaceError } from './utils/mevStrategies/types.ts';
 import { sendCtxAlert } from './utils/notifier.ts';
-import { escapeTelegramMarkdown } from './utils/telegramMarkdown.ts';
+import { escapeTelegramMarkdown } from './infra/telegramMarkdown.ts';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager.ts';
 import {
     reconcileInclusion,

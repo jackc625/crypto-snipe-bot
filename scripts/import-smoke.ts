@@ -40,7 +40,7 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { defaultLockDir } from '../src/utils/processLock.ts';
+import { defaultLockDir } from '../src/infra/processLock.ts';
 import { computeSmokeEntries, RESULT_PREFIX, type ProbeResult } from '../test/rails/probes/importProbe.ts';
 import { REPO_ROOT, spawnRailedChild } from '../test/rails/spawnRailedChild.ts';
 

@@ -66,7 +66,7 @@ import { CURRENT_SCHEMA_VERSION } from './utils/dbSchema.ts';
 import { applyGasMultiplier } from './utils/mevStrategies/types.ts';
 import { FeeMarketUnavailableError, latestFeeMarket } from './utils/mevStrategies/reconciliation.ts';
 import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber } from './utils/envNumber.ts';
-import { redactText } from './utils/redact.ts';
+import { redactText } from './infra/redact.ts';
 // Type-only import: preflight needs only the ChainConfig type, not
 // chainRegistry's runtime module body (which loads src/utils/provider.ts and
 // src/config.ts with it). `getEnabledChains` is inlined below to keep

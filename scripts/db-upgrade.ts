@@ -87,7 +87,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { computeAddress } from 'ethers';
-import { findRepoRoot } from '../src/utils/repoRoot.ts';
+import { findRepoRoot } from '../src/infra/repoRoot.ts';
 import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/utils/dbSchema.ts';
 import { runUpgradeTransaction, UpgradeBeginError, UpgradeOwnerError } from '../src/utils/dbUpgrade.ts';
@@ -98,7 +98,7 @@ import {
     openDatabaseExclusively,
     ProcessLockError,
     refuseIfLegacyPerUserLockHeld,
-} from '../src/utils/processLock.ts';
+} from '../src/infra/processLock.ts';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {

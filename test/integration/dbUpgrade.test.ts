@@ -25,7 +25,7 @@ import Database from 'better-sqlite3';
 import { REPO_ROOT, killProcessTree, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../rails/spawnRailedChild.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../src/utils/dbSchema.ts';
 import { probeExistingDb } from '../../src/utils/dbPath.ts';
-import { defaultLockDir } from '../../src/utils/processLock.ts';
+import { defaultLockDir } from '../../src/infra/processLock.ts';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../realpath/harness/sentinelWalletMutex.ts';
 import { applyV4Schema } from '../realpath/migrations/fixtures/v4Schema.ts';
 import { CHAIN1_JOURNAL_REL, makeTempRepo } from './fixtures/tempRepo.ts';

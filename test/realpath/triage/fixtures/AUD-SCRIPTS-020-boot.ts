@@ -25,7 +25,7 @@
 
 import * as fs from 'fs';
 import { runMain } from '../../../../src/main.ts';
-import { legacyPerUserLockDirs } from '../../../../src/utils/processLock.ts';
+import { legacyPerUserLockDirs } from '../../../../src/infra/processLock.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);

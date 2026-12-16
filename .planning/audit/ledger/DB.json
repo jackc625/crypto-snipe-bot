@@ -199,18 +199,5 @@
         "note": "Plan 24-17 Tasks 1 and 9 (7618dba schema 13, d56adbb schema 14 fixing AUD-EXIT-025; D-29, D-30, D-36, OD-42): diff reviewed in full (git diff a57eb94 d56adbb -- src/utils/dbSchema.ts). CURRENT_SCHEMA_VERSION 12 -> 14. The version 13 step, in one transaction behind a column guard (a re-run is a no-op), rebuilds exit_state with every column of the old table in the same order and definition except entry_price and high_water_mark now nullable REAL, adds probe_amount_raw TEXT, token_decimals INTEGER and sell_tax_bps INTEGER (all NULL on copied rows), copies every row with every value unchanged, and re-creates idx_exit_state_trade; no table references exit_state, so the drop and rename break no key. The version 14 step, in one transaction behind a column guard, adds exit_state.partial_tiers_completed_targets TEXT (NULL) and tiers_legacy INTEGER NOT NULL DEFAULT 0, set to 1 where TRIM(partial_tiers_completed) <> '[]'; the legacy list is kept byte for byte and never converted. Blocks 1-12 and the change-only user_version write are byte-identical. Proven by migrations.golden.test.ts (schema-v13.json, schema-v14.json), R9_ASSERTIONS[13] and [14] and r9/schema-v13.json, r9/schema-v14.json. No secret, no new finding."
       }
     ]
-  },
-  {
-    "path": "src/utils/repoRoot.ts",
-    "audited_sha": "791e811c87b6ce15d29c8708c79d2709b23b6789",
-    "findings": "none",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "791e811c87b6ce15d29c8708c79d2709b23b6789",
-        "findings": "none",
-        "note": "Reviewed in full. Walks up to the nearest package.json named crypto-snipe-bot from the calling file; uses no git and no __dirname depth, and returns a native real path. A throw on no match fails closed."
-      }
-    ]
   }
 ]

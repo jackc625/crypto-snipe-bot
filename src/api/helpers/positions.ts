@@ -6,7 +6,7 @@ import type { ChainContext } from '../../chainRegistry.ts';
 import { getPnL, getExitState } from '../../utils/db.ts';
 import { queryPrice, exitConfig } from '../../exitEngine.ts';
 import type { ExitStateRow } from '../../exitEngine.ts';
-import { weiToEth } from '../../utils/amounts.ts';
+import { weiToEth } from '../../infra/amounts.ts';
 import { storedPositionDex } from '../../utils/positionDex.ts';
 import { nativeCurrencyOf } from '../../utils/nativeCurrency.ts';
 

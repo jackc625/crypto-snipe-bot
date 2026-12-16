@@ -39,7 +39,7 @@ import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
 import { NonceLockError, currentNonceLockScope } from '../nonceAuthority.ts';
 import { logger } from '../../infra/logger.ts';
 import { rpcTimeoutMs } from '../boundedRequest.ts';
-import { withTimeout } from '../withTimeout.ts';
+import { withTimeout } from '../../infra/withTimeout.ts';
 
 const log = logger.child({ module: 'mev-bloxroute' });
 

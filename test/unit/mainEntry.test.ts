@@ -15,7 +15,7 @@ import * as ts from 'typescript';
 import { killProcessTree, readSentinels, spawnRailedChild, spawnRailedChildAsync } from '../rails/spawnRailedChild.ts';
 import { consoleCallCount, loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../helpers/sourceGraph.ts';
 import { runMain } from '../../src/main.ts';
-import { acquireProcessLock, tryAcquireThenRelease } from '../../src/utils/processLock.ts';
+import { acquireProcessLock, tryAcquireThenRelease } from '../../src/infra/processLock.ts';
 
 const CHILD_TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = 'test/integration/fixtures/lockHolder.ts';

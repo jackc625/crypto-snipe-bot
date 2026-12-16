@@ -87,7 +87,7 @@ async function buildPreflightRegistry(): Promise<PreflightRegistry> {
 /** The database path the bot would open (src/utils/db.ts's rule), refused under Vitest inside data/. */
 async function preflightDbPath(): Promise<string> {
     const { assertNotProdDbUnderVitest, resolveDbPath } = await import('../src/utils/dbPath.ts');
-    const { findRepoRoot } = await import('../src/utils/repoRoot.ts');
+    const { findRepoRoot } = await import('../src/infra/repoRoot.ts');
     const repoRoot = findRepoRoot(import.meta.filename);
     const underTestRunner = !!process.env.VITEST;
     const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: underTestRunner });
@@ -188,7 +188,7 @@ async function main(): Promise<void> {
 export function runCli(): void {
     main().catch(async (err) => {
         // AUD-DB-010 (D-50): a crash message can quote an RPC URL with its key.
-        const { redactText } = await import('../src/utils/redact.ts');
+        const { redactText } = await import('../src/infra/redact.ts');
         const text = redactText(err instanceof Error ? err.message : String(err));
         if (log) {
             log.fatal({ err: text }, 'Preflight CLI crashed');

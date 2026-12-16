@@ -22,7 +22,7 @@
 //     throws before any request.
 import type { Filter, Log, Provider } from 'ethers';
 import { readEnvNumber } from './envNumber.ts';
-import { withTimeout } from './withTimeout.ts';
+import { withTimeout } from '../infra/withTimeout.ts';
 
 /** A log filter without its block range (the helper sets fromBlock and toBlock per chunk). */
 export type RangeFilter = Omit<Filter, 'fromBlock' | 'toBlock'>;

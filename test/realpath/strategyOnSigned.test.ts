@@ -24,7 +24,7 @@ import { describe, expect, it } from 'vitest';
 import { Contract, ethers } from 'ethers';
 import type { TimelineEntry } from './harness/capture.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world.ts';
-import { ROUTER_ABI } from '../../src/utils/abis.ts';
+import { ROUTER_ABI } from '../../src/infra/abis.ts';
 
 interface HookCall {
     hash: string;

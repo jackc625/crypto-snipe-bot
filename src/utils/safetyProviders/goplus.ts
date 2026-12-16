@@ -7,7 +7,7 @@
 import axios from 'axios';
 import { logger } from '../../infra/logger.ts';
 import { rpcTimeoutMs } from '../boundedRequest.ts';
-import { withTimeout } from '../withTimeout.ts';
+import { withTimeout } from '../../infra/withTimeout.ts';
 import type { ChainContext } from '../../chainRegistry.ts';
 import type { LockRecord } from './lockShare.ts';
 

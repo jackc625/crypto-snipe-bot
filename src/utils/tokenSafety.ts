@@ -1,5 +1,5 @@
 import { Contract, ethers } from 'ethers';
-import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from './abis.ts';
+import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from '../infra/abis.ts';
 import type { ChainContext } from '../chainRegistry.ts';
 import { goplusLocks } from './safetyProviders/goplus.ts';
 import { unicryptLocks } from './safetyProviders/unicrypt.ts';

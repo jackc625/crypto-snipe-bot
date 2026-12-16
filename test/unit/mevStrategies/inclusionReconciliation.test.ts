@@ -1328,7 +1328,7 @@ describe('STOP-THE-LINE-03 — V2 safety bank fires no real buy (V2-unsafe-real-
             // (3) The kept read-only sibling: the real simulateSwapForChain against a router whose
             // runner answers eth_call and refuses (and records) any sent transaction. It must return
             // true from one swapExactETHForTokens call and send nothing.
-            const { ROUTER_ABI } = await import('../../../src/utils/abis.ts');
+            const { ROUTER_ABI } = await import('../../../src/infra/abis.ts');
             const routerIface = new Interface(ROUTER_ABI);
             const calls: string[] = [];
             const sent: unknown[] = [];
