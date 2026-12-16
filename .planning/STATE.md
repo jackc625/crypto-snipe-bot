@@ -5,11 +5,11 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: 27-07 halted after 4 commits (db, schema, chain-leaf splits); awaiting operator ruling A/B
-last_updated: "2026-12-16T23:16:10.276Z"
+stopped_at: Completed 27-07-PLAN.md
+last_updated: "2026-12-16T23:36:24.422Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 5de0d94ff4292c89db3dbe448235b82e746d89c9
+state_head: 1da401f2279c3e9f0e18b9ebe15fd9adfd9ea004
 progress:
   total_phases: 11
   completed_phases: 5
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 7 of 35
+Plan: 8 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -273,12 +273,13 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P04 | 15h (mostly checkpoint wait) | 3 tasks | 3 files |
 | Phase 27 P05 | 35 min | 3 tasks | 285 files |
 | Phase 27 P06 | 39min | 3 tasks | 256 files |
+| Phase 27 P07 | 36 min | 3 tasks | 33 files |
 
 ## Session
 
-**Last session:** 2026-12-16T23:16:08.536Z
-**Stopped at:** 27-07 halted after 4 commits (db, schema, chain-leaf splits); awaiting operator ruling A/B
-**Resume file:** .planning/phases/27-domain-restructure-runtime-seams/27-07-SUMMARY.md
+**Last session:** 2026-12-16T23:36:22.331Z
+**Stopped at:** Completed 27-07-PLAN.md
+**Resume file:** None
 
 ## Decisions
 
@@ -395,7 +396,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-05: string-embedded paths that code uses follow a move in a separate chore(27-NN) commit; test titles, diagnostic messages and env descriptions naming old paths stay as history
 - [Phase 27]: 27-06: string-embedded paths the codemod cannot resolve (casing aliases, prefix-less mutant text, path probes) follow in chore commits so each probe names an existing file; descriptive text naming old paths stays as history
 - [Phase 27]: 27-06: move codemod mention scan ignores case so 27-10/27-11 moves list singleton.test's ExitEngine/Detector/Registry casing aliases as manual checks
+- [Phase 27]: 27-07: D-37 (operator, option A): source-graph tests see a split file as its entry module plus the modules only that group imports (sourceGraph.ts moduleGroup/moduleGroupExporting); envMatrix, envNumberScan and, under the same ruling, envExampleReadSync's import follow use it; no assertion or recording changed
+- [Phase 27]: 27-07: surfaces keep the old load order (db export-from lines in old file order; chain/index.ts lists registry first; legacy.ts imports requiredEnv.ts after logger and env reader)
 
 ### Blockers
-
-- 27-07 halted (falsified D-27 test-impact premise): the env-spec split, the legacy config split and the final chain-registry split change what test/realpath/env/envMatrix.test.ts and test/unit/envNumberScan.test.ts see (they find modules by file). Operator chooses A (one test-only source-graph commit, then the splits) or B (defer the three splits until after 27-15). See 27-07-SUMMARY.md.
+None
