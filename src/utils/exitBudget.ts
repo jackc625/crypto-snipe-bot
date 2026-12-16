@@ -11,7 +11,7 @@
 // takeover body counts like any other: an expired budget leaves its grant unsettled (24-05 passes the nonce on).
 
 import type { ChainContext } from '../chainRegistry.ts';
-import { readEnvNumber } from './envNumber.ts';
+import { readEnvNumber } from '../config/envNumber.ts';
 import { bundleTargetBlocks } from './mevStrategies/flashbots.ts';
 import { buildReconcileConfig, reconcileInclusionBoundMs } from './mevStrategies/reconciliation.ts';
 import type { NonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';

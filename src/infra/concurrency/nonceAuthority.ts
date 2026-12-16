@@ -61,7 +61,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { EPOCH } from '../epoch.ts';
 import { registerSingleton } from '../singleton.ts';
-import { readEnvNumber } from '../../utils/envNumber.ts';
+import { readEnvNumber } from '../../config/envNumber.ts';
 import { logger } from '../logger.ts';
 import { sendTelegramAlert } from '../notifier.ts';
 

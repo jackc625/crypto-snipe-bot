@@ -24,7 +24,7 @@ import { describe, it } from 'vitest';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
-import { collectEnvProblems, readEnvNumber } from '../../../src/utils/envNumber.ts';
+import { collectEnvProblems, readEnvNumber } from '../../../src/config/envNumber.ts';
 import { floorFromQuote } from '../../../src/utils/minOut.ts';
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';

@@ -171,7 +171,7 @@ import {
 import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circuitBreaker.ts';
 import { recordDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS } from './anti-rug/dryRunOutcomes.ts';
 import * as readline from 'readline';
-import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './utils/envNumber.ts';
+import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './config/envNumber.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
 import { startApiServer } from './api/server.ts';
 import { startTelegramListener, type TelegramListenerHandle } from './telegramListener.ts';

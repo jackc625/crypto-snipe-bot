@@ -44,7 +44,7 @@ import { ethers, FetchRequest, JsonRpcProvider, Network, WebSocketProvider, Wall
 import type WsWebSocket from 'ws';
 import { CONFIG } from '../../config.ts';
 import { boundedGetUrl } from '../boundedRequest.ts';
-import { readEnvNumber } from '../../utils/envNumber.ts';
+import { readEnvNumber } from '../../config/envNumber.ts';
 import { logger } from '../logger.ts';
 
 const httpProviders = new Map<string, JsonRpcProvider>();

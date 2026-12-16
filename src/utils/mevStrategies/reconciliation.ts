@@ -41,7 +41,7 @@ import { logger } from '../../infra/logger.ts';
 import { NonceLockError, currentNonceLockScope } from '../../infra/concurrency/nonceAuthority.ts';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
-import { ENV_NUMBER_SPECS, readEnvNumber } from '../envNumber.ts';
+import { ENV_NUMBER_SPECS, readEnvNumber } from '../../config/envNumber.ts';
 
 // -----------------------------------------------------------------------------
 // The chain's fee market (Phase 24 plan 24-12, AUD-TX-007, OD-55, D-17; review L288@0b6e6a0).

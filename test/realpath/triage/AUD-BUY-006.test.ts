@@ -270,7 +270,7 @@ describe('AUD-BUY-006: the Telegram allowlist accepts every source unless both l
         try {
             process.env.TELEGRAM_SESSION = '';
             // The boot's own rule check (assertEnvRules, run by startMultiChainBot before preflight) passes.
-            const { assertEnvRules } = await import('../../../src/utils/envNumber.ts');
+            const { assertEnvRules } = await import('../../../src/config/envNumber.ts');
             expect(() => assertEnvRules(process.env)).not.toThrow();
             const handle = await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
             expect(handle).toEqual({ client: null, connected: false });

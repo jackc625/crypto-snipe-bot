@@ -61,7 +61,7 @@ import {
     type NonceTakeoverGrant,
     type NonceTakeoverResult,
 } from '../infra/concurrency/nonceAuthority.ts';
-import { readEnvNumber } from './envNumber.ts';
+import { readEnvNumber } from '../config/envNumber.ts';
 import { rpcTimeoutMs } from '../infra/boundedRequest.ts';
 import { withTimeout } from '../infra/withTimeout.ts';
 import { sendChainAlert, sendCtxAlert } from '../infra/notifier.ts';

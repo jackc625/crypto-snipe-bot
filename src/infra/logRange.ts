@@ -21,7 +21,7 @@
 //   - blocks and the chunk size must be non-negative safe integers (chunk size at least 1), else it
 //     throws before any request.
 import type { Filter, Log, Provider } from 'ethers';
-import { readEnvNumber } from '../utils/envNumber.ts';
+import { readEnvNumber } from '../config/envNumber.ts';
 import { withTimeout } from './withTimeout.ts';
 
 /** A log filter without its block range (the helper sets fromBlock and toBlock per chunk). */

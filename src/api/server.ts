@@ -25,7 +25,7 @@ import { handleUpgrade } from './ws/handler.ts';
 import { broadcast, getClientCount } from '../infra/broadcast.ts';
 import { buildPositionsWithLivePrices } from './helpers/positions.ts';
 import { logger } from '../infra/logger.ts';
-import { readEnvNumber } from '../utils/envNumber.ts';
+import { readEnvNumber } from '../config/envNumber.ts';
 
 const log = logger.child({ module: 'api' });
 

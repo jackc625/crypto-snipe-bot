@@ -9,7 +9,7 @@ import { knownCurrencyOf, nativeCurrencyOf } from './utils/nativeCurrency.ts';
 
 export { nativeCurrencyOf };
 import { logger } from './infra/logger.ts';
-import { readEnvNumber, readOptionalEnvNumber } from './utils/envNumber.ts';
+import { readEnvNumber, readOptionalEnvNumber } from './config/envNumber.ts';
 
 // --- Types (Research Pattern 1: result object, not boolean) ---
 

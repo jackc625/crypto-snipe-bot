@@ -26,7 +26,7 @@ import {
     telegramListenerConfigured,
     type EnvNumberSpec,
     type EnvRuleKey,
-} from '../../src/utils/envNumber.ts';
+} from '../../src/config/envNumber.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..');
 

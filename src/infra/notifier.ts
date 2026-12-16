@@ -3,7 +3,7 @@ import { logger } from './logger.ts';
 import { broadcast } from './broadcast.ts';
 import type { ChainContext } from '../chainRegistry.ts';
 import { redactText } from './redact.ts';
-import { readEnvNumber } from '../utils/envNumber.ts';
+import { readEnvNumber } from '../config/envNumber.ts';
 
 /**
  * Plan 24-17 Task 4 (AUD-EXIT-021, OD-38, D-33): every Telegram request is bounded by RPC_TIMEOUT_MS

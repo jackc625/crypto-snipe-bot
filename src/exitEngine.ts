@@ -5,7 +5,7 @@
 import { ethers, Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
 import { CONFIG } from './config.ts';
-import { readEnvNumber } from './utils/envNumber.ts';
+import { readEnvNumber } from './config/envNumber.ts';
 import { withTimeout } from './infra/withTimeout.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
 import { logger } from './infra/logger.ts';

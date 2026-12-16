@@ -9,7 +9,7 @@ import type { ChainContext } from './chainRegistry.ts';
 import { handleAlphaDropForChain, type AlphaDropHandlers, type AlphaRoutingOutcome } from './alphaDrop.ts';
 import { isChainStopped } from './chainStop.ts';
 import { logger } from './infra/logger.ts';
-import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from './utils/envNumber.ts';
+import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from './config/envNumber.ts';
 
 const log = logger.child({ module: 'telegramListener' });
 

@@ -5,7 +5,7 @@ import { goplusLocks } from './safetyProviders/goplus.ts';
 import { unicryptLocks } from './safetyProviders/unicrypt.ts';
 import { mudraLocks } from './safetyProviders/mudra.ts';
 import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from './safetyProviders/lockShare.ts';
-import { readEnvNumber } from './envNumber.ts';
+import { readEnvNumber } from '../config/envNumber.ts';
 
 // DELETED: checkHoneypot (Phase 24 plan 24-11, AUD-BUY-032, OD-30, D-14). The legacy single-chain
 // honeypot.is reader returned data.isHoneypot as is, so an answer with no verdict read as safe; no

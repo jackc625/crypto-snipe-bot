@@ -25,7 +25,7 @@
 // (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { collectEnvProblems } from '../../../src/utils/envNumber.ts';
+import { collectEnvProblems } from '../../../src/config/envNumber.ts';
 import { buildReconcileConfig } from '../../../src/utils/mevStrategies/reconciliation.ts';
 import { bundleTargetBlocks } from '../../../src/utils/mevStrategies/flashbots.ts';
 import type { StrategyChainConfig } from '../../../src/utils/mevStrategies/types.ts';

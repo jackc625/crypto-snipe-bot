@@ -34,7 +34,7 @@ import {
     type DryRunEventRow,
 } from '../infra/db/index.ts';
 import { logger } from '../infra/logger.ts';
-import { readEnvNumber } from '../utils/envNumber.ts';
+import { readEnvNumber } from '../config/envNumber.ts';
 import { withTimeout } from '../infra/withTimeout.ts';
 
 const log = logger.child({ module: 'antiRug:dryRunOutcomes' });

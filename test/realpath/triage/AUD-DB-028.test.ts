@@ -30,7 +30,7 @@
 // in use (harness/setup.ts); the boot fixture's process.exit recorder is the AC-02 permitted spy.
 
 import { describe, expect, it } from 'vitest';
-import { assertEnvNumbers, collectEnvProblems } from '../../../src/utils/envNumber.ts';
+import { assertEnvNumbers, collectEnvProblems } from '../../../src/config/envNumber.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario } from '../harness/world.ts';
 import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart.ts';

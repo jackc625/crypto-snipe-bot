@@ -182,7 +182,7 @@ describe('<PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (pe
         const { parseUnits } = await import('ethers');
         setEnv('ETH_PRIORITY_FEE_STEP_GWEI', '2');
         setEnv('ETH_PRIORITY_FEE_FLOOR_GWEI', '0.5');
-        const { readChainGweiWei } = await import('../../../src/utils/envNumber.ts');
+        const { readChainGweiWei } = await import('../../../src/config/envNumber.ts');
         const stepWei = readChainGweiWei('ETH', 'PRIORITY_FEE_STEP_GWEI');
         const floorWei = readChainGweiWei('ETH', 'PRIORITY_FEE_FLOOR_GWEI');
         expect(stepWei).toBe(parseUnits('2', 'gwei'));
@@ -202,7 +202,7 @@ describe('<PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (pe
             delete process.env[`${p}_PRIORITY_FEE_STEP_GWEI`];
             delete process.env[`${p}_PRIORITY_FEE_FLOOR_GWEI`];
         }
-        const { readChainGweiWei } = await import('../../../src/utils/envNumber.ts');
+        const { readChainGweiWei } = await import('../../../src/config/envNumber.ts');
         const want: Record<'ETH' | 'BSC' | 'BASE' | 'ARB', string> = { ETH: '1', BSC: '0.1', BASE: '0.01', ARB: '0.01' };
         for (const [p, gwei] of Object.entries(want) as Array<['ETH' | 'BSC' | 'BASE' | 'ARB', string]>) {
             expect(readChainGweiWei(p, 'PRIORITY_FEE_STEP_GWEI')).toBe(parseUnits(gwei, 'gwei'));

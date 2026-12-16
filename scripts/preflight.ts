@@ -42,7 +42,7 @@ import '../src/config/load.ts';
 // "[dotenv@17.2.0] injecting env (N) from .env" stdout line is gone (the loader passes quiet: true),
 // so --json output now starts with JSON. The loader writes its own one line to stderr instead: the
 // count of keys .env supplied, or why .env could not be read (25-REVIEW WR-01/WR-30, OD-77, D-13).
-import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber.ts';
+import { collectEnvProblems, type EnvProblems } from '../src/config/envNumber.ts';
 
 type PreflightResult = import('../src/preflight.ts').PreflightResult;
 type PreflightRegistry = import('../src/preflight.ts').PreflightRegistry;

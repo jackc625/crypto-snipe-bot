@@ -28,7 +28,7 @@
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
-import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, ENV_NUMBER_SPECS, ENV_RULE_KEYS } from '../../src/utils/envNumber.ts';
+import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, ENV_NUMBER_SPECS, ENV_RULE_KEYS } from '../../src/config/envNumber.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder } from './triage/fixtures/childCase.ts';
 
 // One railed child per case (headroom for a loaded machine; measured times in the SUMMARY).
@@ -172,7 +172,7 @@ describe('AC-61: preflight names every missing, invalid and stale setting (R10)'
                 f === 'src/infra/db/index.ts';
             expect(r.loaded.filter(forbidden)).toEqual([]);
             // The record covers the run: the settings stage itself was loaded.
-            expect(r.loaded).toContain('src/utils/envNumber.ts');
+            expect(r.loaded).toContain('src/config/envNumber.ts');
             expect(r.loaded).toContain('scripts/preflight.ts');
         },
     );

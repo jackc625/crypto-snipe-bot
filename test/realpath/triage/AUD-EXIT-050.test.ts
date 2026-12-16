@@ -190,7 +190,7 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
             const { node } = sc;
             const { bundleTargetBlocks } = await import('../../../src/utils/mevStrategies/flashbots.ts');
             const { reconcileInclusionBoundMs } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
-            const { readEnvNumber } = await import('../../../src/utils/envNumber.ts');
+            const { readEnvNumber } = await import('../../../src/config/envNumber.ts');
             const fromLog = recordedLogs().length;
             const isAPrivate = (s: Submitted): boolean => s.route === 'bundle' && w.aSells().includes(s);
             let aResult: boolean | 'threw' | undefined;

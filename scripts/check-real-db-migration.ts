@@ -82,7 +82,7 @@ import { ethers } from 'ethers';
 import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/infra/db/dbSchema.ts';
 import { runUpgradeTransaction } from '../src/infra/db/dbUpgrade.ts';
 import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/infra/db/dbPath.ts';
-import { isSecretSettingName } from '../src/utils/envNumber.ts';
+import { isSecretSettingName } from '../src/config/envNumber.ts';
 
 class UsageError extends Error {}
 
