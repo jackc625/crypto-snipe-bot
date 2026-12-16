@@ -160,6 +160,66 @@ export function moduleExporting(mods: Map<string, RepoModule>, name: string): Re
     return found[0];
 }
 
+/** A split file seen as one module: its entry (surface) module and the members, the entry first. */
+export interface ModuleGroup {
+    entry: RepoModule;
+    members: RepoModule[];
+}
+
+/**
+ * Phase 27 plan 27-07 (27-CONTEXT.md D-37, the R-FRAGMENT rule of 27-PLACEMENT.md section 6.3): a
+ * split file is its entry module plus its private fragments, the modules only that file imports.
+ * The group of `entryFile` is the entry plus every walked module that at least one group member
+ * imports and that no module outside the group imports, found to a fixed point (fragments may import
+ * each other). The grouping is conservative: a module any other walked module imports is never
+ * folded in, and neither is a module nothing imports. A file that was not split is a group of one.
+ */
+export function moduleGroup(mods: Map<string, RepoModule>, entryFile: string): ModuleGroup {
+    const entry = mods.get(entryFile);
+    if (!entry) throw new Error(`sourceGraph: ${entryFile} is not a walked module`);
+    const importers = new Map<string, Set<string>>();
+    for (const m of mods.values()) {
+        for (const target of m.imports) {
+            const set = importers.get(target) ?? new Set<string>();
+            set.add(m.file);
+            importers.set(target, set);
+        }
+    }
+    const inGroup = new Set<string>([entry.file]);
+    for (let grew = true; grew;) {
+        grew = false;
+        for (const m of mods.values()) {
+            if (inGroup.has(m.file)) continue;
+            const by = importers.get(m.file);
+            if (!by || by.size === 0) continue;
+            if ([...by].every((f) => inGroup.has(f))) {
+                inGroup.add(m.file);
+                grew = true;
+            }
+        }
+    }
+    const members = [entry, ...[...mods.values()].filter((m) => m.file !== entry.file && inGroup.has(m.file))];
+    return { entry, members };
+}
+
+/**
+ * The one group (moduleGroup) that holds every module exporting `name`: the symbol lookup of
+ * moduleExporting, for a file whose surface re-exports a name a fragment declares. Exactly one
+ * exporting module's group must hold all the exporting modules; throws otherwise. When one module
+ * exports the name, the group is that module and its private fragments.
+ */
+export function moduleGroupExporting(mods: Map<string, RepoModule>, name: string): ModuleGroup {
+    const found = modulesExporting(mods, name);
+    if (found.length === 0) throw new Error(`sourceGraph: 0 modules export ${name}`);
+    const holding = found.map((m) => moduleGroup(mods, m.file)).filter((g) => found.every((f) => g.members.some((member) => member.file === f.file)));
+    if (holding.length !== 1) {
+        throw new Error(
+            `sourceGraph: ${found.length} modules export ${name} (${JSON.stringify(found.map((m) => m.file))}) and ${holding.length} of their groups hold them all`,
+        );
+    }
+    return holding[0];
+}
+
 /** Every module reachable through imports from the roots, each with one import path from a root. */
 export function reachable(mods: Map<string, RepoModule>, roots: string[]): Map<string, string[]> {
     const seen = new Map<string, string[]>();

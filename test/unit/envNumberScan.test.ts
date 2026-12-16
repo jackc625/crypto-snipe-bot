@@ -28,7 +28,7 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { REPO_ROOT, loadRepoModules, moduleExporting } from '../helpers/sourceGraph.ts';
+import { REPO_ROOT, loadRepoModules, moduleGroupExporting, type RepoModule } from '../helpers/sourceGraph.ts';
 
 interface AllowEntry {
     file: string;
@@ -167,6 +167,19 @@ function specTableKeys(sf: ts.SourceFile, name: string): Set<string> {
     return out;
 }
 
+/**
+ * Phase 27 plan 27-07 (27-CONTEXT.md D-37): the parser is a group, its entry module plus its private
+ * fragments (test/helpers/sourceGraph.ts moduleGroup). A spec table is read from the one member that
+ * declares it.
+ */
+function declaringModule(members: RepoModule[], name: string): RepoModule {
+    const found = members.filter((m) =>
+        m.sf.statements.some((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === name)),
+    );
+    if (found.length !== 1) throw new Error(`${found.length} parser modules declare ${name}: ${JSON.stringify(found.map((m) => m.file))}`);
+    return found[0];
+}
+
 /** Keys whose active `KEY=value` line in .env.example has a numeric value. */
 function numericEnvExampleKeys(): Set<string> {
     const out = new Set<string>();
@@ -188,15 +201,16 @@ let cached: Inventory | null = null;
 function inventory(): Inventory {
     if (cached) return cached;
     const mods = loadRepoModules(['src']);
-    const parser = moduleExporting(mods, 'ENV_NUMBER_SPECS');
-    const specKeys = specTableKeys(parser.sf, 'ENV_NUMBER_SPECS');
-    const chainSuffixes = specTableKeys(parser.sf, 'CHAIN_ENV_NUMBER_SPECS');
+    const parser = moduleGroupExporting(mods, 'ENV_NUMBER_SPECS');
+    const parserFiles = new Set(parser.members.map((m) => m.file));
+    const specKeys = specTableKeys(declaringModule(parser.members, 'ENV_NUMBER_SPECS').sf, 'ENV_NUMBER_SPECS');
+    const chainSuffixes = specTableKeys(declaringModule(parser.members, 'CHAIN_ENV_NUMBER_SPECS').sf, 'CHAIN_ENV_NUMBER_SPECS');
     const numericEnv = numericEnvExampleKeys();
     const hits: ScanHit[] = [];
     for (const m of mods.values()) {
-        hits.push(...scanSource(m.file, m.sf.getFullText(), { isParser: m.file === parser.file, specKeys, chainSuffixes, numericEnv }));
+        hits.push(...scanSource(m.file, m.sf.getFullText(), { isParser: parserFiles.has(m.file), specKeys, chainSuffixes, numericEnv }));
     }
-    cached = { parserFile: parser.file, hits, specKeys, chainSuffixes };
+    cached = { parserFile: parser.entry.file, hits, specKeys, chainSuffixes };
     return cached;
 }
 

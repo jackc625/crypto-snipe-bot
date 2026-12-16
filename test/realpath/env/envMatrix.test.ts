@@ -69,7 +69,7 @@ import { getAddress, parseEther } from 'ethers';
 import { parse as parseDotenv } from 'dotenv';
 import { recordedLogs } from '../harness/capture.ts';
 import { RECORDINGS_DIR, compareRecording, normalizeForRecording } from '../harness/serializer.ts';
-import { REPO_ROOT, loadRepoModules, moduleExporting } from '../../helpers/sourceGraph.ts';
+import { REPO_ROOT, loadRepoModules, moduleExporting, moduleGroupExporting } from '../../helpers/sourceGraph.ts';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 const ENV_TEST_FILE = path.join(REPO_ROOT, 'test', '.env.test');
@@ -136,9 +136,14 @@ function validValue(name: string): string {
 type ModuleLabel = 'config' | 'registry' | 'risk';
 
 interface Discovered {
-    /** Repo-relative path per label. */
+    /** Repo-relative path per label (the entry module of the label's group). */
     files: Record<ModuleLabel, string>;
-    /** Comparable absolute form (forward slashes; lower case on Windows) -> label. */
+    /**
+     * Comparable absolute form (forward slashes; lower case on Windows) -> label, for every member of
+     * the label's group. Phase 27 plan 27-07 (27-CONTEXT.md D-37): a split settings module is its
+     * entry module plus its private fragments (test/helpers/sourceGraph.ts moduleGroup), so a read
+     * made in a fragment counts for the module it was split from.
+     */
     byPath: Map<string, ModuleLabel>;
     /**
      * Every process.env.X / process.env['X'] literal name per label. The config label also holds the
@@ -148,11 +153,11 @@ interface Discovered {
     /** The env loader's file and the literal names only it reads (inventoried under the config label; IN-94). */
     loader: { file: string; names: Set<string> };
     /**
-     * Comparable absolute form of the shared numeric parser's file (the module exporting
-     * ENV_NUMBER_SPECS). Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-19): the three modules read their
-     * numeric settings through it, so a read made inside it counts for the module that called it.
+     * Comparable absolute form of the shared numeric parser's files (the group exporting
+     * ENV_NUMBER_SPECS; D-37). Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-19): the three modules read
+     * their numeric settings through it, so a read made inside it counts for the module that called it.
      */
-    parserPath: string;
+    parserPaths: ReadonlySet<string>;
 }
 
 const comparable = (p: string): string => {
@@ -178,28 +183,34 @@ function envNamesIn(sf: ts.SourceFile): Set<string> {
 
 function discover(): Discovered {
     const mods = loadRepoModules(['src']);
-    const found: Record<ModuleLabel, ReturnType<typeof moduleExporting>> = {
-        config: moduleExporting(mods, 'CONFIG'),
-        registry: moduleExporting(mods, 'buildChainRegistry'),
-        risk: moduleExporting(mods, 'canSnipe'),
+    const found: Record<ModuleLabel, ReturnType<typeof moduleGroupExporting>> = {
+        config: moduleGroupExporting(mods, 'CONFIG'),
+        registry: moduleGroupExporting(mods, 'buildChainRegistry'),
+        risk: moduleGroupExporting(mods, 'canSnipe'),
     };
-    const files = { config: found.config.file, registry: found.registry.file, risk: found.risk.file };
+    const files = { config: found.config.entry.file, registry: found.registry.entry.file, risk: found.risk.entry.file };
     const byPath = new Map<string, ModuleLabel>();
-    for (const label of Object.keys(files) as ModuleLabel[]) byPath.set(comparable(path.join(REPO_ROOT, files[label])), label);
-    if (byPath.size !== 3) throw new Error(`the three settings modules are not three distinct files: ${JSON.stringify(files)}`);
-    const parser = moduleExporting(mods, 'ENV_NUMBER_SPECS');
+    let memberCount = 0;
+    for (const label of Object.keys(files) as ModuleLabel[]) {
+        for (const m of found[label].members) byPath.set(comparable(path.join(REPO_ROOT, m.file)), label);
+        memberCount += found[label].members.length;
+    }
+    if (byPath.size !== memberCount) throw new Error(`the three settings modules are not three distinct files: ${JSON.stringify(files)}`);
+    const parser = moduleGroupExporting(mods, 'ENV_NUMBER_SPECS');
     // Plan 25-15: the env loader, by the symbol the entry modules import from it.
     const loader = moduleExporting(mods, 'loadEnvOnce');
+    const namesOf = (label: ModuleLabel): Set<string> => new Set(found[label].members.flatMap((m) => [...envNamesIn(m.sf)]));
+    const configNames = namesOf('config');
     return {
         files,
         byPath,
-        parserPath: comparable(path.join(REPO_ROOT, parser.file)),
+        parserPaths: new Set(parser.members.map((m) => comparable(path.join(REPO_ROOT, m.file)))),
         astNames: {
-            config: new Set([...envNamesIn(found.config.sf), ...envNamesIn(loader.sf)]),
-            registry: envNamesIn(found.registry.sf),
-            risk: envNamesIn(found.risk.sf),
+            config: new Set([...configNames, ...envNamesIn(loader.sf)]),
+            registry: namesOf('registry'),
+            risk: namesOf('risk'),
         },
-        loader: { file: loader.file, names: new Set([...envNamesIn(loader.sf)].filter((k) => !envNamesIn(found.config.sf).has(k))) },
+        loader: { file: loader.file, names: new Set([...envNamesIn(loader.sf)].filter((k) => !configNames.has(k))) },
     };
 }
 
@@ -217,7 +228,7 @@ const FRAME_FILE = /((?:[A-Za-z]:)?[^\s():]+\.(?:ts|mts|cts|js|mjs|cjs)):\d+:\d+
  * in the shared numeric parser is passed over (plan 24-09 Task 1): the read belongs to the first
  * frame outside it, the module that asked the parser for the setting.
  */
-function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, ModuleLabel>, parserPath: string): ModuleLabel | null {
+function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, ModuleLabel>, parserPaths: ReadonlySet<string>): ModuleLabel | null {
     const holder: { stack?: string } = {};
     const limit = Error.stackTraceLimit;
     Error.stackTraceLimit = 8;
@@ -230,7 +241,7 @@ function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, Modul
         const m = frame.match(FRAME_FILE);
         if (!m) return null;
         const file = comparable(m[1]);
-        if (file === parserPath) continue;
+        if (parserPaths.has(file)) continue;
         return byPath.get(file) ?? null;
     }
     return null;
@@ -242,12 +253,12 @@ function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, Modul
  * ERR_INVALID_OBJECT_DEFINE_PROPERTY, RESEARCH Flag 6), so the rails and every library see the same
  * values as before; only reads from the three modules are counted.
  */
-function installRecorder(byPath: Map<string, ModuleLabel>, parserPath: string): { reads: Reads; restore(): void } {
+function installRecorder(byPath: Map<string, ModuleLabel>, parserPaths: ReadonlySet<string>): { reads: Reads; restore(): void } {
     const original = process.env;
     const reads: Reads = new Map();
     const note = (key: string | symbol, trap: (...args: never[]) => unknown): void => {
         if (typeof key !== 'string') return;
-        const label = readerOf(trap, byPath, parserPath);
+        const label = readerOf(trap, byPath, parserPaths);
         if (label === null) return;
         const set = reads.get(key) ?? new Set<ModuleLabel>();
         set.add(label);
@@ -452,7 +463,7 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => {
             throw new ExitCalled(code);
         }) as never);
-        recorder = installRecorder(found.byPath, found.parserPath);
+        recorder = installRecorder(found.byPath, found.parserPaths);
         const raised = new Map<unknown, ModuleLabel>();
         const config = await evaluateModule('config', raised, async () => {
             const m = await import('../../../src/config/legacy.ts');
