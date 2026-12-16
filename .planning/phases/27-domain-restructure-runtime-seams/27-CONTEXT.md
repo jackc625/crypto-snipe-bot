@@ -50,6 +50,11 @@ Downstream agents MUST read `27-SPEC.md` before planning or implementing. Requir
 ### Process (carried forward)
 - **D-01 (carried from Phase 25 D-01 / Phase 26 D-01):** The wave split and the plan count are the planner's call. They are bound only by the SPEC's "Order forced by the measurements" constraint (the 400-line check blocks only after the six functions over 400 lines are broken up; the function-size check blocks from the end of the decomposition wave; dependency-cruiser blocks once the matrix is approved), D-10's checkpoint position, and the full gate at the end of each wave. The ROADMAP's four waves are guidance, not a fixed split.
 - **D-02 (carried from Phase 24 D-120 / Phase 25 D-02 / Phase 26 D-02):** No extra machinery beyond the SPEC's test-run economy. Each change runs its own tests, and the full gate runs once per wave. Each gate step uses the workflow's one agent. There are no per-commit full runs, no test matrices, no revert or redo proofs and no deliberate-break or mutation checks. Cutting machinery never cuts scope.
+  - **Spelled out (operator, 2026-12-15, plan-check revision):**
+    - Test tools get no permanent tests of their own. That covers the move codemod, the commit checker, the size counter and the dependency-cruiser wrapper. A one-time demonstration (a rule failing on a fixture, the size counter on its edge cases, a coverage measurement) is a command whose output goes in the plan SUMMARY.
+    - A move, split or break-up commit runs only the split check, typecheck, `check:vi-mock`, and the tests that pin the code it changes. For a money-path break-up, that means the function's 27-24 characterization pins and its own direct tests.
+    - Whole real-path test families (`AUD-BUY-*`, `AUD-EXIT-*`, `AUD-TX-*` and the like) run only in the wave gate's full suite, never per commit.
+  - **Plan sizes (operator, 2026-12-15):** The operator accepted the planner's plan sizes. There is no re-slicing for GSD's 100K smart-zone estimate, because the size comes mostly from reading the oversized files themselves (`bot.ts` is 7,013 lines).
 
 ### Lock-safe helpers (operator, 2026-12-15)
 - **D-03 (NAC-5 mechanism):** A helper extracted from a money-path function proves it runs under its caller's lock in two ways: a lock token and an import fence. Operator's answer: "Token + fence (Recommended)".
@@ -138,6 +143,7 @@ Research (`27-RESEARCH.md`, Open Questions 1–10) found facts that conflict wit
   - The line goes in its own test-harness commit, never a move, split or break-up commit, with no assertion or expected-value change.
   - The real-path harness (`test/realpath/harness/world.ts` `loadGraph`) calls the init sequence itself after its dynamic imports, and the real-path project leaves init to the harness. So the AC-47 invariant tests (`identity.test.ts`, `boot.test.ts`, …) still change only in specifiers, and only in move commits.
   - A lazy auto-init stays rejected (D-ROLLBACK).
+  - **AC-47 files (operator, 2026-12-15, plan-check revision):** An AC-47 invariant test file may also carry D-14's one `await initForTest()` line after a re-import. The line goes in its own test-harness commit, and assertions and expected values never change. The commit checker's invariant-file rule accepts exactly that line shape outside move commits, and the file stays on the invariant baseline with its test count checked at every gate. Operator's answer: "Allow the init line (Recommended)". Today one file is affected: `test/integration/anti-rug/wsReconnectBackfill.test.ts`, which asserts `listenerCount` and calls `vi.resetModules()`. The ordering tests reach `bot.ts` through `world.ts`, so the D-10 bot-view repointing does not touch them. Any other edit to an AC-47 file outside a move commit is still a stop.
 - **D-15 (logger init; amends AC-21/AC-22):** The logger joins the init set as `initLogger()`, using the deferred-root design (RESEARCH Pattern 5c). Operator's answer: "Add initLogger (Recommended)".
   - At import, the root logger is created with an output that is not connected yet, and the ~30 `logger.child()` calls at module load stay as they are. That registers no exit listener and writes no log line, so AC-21's observable list stays clean. The inert root and the child calls are recorded as a named exception to "registerSingleton is the only import-time action".
   - `initLogger({ level })` sets the level and connects `pino.destination(1)`, which brings back today's exit flush. It keeps today's per-entry `LOG_LEVEL` hold-back (OD-10 stays Phase 29).
@@ -189,6 +195,7 @@ Research (`27-RESEARCH.md`, Open Questions 1–10) found facts that conflict wit
   - R9 / AC-33: D-18 adds the WebSocket health check as a fourth guarded loop.
   - AC-42: D-17 exempts the named shutdown backstop timer from "disposed before the database closes".
   - AC-44: D-19 defines the snipe rule against the public buy leg. D-23 defines the signer set.
+  - AC-47: D-14 (AC-47 files) allows the one init line in an invariant file, in its own test-harness commit.
 - ROADMAP Operator Decision Index: the OD-12 row is ruled "decompose" (SPEC). The OD-63 card is recorded decided (option `typed-schema`; implementation per D-05 to D-07).
 - `package.json`: `zod` 4.6.7, exact, in `dependencies` (D-07).
 

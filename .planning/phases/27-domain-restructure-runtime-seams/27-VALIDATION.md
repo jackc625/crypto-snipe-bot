@@ -160,7 +160,7 @@ Requirement-level map, from RESEARCH:
 | Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-----------|-------------------|-------------|--------|
 | STRUCT-01 | 13 domains only, no `utils/` (AC-1/2) | unit (AST/dir walk) | `… --project unit test/unit/domainLayout.test.ts` | ❌ W0 | ⬜ pending |
-| STRUCT-02 | ≤400 code lines per file (AC-11/12) | gate script + self-test | `node scripts/check-sizes.ts --files` | ❌ W0 | ⬜ pending |
+| STRUCT-02 | ≤400 code lines per file (AC-11/12) | gate script | `node scripts/check-sizes.ts --files` | ❌ W0 | ⬜ pending |
 | STRUCT-03 | pure move / split, D-04 await count (AC-5–8) | gate script per commit | `node scripts/check-restructure-commit.ts --rev HEAD` | ❌ W0 | ⬜ pending |
 | STRUCT-03 | mock specifiers resolve (AC-4) | gate | `npm run check:vi-mock` | ✅ | ⬜ pending |
 | STRUCT-04 | no import side effects (AC-21; D-15, D-21 exceptions) | integration (railed child per module) | `… --project integration test/integration/importSideEffects.test.ts` | ❌ W0 | ⬜ pending |
@@ -184,9 +184,9 @@ Requirement-level map, from RESEARCH:
 
 ## Wave 0 Requirements
 
-- [ ] `scripts/move-module.ts` (codemod, handles `?query` specifiers) and `scripts/check-restructure-commit.ts` (pure move + split + await count), each with a self-test fixture set
-- [ ] `scripts/check-sizes.ts` with fixtures: 400/401, 120/121, a blank line inside a template, a trailing comment, JSDoc, an IIFE, nesting
-- [ ] `scripts/check-deps.ts` wrapper (refuses a zero-module run) and the AC-45 fixture folder
+- [ ] `scripts/move-module.ts` (codemod, handles `?query` specifiers) and `scripts/check-restructure-commit.ts` (pure move + split + await count). These tools get no permanent tests of their own (SPEC Constraints: a one-time demonstration is a command whose output goes in the plan SUMMARY).
+- [ ] `scripts/check-sizes.ts`. Its counting of the edge cases (400/401, 120/121, a blank line inside a template, a trailing comment, JSDoc, an IIFE, nesting) is shown once, with the output in the SUMMARY; it is not a permanent test.
+- [ ] `scripts/check-deps.ts` wrapper (refuses a zero-module run). AC-45's violating fixtures are used once, with the output recorded in the SUMMARY.
 - [ ] D-12 AST ban tests (env, timers, async intervals), each with a non-empty-scan guard, finding the registry and config by exported symbol or directory, never by a named `src/` file (AC-37)
 - [ ] The shared init setup file, the init call in realpath `world.ts`, and the D-14 one-line inits in the 37 `resetModules` files (own test-harness commit)
 - [ ] CI steps in `.github/workflows/test.yml` for the size and dependency-cruiser checks (blocking; the function-size step blocks only from the end of the decomposition wave)
