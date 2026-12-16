@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-05-PLAN.md
-last_updated: "2026-12-16T22:12:07.330Z"
+stopped_at: Completed 27-06-PLAN.md
+last_updated: "2026-12-16T22:54:47.756Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 8644d9a175b2cd2f3d6c01a1324e92b3cfc3773d
+state_head: 6a4a48b4baa0a4ac2595f903114d6c4efe5f177e
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 140
+  completed_plans: 141
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 6 of 35
+Plan: 7 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -272,11 +272,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P03 | 23 min | 3 tasks | 3 files |
 | Phase 27 P04 | 15h (mostly checkpoint wait) | 3 tasks | 3 files |
 | Phase 27 P05 | 35 min | 3 tasks | 285 files |
+| Phase 27 P06 | 39min | 3 tasks | 256 files |
 
 ## Session
 
-**Last session:** 2026-12-16T22:12:05.490Z
-**Stopped at:** Completed 27-05-PLAN.md
+**Last session:** 2026-12-16T22:54:46.285Z
+**Stopped at:** Completed 27-06-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -392,6 +393,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-05: twoStageShutdown moved to src/infra/ in 27-05 as 27-PLACEMENT.md assigns (the plan task list omitted it)
 - [Phase 27]: 27-05: restructure judge drops a list's trailing comma from the token stream (kept after an array elision); a prettier rewrap of a lengthened import otherwise failed a correct pure move
 - [Phase 27]: 27-05: string-embedded paths that code uses follow a move in a separate chore(27-NN) commit; test titles, diagnostic messages and env descriptions naming old paths stay as history
+- [Phase 27]: 27-06: string-embedded paths the codemod cannot resolve (casing aliases, prefix-less mutant text, path probes) follow in chore commits so each probe names an existing file; descriptive text naming old paths stays as history
+- [Phase 27]: 27-06: move codemod mention scan ignores case so 27-10/27-11 moves list singleton.test's ExitEngine/Detector/Registry casing aliases as manual checks
 
 ### Blockers
 None

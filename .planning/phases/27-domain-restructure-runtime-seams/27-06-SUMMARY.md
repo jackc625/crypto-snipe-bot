@@ -119,7 +119,7 @@ status: complete
 
 # Phase 27 Plan 06: Config, chain, safety, risk, submission and exit-leaf moves Summary
 
-**51 foundation files moved by 15 codemod commits to src/config, src/chain, src/safety, src/risk, src/submission (+ mev/) and src/exit/exitBudget.ts. The env-first order, the chainStop identity and the 17-site signing census are unchanged. src/env/ is gone and src/utils/ holds only exitWatchdog.ts, which moves in 27-13.**
+**36 foundation files moved by 15 codemod commits to src/config, src/chain, src/safety, src/risk, src/submission (+ mev/) and src/exit/exitBudget.ts. The env-first order, the chainStop identity and the 17-site signing census are unchanged. src/env/ is gone and src/utils/ holds only exitWatchdog.ts, which moves in 27-13.**
 
 ## Performance
 
@@ -248,3 +248,8 @@ None. No external service configuration is required.
 ---
 *Phase: 27-domain-restructure-runtime-seams*
 *Completed: 2026-12-16*
+
+## Self-Check: PASSED
+
+- All 15 key created paths exist (honeypot 7, providers 4, submission 7, mev 5 files counted on disk).
+- All 21 plan commits are ancestors of HEAD.
