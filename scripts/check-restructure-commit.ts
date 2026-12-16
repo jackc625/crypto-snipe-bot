@@ -317,13 +317,20 @@ export class TreeResolver {
         return found;
     }
 
-    /** The file a run of path segments (joined with '/') names, from the file's folder or the root. */
+    /**
+     * The file a run of path segments (joined with '/') names, from the file's folder or the root. A
+     * run without an extension (`path.join(ROOT, 'src', 'utils', 'logger')`) names the code file it
+     * is the stem of, when exactly that path plus a code extension exists.
+     */
     resolveRun(joined: string, fromRel: string): Resolved | undefined {
         if (!plausiblePath(joined) || joined.startsWith('/')) return undefined;
-        const rel = path.posix.join(path.posix.dirname(fromRel), joined);
-        if (!rel.startsWith('../') && this.files.has(rel)) return { target: rel, kind: 'relative' };
-        const root = path.posix.normalize(joined);
-        if (!root.startsWith('../') && this.files.has(root)) return { target: root, kind: 'root' };
+        const forms = [joined, ...(path.posix.extname(joined) === '' ? [...CODE_EXTENSIONS].map((e) => joined + e) : [])];
+        for (const form of forms) {
+            const rel = path.posix.join(path.posix.dirname(fromRel), form);
+            if (!rel.startsWith('../') && this.files.has(rel)) return { target: rel, kind: 'relative' };
+            const root = path.posix.normalize(form);
+            if (!root.startsWith('../') && this.files.has(root)) return { target: root, kind: 'root' };
+        }
         return undefined;
     }
 
@@ -362,6 +369,8 @@ export interface Ref {
     kind: 'relative' | 'root';
     /** The literal or literals (a join/resolve segment run) the reference spans. */
     literals: ts.StringLiteralLike[];
+    /** True when the literals are path-segment arguments of a join/resolve call. */
+    run: boolean;
 }
 
 const PATH_CALLS = new Set(['join', 'resolve']);
@@ -386,10 +395,10 @@ export function parseCode(rel: string, text: string): ts.SourceFile {
 export function findRefs(sf: ts.SourceFile, fileRel: string, r: TreeResolver): Ref[] {
     const refs: Ref[] = [];
     const consumed = new Set<ts.Node>();
-    const add = (literals: ts.StringLiteralLike[], found: Resolved, query: string): void => {
+    const add = (literals: ts.StringLiteralLike[], found: Resolved, query: string, run: boolean): void => {
         const start = literals[0].getStart(sf);
         const end = literals[literals.length - 1].end;
-        refs.push({ start, end, line: sf.getLineAndCharacterOfPosition(start).line + 1, target: found.target, query, kind: found.kind, literals });
+        refs.push({ start, end, line: sf.getLineAndCharacterOfPosition(start).line + 1, target: found.target, query, kind: found.kind, literals, run });
         for (const l of literals) consumed.add(l);
     };
     const visit = (node: ts.Node): void => {
@@ -397,7 +406,7 @@ export function findRefs(sf: ts.SourceFile, fileRel: string, r: TreeResolver): R
             let run: ts.StringLiteralLike[] = [];
             const flush = (): void => {
                 const found = run.length > 0 ? r.resolveRun(run.map((l) => l.text).join('/'), fileRel) : undefined;
-                if (found !== undefined) add(run, found, '');
+                if (found !== undefined) add(run, found, '', true);
                 run = [];
             };
             for (const arg of node.arguments) {
@@ -409,7 +418,7 @@ export function findRefs(sf: ts.SourceFile, fileRel: string, r: TreeResolver): R
         if (ts.isStringLiteralLike(node) && !consumed.has(node)) {
             const q = node.text.indexOf('?');
             const found = r.resolve(q > 0 ? node.text.slice(0, q) : node.text, fileRel);
-            if (found !== undefined) add([node], found, q > 0 ? node.text.slice(q) : '');
+            if (found !== undefined) add([node], found, q > 0 ? node.text.slice(q) : '', false);
         }
         ts.forEachChild(node, visit);
     };
