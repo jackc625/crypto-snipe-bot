@@ -190,6 +190,26 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
     const relOf = (sf: ts.SourceFile): string =>
         (mods.find((m) => m.sf === sf) ?? { file: path.relative(REPO_ROOT, sf.fileName).split(path.sep).join('/') }).file;
 
+    // The declaration of `name` in a walked module. Phase 27 plan 27-07 (27-CONTEXT.md D-37): a split
+    // file's surface re-exports its fragments' names (`export { name } from './fragment.ts'`), so a
+    // name the module does not declare is followed through its named re-exports to the declaring module.
+    const declIn = (rel: string | null, name: string, hops: number): ts.Declaration | undefined => {
+        const mod = rel === null ? undefined : byRel.get(rel);
+        if (!mod || hops > MAX_DEPTH) return undefined;
+        for (const s of mod.sf.statements) {
+            if (ts.isFunctionDeclaration(s) && s.name?.text === name) return s;
+            if (ts.isVariableStatement(s)) for (const v of s.declarationList.declarations) if (ts.isIdentifier(v.name) && v.name.text === name) return v;
+        }
+        for (const s of mod.sf.statements) {
+            if (!ts.isExportDeclaration(s) || s.isTypeOnly || !s.moduleSpecifier || !ts.isStringLiteral(s.moduleSpecifier)) continue;
+            if (!s.exportClause || !ts.isNamedExports(s.exportClause)) continue;
+            for (const e of s.exportClause.elements) {
+                if (e.name.text === name) return declIn(resolveSpecifier(mod.file, s.moduleSpecifier.text), (e.propertyName ?? e.name).text, hops + 1);
+            }
+        }
+        return undefined;
+    };
+
     // The declaration an identifier names; an import is followed into the walked module that exports it.
     const declOf = (id: ts.Identifier): ts.Declaration | undefined => {
         const sym = checker.getSymbolAtLocation(id);
@@ -197,15 +217,7 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
         if (d && ts.isImportSpecifier(d)) {
             const decl = d.parent.parent.parent;
             if (!ts.isStringLiteral(decl.moduleSpecifier)) return undefined;
-            const target = resolveSpecifier(relOf(d.getSourceFile()), decl.moduleSpecifier.text);
-            const mod = target === null ? undefined : byRel.get(target);
-            if (!mod) return undefined;
-            const name = (d.propertyName ?? d.name).text;
-            for (const s of mod.sf.statements) {
-                if (ts.isFunctionDeclaration(s) && s.name?.text === name) return s;
-                if (ts.isVariableStatement(s)) for (const v of s.declarationList.declarations) if (ts.isIdentifier(v.name) && v.name.text === name) return v;
-            }
-            return undefined;
+            return declIn(resolveSpecifier(relOf(d.getSourceFile()), decl.moduleSpecifier.text), (d.propertyName ?? d.name).text, 0);
         }
         return d;
     };
