@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-04-PLAN.md
-last_updated: "2026-12-16T21:33:30.409Z"
+stopped_at: Completed 27-05-PLAN.md
+last_updated: "2026-12-16T22:12:07.330Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 3170cf5753400854512201d4f385144f23932037
+state_head: 8644d9a175b2cd2f3d6c01a1324e92b3cfc3773d
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 139
+  completed_plans: 140
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 5 of 35
+Plan: 6 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -271,11 +271,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P02 | 7min | 3 tasks | 6 files |
 | Phase 27 P03 | 23 min | 3 tasks | 3 files |
 | Phase 27 P04 | 15h (mostly checkpoint wait) | 3 tasks | 3 files |
+| Phase 27 P05 | 35 min | 3 tasks | 285 files |
 
 ## Session
 
-**Last session:** 2026-12-16T21:33:28.925Z
-**Stopped at:** Completed 27-04-PLAN.md
+**Last session:** 2026-12-16T22:12:05.490Z
+**Stopped at:** Completed 27-05-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -388,6 +389,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: D-27: 27-PLACEMENT.md approved at the D-10 checkpoint as committed in 8a562631, unchanged; sub-rulings D-28 to D-36 take every recommended answer
 - [Phase 27]: D-33: no exit/index.ts or anti-rug/index.ts; exit/exitEngine.ts and anti-rug/detector.ts stay the surfaces (overrides 27-10/27-11 wording); D-32: late-bound monitor re-arm R1 (E5) in 27-10
 - [Phase 27]: D-31: nothing outside the repo starts src/main.ts; the stale dist/ question was not asked separately and is left to 27-13's plan text
+- [Phase 27]: 27-05: twoStageShutdown moved to src/infra/ in 27-05 as 27-PLACEMENT.md assigns (the plan task list omitted it)
+- [Phase 27]: 27-05: restructure judge drops a list's trailing comma from the token stream (kept after an array elision); a prettier rewrap of a lengthened import otherwise failed a correct pure move
+- [Phase 27]: 27-05: string-embedded paths that code uses follow a move in a separate chore(27-NN) commit; test titles, diagnostic messages and env descriptions naming old paths stay as history
 
 ### Blockers
 None
