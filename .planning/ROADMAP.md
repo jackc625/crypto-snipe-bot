@@ -838,7 +838,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-9 | `raceTelemetry.ts` keep or delete | **Ruled in Phase 24 (D-53):** delete-after-audit, in the Phase 25 Wave 3 dead-code sweep, unless the Phase 32 OD-19 discussion wants it rebuilt. |
 | OD-10 | Honor `LOG_LEVEL` from `.env` | **Ruled in Phase 24 (D-53):** honor-after-redaction; moved from Phase 25 to Phase 29, right after the OD-57 logger-level redaction. |
 | OD-11 | H1/H2 single per-chain WS owner | Phase 24 discussion (before Wave C); re-surfaced if confirmed in Phase 23 |
-| OD-12 | Money-path function decomposition | Before Phase 27 Wave 4 |
+| OD-12 | Money-path function decomposition | **Ruled in Phase 27 (card OD-12, D-24):** decompose; money-path functions only after the AC-15 list is approved |
 | OD-13 | Node runtime | **Ruled in Phase 25 (D-10, card OD-13):** Node 26 everywhere (local, tests, CI): 26.15.0 in `.nvmrc`, `engines` ≥ 26.15.0; the operator chose the 26.15.0 security release over the planned 26.14.0. Phase 26 tests Node 26 only. |
 | OD-14 | Private-sell minOut | Phase 24 discussion (before Wave C) |
 | OD-15 | Buy minOut on quote failure | Phase 24 discussion (before Wave B) |

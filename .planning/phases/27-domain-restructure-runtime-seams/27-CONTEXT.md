@@ -178,6 +178,15 @@ Research (`27-RESEARCH.md`, Open Questions 1–10) found facts that conflict wit
   - The signing census gains a check that no signing call sits in a file outside that set.
   - The set is shown in the D-10 matrix review.
 
+### Rulings recorded from the SPEC interview (2026-12-15)
+The SPEC interview (27-SPEC.md Interview Log) ruled these before discussion. Plan 27-01 records each as a decision card through `set-ruling.ts`, so the `behavior:` commits that cite the cards find them decided in their own tree.
+- **D-24 (OD-12; operator, 2026-12-15, SPEC interview round 1):** OD-12 is ruled **decompose**. The 27-SPEC.md Interview Log rows, verbatim:
+  - Round 1, "does Phase 27 break up money-path functions (OD-12)?": "OD-12 ruled **decompose**: every file under 400 with no exemptions". Every file ends under 400 code lines, with no exemptions.
+  - Round 1, "Which functions get the strict money-path treatment?": "**Everything that moves money** (signs, submits, settles, decides a buy/sell/approval, or runs inside the nonce lock); the planner lists them and the operator approves". Every function that moves money gets the strict money-path treatment.
+  - Round 1, "What is the function size limit, and does it block?": "**120 code lines, blocking CI** from the end of decomposition".
+  - Round 4, "What proof for OD-12 break-ups, given the Phase 24 cut of deliberate-break checks?": "**Pin + branch coverage**, measured once; no deliberate break".
+  - Money-path functions are broken up only after the AC-15 list is approved and their branches are pinned by real-path tests. The order of effects, awaits and lock scopes stays unchanged (AC-17, AC-18). The ROADMAP success criterion 4 alternative, a recorded config override that scopes them out of the size gate, is not taken.
+
 ### Claude's Discretion
 - The config accessor style (for example one typed `get('KEY')` that reads and parses `process.env` on every call) and the shape for chain-prefixed keys. Bound: AC-30 (a per-call key stays per-call; boot-time reads move into `init()`; precedence shell → `.env` → default; `.env` loads once).
 - The init order, and whether the bot and the scripts share one init sequence. Bound: NAC-6 (single-instance lock before anything stateful, carried from `test/unit/mainEntry.test.ts`), AC-25 (preflight reads a probe copy and never migrates) and today's boot order (AUD-BUY-038 pins).
