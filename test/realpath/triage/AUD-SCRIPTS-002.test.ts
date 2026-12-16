@@ -159,7 +159,7 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
                 'export function acquireProcessLock(lockDir: string, address: string): { lockFile: string } { return { lockFile: lockDir + address }; }',
                 'export function tryAcquireThenRelease(lockDir: string, address: string): { held: boolean } { return { held: lockDir === address }; }',
             ]);
-            put('src/infra/db/index.ts', ['export const getPauseState = { get(): { paused: number } { return { paused: 0 }; } };']);
+            put('src/infra/db/controlState.ts', ['export const getPauseState = { get(): { paused: number } { return { paused: 0 }; } };']);
             put('src/signer.ts', [
                 "import { Wallet } from 'ethers';",
                 'export async function signFor(w: Wallet): Promise<void> {',
@@ -169,7 +169,7 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
             const head = [
                 "import { Contract, JsonRpcProvider, Wallet } from 'ethers';",
                 "import { acquireProcessLock, defaultLockDir, tryAcquireThenRelease } from '../src/infra/processLock';",
-                "import { getPauseState } from '../src/infra/db/index';",
+                "import { getPauseState } from '../src/infra/db/controlState';",
                 "import { signFor } from '../src/signer';",
                 "const provider = new JsonRpcProvider('http://127.0.0.1:1');",
                 "const wallet = new Wallet('0x' + '11'.repeat(32), provider);",

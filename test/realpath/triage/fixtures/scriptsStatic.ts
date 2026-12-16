@@ -168,7 +168,7 @@ const BUNDLE = ['signBundle', 'sendBundle', 'sendRawBundle', 'sendPrivateTransac
 const BUNDLE_FNS = ['rawSendBundle', 'sendRawBundle'];
 const METHOD_OPS_EXCLUDED = ['staticCall', 'staticCallResult', 'estimateGas', 'populateTransaction'];
 const PROCESS_LOCK_FILE = 'src/infra/processLock.ts';
-const DB_FILE = 'src/infra/db/index.ts';
+const DB_FILE = 'src/infra/db/controlState.ts';
 const MAX_DEPTH = 40;
 
 function isFnLike(n: ts.Node): n is FnNode {
