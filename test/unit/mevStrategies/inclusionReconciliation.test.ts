@@ -1230,7 +1230,7 @@ function installBotMocks(): void {
         getWallet: noop,
         getWsProvider: noop,
     }));
-    vi.doMock('../../../src/utils/txManager.ts', () => ({
+    vi.doMock('../../../src/submission/txManager.ts', () => ({
         sendTxWithRetry: sendTxWithRetrySpy,
         createMevStrategy: () => ({ healthCheck: async () => true }),
         escalatePrivateBuy: async () => ({ landed: false }),
@@ -1280,7 +1280,7 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/safety/honeypot/sanitize.ts');
     vi.doUnmock('../../../src/infra/notifier.ts');
     vi.doUnmock('../../../src/infra/providers/index.ts');
-    vi.doUnmock('../../../src/utils/txManager.ts');
+    vi.doUnmock('../../../src/submission/txManager.ts');
     vi.doUnmock('../../../src/preflight.ts');
     vi.doUnmock('../../../src/exitEngine.ts');
     vi.doUnmock('../../../src/risk/riskManager.ts');

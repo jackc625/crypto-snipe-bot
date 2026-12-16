@@ -136,7 +136,7 @@ vi.doMock('../../src/infra/notifier.ts', () => ({
     sendChainAlert: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.doMock('../../src/utils/txManager.ts', () => ({
+vi.doMock('../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
 }));

@@ -49,7 +49,7 @@ function buyBuilder(sc: Scenario<'v2'>): () => Promise<ethers.TransactionRequest
 /** The buy leg's strategy dispatch under the graph's own wallet nonce lock, with a write-ahead hook. */
 async function lockedBuySend(sc: Scenario<'v2'>): Promise<{ done(): boolean; value(): unknown; signed: string[] }> {
     const { withNonceLock } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
-    const { sendTxWithRetry } = await import('../../../src/utils/txManager.ts');
+    const { sendTxWithRetry } = await import('../../../src/submission/txManager.ts');
     const signed: string[] = [];
     let done = false;
     let value: unknown;

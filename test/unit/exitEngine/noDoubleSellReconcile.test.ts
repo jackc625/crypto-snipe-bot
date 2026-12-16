@@ -37,8 +37,8 @@ import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../
 // nativeConfirmed false, exactly what the rejected wait() reported before. What this file tests (the decision
 // after the reconcile, and the hash and nonce it reconciles) is unchanged; the helper itself is proven on the
 // real path in test/realpath/txSettle.test.ts and test/realpath/triage/AUD-TX-002.test.ts.
-vi.mock('../../../src/utils/txSettle.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+vi.mock('../../../src/submission/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txSettle.ts')>('../../../src/submission/txSettle.ts');
     const { exitSettleStub } = await import('../../helpers/exitSettleStub.ts');
     return {
         ...actual,

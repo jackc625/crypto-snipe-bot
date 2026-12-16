@@ -50,7 +50,7 @@ interface Run {
 
 /** One BSC public approval sent inside the graph's real wallet lock, settled there once start() is called. */
 async function sendApproval(sc: Scenario): Promise<Run> {
-    const settle = await import('../../../src/utils/txSettle.ts');
+    const settle = await import('../../../src/submission/txSettle.ts');
     const lock = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     let sentResolve!: (tx: TransactionResponse) => void;
     const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));

@@ -34,7 +34,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // so we can prove serialization. It reads the test-controlled `buySubmitImpl`.
 let buySubmitImpl: () => Promise<string> = async () => '0xbuyhash';
 const sendTxWithRetryMock = vi.fn(() => buySubmitImpl());
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     createMevStrategy: vi.fn(),
 }));

@@ -205,7 +205,7 @@ vi.mock('../../../src/config/legacy.ts', () => ({
         volatilityMinSamples: 12,
     },
 }));
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash'),
     escalatePrivateSell: vi.fn(),
 }));

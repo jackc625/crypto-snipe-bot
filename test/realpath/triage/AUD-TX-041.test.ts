@@ -33,7 +33,7 @@ const NODE_ERROR = 'insufficient funds for gas * price + value';
 
 /** One public ETH transaction sent inside the graph's real wallet lock and settled there, onSigned recorded. */
 async function sendAndSettle(sc: Scenario, signed: string[]): Promise<{ sent: TransactionResponse; done(): boolean; value(): unknown }> {
-    const settle = await import('../../../src/utils/txSettle.ts');
+    const settle = await import('../../../src/submission/txSettle.ts');
     const lock = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     let sentResolve!: (tx: TransactionResponse) => void;
     const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));

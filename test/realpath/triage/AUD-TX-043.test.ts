@@ -27,7 +27,7 @@ const TARGET = labelAddress('aud-tx-043.target');
 
 /** One public ETH transaction sent inside the graph's real wallet lock and settled there with `alert`. */
 async function sendAndSettle(sc: Scenario, alert: (msg: string) => Promise<void>): Promise<{ sent: TransactionResponse; done(): boolean; value(): unknown }> {
-    const settle = await import('../../../src/utils/txSettle.ts');
+    const settle = await import('../../../src/submission/txSettle.ts');
     const lock = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     let sentResolve!: (tx: TransactionResponse) => void;
     const sentP = new Promise<TransactionResponse>((r) => (sentResolve = r));

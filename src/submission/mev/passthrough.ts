@@ -36,7 +36,7 @@ import {
     strategyHelperAlert,
 } from './reconciliation.ts';
 import { logger } from '../../infra/logger.ts';
-import { settleUnderLock, type SentTransaction } from '../../utils/txSettle.ts';
+import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
 import { NonceLockError } from '../../infra/concurrency/nonceAuthority.ts';
 
 const log = logger.child({ module: 'mev-passthrough' });

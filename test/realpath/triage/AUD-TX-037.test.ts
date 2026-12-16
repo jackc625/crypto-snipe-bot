@@ -31,7 +31,7 @@ describe("AUD-TX-037: the takeover lends one chain's settling nonce to another c
             const wallet = sc.wallet.address;
             const withNonceLock = await graphWithNonceLock();
             const lockMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
-            const settleMod = await import('../../../src/utils/txSettle.ts');
+            const settleMod = await import('../../../src/submission/txSettle.ts');
             const lentFrom = opEntries('nonce.lock.lent').length;
 
             // The BSC chain's anti-rug op of the same wallet: it records what its body was handed and returns.

@@ -218,7 +218,7 @@ describe('Exit trigger correctness', () => {
         vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: vi.fn().mockResolvedValue('0xmockhash'),
         }));
         vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
@@ -472,7 +472,7 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
         vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
@@ -580,7 +580,7 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
         vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
@@ -692,7 +692,7 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
         vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({

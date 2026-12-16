@@ -85,7 +85,7 @@ vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition:
 let sellSubmitImpl: () => Promise<{ landed: boolean; txHash?: string }> = async () => ({ landed: true, txHash: '0xsellhash' });
 const escalatePrivateSellMock = vi.fn(() => sellSubmitImpl());
 const sendTxWithRetryMock = vi.fn();
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));

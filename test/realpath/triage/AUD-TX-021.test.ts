@@ -51,7 +51,7 @@ function opEntry(op: string): Record<string, unknown> | undefined {
 
 /** Send a snipe-shaped buy through the real strategy, inside the wallet lock, and wait for its decision. */
 async function sendBuy(sc: Scenario, value: bigint): Promise<void> {
-    const txManager = await import('../../../src/utils/txManager.ts');
+    const txManager = await import('../../../src/submission/txManager.ts');
     const nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 60);
     const data = V2_ROUTER.encodeFunctionData('swapExactETHForTokens', [1n, [sc.weth, sc.token], sc.wallet.address, deadline]);

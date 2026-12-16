@@ -47,8 +47,8 @@ async function settlePublicBuyStub(sent: PublicBuyStub) {
         ? { kind: 'mined' as const, hash: sent.hash, receipt, replaced: false }
         : { kind: 'reverted' as const, hash: sent.hash, receipt };
 }
-vi.mock('../../../src/utils/txSettle.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+vi.mock('../../../src/submission/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txSettle.ts')>('../../../src/submission/txSettle.ts');
     return {
         ...actual,
         settleUnderLock: async (sent: PublicBuyStub) =>

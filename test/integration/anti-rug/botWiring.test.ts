@@ -333,7 +333,7 @@ vi.mock('../../../src/infra/providers/index.ts', () => ({
 }));
 
 // The snipe submit returns a hash; the deliberate buy's private leg lands.
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: async () => '0x' + 'ab'.repeat(32),
     createMevStrategy: () => ({ healthCheck: async () => true }),
     escalatePrivateBuy: async () => ({ landed: true, txHash: DELIBERATE_HASH }),

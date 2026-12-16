@@ -26,7 +26,7 @@ const createMevStrategyMock = vi.fn(() => ({
     healthCheck: healthCheckMock,
     name: 'mock-strategy',
 }));
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     createMevStrategy: createMevStrategyMock,
     sendTxWithRetry: vi.fn(),
 }));

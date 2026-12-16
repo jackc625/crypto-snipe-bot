@@ -610,7 +610,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             getWallet: vi.fn().mockReturnValue({ address: '0xWallet' }),
             getWsProvider: vi.fn().mockReturnValue(null),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: sendTxWithRetrySpy,
             createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
         }));

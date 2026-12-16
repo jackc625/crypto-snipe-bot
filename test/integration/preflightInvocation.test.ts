@@ -171,7 +171,7 @@ vi.doMock('../../src/infra/providers/index.ts', () => ({
     getWsProvider: vi.fn().mockReturnValue(null),
 }));
 
-vi.doMock('../../src/utils/txManager.ts', () => ({
+vi.doMock('../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash'),
     createMevStrategy: createMevStrategyMock,
 }));

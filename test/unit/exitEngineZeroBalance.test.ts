@@ -115,7 +115,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             sendCtxAlert: vi.fn().mockResolvedValue(undefined),
         }));
 
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: sendTxWithRetryMock,
             escalatePrivateSell: escalatePrivateSellMock,
         }));
@@ -322,7 +322,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn().mockResolvedValue(undefined),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: sendTxWithRetryMock,
             escalatePrivateSell: escalatePrivateSellMock,
         }));

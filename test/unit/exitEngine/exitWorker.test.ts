@@ -93,7 +93,7 @@ vi.mock('../../../src/config/legacy.ts', () => ({
 }));
 
 vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
-vi.mock('../../../src/utils/txManager.ts', () => ({ sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash') }));
+vi.mock('../../../src/submission/txManager.ts', () => ({ sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash') }));
 vi.mock('../../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));

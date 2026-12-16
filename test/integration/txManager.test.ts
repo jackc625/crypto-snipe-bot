@@ -127,7 +127,7 @@ describe('sendTxWithRetry (multi-chain path)', () => {
                 sendTransaction = mockStrategy.sendTransaction;
             },
         }));
-        return await import('../../src/utils/txManager.ts');
+        return await import('../../src/submission/txManager.ts');
     }
 
     it('calls strategy.sendTransaction and returns tx hash', async () => {
@@ -219,7 +219,7 @@ describe('createMevStrategy', () => {
         vi.doUnmock('../../src/submission/mev/flashbots.ts');
         vi.doUnmock('../../src/submission/mev/bloxroute.ts');
         vi.doUnmock('../../src/submission/mev/passthrough.ts');
-        return await import('../../src/utils/txManager.ts');
+        return await import('../../src/submission/txManager.ts');
     }
 
     it('returns FlashbotsMevStrategy for flashbots chain config', async () => {

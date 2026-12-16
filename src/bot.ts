@@ -90,7 +90,7 @@ import { chunkRanges, getLogsChunked } from './infra/logRange.ts';
 import { withinRpcTimeout } from './infra/boundedRequest.ts';
 import { scanForWalletNonce } from './submission/walletNonceScan.ts';
 import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './infra/abis.ts';
-import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from './utils/txManager.ts';
+import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from './submission/txManager.ts';
 import type { TransactionReceipt, TransactionRequest } from 'ethers';
 // Phase 21.3 / Plan 21.3-03 (STOP-THE-LINE-05-B/C): the deliberate buy's
 // no-double-buy guard reconciles the REAL broadcast hash via reconcileInclusion +
@@ -106,7 +106,7 @@ import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, public
 import { NonceLockError, assertNonceLockBounds, withNonceLock } from './infra/concurrency/nonceAuthority.ts';
 // Phase 24 plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): the dashboard per-chain Stop, read by every buy entry point.
 import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from './chain/chainStop.ts';
-import { settleUnderLock } from './utils/txSettle.ts';
+import { settleUnderLock } from './submission/txSettle.ts';
 import { clearAllTimers, hasExitMonitorTimer } from './infra/concurrency/exitManager.ts';
 import {
     startExitMonitor,
@@ -122,7 +122,7 @@ import {
     type IntentSellRecord,
 } from './exitEngine.ts';
 import { positionDexUnresolved, storedPositionDex } from './chain/positionDex.ts';
-import { approvePrivately } from './utils/privateApproval.ts';
+import { approvePrivately } from './submission/privateApproval.ts';
 import { intentRef, positionKey, tradeRef } from './chain/positionRef.ts';
 import { decodeReceipt } from './submission/receiptDecoder.ts';
 // Finding B layer 1 (D-WATCHDOG-ABORT): the watchdog is a self-contained liveness

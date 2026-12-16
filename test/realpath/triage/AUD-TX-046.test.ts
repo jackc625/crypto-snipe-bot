@@ -50,7 +50,7 @@ describe("AUD-TX-046: the shared helper's alerts are a no-op at every strategy",
             const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
             const { node } = sc;
             const { withNonceLock } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
-            const { sendTxWithRetry } = await import('../../../src/utils/txManager.ts');
+            const { sendTxWithRetry } = await import('../../../src/submission/txManager.ts');
             let done = false;
             let value: unknown;
             withNonceLock(

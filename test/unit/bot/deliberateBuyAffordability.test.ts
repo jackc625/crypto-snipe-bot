@@ -41,8 +41,8 @@ const recordSnipeMock = vi.fn();
 // (recorded exactly as the resolved wait() was), status 0 'reverted'. The helper itself is proven on the real
 // path (test/realpath/txSettle.test.ts, test/realpath/triage/AUD-TX-002.test.ts).
 type PublicBuyStub = { hash: string; nonce: number; wait?: () => Promise<{ status?: number } | null> };
-vi.mock('../../../src/utils/txSettle.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+vi.mock('../../../src/submission/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txSettle.ts')>('../../../src/submission/txSettle.ts');
     return {
         ...actual,
         settleUnderLock: async (sent: PublicBuyStub, ...rest: unknown[]) => {
@@ -175,8 +175,8 @@ vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 // focus and the private leg is a controlled NOT-LANDED so the ladder reaches the
 // public broadcast (HI-01's re-check site).
 const escalatePrivateBuyMock = vi.fn();
-vi.mock('../../../src/utils/txManager.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txManager.ts')>('../../../src/utils/txManager.ts');
+vi.mock('../../../src/submission/txManager.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txManager.ts')>('../../../src/submission/txManager.ts');
     return { ...actual, escalatePrivateBuy: escalatePrivateBuyMock };
 });
 

@@ -21,7 +21,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     createMevStrategy: vi.fn(() => ({ healthCheck: vi.fn().mockResolvedValue(true), name: 'mock' })),
     sendTxWithRetry: vi.fn(),
 }));

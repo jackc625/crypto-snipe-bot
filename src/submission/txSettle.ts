@@ -40,7 +40,7 @@
 import type { JsonRpcProvider, TransactionReceipt, Wallet } from 'ethers';
 import { formatUnits, keccak256 } from 'ethers';
 import type { ChainContext } from '../chain/index.ts';
-import type { FeeLeg, StrategyChainConfig } from '../submission/mev/types.ts';
+import type { FeeLeg, StrategyChainConfig } from './mev/types.ts';
 import {
     buildReconcileConfig,
     capFeeToCeiling,
@@ -52,7 +52,7 @@ import {
     type FeeBid,
     type FeeMarket,
     type ReconcileLogger,
-} from '../submission/mev/reconciliation.ts';
+} from './mev/reconciliation.ts';
 import {
     clearWalletStuck,
     currentNonceLockScope,

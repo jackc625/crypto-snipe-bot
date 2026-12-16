@@ -36,7 +36,7 @@ import {
     type NonceLockOptions,
     type NonceLockTicket,
 } from './infra/concurrency/nonceAuthority.ts';
-import { MAX_SCAN_BLOCKS, currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle.ts';
+import { MAX_SCAN_BLOCKS, currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './submission/txSettle.ts';
 import type { NonceTakeoverGrant } from './infra/concurrency/nonceAuthority.ts';
 import {
     insertTrade,
@@ -70,12 +70,12 @@ import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, 
 import { TakeoverLostRaceError } from './submission/mev/types.ts';
 import { sendCtxAlert } from './infra/notifier.ts';
 import { escapeTelegramMarkdown } from './infra/telegramMarkdown.ts';
-import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager.ts';
+import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './submission/txManager.ts';
 import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides, type ReconcileOutcome } from './submission/mev/reconciliation.ts';
 import { bundleTargetBlocks, waitPastTargetBlock } from './submission/mev/flashbots.ts';
 import { decodeReceipt } from './submission/receiptDecoder.ts';
 import { scanForWalletNonce } from './submission/walletNonceScan.ts';
-import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateApproval.ts';
+import { approvePrivatelyLocked, directApprovalEstimate } from './submission/privateApproval.ts';
 // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
 // shorter `unsubscribeAntiRug` alias to read cleanly at the call site

@@ -107,7 +107,7 @@ const sendTxWithRetryMock = vi.fn();
 // escalatePrivateSell (the Finding A inclusion ladder). The full-sell tests set
 // this per-case; executePartialSell still uses sendTxWithRetry directly.
 const escalatePrivateSellMock = vi.fn();
-vi.mock('../../src/utils/txManager.ts', () => ({
+vi.mock('../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));

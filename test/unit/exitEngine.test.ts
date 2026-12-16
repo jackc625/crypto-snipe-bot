@@ -80,7 +80,7 @@ vi.mock('../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn(),
 }));
 
-vi.mock('../../src/utils/txManager.ts', () => ({
+vi.mock('../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: vi.fn(),
 }));
 

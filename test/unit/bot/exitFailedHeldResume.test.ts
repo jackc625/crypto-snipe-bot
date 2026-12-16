@@ -183,7 +183,7 @@ vi.mock('../../../src/safety/honeypot/bytecodeScan.ts', () => ({ isMutableTokenF
 vi.mock('../../../src/safety/honeypot/sanitize.ts', () => ({ sanitizeReason: vi.fn().mockReturnValue('sanitized') }));
 vi.mock('../../../src/infra/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../../src/infra/providers/index.ts', () => ({ getProvider: vi.fn(), getWallet: vi.fn(), getWsProvider: vi.fn() }));
-vi.mock('../../../src/utils/txManager.ts', () => ({ sendTxWithRetry: vi.fn(), createMevStrategy: vi.fn(), escalatePrivateSell: vi.fn() }));
+vi.mock('../../../src/submission/txManager.ts', () => ({ sendTxWithRetry: vi.fn(), createMevStrategy: vi.fn(), escalatePrivateSell: vi.fn() }));
 vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
