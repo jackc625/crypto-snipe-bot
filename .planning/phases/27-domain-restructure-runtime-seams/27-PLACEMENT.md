@@ -1,6 +1,6 @@
 # Phase 27: Placement, Split Map and Dependency Matrix (D-10)
 
-**Status:** DRAFT for the D-10 checkpoint (plan 27-04 Task 2). Not approved yet. No file moves before the operator approves this document (D-10, AC-43).
+**Status:** Approved by the operator on 2026-12-16 (D-27). The approved text is this document as committed in `8a562631`, with no changes; the later 27-04 commit only replaced this status line and added the ruling note under section 9. The section 9 sub-rulings are D-28 to D-36 in 27-CONTEXT.md (the recommended answer to every item; (d) answered in D-31).
 
 **Measured at:** HEAD `e6feca55` on `phase-27-domain-restructure-runtime-seams`. `git diff --stat 73deafb9 HEAD -- src` prints nothing, so every `src/` fact below is also true at the phase base `73deafb9`. Node 26.15.0.
 
@@ -915,6 +915,8 @@ Pure moves rewrite every reference, so their order is guidance (leaves first kee
 ## 9. Items needing a sub-ruling
 
 Each item: the question, the options, and the recommendation (listed first).
+
+**Ruled 2026-12-16 (27-CONTEXT.md D-28 to D-36):** the operator chose the recommended answer to (a), (b), (c), (e), (f), (g), (h) and (i), so E5 in section 7 applies. For (d) the operator answered that nothing outside the repository starts the bot (D-31). The stale `dist/` folder was not put to the operator as its own question (D-31).
 
 **(a) The start-command text.** Three BOT STOPPED alerts (`bot.ts:4574` → `app/orchestrator.ts`, `:6925` and `:6961` → `app/shutdown.ts`) and the deliberate-buy usage line (`main.ts:65`) name `src/main.ts`, and so does the usage text in `scripts/deliberate-buy.ts`. The direct-start refusals (`bot.ts:7010`, `guards/directEntry.ts:20`) are deleted with D-20. AC-20 says everything that names a file to run must name `src/app/main.ts`. The SPEC Constraints allow `behavior:` commits only for OD-63, OD-80 and AUD-API-012 (plus D-13 findings). Four test files assert today's text (F12).
 - Recommended: one commit in 27-13 that changes only that text, plus the expected strings in those four test files, cited to OD-79 (decided: "name the D-07 start command"), with a dated SPEC note that AC-20's text change is allowed under OD-79. No recording holds the text.

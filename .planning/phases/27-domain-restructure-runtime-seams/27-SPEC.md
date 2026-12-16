@@ -173,6 +173,7 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
   - **D-TEST-BOTH**, **D-ALERTS**.
 - **Behavior.** Trading behavior is unchanged. The only allowed `behavior:` commits cite OD-63, the poll-overlap ruling or AUD-API-012, and any other recording change stops the line.
   > Amended 2026-12-15 by 27-CONTEXT.md D-13: operator-ruled `behavior(27-findings)` commits, each citing its card, are also allowed (the poll-overlap ruling is card OD-80, D-26).
+  > Amended 2026-12-16 by 27-CONTEXT.md D-28: one 27-13 commit that changes only the start-command text to `src/app/main.ts` (the three BOT STOPPED alerts, the deliberate-buy usage line and `scripts/deliberate-buy.ts`'s usage text, plus the four tests' expected text), citing OD-79, is also allowed. No recording holds that text.
 - **Bot stays off.** The bot never starts on the real `.env` or `data/bot.db`. Verification uses the test suites, `npm run check:smoke` and `npm run preflight` (read-only). Node 26.15.0 is run by absolute path, never `nvm use`.
 - **Order forced by the measurements.** The 400-line check can block CI only after the six functions over 400 lines are broken up. The function-size check blocks from the end of the decomposition wave, the file-size check by phase end, and dependency-cruiser once the operator has approved the matrix.
 - **Test-run economy** (operator rulings 2026-11-16 to 2026-12-14):
@@ -225,11 +226,14 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
   - STATE.md's start and stop notes
 
   Comments citing old paths as history are not edited.
+  > Amended 2026-12-16 by 27-CONTEXT.md D-28: the three BOT STOPPED alerts, the deliberate-buy usage line and the usage text in `scripts/deliberate-buy.ts` also name `src/app/main.ts`. They change in one 27-13 commit that changes only that text (plus the expected text in the four tests that assert it), citing OD-79.
 
 **R7: Imports without side effects**
 - [ ] AC-21: An import-side-effect test imports every `src/` module except `app/main.ts`, in a fresh Node process with an empty environment. It observes no file opened or created (database included), no timer, no socket or HTTP connection, no change to `process.env`, no process event listener and no log line. `registerSingleton` is the only import-time action.
   > Amended 2026-12-15 by 27-CONTEXT.md D-15: the inert logger root created at import (output not yet connected) and its module-load `child()` calls are a named import-time exception beside `registerSingleton`.
   > Amended 2026-12-15 by 27-CONTEXT.md D-21: the load-time `bindAntiRugArm` binding (no I/O) is a named import-time exception beside `registerSingleton`.
+  > Amended 2026-12-16 by 27-CONTEXT.md D-32: the load-time `bindExitMonitorArm` binding registered by `src/exit/monitor.ts` (no I/O; 27-PLACEMENT.md E5) is a named import-time exception beside `registerSingleton`.
+  > Amended 2026-12-16 by 27-CONTEXT.md D-27: the other import-time actions named in the approved 27-PLACEMENT.md section 7 are also named exceptions: the detector's `evaluateRugSignalsShim = evaluateRugSignals` initializer (E4), `const exitWorker = new ExitWorker()` (E6) and `src/app/nodeFloor.ts`'s Node-version check (E7).
 - [ ] AC-22: Opening and migrating the database, loading `.env`, preparing statements, building the exit config, starting the session-cleanup timer and reading `package.json` happen only in explicit `init()` calls. The `package.json` read uses the repo-root resolver, and AUD-API-011 is recorded fixed.
   > Amended 2026-12-15 by 27-CONTEXT.md D-15: `initLogger()` joins the init set; it sets the level and connects the logger's output.
 - [ ] AC-23: Code that needs `init()` and runs before it throws a named error. It never opens a default database path or loads `.env` by itself.
@@ -278,6 +282,7 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
   - nothing imports `app/main.ts`
   > Amended 2026-12-15 by 27-CONTEXT.md D-19: "public-mempool submission" in the snipe rule means the public buy leg; the exit engine's public-fallback sell stays allowed.
   > Amended 2026-12-15 by 27-CONTEXT.md D-23: the approved signer set is the post-move homes of today's 15 lock-protected signing sites.
+  > Amended 2026-12-16 by 27-CONTEXT.md D-36: a signing call that a Wave 4 break-up moves into its own function's fenced `<name>.steps.ts` or `<name>.steps.<part>.ts` helper keeps its place in the signer set under the same census row, as long as it stays `locked`.
 - [ ] AC-45: Each rule is shown failing once on a violating fixture, with the output recorded in the plan SUMMARY, and the CI step fails when it checks zero modules.
 - [ ] AC-46: CI runs dependency-cruiser as a blocking step.
 
