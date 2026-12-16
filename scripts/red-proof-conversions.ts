@@ -395,14 +395,14 @@ function lockImportMutant(name: string, file: string, after: string, line: strin
     };
 }
 const CLI_LOCK_MUTANTS: MutantRow[] = [
-    lockImportMutant('lock-import-pause', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/utils/processLock.ts';"),
-    lockImportMutant('lock-import-resume', 'scripts/resume.ts', "import axios from 'axios';", "import '../src/utils/processLock.ts';"),
-    lockImportMutant('lock-import-preflight-cli', 'scripts/preflight.ts', "import * as dotenv from 'dotenv';", "import '../src/utils/processLock.ts';"),
+    lockImportMutant('lock-import-pause', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/infra/processLock.ts';"),
+    lockImportMutant('lock-import-resume', 'scripts/resume.ts', "import axios from 'axios';", "import '../src/infra/processLock.ts';"),
+    lockImportMutant('lock-import-preflight-cli', 'scripts/preflight.ts', "import * as dotenv from 'dotenv';", "import '../src/infra/processLock.ts';"),
     lockImportMutant(
         'lock-import-preflight-src',
         'src/preflight.ts',
         "import { sendTelegramAlert } from './utils/notifier.ts';",
-        "import './utils/processLock.ts';",
+        "import './infra/processLock.ts';",
     ),
     lockImportMutant('lock-import-main', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/main.ts';"),
 ];
@@ -417,7 +417,7 @@ const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement 
 const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
 // Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
 const MAIN_LOCK_IMPORT =
-    "import {\n    acquireProcessLock,\n    defaultLockDir,\n    legacyPerUserLockDirs,\n    refuseIfDatabaseOpenElsewhere,\n    refuseIfLegacyPerUserLockHeld,\n} from './utils/processLock.ts';";
+    "import {\n    acquireProcessLock,\n    defaultLockDir,\n    legacyPerUserLockDirs,\n    refuseIfDatabaseOpenElsewhere,\n    refuseIfLegacyPerUserLockHeld,\n} from './infra/processLock.ts';";
 const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): MutantRow => ({
     group: 'cli-entry',
     project: 'unit',
