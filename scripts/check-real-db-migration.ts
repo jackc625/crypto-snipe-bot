@@ -79,7 +79,7 @@ import * as cp from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
-import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/utils/dbSchema.ts';
+import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/infra/db/dbSchema.ts';
 import { runUpgradeTransaction } from '../src/utils/dbUpgrade.ts';
 import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/utils/dbPath.ts';
 import { isSecretSettingName } from '../src/utils/envNumber.ts';

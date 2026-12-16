@@ -23,7 +23,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { REPO_ROOT, killProcessTree, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../rails/spawnRailedChild.ts';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../src/utils/dbSchema.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../src/infra/db/dbSchema.ts';
 import { probeExistingDb } from '../../src/utils/dbPath.ts';
 import { defaultLockDir } from '../../src/infra/processLock.ts';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../realpath/harness/sentinelWalletMutex.ts';
@@ -240,7 +240,7 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
                 }
                 expect(probeExistingDb(c.dbFile).userVersion).toBe(CURRENT_SCHEMA_VERSION);
                 expect(u.loaded).toContain('scripts/db-upgrade.ts');
-                expect(u.loaded).toContain('src/utils/dbSchema.ts');
+                expect(u.loaded).toContain('src/infra/db/dbSchema.ts');
                 expect(u.loaded.filter((f) => f === 'src/infra/db/index.ts')).toEqual([]);
                 const boot = bootOpen(c);
                 expect(boot).toContain(`OPENED ${c.dbFile} v${CURRENT_SCHEMA_VERSION}`);

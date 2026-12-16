@@ -48,7 +48,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
-import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema.ts';
+import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../../src/infra/db/dbSchema.ts';
 import { harnessState } from '../harness/chain.ts';
 import { runRailedChildToEnd, type ChildRun } from '../harness/loopback.ts';
 

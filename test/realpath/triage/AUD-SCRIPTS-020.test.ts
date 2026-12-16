@@ -64,7 +64,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { killProcessTree, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type CliResult } from '../../rails/spawnRailedChild.ts';
-import { migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { migrateSchema } from '../../../src/infra/db/dbSchema.ts';
 import { defaultLockDir } from '../../../src/infra/processLock.ts';
 import { makeTempRepo } from '../../integration/fixtures/tempRepo.ts';
 import { harnessState } from '../harness/chain.ts';

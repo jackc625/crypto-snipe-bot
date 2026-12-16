@@ -20,7 +20,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import express from 'express';
-import { CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
 
 // ---------------------------------------------------------------------------
 // Tests 1-4 run the bot's REAL pause statements: getPauseState, setPauseState and

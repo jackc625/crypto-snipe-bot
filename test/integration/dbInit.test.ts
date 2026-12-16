@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
-import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
+import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
 
 const CHILD_TIMEOUT = 90_000;
 

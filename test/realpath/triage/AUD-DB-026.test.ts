@@ -35,7 +35,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
-import { CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../../src/infra/db/dbSchema.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
 import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, seedDatabase, tempFolder } from './fixtures/childCase.ts';

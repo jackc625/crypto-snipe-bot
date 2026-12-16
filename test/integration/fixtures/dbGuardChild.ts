@@ -13,7 +13,7 @@
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import { openGuardedDb } from '../../../src/utils/dbPath.ts';
-import { CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../../src/infra/db/dbSchema.ts';
 
 const [, , mode, dbPath] = process.argv;
 

@@ -53,7 +53,7 @@ import { createMevStrategy } from './utils/txManager.ts';
 // (readPreflightDbFacts, D-51); the boot's own preflight() call, where the bot already holds its
 // connection, still reads the bot's prepared statements, loaded lazily inside the two checks.
 import { assertDbOpenable, readPreflightDbFacts, type PreflightDbFacts, type PreflightStaleTrade } from './utils/dbPath.ts';
-import { CURRENT_SCHEMA_VERSION } from './utils/dbSchema.ts';
+import { CURRENT_SCHEMA_VERSION } from './infra/db/dbSchema.ts';
 // Phase 21.2 / Plan 21.2-08 (Finding A, D-EXIT-AFFORDABILITY-GATE): the buy-time
 // entry affordability gate reuses the SAME no-float bigint fee scaling the MEV
 // strategies use (applyGasMultiplier), so the buy-time worst-case-public-exit gas

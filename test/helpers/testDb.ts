@@ -3,7 +3,7 @@
 // Creates a fresh database built by the real migrations, at the current schema version.
 
 import Database from 'better-sqlite3';
-import { migrateSchema } from '../../src/utils/dbSchema.ts';
+import { migrateSchema } from '../../src/infra/db/dbSchema.ts';
 
 /**
  * Create a fresh in-memory SQLite database with the full production schema.

@@ -9,7 +9,7 @@
 // upgrade are the same functions the script runs (src/utils/dbSchema.ts).
 
 import Database from 'better-sqlite3';
-import { migrateSchema, runLegacyDataUpgrade } from '../../../../src/utils/dbSchema.ts';
+import { migrateSchema, runLegacyDataUpgrade } from '../../../../src/infra/db/dbSchema.ts';
 
 /** Run migrateSchema and runLegacyDataUpgrade on a fresh connection to `file` (a harness temp database). */
 export function runDeliberateUpgrade(file: string, cwd: string = process.cwd()): void {

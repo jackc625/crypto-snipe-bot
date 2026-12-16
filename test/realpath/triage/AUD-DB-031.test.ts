@@ -23,7 +23,7 @@
 
 import { describe, expect, it } from 'vitest';
 import Database from 'better-sqlite3';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/infra/db/dbSchema.ts';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 

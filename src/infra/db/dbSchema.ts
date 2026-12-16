@@ -9,7 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
-import { logger } from '../infra/logger.ts';
+import { logger } from '../logger.ts';
 
 export const CURRENT_SCHEMA_VERSION = 18;
 

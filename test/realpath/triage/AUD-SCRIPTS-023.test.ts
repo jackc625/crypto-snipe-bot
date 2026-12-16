@@ -32,7 +32,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { runR9, type R9Report } from '../../../scripts/check-real-db-migration.ts';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/utils/dbSchema.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/infra/db/dbSchema.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { tempFolder } from './fixtures/childCase.ts';
 

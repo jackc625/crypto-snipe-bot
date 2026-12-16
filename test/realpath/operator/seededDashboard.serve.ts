@@ -263,7 +263,7 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     const { graph, node } = sc;
     const db = graph.db;
     const schema = db.pragma('user_version', { simple: true }) as number;
-    const { CURRENT_SCHEMA_VERSION } = await import('../../../src/utils/dbSchema.ts');
+    const { CURRENT_SCHEMA_VERSION } = await import('../../../src/infra/db/dbSchema.ts');
     if (schema !== CURRENT_SCHEMA_VERSION)
         throw new Error(`seeded dashboard: the temp database is at schema ${schema}, not the current ${CURRENT_SCHEMA_VERSION}`);
 

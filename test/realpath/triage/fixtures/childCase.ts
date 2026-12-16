@@ -11,7 +11,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import type { CliResult } from '../../../rails/spawnRailedChild.ts';
-import { migrateSchema } from '../../../../src/utils/dbSchema.ts';
+import { migrateSchema } from '../../../../src/infra/db/dbSchema.ts';
 import { harnessState } from '../../harness/chain.ts';
 
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
