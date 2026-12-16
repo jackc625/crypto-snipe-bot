@@ -92,7 +92,7 @@ describe('INFRA-03: ABI definitions centralized in abis.ts only', () => {
         const files = collectTsFiles(srcDir);
 
         // Normalize separators for cross-platform comparison
-        const abisPath = join(srcDir, 'utils', 'abis.ts');
+        const abisPath = join(srcDir, 'infra', 'abis.ts');
 
         // Pattern: string literal containing "function " followed eventually by "view returns"
         // This catches inline ABI entries like "function balanceOf(address) view returns (uint)"
