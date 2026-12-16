@@ -30,14 +30,14 @@ const GUARDED_MODULES: GuardedModule[] = [
         relPath: 'src/infra/concurrency/nonceAuthority.ts',
         aliasBase: 'NonceAuthority.ts',
         load: () => import('../../../src/infra/concurrency/nonceAuthority.ts'),
-        loadAlias: () => import('../../../src/utils/NonceAuthority.ts' as string),
+        loadAlias: () => import('../../../src/infra/concurrency/NonceAuthority.ts' as string),
     },
     {
         name: 'exitManager',
         relPath: 'src/infra/concurrency/exitManager.ts',
         aliasBase: 'ExitManager.ts',
         load: () => import('../../../src/infra/concurrency/exitManager.ts'),
-        loadAlias: () => import('../../../src/utils/ExitManager.ts' as string),
+        loadAlias: () => import('../../../src/infra/concurrency/ExitManager.ts' as string),
     },
     {
         name: 'exitEngine',
@@ -67,7 +67,7 @@ const GUARDED_MODULES: GuardedModule[] = [
         relPath: 'src/chain/chainStop.ts',
         aliasBase: 'ChainStop.ts',
         load: () => import('../../../src/chain/chainStop.ts'),
-        loadAlias: () => import('../../../src/ChainStop.ts' as string),
+        loadAlias: () => import('../../../src/chain/ChainStop.ts' as string),
     },
 ];
 
