@@ -7,7 +7,7 @@ import { getPnL, getExitState } from '../../infra/db/index.ts';
 import { queryPrice, exitConfig } from '../../exitEngine.ts';
 import type { ExitStateRow } from '../../exitEngine.ts';
 import { weiToEth } from '../../infra/amounts.ts';
-import { storedPositionDex } from '../../utils/positionDex.ts';
+import { storedPositionDex } from '../../chain/positionDex.ts';
 import { nativeCurrencyOf } from '../../chain/nativeCurrency.ts';
 
 // ---------------------------------------------------------------------------

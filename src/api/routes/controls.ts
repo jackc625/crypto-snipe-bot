@@ -9,7 +9,7 @@ import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint }
 import { clearAllTimersForToken } from '../../infra/concurrency/exitManager.ts';
 import { executeFullSell, type FullSellReport } from '../../exitEngine.ts';
 import { getEmergencyJob, getRunningEmergencyJob, startEmergencyJob } from '../emergencyJob.ts';
-import { positionDexUnresolved, storedPositionDex } from '../../utils/positionDex.ts';
+import { positionDexUnresolved, storedPositionDex } from '../../chain/positionDex.ts';
 import { tradeRef } from '../../chain/positionRef.ts';
 import { logger } from '../../infra/logger.ts';
 // Phase 20 / Plan 20-05 / OPS-LIVE-09 — re-uses the shared sanitizer (already

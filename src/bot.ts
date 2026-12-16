@@ -121,7 +121,7 @@ import {
     reconcileExitAttempts,
     type IntentSellRecord,
 } from './exitEngine.ts';
-import { positionDexUnresolved, storedPositionDex } from './utils/positionDex.ts';
+import { positionDexUnresolved, storedPositionDex } from './chain/positionDex.ts';
 import { approvePrivately } from './utils/privateApproval.ts';
 import { intentRef, positionKey, tradeRef } from './chain/positionRef.ts';
 import { decodeReceipt } from './utils/receiptDecoder.ts';
