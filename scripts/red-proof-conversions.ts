@@ -425,9 +425,15 @@ const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): Mutan
     ...row,
 });
 const CLI_ENTRY_MUTANTS: MutantRow[] = [
-    ...(['./config', './utils/db', './bot'] as const).map((spec) =>
+    ...(
+        [
+            ['config', './config'],
+            ['db', './infra/db/index'],
+            ['bot', './bot'],
+        ] as const
+    ).map(([short, spec]) =>
         entryRow({
-            name: `main-imports-${spec.split('/').pop()}`,
+            name: `main-imports-${short}`,
             file: 'src/main.ts',
             edits: [{ find: MAIN_LOCK_IMPORT, replace: `${MAIN_LOCK_IMPORT}\nimport '${spec}.ts';` }],
             reach: 'child',

@@ -583,7 +583,7 @@ describe('AC-37 standing source-text gate (CHAR-06)', () => {
                     "fs.readFile(path.join(ROOT, 'scripts', 'pause.ts'), () => undefined);\nvoid fs.promises.readFile('src/config.ts', 'utf8');\n",
                 'fail-create-source-file.test.ts': "ts.createSourceFile(path.join(ROOT, 'src', 'main.ts'), '', ts.ScriptTarget.Latest);\n",
                 'fail-create-program.test.ts':
-                    "ts.createProgram([path.join(ROOT, 'src/utils/db.ts')], {});\nts.createProgram({ rootNames: ['scripts/preflight.ts'], options: {} });\n",
+                    "ts.createProgram([path.join(ROOT, 'src/infra/db/index.ts')], {});\nts.createProgram({ rootNames: ['scripts/preflight.ts'], options: {} });\n",
                 'fail-helper-and-loop.js':
                     "function read(rel) { return fs.readFileSync(path.join(ROOT, rel), 'utf8'); }\nread('src/bot.ts');\nconst SITES = ['scripts/resume.ts'];\nfor (const site of SITES) fs.readFileSync(path.join(ROOT, site));\n",
                 // Pass: a directory walk, a temp-rooted read, files outside src/ and scripts/.

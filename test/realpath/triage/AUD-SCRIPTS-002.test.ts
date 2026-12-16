@@ -169,7 +169,7 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
             const head = [
                 "import { Contract, JsonRpcProvider, Wallet } from 'ethers';",
                 "import { acquireProcessLock, defaultLockDir, tryAcquireThenRelease } from '../src/infra/processLock';",
-                "import { getPauseState } from '../src/utils/db';",
+                "import { getPauseState } from '../src/infra/db/index';",
                 "import { signFor } from '../src/signer';",
                 "const provider = new JsonRpcProvider('http://127.0.0.1:1');",
                 "const wallet = new Wallet('0x' + '11'.repeat(32), provider);",
