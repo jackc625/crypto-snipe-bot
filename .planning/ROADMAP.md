@@ -583,41 +583,112 @@ Plans:
 **Plans:** 35 plans (gate waves W1-W4 plus close; frontmatter waves 1-34)
 
 Plans:
+**Wave 1**
 - [ ] 27-01-PLAN.md — rulings on record: cards OD-12, OD-80 (poll overlap), OD-63 decided; SPEC notes; `--phase 27` closure records
 - [ ] 27-02-PLAN.md — size counter (400/120), dependency-cruiser wrapper, Phase 27 wave gate, invariant-test baseline
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 27-03-PLAN.md — restructure commit judge (pure move, split, break-up await count) and the move codemod
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 27-04-PLAN.md — placement, split map and dependency matrix; D-10 operator checkpoint before the first move
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 27-05-PLAN.md — infra moves (logger, notifier, broadcast, helpers, singleton guards, lock modules, db, provider)
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 27-06-PLAN.md — config, chain, safety, risk, submission and exit-budget moves
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 27-07-PLAN.md — foundation splits A: database, env specs, legacy config, chain registry
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 27-08-PLAN.md — foundation splits B: nonce authority, settlement, reconciliation, MEV modules, bytecode scan, provider, preflight → risk
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 27-09-PLAN.md — W1 gate
+
+**Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 27-10-PLAN.md — exit engine dissolved into exit/ behind its barrel
+
+**Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 27-11-PLAN.md — anti-rug detector split; preflight → ops/preflight; detection moves
+
+**Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 27-12-PLAN.md — bot.ts dissolution A: liquidity, buy pipelines, intents, DEX listeners
+
+**Wave 12** *(blocked on Wave 11 completion)*
 - [ ] 27-13-PLAN.md — bot.ts dissolution B and the entry point: src/app/main.ts, directEntry deleted (D-20), start references (AC-20)
+
+**Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 27-14-PLAN.md — domain-layout test, dependency rules blocking in CI with failing fixtures, census signer set, W2 gate
+
+**Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 27-15-PLAN.md — config schema on zod 4.6.7 with today's values and refusal text
+
+**Wave 15** *(blocked on Wave 14 completion)*
 - [ ] 27-16-PLAN.md — process.env only in src/config/, scripts through config, env ban, env-recording generator on the schema
+
+**Wave 16** *(blocked on Wave 15 completion)*
 - [ ] 27-17-PLAN.md — OD-63 behavior commits: ETH_RPC_URL with ALCHEMY_URL alias, schema validation, legacy CONFIG removed, .env.example sync
+
+**Wave 17** *(blocked on Wave 16 completion)*
 - [ ] 27-18-PLAN.md — init seam I: init errors, shared test setup and initForTest (D-09, D-14), logger and database inits
+
+**Wave 18** *(blocked on Wave 17 completion)*
 - [ ] 27-19-PLAN.md — init seam II: config/.env init, exit, risk and api inits, init order, import side-effect test
+
+**Wave 19** *(blocked on Wave 18 completion)*
 - [ ] 27-20-PLAN.md — disposables registry owns every timer; shutdown order with the named backstop; timer ban
+
+**Wave 20** *(blocked on Wave 19 completion)*
 - [ ] 27-21-PLAN.md — four poll loops guarded (OD-80) with bounded awaits; AC-36 ban; dashboard broadcast fix (AUD-API-012)
+
+**Wave 21** *(blocked on Wave 20 completion)*
 - [ ] 27-22-PLAN.md — W3 gate
+
+**Wave 22** *(blocked on Wave 21 completion)*
 - [ ] 27-23-PLAN.md — lock tokens (D-03); money-path list with coverage; AC-15 operator checkpoint
+
+**Wave 23** *(blocked on Wave 22 completion)*
 - [ ] 27-24-PLAN.md — real-path pins for every reachable money-path branch (AC-16)
+
+**Wave 24** *(blocked on Wave 23 completion)*
 - [ ] 27-25-PLAN.md — non-money break-ups (migrateSchemaSteps, buildChainRegistry, chainRoutes, tradeRoutes, createHttpPoller, bootFromResume)
+
+**Wave 25** *(blocked on Wave 24 completion)*
 - [ ] 27-26-PLAN.md — ChainWsOwner decomposition and the four gray-zone functions
+
+**Wave 26** *(blocked on Wave 25 completion)*
 - [ ] 27-27-PLAN.md — settleUnderLock and submitWithReconciliation break-ups
+
+**Wave 27** *(blocked on Wave 26 completion)*
 - [ ] 27-28-PLAN.md — MEV strategy break-ups (Flashbots, passthrough, Bloxroute)
+
+**Wave 28** *(blocked on Wave 27 completion)*
 - [ ] 27-29-PLAN.md — fullSellLocked break-up
+
+**Wave 29** *(blocked on Wave 28 completion)*
 - [ ] 27-30-PLAN.md — executePartialSell and the two public-fallback sells
+
+**Wave 30** *(blocked on Wave 29 completion)*
 - [ ] 27-31-PLAN.md — decideExitAttempt, recordAttemptFromChain, pollExitStrategy
+
+**Wave 31** *(blocked on Wave 30 completion)*
 - [ ] 27-32-PLAN.md — deliberate buy (public leg in its own module), snipe handlers, decideIntent
+
+**Wave 32** *(blocked on Wave 31 completion)*
 - [ ] 27-33-PLAN.md — size gates blocking in CI; W4 gate
+
+**Wave 33** *(blocked on Wave 32 completion)*
 - [ ] 27-34-PLAN.md — D-13 findings batch, operator rulings, fixes and the W4R re-run
+
+**Wave 34** *(blocked on Wave 33 completion)*
 - [ ] 27-35-PLAN.md — operator fork run on the final code (AC-50); validation sign-off
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- A source file emptied by a split is deleted in the same commit (AC-8)
+- Each commit adds or removes no await apart from awaiting an extracted helper and keeps every signing call inside the same withNonceLock scope (AC-18, D-04, D-NONCE-AUTHORITY-ALL)
 
 ### Phase 28: Lint-Zero & Real-Path Test Quality
 **Goal**: The codebase is clean under `strictTypeChecked`, with zero errors, zero warnings, and zero inline disables in `src/`. No floating or misused promises remain, contract results are typed, and lint and format are enforced at commit time. The test suite proves money paths on the real mechanism: mechanism mocks are banned, property tests and a mutation baseline exist, and money-path coverage floors are measured on the rewritten suite.
