@@ -47,7 +47,7 @@ async function main(): Promise<void> {
     const bound = setTimeout(() => fail(9, `no boot outcome within ${OUTCOME_BOUND_MS} ms`), OUTCOME_BOUND_MS);
     void bound;
 
-    const dbm = await import('../../../../src/utils/db.ts');
+    const dbm = await import('../../../../src/infra/db/index.ts');
     if (path.resolve(dbm.getDbFilePath()) !== path.resolve(dbPath)) fail(2, `src/utils/db opened ${dbm.getDbFilePath()}, not ${dbPath}`);
     dbm.insertTrade.run({
         token: '0x00000000000000000000000000000000000d0015',

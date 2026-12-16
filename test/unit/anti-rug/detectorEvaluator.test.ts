@@ -125,7 +125,7 @@ vi.mock('../../../src/anti-rug/exitTrigger.ts', () => ({
 // once the singleton is created). Stubbed as no-ops because this evaluator
 // test verifies the multi-signal AND chain + grace-window state, not db
 // persistence.
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     upsertChainState: { run: vi.fn() },
     getChainState: { get: vi.fn().mockReturnValue(undefined) },
     setAntirugDryRunStarted: { run: vi.fn() },

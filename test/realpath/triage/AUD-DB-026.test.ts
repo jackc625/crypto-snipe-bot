@@ -133,7 +133,7 @@ describe('AUD-DB-026: npm run preflight writes the live database', () => {
             actual: seen,
         });
         // The database module is never loaded on this path, and the step passed with nothing pending.
-        expect(loaded.filter((f) => f === 'src/utils/db.ts')).toEqual([]);
+        expect(loaded.filter((f) => f === 'src/infra/db/index.ts')).toEqual([]);
         expect(loaded).toContain('src/preflight.ts');
         expect(results.find((r) => r.check === 'db-schema')).toEqual({ check: 'db-schema', passed: true, reason: null, note: null });
     });
@@ -153,6 +153,6 @@ describe('AUD-DB-026: npm run preflight writes the live database', () => {
             `schema upgrade pending: 4 → ${CURRENT_SCHEMA_VERSION}; run npm run db:upgrade (it takes a fresh backup first) before starting the bot`,
         );
         expect(seen).toEqual({ committedWrite: false, databaseBytesChanged: false, walFrames: 0 });
-        expect(loaded.filter((f) => f === 'src/utils/db.ts')).toEqual([]);
+        expect(loaded.filter((f) => f === 'src/infra/db/index.ts')).toEqual([]);
     });
 });

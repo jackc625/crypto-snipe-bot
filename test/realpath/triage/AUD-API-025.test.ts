@@ -33,7 +33,7 @@ describe('AUD-API-025: the 24h P&L card counts the open positions bought today a
         async (ctx) => {
             const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
             const pos = await heldPosition(sc);
-            const db = await import('../../../src/utils/db.ts');
+            const db = await import('../../../src/infra/db/index.ts');
             const own = db.getPnL().find((t) => t.buy_id === pos.tradeId);
             // Setup facts: the position is open, unsold, bought now; its realized P&L is minus its cost and buy gas.
             expect(own?.buy_status).toBe('pending');

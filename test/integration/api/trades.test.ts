@@ -7,11 +7,11 @@ import express from 'express';
 import { tradeRoutes } from '../../../src/api/routes/trades.ts';
 
 // Mock db module
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getPnL: vi.fn(),
 }));
 
-import { getPnL } from '../../../src/utils/db.ts';
+import { getPnL } from '../../../src/infra/db/index.ts';
 
 // Helper to make requests against the route
 function createTestApp() {

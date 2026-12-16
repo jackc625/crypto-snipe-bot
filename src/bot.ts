@@ -73,8 +73,8 @@ import {
     getIntentPoolForTrade,
     UNRESOLVED_INTENT_STATES,
     closeDb,
-} from './utils/db.ts';
-import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from './utils/db.ts';
+} from './infra/db/index.ts';
+import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from './infra/db/index.ts';
 import type { BroadcastHandle, FinalityHandler, SignedAttempt } from './utils/mevStrategies/types.ts';
 import { BuyGasAboveMaxError } from './utils/mevStrategies/types.ts';
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context

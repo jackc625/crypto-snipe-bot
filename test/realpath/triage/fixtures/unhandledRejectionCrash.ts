@@ -122,7 +122,7 @@ async function main(): Promise<void> {
     await import('../../../../src/main.ts');
     const bot = await import('../../../../src/bot.ts');
     const reg = await import('../../../../src/chainRegistry.ts');
-    const dbm = await import('../../../../src/utils/db.ts');
+    const dbm = await import('../../../../src/infra/db/index.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
@@ -213,7 +213,7 @@ async function mainV2(mode: Mode): Promise<void> {
     await import('../../../../src/main.ts');
     const bot = await import('../../../../src/bot.ts');
     const reg = await import('../../../../src/chainRegistry.ts');
-    const dbm = await import('../../../../src/utils/db.ts');
+    const dbm = await import('../../../../src/infra/db/index.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');

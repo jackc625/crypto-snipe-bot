@@ -286,7 +286,7 @@ function bootChain() {
 function uninstallBootMocks(): void {
     vi.doUnmock('../../../src/preflight.ts');
     vi.doUnmock('../../../src/chainRegistry.ts');
-    vi.doUnmock('../../../src/utils/db.ts');
+    vi.doUnmock('../../../src/infra/db/index.ts');
     vi.doUnmock('../../../src/anti-rug/detector.ts');
     vi.doUnmock('../../../src/anti-rug/allowlist.ts');
     vi.doUnmock('../../../src/api/server.ts');
@@ -326,7 +326,7 @@ function installBootMocks(): void {
             }),
         };
     });
-    vi.doMock('../../../src/utils/db.ts', () => ({
+    vi.doMock('../../../src/infra/db/index.ts', () => ({
         listChainStops: { all: () => [] },
         insertChainStop: { run: () => ({ changes: 1 }) },
         deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop

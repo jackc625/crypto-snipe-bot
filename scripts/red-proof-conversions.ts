@@ -251,7 +251,7 @@ export const WIRING_MUTANTS: WiringMutantRow[] = [
     // The getResumeAntiRugTrades statement keeps positions that have no baseline row.
     {
         name: 'resume-query-includes-unbaselined',
-        file: 'src/utils/db.ts',
+        file: 'src/infra/db/index.ts',
         edits: [{ find: 'INNER JOIN lp_baseline b', replace: 'LEFT JOIN lp_baseline b' }],
         expected: ['31'],
     },

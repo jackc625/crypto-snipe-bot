@@ -88,7 +88,7 @@ const mockUpsertChainState = mockDb.prepare(
 );
 const mockGetChainState = mockDb.prepare(`SELECT chain, last_seen_block, last_updated_ts, antirug_dry_run_started FROM chain_state WHERE chain = ?`);
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     db: mockDb,
     setAntirugDryRunStarted: mockSetAntirugDryRunStarted,
     getAntirugDryRunStarted: mockGetAntirugDryRunStarted,

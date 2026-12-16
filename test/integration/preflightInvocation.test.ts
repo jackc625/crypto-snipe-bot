@@ -65,7 +65,7 @@ vi.doMock('../../src/chainRegistry.ts', async () => {
     };
 });
 
-vi.doMock('../../src/utils/db.ts', () => {
+vi.doMock('../../src/infra/db/index.ts', () => {
     const stmt = { run: dbStmtRunMock, get: dbStmtGetMock, all: dbStmtAllMock };
     dbPrepareMock.mockReturnValue(stmt);
     return {

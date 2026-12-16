@@ -33,7 +33,7 @@ vi.mock('../../../src/infra/notifier.ts', () => ({
 
 // DB mock for getAntirugDryRunStarted prepared statement.
 const dryRunGet = vi.fn();
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getAntirugDryRunStarted: { get: dryRunGet },
     db: { prepare: vi.fn(() => ({ all: vi.fn(() => []), get: vi.fn(), run: vi.fn() })) },
 }));

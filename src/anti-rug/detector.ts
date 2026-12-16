@@ -94,7 +94,7 @@ import { sendCtxAlert } from '../infra/notifier.ts';
 import { broadcast } from '../infra/broadcast.ts';
 import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../utils/provider.ts';
 import { setAntiRugHealthSource, type AntiRugHealthState } from './health.ts';
-import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../utils/db.ts';
+import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../infra/db/index.ts';
 import { chunkRanges, getLogsChunked } from '../infra/logRange.ts';
 import { withinRpcTimeout } from '../infra/boundedRequest.ts';
 import { EPOCH } from '../infra/epoch.ts';

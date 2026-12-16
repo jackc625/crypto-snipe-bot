@@ -19,7 +19,7 @@ let testDb: Database.Database;
 const mockGetOpenPositionCount = { get: vi.fn() };
 const mockPositionsForRisk = vi.fn();
 
-vi.mock('../../src/utils/db.ts', () => ({
+vi.mock('../../src/infra/db/index.ts', () => ({
     getOpenPositionCount: mockGetOpenPositionCount,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): canSnipe also counts unresolved buy intents (none here).
     selectUnresolvedIntents: { all: () => [] },

@@ -59,7 +59,7 @@ const upsertRun = vi.fn();
 const getGet = vi.fn();
 const deleteRun = vi.fn();
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     upsertLpBaseline: { run: upsertRun },
     getLpBaseline: { get: getGet },
     deleteLpBaseline: { run: deleteRun },

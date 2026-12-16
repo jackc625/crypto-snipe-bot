@@ -25,7 +25,7 @@ describe('Sell lock mutex (exitManager)', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -156,7 +156,7 @@ describe('Exit trigger correctness', () => {
     });
 
     async function importExitEngine() {
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -410,7 +410,7 @@ describe('Connection failure in exit monitor', () => {
     });
 
     it('queryPrice returns null on ECONNRESET error (does not crash)', async () => {
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -518,7 +518,7 @@ describe('Connection failure in exit monitor', () => {
     });
 
     it('stale price data recovery: null cycles followed by valid price', async () => {
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -630,7 +630,7 @@ describe('Connection failure in exit monitor', () => {
     });
 
     it('multiple consecutive connection failures do not corrupt exit state', async () => {
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -764,7 +764,7 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
                 }),
             },
         }));
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop

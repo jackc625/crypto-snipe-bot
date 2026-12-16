@@ -27,7 +27,7 @@
 
 import { EPOCH } from './infra/epoch.ts';
 import { registerSingleton } from './infra/singleton.ts';
-import { deleteChainStop, insertChainStop, listChainStops } from './utils/db.ts';
+import { deleteChainStop, insertChainStop, listChainStops } from './infra/db/index.ts';
 import { logger } from './infra/logger.ts';
 
 registerSingleton('chainStop', import.meta.filename, EPOCH);

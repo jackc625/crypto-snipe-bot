@@ -138,7 +138,7 @@ vi.doMock('../../src/exitEngine.ts', () => ({
     resumeExitMonitor: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.doMock('../../src/utils/db.ts', () => {
+vi.doMock('../../src/infra/db/index.ts', () => {
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
     return {
         listChainStops: { all: () => [] },

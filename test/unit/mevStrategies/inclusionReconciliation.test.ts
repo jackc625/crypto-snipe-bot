@@ -1140,7 +1140,7 @@ function installBotMocks(): void {
         loadLpBaseline: noop,
         clearLpBaseline: noop,
     }));
-    vi.doMock('../../../src/utils/db.ts', () => ({
+    vi.doMock('../../../src/infra/db/index.ts', () => ({
         listChainStops: { all: () => [] },
         insertChainStop: { run: () => ({ changes: 1 }) },
         deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -1273,7 +1273,7 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/anti-rug/registry.ts');
     vi.doUnmock('../../../src/anti-rug/allowlist.ts');
     vi.doUnmock('../../../src/anti-rug/lpBaseline.ts');
-    vi.doUnmock('../../../src/utils/db.ts');
+    vi.doUnmock('../../../src/infra/db/index.ts');
     vi.doUnmock('../../../src/utils/tokenSafety.ts');
     vi.doUnmock('../../../src/utils/honeypot/index.ts');
     vi.doUnmock('../../../src/utils/honeypot/bytecodeScan.ts');

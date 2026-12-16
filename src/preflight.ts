@@ -644,7 +644,7 @@ export async function checkAntiRugLiveGate(
     try {
         row =
             dryRunStarted ??
-            ((await import('./utils/db.ts')).getAntirugDryRunStarted.get(chain.name) as { antirug_dry_run_started?: number | null } | undefined);
+            ((await import('./infra/db/index.ts')).getAntirugDryRunStarted.get(chain.name) as { antirug_dry_run_started?: number | null } | undefined);
     } catch (err) {
         return {
             chain: chain.name,
@@ -846,7 +846,7 @@ export async function checkStaleData(
     // of re-preparing on every call. Any SQL syntax error now surfaces at
     // require-time rather than first invocation, matching the pattern used by
     // every other prepared statement in the codebase.
-    const rows = (staleRows ?? (await import('./utils/db.ts')).getStaleTradesQuery.all(nowSec - warnSec)) as Array<{
+    const rows = (staleRows ?? (await import('./infra/db/index.ts')).getStaleTradesQuery.all(nowSec - warnSec)) as Array<{
         id: number;
         token: string;
         chain: string;

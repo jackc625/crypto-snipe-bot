@@ -191,7 +191,7 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
             // DB (data/bot.db or DB_PATH override). We only test that the 5 names exist
             // as exports — actual SQL semantics are covered against in-memory DBs below
             // because the production singleton is bound to a single DB instance.
-            const dbModule = await import('../../../src/utils/db.ts');
+            const dbModule = await import('../../../src/infra/db/index.ts');
             expect(dbModule.upsertLpBaseline).toBeDefined();
             expect(dbModule.getLpBaseline).toBeDefined();
             expect(dbModule.deleteLpBaseline).toBeDefined();
@@ -205,7 +205,7 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
             // Tightening to `=== N` would break each time a future plan lands a new
             // migration step. Per-migration version asserts live in their own
             // *Migration.test.ts file (e.g., pauseStateMigration.test.ts asserts v6).
-            const dbModule = await import('../../../src/utils/db.ts');
+            const dbModule = await import('../../../src/infra/db/index.ts');
             const version = dbModule.db.pragma('user_version', { simple: true }) as number;
             expect(version).toBeGreaterThanOrEqual(5);
         });

@@ -71,7 +71,7 @@ import type { TriggerEvent } from './types.ts';
 import { logger } from '../infra/logger.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { broadcast } from '../infra/broadcast.ts';
-import { recordBreakerReset, recordBreakerTrip, selectTrippedBreakers, updateBreakerTripEvents } from '../utils/db.ts';
+import { recordBreakerReset, recordBreakerTrip, selectTrippedBreakers, updateBreakerTripEvents } from '../infra/db/index.ts';
 
 const log = logger.child({ module: 'antiRug:cb' });
 

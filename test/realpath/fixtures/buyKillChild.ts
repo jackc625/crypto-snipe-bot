@@ -216,7 +216,7 @@ async function main(): Promise<void> {
     await installThirdPartySeams(thirdParty);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../src/utils/db.ts');
+    const db = await import('../../../src/infra/db/index.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
     if (mode === 'drain') await import('../../../src/main.ts');
     const bot = await import('../../../src/bot.ts');

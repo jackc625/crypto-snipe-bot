@@ -52,7 +52,7 @@
 import { Contract } from 'ethers';
 import type { ChainContext, DexConfig } from '../chainRegistry.ts';
 import { PAIR_ABI, V3_POOL_ABI } from '../infra/abis.ts';
-import { upsertLpBaseline, getLpBaseline, deleteLpBaseline } from '../utils/db.ts';
+import { upsertLpBaseline, getLpBaseline, deleteLpBaseline } from '../infra/db/index.ts';
 import type { LpBaselineRow } from './types.ts';
 import { logger } from '../infra/logger.ts';
 

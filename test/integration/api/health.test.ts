@@ -5,7 +5,7 @@ import express from 'express';
 import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures.ts';
 
 // Mock db module to avoid SQLite initialization in tests
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getOpenPositionCount: { get: () => ({ count: 3 }) },
     getTotalExposure: { get: () => ({ total: 0.15 }) },
     getPnL: () => [{ realized_pnl: 0.05 }, { realized_pnl: -0.02 }],

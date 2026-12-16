@@ -35,7 +35,7 @@ async function run(): Promise<void> {
     if (mode === 'import') {
         let opened: string;
         try {
-            const m = await import('../../../../src/utils/db.ts');
+            const m = await import('../../../../src/infra/db/index.ts');
             // getDbFilePath is a string the module computed at load: no SQL runs here.
             opened = m.getDbFilePath();
         } catch (err) {

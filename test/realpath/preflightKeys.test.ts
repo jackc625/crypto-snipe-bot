@@ -169,7 +169,7 @@ describe('AC-61: preflight names every missing, invalid and stale setting (R10)'
                 f === 'src/infra/notifier.ts' ||
                 f === 'src/preflight.ts' ||
                 f === 'src/config.ts' ||
-                f === 'src/utils/db.ts';
+                f === 'src/infra/db/index.ts';
             expect(r.loaded.filter(forbidden)).toEqual([]);
             // The record covers the run: the settings stage itself was loaded.
             expect(r.loaded).toContain('src/utils/envNumber.ts');

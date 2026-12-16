@@ -34,7 +34,7 @@ vi.mock('../../../src/infra/notifier.ts', () => ({
 
 // DB mock — `db.prepare('...').all(?)` returns scripted rows per test.
 const dbAllMock = vi.fn();
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     db: {
         prepare: vi.fn(() => ({
             all: dbAllMock,

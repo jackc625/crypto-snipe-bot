@@ -75,7 +75,7 @@ describe('npm run db:init (D-08)', () => {
         const refDir = tempDir();
         process.env.DB_PATH = path.join(refDir, 'ref.db');
         vi.resetModules();
-        const mod = await import('../../src/utils/db.ts');
+        const mod = await import('../../src/infra/db/index.ts');
         const refSql = schemaSql(mod.db);
         mod.closeDb();
 

@@ -73,7 +73,7 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
     say(`KEY_WALLET ${new Wallet(privateKey).address}`);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../../src/utils/db.ts');
+    const db = await import('../../../../src/infra/db/index.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
     const bot = await import('../../../../src/bot.ts');
     const reg = await import('../../../../src/chainRegistry.ts');

@@ -159,7 +159,7 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
                 'export function acquireProcessLock(lockDir: string, address: string): { lockFile: string } { return { lockFile: lockDir + address }; }',
                 'export function tryAcquireThenRelease(lockDir: string, address: string): { held: boolean } { return { held: lockDir === address }; }',
             ]);
-            put('src/utils/db.ts', ['export const getPauseState = { get(): { paused: number } { return { paused: 0 }; } };']);
+            put('src/infra/db/index.ts', ['export const getPauseState = { get(): { paused: number } { return { paused: 0 }; } };']);
             put('src/signer.ts', [
                 "import { Wallet } from 'ethers';",
                 'export async function signFor(w: Wallet): Promise<void> {',

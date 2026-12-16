@@ -36,7 +36,7 @@ import { knownBug } from './harness/knownBug.ts';
 import { fixedBug } from './harness/fixedBug.ts';
 import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type Scenario } from './harness/world.ts';
 import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position.ts';
-import type { ExitStateParams } from '../../src/utils/db.ts';
+import type { ExitStateParams } from '../../src/infra/db/index.ts';
 import { logger } from '../../src/infra/logger.ts';
 import { sendTelegramAlert } from '../../src/infra/notifier.ts';
 

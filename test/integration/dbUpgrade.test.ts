@@ -241,7 +241,7 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
                 expect(probeExistingDb(c.dbFile).userVersion).toBe(CURRENT_SCHEMA_VERSION);
                 expect(u.loaded).toContain('scripts/db-upgrade.ts');
                 expect(u.loaded).toContain('src/utils/dbSchema.ts');
-                expect(u.loaded.filter((f) => f === 'src/utils/db.ts')).toEqual([]);
+                expect(u.loaded.filter((f) => f === 'src/infra/db/index.ts')).toEqual([]);
                 const boot = bootOpen(c);
                 expect(boot).toContain(`OPENED ${c.dbFile} v${CURRENT_SCHEMA_VERSION}`);
                 expect(boot).not.toContain('DB_REFUSED');

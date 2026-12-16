@@ -218,7 +218,7 @@ export async function stepFor(virtualMs: number, stepMs = 10): Promise<void> {
 
 type BotModule = typeof import('../../../src/bot.ts');
 type ChainRegistryModule = typeof import('../../../src/chainRegistry.ts');
-type DbModule = typeof import('../../../src/utils/db.ts');
+type DbModule = typeof import('../../../src/infra/db/index.ts');
 type ExitEngineModule = typeof import('../../../src/exitEngine.ts');
 type DetectorModule = typeof import('../../../src/anti-rug/detector.ts');
 type RegistryModule = typeof import('../../../src/anti-rug/registry.ts');
@@ -366,7 +366,7 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     currentGraph = null;
     vi.resetModules();
     process.env.DB_PATH = file ?? ':memory:';
-    const dbModule = await import('../../../src/utils/db.ts');
+    const dbModule = await import('../../../src/infra/db/index.ts');
     if (file !== null && comparable(realPathOf(dbModule.getDbFilePath())) !== comparable(realPathOf(file))) {
         dbModule.closeDb();
         throw new Error(`loadGraph: the graph opened ${dbModule.getDbFilePath()}, not the requested ${file}`);

@@ -47,7 +47,7 @@ async function main(): Promise<void> {
     if (!fs.existsSync(dbPath)) fail(2, `DB_PATH does not exist: ${JSON.stringify(dbPath)}`);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../src/utils/db.ts');
+    const db = await import('../../../src/infra/db/index.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
     const bot = await import('../../../src/bot.ts');
     const reg = await import('../../../src/chainRegistry.ts');

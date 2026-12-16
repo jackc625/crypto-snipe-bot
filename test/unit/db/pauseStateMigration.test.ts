@@ -215,7 +215,7 @@ function buildV5SeededDb(): Database.Database {
 describe('Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_started migration', () => {
     describe('production module integration', () => {
         it('production src/utils/db.ts exports the 5 new prepared statements', async () => {
-            const dbModule = await import('../../../src/utils/db.ts');
+            const dbModule = await import('../../../src/infra/db/index.ts');
             expect(dbModule.getPauseState).toBeDefined();
             expect(dbModule.setPauseState).toBeDefined();
             expect(dbModule.clearPauseState).toBeDefined();
@@ -232,7 +232,7 @@ describe('Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_
             // `migration mechanics` block (applyV6Migration against an isolated
             // in-memory v5-seeded DB). This mirrors the floor-assert precedent in
             // lpBaselineMigration.test.ts ('reports >= 5 after module load').
-            const dbModule = await import('../../../src/utils/db.ts');
+            const dbModule = await import('../../../src/infra/db/index.ts');
             const version = dbModule.db.pragma('user_version', { simple: true }) as number;
             expect(version).toBeGreaterThanOrEqual(6);
         });

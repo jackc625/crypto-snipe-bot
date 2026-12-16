@@ -13,7 +13,7 @@ const mockExecuteFullSell = vi.fn();
 const mockSetPauseRun = vi.fn();
 
 // Mock db module -- must be before import
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     db: {
         prepare: (sql: string) => {
             if (sql.includes('WHERE id = ?')) {

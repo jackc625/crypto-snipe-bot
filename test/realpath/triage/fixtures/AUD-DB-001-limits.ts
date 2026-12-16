@@ -36,7 +36,7 @@ export type RiskRuleReason = (typeof RISK_RULE_REASONS)[number];
 
 async function closeLeakedConnection(): Promise<void> {
     try {
-        const m = await import('../../../../src/utils/db.ts');
+        const m = await import('../../../../src/infra/db/index.ts');
         if (m.db.open) m.closeDb();
     } catch {
         // The database module itself did not load, so it opened nothing.

@@ -134,7 +134,7 @@ async function main(): Promise<void> {
     const bot = await import('../../../src/bot.ts');
     const broadcaster = await import('../../../src/infra/broadcast.ts');
     const exitManager = await import('../../../src/infra/concurrency/exitManager.ts');
-    const dbm = await import('../../../src/utils/db.ts');
+    const dbm = await import('../../../src/infra/db/index.ts');
     const providers = await import('../../../src/utils/provider.ts');
     // src/config.ts validated the Telegram client keys at import (the test env's sentinels); the
     // listener reads them when the boot starts it, so blanking them now takes its not-configured

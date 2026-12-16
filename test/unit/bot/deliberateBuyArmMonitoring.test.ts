@@ -77,7 +77,7 @@ const recordSnipeMock = vi.fn();
 // The just-inserted buy row's tradeId: the id the trades insert returns (plan 24-10 Task 5, AUD-BUY-020).
 const RESOLVED_TRADE_ID = 4242;
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },

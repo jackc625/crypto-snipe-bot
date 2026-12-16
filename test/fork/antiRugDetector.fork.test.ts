@@ -101,7 +101,7 @@ vi.mock('../../src/exitEngine.ts', () => ({
     executeFullSell: executeFullSellMock,
 }));
 
-vi.mock('../../src/utils/db.ts', () => ({
+vi.mock('../../src/infra/db/index.ts', () => ({
     upsertChainState: { run: vi.fn() },
     getChainState: { get: vi.fn().mockReturnValue(undefined) },
     upsertLpBaseline: { run: vi.fn() },

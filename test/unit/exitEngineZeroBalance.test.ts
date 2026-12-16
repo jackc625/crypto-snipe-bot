@@ -29,7 +29,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         // the symbol need only exist; default it to a landed result for safety.
         const escalatePrivateSellMock = vi.fn().mockResolvedValue({ landed: true, txHash: '0xhash' });
 
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -241,7 +241,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         // inclusion ladder. The private leg LANDS → the on-chain sell happened.
         const escalatePrivateSellMock = vi.fn().mockResolvedValue({ landed: true, txHash: '0xhash' });
 
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop

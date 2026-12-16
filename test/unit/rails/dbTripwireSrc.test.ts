@@ -87,7 +87,7 @@ async function importDbExpectRefused(dbPath: string): Promise<void> {
     requireLive();
     process.env.DB_PATH = dbPath;
     vi.resetModules();
-    await expect(import('../../../src/utils/db.ts')).rejects.toMatchObject({ code: 'RAIL_DB_TRIPWIRE_SRC' });
+    await expect(import('../../../src/infra/db/index.ts')).rejects.toMatchObject({ code: 'RAIL_DB_TRIPWIRE_SRC' });
 }
 
 describe('src tripwire on the live data folder (fires before the setup layer)', () => {
@@ -115,7 +115,7 @@ describe('unset or empty DB_PATH under Vitest', () => {
     async function importAndCheckTemp(): Promise<void> {
         requireLive();
         vi.resetModules();
-        const mod = await import('../../../src/utils/db.ts');
+        const mod = await import('../../../src/infra/db/index.ts');
         try {
             const p = mod.getDbFilePath();
             const tmp = fs.realpathSync.native(os.tmpdir()).toLowerCase();

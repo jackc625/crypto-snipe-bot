@@ -81,12 +81,12 @@ describe('AC-02 real-path mock-list gate', () => {
     });
 
     it('a vi.mock of src/utils/db is refused, naming the file, line, call and the module it reached (the AC-02 demonstration)', () => {
-        const db = posix(path.join(REPO_ROOT, 'src', 'utils', 'db'));
+        const db = posix(path.join(REPO_ROOT, 'src', 'infra', 'db', 'index'));
         const [v, ...rest] = checkSource(`import { vi } from 'vitest';\n\nvi.mock('${db}', () => ({ db: {} }));\n`);
         expect(rest).toEqual([]);
         expect(v).toMatchObject({ line: 3, kind: 'forbidden-mock' });
         expect(v.code.startsWith(`vi.mock('${db}'`)).toBe(true);
-        expect(v.detail).toContain('src/utils/db.ts');
+        expect(v.detail).toContain('src/infra/db/index.ts');
         expect(v.detail).toContain('not on the AC-02 list');
     });
 
@@ -135,7 +135,7 @@ describe('AC-02 real-path mock-list gate', () => {
     // Phase 23 review WR-26: real-path tests run code from outside test/realpath (helpers, rails,
     // setup files), and vitest.config.ts can swap a bot module with no vi call at all.
     describe('WR-26: modules a real-path test reaches, and the realpath project config', () => {
-        const db = posix(path.join(REPO_ROOT, 'src', 'utils', 'db'));
+        const db = posix(path.join(REPO_ROOT, 'src', 'infra', 'db', 'index'));
         const quietRun = (argv: string[]): { code: number; lines: string[] } => {
             const lines: string[] = [];
             const code = run(argv, { out: (l) => lines.push(l), err: (l) => lines.push(l) });

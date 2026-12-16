@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // Mock db module
-vi.mock('../../src/utils/db.ts', () => ({
+vi.mock('../../src/infra/db/index.ts', () => ({
     getPnL: vi.fn(),
     getExitState: { get: vi.fn() },
 }));
@@ -20,7 +20,7 @@ vi.mock('../../src/exitEngine.ts', () => ({
 }));
 
 import { buildPositionsWithLivePrices } from '../../src/api/helpers/positions.ts';
-import { getPnL, getExitState } from '../../src/utils/db.ts';
+import { getPnL, getExitState } from '../../src/infra/db/index.ts';
 import { queryPrice } from '../../src/exitEngine.ts';
 import type { ChainContext } from '../../src/chainRegistry.ts';
 import { createMockBscMultiDexContext, createMockChainConfig } from '../fixtures/api.fixtures.ts';

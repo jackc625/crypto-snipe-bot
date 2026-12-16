@@ -63,7 +63,7 @@ vi.mock('../../../src/infra/notifier.ts', () => ({
 }));
 
 // DB mocks — preflight imports getAntirugDryRunStarted + getStaleTradesQuery.
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getAntirugDryRunStarted: { get: vi.fn(() => undefined) },
     getStaleTradesQuery: { all: vi.fn(() => []) },
     db: {},

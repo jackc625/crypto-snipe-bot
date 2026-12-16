@@ -165,7 +165,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
         exitEngine = await import('../../src/exitEngine.ts');
-        dbMod = await import('../../src/utils/db.ts');
+        dbMod = await import('../../src/infra/db/index.ts');
         exitManager = await import('../../src/infra/concurrency/exitManager.ts');
         chainRegistry = await import('../../src/chainRegistry.ts');
         bot = await import('../../src/bot.ts');

@@ -15,7 +15,7 @@ const insertTradeRun = vi.fn();
 const updateTradeStatusRun = vi.fn();
 const deleteExitStateRun = vi.fn();
 
-vi.mock('../../src/utils/db.ts', () => ({
+vi.mock('../../src/infra/db/index.ts', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.

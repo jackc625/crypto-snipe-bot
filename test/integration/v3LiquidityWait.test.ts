@@ -55,7 +55,7 @@ vi.doMock('../../src/infra/logger.ts', () => ({
 // no DB interaction is required or desired. Other transitive db importers
 // (exitEngine, riskManager) also pick up this mock because vi.doMock
 // applies module-wide before the dynamic import resolves.
-vi.doMock('../../src/utils/db.ts', () => {
+vi.doMock('../../src/infra/db/index.ts', () => {
     // db.prepare(...) is invoked at module-load time by transitively imported
     // modules (e.g., src/riskManager.ts:48). Return a Statement-shaped stub.
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };

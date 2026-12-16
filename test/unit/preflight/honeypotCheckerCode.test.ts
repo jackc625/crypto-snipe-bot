@@ -30,7 +30,7 @@ vi.mock('../../../src/infra/notifier.ts', () => ({
     sendChainAlert: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getAntirugDryRunStarted: { get: vi.fn(() => undefined) },
     db: {},
 }));

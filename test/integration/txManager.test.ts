@@ -51,7 +51,7 @@ vi.mock('ethers', async () => {
 // ---------------------------------------------------------------------------
 
 function setupBaseMocks() {
-    vi.doMock('../../src/utils/db.ts', () => ({ db: {} }));
+    vi.doMock('../../src/infra/db/index.ts', () => ({ db: {} }));
     vi.doMock('../../src/infra/logger.ts', () => ({
         listChainStops: { all: () => [] },
         insertChainStop: { run: () => ({ changes: 1 }) },

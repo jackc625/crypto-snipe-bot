@@ -24,14 +24,14 @@ vi.mock('../../../src/riskManager.ts', () => ({
 }));
 
 // Mock db module (the open-position count).
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getPnL: vi.fn(),
     getOpenPositionCount: { get: vi.fn() },
 }));
 
 import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../../src/riskManager.ts';
 import { parseEther } from 'ethers';
-import { getOpenPositionCount } from '../../../src/utils/db.ts';
+import { getOpenPositionCount } from '../../../src/infra/db/index.ts';
 
 // Helper to create test app with risk routes
 function createTestApp() {

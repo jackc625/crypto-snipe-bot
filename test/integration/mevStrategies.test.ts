@@ -9,7 +9,7 @@ import { STRATEGY_CHAIN, nonBinding } from '../helpers/strategyChain.ts';
 // Module mocks
 // ---------------------------------------------------------------------------
 
-vi.mock('../../src/utils/db.ts', () => ({ db: {} }));
+vi.mock('../../src/infra/db/index.ts', () => ({ db: {} }));
 
 vi.mock('../../src/infra/logger.ts', () => ({
     logger: {

@@ -67,7 +67,7 @@ vi.doMock('../../../src/utils/honeypot/bytecodeScan.ts', () => ({ isMutableToken
 vi.doMock('../../../src/utils/honeypot/sanitize.ts', () => ({ sanitizeReason: (r: string) => r }));
 vi.doMock('../../../src/infra/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: sendCtxAlertMock }));
 
-vi.doMock('../../../src/utils/db.ts', () => ({
+vi.doMock('../../../src/infra/db/index.ts', () => ({
     listChainStops: { all: () => [] },
     insertChainStop: { run: () => ({ changes: 1 }) },
     deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop

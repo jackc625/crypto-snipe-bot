@@ -7,7 +7,7 @@ import { MOCK_API_KEY } from '../../fixtures/api.fixtures.ts';
 import http from 'http';
 
 // Mock db module to avoid SQLite initialization in tests
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getOpenPositionCount: { get: () => ({ count: 0 }) },
     getTotalExposure: { get: () => ({ total: 0 }) },
     getPnL: () => [],

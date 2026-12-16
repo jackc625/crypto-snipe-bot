@@ -35,13 +35,13 @@ import { CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
 // version 0, AC-05 from the frozen version 4 fixture, AC-06 re-run with a paused row).
 // ---------------------------------------------------------------------------
 
-type RealDbModule = typeof import('../../src/utils/db.ts');
+type RealDbModule = typeof import('../../src/infra/db/index.ts');
 
 /** Load a fresh instance of the real src/utils/db bound to dbPath (the file is created and migrated). */
 async function loadRealDb(dbPath: string): Promise<RealDbModule> {
     process.env.DB_PATH = dbPath;
     vi.resetModules();
-    return vi.importActual<RealDbModule>('../../src/utils/db.ts');
+    return vi.importActual<RealDbModule>('../../src/infra/db/index.ts');
 }
 
 interface PauseRow {
@@ -196,7 +196,7 @@ const setPauseStateRunSpy = vi.fn();
 const clearPauseStateRunSpy = vi.fn();
 const broadcastSpy = vi.fn();
 
-vi.mock('../../src/utils/db.ts', () => ({
+vi.mock('../../src/infra/db/index.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },
@@ -516,7 +516,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
                 createChainContext: createChainContextSpy,
             };
         });
-        vi.doMock('../../src/utils/db.ts', () => {
+        vi.doMock('../../src/infra/db/index.ts', () => {
             const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
             return {
                 listChainStops: { all: () => [] },

@@ -43,7 +43,7 @@ async function run(): Promise<void> {
     if (mode === 'boot') {
         process.env.DB_PATH = dbPath;
         try {
-            const m = await import('../../../src/utils/db.ts');
+            const m = await import('../../../src/infra/db/index.ts');
             const version = m.db.pragma('user_version', { simple: true });
             process.stdout.write(`OPENED ${m.getDbFilePath()} v${version}\n`);
             m.closeDb();

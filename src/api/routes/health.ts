@@ -12,7 +12,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { Router } from 'express';
 import type { ChainContext } from '../../chainRegistry.ts';
-import { getOpenPositionCount } from '../../utils/db.ts';
+import { getOpenPositionCount } from '../../infra/db/index.ts';
 import { getPortfolioExposure, nativeCurrencyOf, pnlEvents } from '../../riskManager.ts';
 import { weiToEth } from '../../infra/amounts.ts';
 import { readAntiRugHealth } from '../../anti-rug/health.ts';

@@ -161,7 +161,7 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
         }));
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop

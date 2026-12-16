@@ -207,7 +207,7 @@ const prepareSpy = vi.fn().mockImplementation((_sql: string) => ({
 const resumeAntiRugAllMock = vi.fn().mockReturnValue([]);
 const resumeExitMonitorAllMock = vi.fn().mockReturnValue([]);
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },
@@ -821,7 +821,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             // The production statement itself: the real getResumeAntiRugTrades, run by the real
             // db module on its real connection (vi.importActual bypasses this file's db mock).
             // Under Vitest an unset DB_PATH opens a fresh per-worker temp file, never data/.
-            const realDb = await vi.importActual<typeof import('../../../src/utils/db.ts')>('../../../src/utils/db.ts');
+            const realDb = await vi.importActual<typeof import('../../../src/infra/db/index.ts')>('../../../src/infra/db/index.ts');
             const dbFile = realDb.getDbFilePath();
             try {
                 const now = Math.floor(Date.now() / 1000);

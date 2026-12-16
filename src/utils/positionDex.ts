@@ -10,7 +10,7 @@
 // no trades row without dex_name).
 
 import type { ChainContext, DexConfig } from '../chainRegistry.ts';
-import { getExitState, markExitFailedHeld } from './db.ts';
+import { getExitState, markExitFailedHeld } from '../infra/db/index.ts';
 import { logger } from '../infra/logger.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 

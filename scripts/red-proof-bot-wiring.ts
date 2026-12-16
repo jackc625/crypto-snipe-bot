@@ -54,7 +54,7 @@ import {
 
 export const WIRING_TEST = 'test/integration/anti-rug/botWiring.test.ts';
 const PROJECT = 'integration';
-const ALWAYS_HASHED = ['src/bot.ts', 'src/utils/db.ts'];
+const ALWAYS_HASHED = ['src/bot.ts', 'src/infra/db/index.ts'];
 
 const overlay = createRequire(import.meta.filename)(path.join(REPO_ROOT, 'scripts', 'in-memory-mutant-overlay.cjs')) as {
     applyEdits(text: string, edits: MutantEdit[]): string;

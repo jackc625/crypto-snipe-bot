@@ -107,7 +107,7 @@ vi.mock('../../../src/exitEngine.ts', () => ({
 }));
 
 // db mocks for chain_state / lp_baseline statements pulled by detector.ts
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     upsertChainState: { run: vi.fn() },
     getChainState: { get: vi.fn().mockReturnValue(undefined) },
     upsertLpBaseline: { run: vi.fn() },

@@ -34,7 +34,7 @@ describe('AUD-API-024: each position row resolves its trade id by token and chai
         // The second position was bought a minute after the first (a copy carries the same timestamp).
         sc.graph.db.prepare('UPDATE trades SET timestamp = timestamp + 60 WHERE id = ?').run(second);
         // The older position's last exit failed while the wallet still holds it (the graph's own statement).
-        const db = await import('../../../src/utils/db.ts');
+        const db = await import('../../../src/infra/db/index.ts');
         db.markExitFailedHeld.run(first.tradeId);
         expect(second).toBeGreaterThan(first.tradeId);
 

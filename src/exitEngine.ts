@@ -64,8 +64,8 @@ import {
     recordLandedExitSell,
     parseExitAttemptHashes,
     deleteClosedTradeExitStates,
-} from './utils/db.ts';
-import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './utils/db.ts';
+} from './infra/db/index.ts';
+import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './infra/db/index.ts';
 import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types.ts';
 import { TakeoverLostRaceError } from './utils/mevStrategies/types.ts';
 import { sendCtxAlert } from './infra/notifier.ts';
@@ -95,7 +95,7 @@ import { EPOCH } from './infra/epoch.ts';
 import { registerSingleton } from './infra/singleton.ts';
 import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './utils/positionRef.ts';
 import { positionDexUnresolved, storedPositionDex } from './utils/positionDex.ts';
-import type { InsertTradeParams } from './utils/db.ts';
+import type { InsertTradeParams } from './infra/db/index.ts';
 
 // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, OD-6, D-12): the position reference every exit link
 // carries (its trades row, or its buy intent while that row cannot be written).

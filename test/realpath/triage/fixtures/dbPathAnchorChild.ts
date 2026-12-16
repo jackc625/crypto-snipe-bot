@@ -12,7 +12,7 @@
 
 import * as path from 'node:path';
 
-const DB_MODULE = path.resolve(import.meta.dirname, '..', '..', '..', '..', 'src', 'utils', 'db.ts');
+const DB_MODULE = path.resolve(import.meta.dirname, '..', '..', '..', '..', 'src', 'infra', 'db', 'index.ts');
 
 function result(value: Record<string, unknown>): void {
     console.log(`RESULT ${JSON.stringify(value)}`);
@@ -20,7 +20,7 @@ function result(value: Record<string, unknown>): void {
 
 async function open(): Promise<void> {
     try {
-        const m = await import('../../../../src/utils/db.ts');
+        const m = await import('../../../../src/infra/db/index.ts');
         const version = m.db.pragma('user_version', { simple: true });
         const pause = m.getPauseState.get() as { paused: number } | undefined;
         const buys = m.getOpenPositionCount.get() as { count: number };
