@@ -401,7 +401,7 @@ const CLI_LOCK_MUTANTS: MutantRow[] = [
     lockImportMutant(
         'lock-import-preflight-src',
         'src/preflight.ts',
-        "import { sendTelegramAlert } from './utils/notifier.ts';",
+        "import { sendTelegramAlert } from './infra/notifier.ts';",
         "import './infra/processLock.ts';",
     ),
     lockImportMutant('lock-import-main', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/main.ts';"),

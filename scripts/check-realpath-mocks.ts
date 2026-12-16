@@ -793,7 +793,7 @@ export function selfTestCases(): SelfTestCase[] {
         {
             id: 'allowed-mock-passes',
             what: 'mocks of the logger, the notifier, the broadcaster and axios (by resolved path) pass, and the fake clock needs no mock',
-            source: `${head}vi.mock('${src('infra/logger')}', () => ({}));\nvi.mock('${src('utils/notifier')}');\nvi.doMock('${src('infra/broadcast')}');\nvi.mock('${pkg('axios')}');\nvi.useFakeTimers();\nvi.resetModules();\n`,
+            source: `${head}vi.mock('${src('infra/logger')}', () => ({}));\nvi.mock('${src('infra/notifier')}');\nvi.doMock('${src('infra/broadcast')}');\nvi.mock('${pkg('axios')}');\nvi.useFakeTimers();\nvi.resetModules();\n`,
             expect: [],
         },
         {
