@@ -33,6 +33,7 @@
     "check:smoke": "node scripts/import-smoke.ts",
     "check:pins": "node scripts/check-action-pins.ts",
     "check:cycles": "depcruise --config .dependency-cruiser.cjs src scripts",
+    "check:sizes": "node scripts/check-sizes.ts",
     "knip": "knip",
     "lint": "node scripts/lint-report.ts",
     "recordings:update": "node scripts/update-recordings.ts",
