@@ -29,7 +29,7 @@ import { baseGateFiles, gateOnRoot, writeFixture } from '../../../scripts/check-
 import { fixedBug } from '../harness/fixedBug.ts';
 
 const WRONG_CHAIN_SRC = `import { Wallet } from 'ethers';
-import { withNonceLock } from './utils/nonceAuthority';
+import { withNonceLock } from './infra/concurrency/nonceAuthority';
 
 interface ChainCtx {
     chain: { name: string };

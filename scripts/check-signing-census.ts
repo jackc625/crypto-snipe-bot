@@ -2729,7 +2729,7 @@ function lockedSitesSource(n: number): string {
     });
 }`);
     return `import { Wallet } from 'ethers';
-import { withNonceLock } from './utils/nonceAuthority';
+import { withNonceLock } from './infra/concurrency/nonceAuthority';
 
 declare const botCtx: { chain: { name: string }; wallet: Wallet }; const wallet = botCtx.wallet;
 ${GATE_TX}
@@ -3195,7 +3195,7 @@ void main();
 
 // WR-24: the real lock, keyed on another wallet's address.
 const GATE_WRONG_KEY_SRC = `import { Wallet } from 'ethers';
-import { withNonceLock } from './utils/nonceAuthority';
+import { withNonceLock } from './infra/concurrency/nonceAuthority';
 
 declare const botCtx: { chain: { name: string }; wallet: Wallet }; const wallet = botCtx.wallet;
 declare const otherWallet: Wallet;
@@ -3209,7 +3209,7 @@ export async function wrongKey(): Promise<void> {
 `;
 
 const GATE_LEGACY_FIXED = `import { Wallet } from 'ethers';
-import { withNonceLock } from './utils/nonceAuthority';
+import { withNonceLock } from './infra/concurrency/nonceAuthority';
 
 declare const botCtx: { chain: { name: string }; wallet: Wallet }; const wallet = botCtx.wallet;
 ${GATE_TX}
@@ -3699,7 +3699,7 @@ const FIXTURE_LOCK = `export async function withNonceLock<T>(chain: string, wall
 
 const FIXTURE_CASES = `import { Wallet, ContractFactory, Contract, JsonRpcProvider, JsonRpcSigner } from 'ethers';
 import type { ContractRunner, TransactionRequest, ContractTransactionResponse } from 'ethers';
-import { withNonceLock } from './utils/nonceAuthority';
+import { withNonceLock } from './infra/concurrency/nonceAuthority';
 
 declare const botCtx: { chain: { name: string }; wallet: Wallet }; const wallet = botCtx.wallet;
 declare const provider: JsonRpcProvider;
