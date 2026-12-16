@@ -6,8 +6,12 @@
 // kept), so a prettier reflow is not a change and a reworded comment is.
 //
 // A commit is judged by its subject type (RESEARCH A7):
-//   move(27-NN): ...   the pure-move rule (AC-5, AC-7, NAC-1)
-//   every commit       the invariant-file rule (AC-47 as CONTEXT D-14 'AC-47 files' amends it)
+//   move(27-NN): ...                    the pure-move rule (AC-5, AC-7, NAC-1)
+//   split(27-NN): ...                   the split rule (AC-6, AC-8, NAC-1, NAC-3)
+//   any other commit with a trailer     the break-up rule (D-04, NAC-3, AC-18 await half);
+//   `Break-up: <path>#<function>`       methods as Class.method, one trailer per function
+//   every commit                        the invariant-file rule (AC-47 as CONTEXT D-14 'AC-47 files' amends it)
+// A Break-up trailer on a move or split commit, or a malformed Break-up line, fails.
 //
 // Pure-move rule:
 //   - name-status with rename detection off. Each deleted path pairs with an added path whose token
@@ -28,6 +32,32 @@
 //   - .planning/audit/ledger/*.json may only lose rows whose path the commit deletes; package.json may
 //     change only in `scripts` values, and only in a whitespace-separated token that is a moved path.
 //     Any other changed file fails.
+//
+// Split rule:
+//   - over the src/ files the commit changes (before: the parent's versions plus deleted files;
+//     after: the commit's versions plus added files), the multiset with counts of hashes of every
+//     top-level statement except import declarations, `export ... from` and bare `export { ... }`, with
+//     `export`/`export default` stripped and tokens normalized as above, must be unchanged. A literal
+//     in a specifier position (import(), typeof import(), the vi.mock family, require, *.resolve) whose
+//     target is a src module the commit changes, adds or deletes becomes one placeholder, so a
+//     re-targeted specifier keeps its statement's hash. Dropping one of two identical statements fails.
+//   - the multiset with counts of every comment (trimmed per line, JSDoc included) over the same files
+//     must be unchanged: a split adds no comment, not even a header on a new file (NAC-3).
+//   - a changed src file left with no statement of its own fails (AC-8: delete it in the same commit);
+//     only an index.ts barrel may consist solely of export-from declarations.
+//   - changed test/, scripts/ and root code files follow the pure-move rule, except that import
+//     declarations may be regrouped (same bindings) and a specifier may be re-targeted between src
+//     modules the commit changes, adds or deletes. One array per file whose declaration line carries
+//     `// restructure-composition-list`, with its `typeof import('<specifier>')` intersection type, may
+//     gain or lose entries for those modules only. Unchanged files that name a deleted src file fail.
+//
+// Break-up rule, per trailer: the comment multiset over the changed src files is unchanged; awaits
+// (AwaitExpression plus `for await`) in the function at the parent (before) are counted against the
+// function plus every new function it reaches by calls (after), and the awaited calls to those new
+// functions (added). Passes when after - before == added, printing
+// `break-up <path>#<function>: awaits before=<b> after=<a> awaited-helper-calls=<h>`. A trailer naming
+// a function absent at the parent fails, and so does a new function no broken-up function reaches (so
+// a helper whose call was dropped cannot balance the count).
 //
 // Invariant-file rule: the files listed in 27-INVARIANT-BASELINE.json (read from --repo) may change in
 // a move commit (under the pure-move rule) or in a test( commit whose only change is D-14's init:
@@ -78,6 +108,13 @@ const CODE_PATHSPECS = ['src', 'test', 'scripts', 'dashboard', ...[...CODE_EXTEN
 const SHA_RE = /^[0-9a-f]{40}$/;
 const SUBJECT_RE = /^([A-Za-z]+)(?:\(([^()\r\n]*)\))?!?:(?:\s|$)/;
 const MAX_REASONS = 6;
+/** `Break-up: <path>#<function>`, a method as `Class.method` (D-04, RESEARCH A7). */
+const BREAK_UP_RE = /^Break-up: (\S+)#([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)?)\s*$/;
+/** Any Break-up-shaped line, whatever its case or spacing: exact or a malformed-trailer failure. */
+const BREAK_UP_ANY_RE = /^\s*break-up\s*:/i;
+/** vi.mock-family methods whose first argument is a module specifier. */
+const SPECIFIER_METHODS = new Set(['mock', 'doMock', 'unmock', 'doUnmock', 'importActual', 'importMock']);
+const COMPOSITION_MARKER = '// restructure-composition-list';
 
 export function isCode(rel: string): boolean {
     return CODE_EXTENSIONS.has(path.posix.extname(rel));
@@ -384,6 +421,8 @@ export interface Tok {
     canon: string;
     raw: string;
     line: number;
+    /** Source position of the token (or comment), for grouping tokens by statement. */
+    pos: number;
     ref?: Ref;
 }
 
@@ -463,18 +502,18 @@ export function tokenize(sf: ts.SourceFile, spans: Span[] = [], exclude: Readonl
     let skipUntil = -1;
     for (const leaf of leaves(sf)) {
         const start = leaf.getStart(sf);
-        for (const c of commentsBetween(text, prevEnd, start)) out.push({ canon: `#c ${c.text}`, raw: c.text, line: lineOf(c.pos) });
+        for (const c of commentsBetween(text, prevEnd, start)) out.push({ canon: `#c ${c.text}`, raw: c.text, line: lineOf(c.pos), pos: c.pos });
         prevEnd = leaf.end;
         if (leaf.kind === ts.SyntaxKind.EndOfFileToken) break;
         if (start < skipUntil || exclude.some(([s, e]) => start >= s && leaf.end <= e)) continue;
         const span = byStart.get(start);
         if (span !== undefined) {
-            out.push({ canon: span.canon, raw: text.slice(span.start, span.end), line: lineOf(start), ref: span.ref });
+            out.push({ canon: span.canon, raw: text.slice(span.start, span.end), line: lineOf(start), pos: start, ref: span.ref });
             skipUntil = span.end;
             continue;
         }
         const raw = text.slice(start, leaf.end);
-        out.push({ canon: raw, raw, line: lineOf(start) });
+        out.push({ canon: raw, raw, line: lineOf(start), pos: start });
     }
     return out;
 }
@@ -737,6 +776,467 @@ function ledgerReason(before: string, after: string, deleted: ReadonlySet<string
 }
 
 // ---------------------------------------------------------------------------
+// Split rule (AC-6, AC-8, NAC-1, NAC-3)
+// ---------------------------------------------------------------------------
+
+function unwrapExpression(e: ts.Expression): ts.Expression {
+    let cur = e;
+    while (ts.isParenthesizedExpression(cur) || ts.isAsExpression(cur) || ts.isSatisfiesExpression(cur) || ts.isNonNullExpression(cur)) cur = cur.expression;
+    return cur;
+}
+
+/** String literals in module-specifier positions: import(), typeof import(), the vi.mock family, require, *.resolve. */
+function specifierLiterals(root: ts.Node): Set<ts.Node> {
+    const out = new Set<ts.Node>();
+    const visit = (n: ts.Node): void => {
+        if (ts.isCallExpression(n) && n.arguments.length > 0 && ts.isStringLiteralLike(n.arguments[0])) {
+            const callee = n.expression;
+            const isSpecifierCall =
+                callee.kind === ts.SyntaxKind.ImportKeyword ||
+                (ts.isIdentifier(callee) && callee.text === 'require') ||
+                (ts.isPropertyAccessExpression(callee) &&
+                    (SPECIFIER_METHODS.has(callee.name.text) ||
+                        (callee.name.text === 'resolve' &&
+                            ((ts.isIdentifier(callee.expression) && callee.expression.text === 'require') || ts.isCallExpression(callee.expression)))));
+            if (isSpecifierCall) out.add(n.arguments[0]);
+        }
+        if (ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) && ts.isStringLiteral(n.argument.literal)) out.add(n.argument.literal);
+        ts.forEachChild(n, visit);
+    };
+    visit(root);
+    return out;
+}
+
+/**
+ * Task 1's reference normalization, with one addition: a literal in a specifier position whose
+ * target is a src module the commit changes, adds or deletes becomes one placeholder, so a specifier
+ * re-targeted to the module a symbol moved to keeps its statement's hash.
+ */
+function splitSpans(side: Side, f: string, changedSrc: ReadonlySet<string>): Span[] {
+    const sf = side.sf(f);
+    const specifiers = specifierLiterals(sf);
+    return refSpans(findRefs(sf, f, side.resolver), (ref) =>
+        ref.literals.length === 1 && specifiers.has(ref.literals[0]) && changedSrc.has(ref.target)
+            ? `«split-ref${ref.query}»`
+            : `«ref:${ref.target}${ref.query}»`,
+    );
+}
+
+function isImportLike(s: ts.Statement): s is ts.ImportDeclaration | ts.ExportDeclaration {
+    return ts.isImportDeclaration(s) || ts.isExportDeclaration(s);
+}
+
+/** Positions of `export` and `default` keywords that only change a statement's visibility. */
+function exportKeywordPositions(sf: ts.SourceFile, s: ts.Statement): Set<number> {
+    const out = new Set<number>();
+    if (ts.isExportAssignment(s)) {
+        if (!s.isExportEquals)
+            for (const k of s.getChildren(sf)) if (k.kind === ts.SyntaxKind.ExportKeyword || k.kind === ts.SyntaxKind.DefaultKeyword) out.add(k.getStart(sf));
+        return out;
+    }
+    for (const m of ts.canHaveModifiers(s) ? (ts.getModifiers(s) ?? []) : []) {
+        if (m.kind === ts.SyntaxKind.ExportKeyword || m.kind === ts.SyntaxKind.DefaultKeyword) out.add(m.getStart(sf));
+    }
+    return out;
+}
+
+interface Counted {
+    count: number;
+    where: string;
+}
+
+function bump(map: Map<string, Counted>, key: string, where: string, by: number): void {
+    const cur = map.get(key);
+    if (cur === undefined) map.set(key, { count: by, where });
+    else cur.count += by;
+}
+
+/** Adds (+1) or removes (-1) each non-import top-level statement's hash, export modifiers stripped. */
+function countStatements(map: Map<string, Counted>, side: Side, f: string, changedSrc: ReadonlySet<string>, by: number): void {
+    const sf = side.sf(f);
+    const toks = tokenize(sf, splitSpans(side, f, changedSrc));
+    let k = 0;
+    for (const s of sf.statements) {
+        const start = s.getStart(sf);
+        while (k < toks.length && toks[k].pos < start) k++;
+        if (isImportLike(s)) continue;
+        const strip = exportKeywordPositions(sf, s);
+        const parts: string[] = [];
+        for (let j = k; j < toks.length && toks[j].pos < s.end; j++) if (!strip.has(toks[j].pos)) parts.push(toks[j].canon);
+        bump(map, parts.join('\u0001'), `${f}:${sf.getLineAndCharacterOfPosition(start).line + 1}`, by);
+    }
+}
+
+function countComments(map: Map<string, Counted>, side: Side, f: string, by: number): void {
+    const sf = side.sf(f);
+    for (const c of commentsOf(sf)) bump(map, c.text, `${f}:${sf.getLineAndCharacterOfPosition(c.pos).line + 1}`, by);
+}
+
+/** Every key whose count before and after differs (the map holds after - before). */
+function multisetReasons(map: Map<string, Counted>, what: string, show: (key: string) => string): string[] {
+    const out: string[] = [];
+    for (const [key, v] of map) {
+        if (v.count === 0) continue;
+        out.push(`${what} ${show(key)} (first at ${v.where}) appears ${Math.abs(v.count)} time(s) ${v.count > 0 ? 'more' : 'fewer'} after the commit`);
+    }
+    return out;
+}
+
+function shortText(text: string): string {
+    const one = text.replace(/\s+/g, ' ');
+    return JSON.stringify(one.length > 60 ? `${one.slice(0, 57)}...` : one);
+}
+
+/** The comment multiset over the commit's changed src files, before and after (NAC-3). */
+function commentReasons(c: CommitCtx, beforeFiles: string[], afterFiles: string[]): string[] {
+    const comments = new Map<string, Counted>();
+    for (const f of afterFiles) countComments(comments, c.after, f, 1);
+    for (const f of beforeFiles) countComments(comments, c.before, f, -1);
+    return multisetReasons(comments, 'comment', shortText);
+}
+
+interface Composition {
+    array: ts.ArrayLiteralExpression;
+    type: ts.IntersectionTypeNode | undefined;
+}
+
+/** A test helper's one marked composition list and its typeof-import intersection, if any. */
+function findComposition(sf: ts.SourceFile): Composition | undefined {
+    const lineOf = (pos: number): number => sf.getLineAndCharacterOfPosition(pos).line;
+    const markerLines = new Set(
+        commentsOf(sf)
+            .filter((cm) => cm.text === COMPOSITION_MARKER)
+            .map((cm) => lineOf(cm.pos)),
+    );
+    const arrays: ts.ArrayLiteralExpression[] = [];
+    let type: ts.IntersectionTypeNode | undefined;
+    for (const s of sf.statements) {
+        if (ts.isVariableStatement(s) && s.declarationList.declarations.length === 1) {
+            const init = s.declarationList.declarations[0].initializer;
+            const arr = init === undefined ? undefined : unwrapExpression(init);
+            const marked = markerLines.has(lineOf(s.getStart(sf))) || markerLines.has(lineOf(s.end));
+            if (marked && arr !== undefined && ts.isArrayLiteralExpression(arr) && arr.elements.every((e) => ts.isStringLiteralLike(e))) arrays.push(arr);
+        }
+        if (type === undefined && ts.isTypeAliasDeclaration(s)) {
+            let t: ts.TypeNode = s.type;
+            while (ts.isParenthesizedTypeNode(t)) t = t.type;
+            if (ts.isIntersectionTypeNode(t) && t.types.every((m) => ts.isImportTypeNode(m) && m.isTypeOf)) type = t;
+        }
+    }
+    return arrays.length === 1 ? { array: arrays[0], type } : undefined;
+}
+
+/** A composition list's entries, less those naming src modules the commit changes, adds or deletes. */
+function compositionEntries(side: Side, f: string, nodes: readonly ts.Node[], changedSrc: ReadonlySet<string>): string {
+    const kept: string[] = [];
+    for (const n of nodes) {
+        const lit = ts.isImportTypeNode(n) && ts.isLiteralTypeNode(n.argument) ? n.argument.literal : n;
+        const text = ts.isStringLiteralLike(lit) ? lit.text : n.getText();
+        const q = text.indexOf('?');
+        const target = side.resolver.resolve(q > 0 ? text.slice(0, q) : text, f)?.target;
+        if (target === undefined || !changedSrc.has(target)) kept.push(text);
+    }
+    return JSON.stringify(kept);
+}
+
+/** Bindings of the top-level import and export-from declarations, each with its normalized source. */
+function importShape(side: Side, f: string, changedSrc: ReadonlySet<string>): string[] {
+    const sf = side.sf(f);
+    const out: string[] = [];
+    for (const s of sf.statements) {
+        if (!isImportLike(s)) continue;
+        const spec = s.moduleSpecifier;
+        if (spec === undefined || !ts.isStringLiteral(spec)) {
+            out.push(`local ${s.getText(sf)}`);
+            continue;
+        }
+        const q = spec.text.indexOf('?');
+        const target = side.resolver.resolve(q > 0 ? spec.text.slice(0, q) : spec.text, f)?.target;
+        const from = (target === undefined ? spec.text : changedSrc.has(target) ? '«split-ref»' : target) + (q > 0 ? spec.text.slice(q) : '');
+        if (ts.isImportDeclaration(s)) {
+            const clause = s.importClause;
+            if (clause === undefined) out.push(`import-for-effect ${from}`);
+            else {
+                const typeOnly = clause.isTypeOnly ? 'type ' : '';
+                if (clause.name !== undefined) out.push(`import ${typeOnly}default as ${clause.name.text} from ${from}`);
+                const nb = clause.namedBindings;
+                if (nb !== undefined && ts.isNamespaceImport(nb)) out.push(`import ${typeOnly}* as ${nb.name.text} from ${from}`);
+                if (nb !== undefined && ts.isNamedImports(nb)) {
+                    for (const el of nb.elements) {
+                        out.push(
+                            `import ${clause.isTypeOnly || el.isTypeOnly ? 'type ' : ''}${(el.propertyName ?? el.name).text} as ${el.name.text} from ${from}`,
+                        );
+                    }
+                }
+            }
+        } else {
+            const typeOnly = s.isTypeOnly ? 'type ' : '';
+            const ec = s.exportClause;
+            if (ec === undefined) out.push(`export ${typeOnly}* from ${from}`);
+            else if (ts.isNamespaceExport(ec)) out.push(`export ${typeOnly}* as ${ec.name.text} from ${from}`);
+            else
+                for (const el of ec.elements)
+                    out.push(`export ${typeOnly || (el.isTypeOnly ? 'type ' : '')}${(el.propertyName ?? el.name).text} as ${el.name.text} from ${from}`);
+        }
+    }
+    return out.sort();
+}
+
+/**
+ * A test, scripts or root config file changed in a split: Task 1's rule, except that import
+ * declarations may be regrouped and a specifier may be re-targeted between src modules the commit
+ * changes, adds or deletes; a marked composition list may gain or lose entries for those modules only.
+ */
+function testFileReason(c: CommitCtx, f: string, changedSrc: ReadonlySet<string>): string | undefined {
+    const sb = c.before.sf(f);
+    const sa = c.after.sf(f);
+    const cb = findComposition(sb);
+    const ca = findComposition(sa);
+    const spans = (side: Side, sf: ts.SourceFile, comp: Composition | undefined): Span[] => {
+        const extra: Span[] = [];
+        if (cb !== undefined && ca !== undefined && comp !== undefined) {
+            extra.push({ start: comp.array.getStart(sf), end: comp.array.end, canon: '«composition-array»' });
+            if (comp.type !== undefined) extra.push({ start: comp.type.getStart(sf), end: comp.type.end, canon: '«composition-type»' });
+        }
+        const inside = (sp: Span): boolean => extra.some((e) => sp.start >= e.start && sp.end <= e.end);
+        return [...extra, ...splitSpans(side, f, changedSrc).filter((sp) => !inside(sp))];
+    };
+    const importRanges = (sf: ts.SourceFile): Array<readonly [number, number]> =>
+        sf.statements.filter(isImportLike).map((s) => [s.getStart(sf), s.end] as const);
+    const tb = tokenize(sb, spans(c.before, sb, cb), importRanges(sb));
+    const ta = tokenize(sa, spans(c.after, sa, ca), importRanges(sa));
+    const i = firstDiff(tb, ta);
+    if (i >= 0) return `changes more than specifiers re-targeted to modules this split changes, at ${whereDiff(tb, ta, i)} (NAC-1)`;
+    if (JSON.stringify(importShape(c.before, f, changedSrc)) !== JSON.stringify(importShape(c.after, f, changedSrc))) {
+        return 'its import declarations change more than specifiers re-targeted to modules this split changes (NAC-1)';
+    }
+    if (cb !== undefined && ca !== undefined) {
+        if (compositionEntries(c.before, f, cb.array.elements, changedSrc) !== compositionEntries(c.after, f, ca.array.elements, changedSrc)) {
+            return 'its composition list changes entries for modules this split does not touch';
+        }
+        if (compositionEntries(c.before, f, cb.type?.types ?? [], changedSrc) !== compositionEntries(c.after, f, ca.type?.types ?? [], changedSrc)) {
+            return 'its composition type changes members for modules this split does not touch';
+        }
+    }
+    return undefined;
+}
+
+function judgeSplit(c: CommitCtx): string[] {
+    const reasons: string[] = [];
+    const srcCode = c.changes.filter((ch) => ch.path.startsWith('src/') && isCode(ch.path));
+    const changedSrc = new Set(srcCode.map((ch) => ch.path));
+    const beforeFiles = srcCode.filter((ch) => ch.status === 'M' || ch.status === 'D').map((ch) => ch.path);
+    const afterFiles = srcCode.filter((ch) => ch.status === 'M' || ch.status === 'A').map((ch) => ch.path);
+    const deleted = new Set(c.changes.filter((ch) => ch.status === 'D').map((ch) => ch.path));
+    c.before.load(c.changes.map((ch) => ch.path));
+    c.after.load(c.changes.map((ch) => ch.path));
+    for (const ch of c.changes) {
+        if (!['A', 'D', 'M'].includes(ch.status)) reasons.push(`${ch.path}: change type ${ch.status}`);
+        else if (changedSrc.has(ch.path)) continue;
+        else if (isCode(ch.path) && ch.status === 'M') {
+            const why = testFileReason(c, ch.path, changedSrc);
+            if (why !== undefined) reasons.push(`${ch.path}: ${why}`);
+        } else if (LEDGER_RE.test(ch.path) && ch.status === 'M') {
+            const why = ledgerReason(c.before.text(ch.path), c.after.text(ch.path), deleted);
+            if (why !== undefined) reasons.push(`${ch.path}: ${why}`);
+        } else {
+            reasons.push(
+                `${ch.path}: ${ch.status === 'M' ? 'changed' : ch.status === 'A' ? 'added' : 'deleted'}; a split changes src files, and elsewhere only specifiers and ledger rows`,
+            );
+        }
+    }
+    // AC-6: the multiset, with counts, of non-import top-level statements over the changed src files.
+    const statements = new Map<string, Counted>();
+    for (const f of afterFiles) countStatements(statements, c.after, f, changedSrc, 1);
+    for (const f of beforeFiles) countStatements(statements, c.before, f, changedSrc, -1);
+    reasons.push(...multisetReasons(statements, 'statement', (key) => shortText(key.split('\u0001').join(' '))));
+    // NAC-3: the comment multiset over the same files.
+    reasons.push(...commentReasons(c, beforeFiles, afterFiles));
+    // AC-8: an emptied file is deleted; only an index.ts barrel may hold nothing but export-from.
+    for (const f of afterFiles) {
+        const sf = c.after.sf(f);
+        if (sf.statements.some((s) => !isImportLike(s))) continue;
+        const barrel = path.posix.basename(f) === 'index.ts' && isReexportOnly(sf);
+        if (!barrel)
+            reasons.push(
+                `${f}: holds no statement of its own after the split; an emptied file is deleted in the same commit, and only an index.ts barrel may only re-export (AC-8)`,
+            );
+    }
+    reasons.push(...staleReasons(c, new Set([...deleted].filter((p) => changedSrc.has(p)))));
+    return reasons;
+}
+
+// ---------------------------------------------------------------------------
+// Break-up rule (D-04, NAC-3, AC-18 await half)
+// ---------------------------------------------------------------------------
+
+interface BreakUp {
+    file: string;
+    fn: string;
+}
+
+function breakUpTrailers(message: string): { items: BreakUp[]; malformed: string[] } {
+    const items: BreakUp[] = [];
+    const malformed: string[] = [];
+    for (const line of message.split(/\r?\n/).slice(1)) {
+        if (!BREAK_UP_ANY_RE.test(line)) continue;
+        const m = BREAK_UP_RE.exec(line);
+        if (m) items.push({ file: m[1], fn: m[2] });
+        else malformed.push(line);
+    }
+    return { items, malformed };
+}
+
+type FnNode = ts.FunctionLikeDeclaration;
+
+function asFunction(e: ts.Expression | undefined): FnNode | undefined {
+    const u = e === undefined ? undefined : unwrapExpression(e);
+    return u !== undefined && (ts.isArrowFunction(u) || ts.isFunctionExpression(u)) ? u : undefined;
+}
+
+/** A file's named functions: declarations, const-bound function expressions, and Class.member. */
+function namedFunctions(sf: ts.SourceFile): Map<string, FnNode> {
+    const out = new Map<string, FnNode>();
+    for (const s of sf.statements) {
+        if (ts.isFunctionDeclaration(s) && s.name !== undefined && s.body !== undefined) out.set(s.name.text, s);
+        if (ts.isVariableStatement(s)) {
+            for (const d of s.declarationList.declarations) {
+                const fn = asFunction(d.initializer);
+                if (ts.isIdentifier(d.name) && fn !== undefined) out.set(d.name.text, fn);
+            }
+        }
+        if (ts.isClassDeclaration(s) && s.name !== undefined) {
+            for (const m of s.members) {
+                const name = ts.isConstructorDeclaration(m)
+                    ? 'constructor'
+                    : m.name !== undefined && (ts.isIdentifier(m.name) || ts.isPrivateIdentifier(m.name))
+                      ? m.name.text
+                      : undefined;
+                const fn = ts.isPropertyDeclaration(m)
+                    ? asFunction(m.initializer)
+                    : ts.isFunctionLike(m) && 'body' in m && m.body !== undefined
+                      ? (m as FnNode)
+                      : undefined;
+                if (name !== undefined && fn !== undefined) out.set(`${s.name.text}.${name}`, fn);
+            }
+        }
+    }
+    return out;
+}
+
+function countAwaits(fn: ts.Node): number {
+    let n = 0;
+    const visit = (x: ts.Node): void => {
+        if (ts.isAwaitExpression(x) || (ts.isForOfStatement(x) && x.awaitModifier !== undefined)) n++;
+        ts.forEachChild(x, visit);
+    };
+    visit(fn);
+    return n;
+}
+
+/** The short name a call targets: `f()`, `this.f()` or `Name.f()`. */
+function calledName(call: ts.CallExpression): string | undefined {
+    const e = call.expression;
+    if (ts.isIdentifier(e)) return e.text;
+    if (ts.isPropertyAccessExpression(e) && (e.expression.kind === ts.SyntaxKind.ThisKeyword || ts.isIdentifier(e.expression))) return e.name.text;
+    return undefined;
+}
+
+function calls(fn: ts.Node): { all: string[]; awaited: string[] } {
+    const all: string[] = [];
+    const awaited: string[] = [];
+    const visit = (x: ts.Node): void => {
+        if (ts.isCallExpression(x)) {
+            const name = calledName(x);
+            if (name !== undefined) all.push(name);
+        }
+        if (ts.isAwaitExpression(x)) {
+            const inner = unwrapExpression(x.expression);
+            const name = ts.isCallExpression(inner) ? calledName(inner) : undefined;
+            if (name !== undefined) awaited.push(name);
+        }
+        ts.forEachChild(x, visit);
+    };
+    visit(fn);
+    return { all, awaited };
+}
+
+/**
+ * D-04: for each trailer, awaits in the function at the parent (before) against the function plus the
+ * new helpers it reaches by calls (after), and the awaited calls to those helpers (added). Passes when
+ * after - before == added. A new function that no broken-up function reaches fails too, so a helper
+ * whose call was dropped cannot balance the count. Comments over the changed src files are unchanged.
+ */
+function judgeBreakUp(c: CommitCtx, items: BreakUp[], verdict: Verdict): void {
+    const srcCode = c.changes.filter((ch) => ch.path.startsWith('src/') && isCode(ch.path));
+    const beforeFiles = srcCode.filter((ch) => ch.status !== 'A').map((ch) => ch.path);
+    const afterFiles = srcCode.filter((ch) => ch.status !== 'D').map((ch) => ch.path);
+    c.before.load([...beforeFiles, ...items.map((i) => i.file)]);
+    c.after.load([...afterFiles, ...items.map((i) => i.file)]);
+    verdict.reasons.push(...commentReasons(c, beforeFiles, afterFiles));
+    const collect = (side: Side, files: string[]): Map<string, FnNode> => {
+        const out = new Map<string, FnNode>();
+        for (const f of new Set(files)) if (side.tree.has(f) && isCode(f)) for (const [name, fn] of namedFunctions(side.sf(f))) out.set(`${f}#${name}`, fn);
+        return out;
+    };
+    const trailerFiles = items.map((i) => i.file);
+    const beforeFns = collect(c.before, [...beforeFiles, ...trailerFiles]);
+    const afterFns = collect(c.after, [...afterFiles, ...trailerFiles]);
+    const newByShort = new Map<string, string[]>();
+    for (const key of afterFns.keys()) {
+        if (beforeFns.has(key)) continue;
+        const short =
+            key
+                .slice(key.indexOf('#') + 1)
+                .split('.')
+                .pop() ?? '';
+        newByShort.set(short, [...(newByShort.get(short) ?? []), key]);
+    }
+    const reachedByAny = new Set<string>();
+    for (const item of items) {
+        const key = `${item.file}#${item.fn}`;
+        const before = beforeFns.get(key);
+        const after = afterFns.get(key);
+        if (before === undefined) {
+            verdict.reasons.push(`Break-up ${key}: no such function at the parent commit`);
+            continue;
+        }
+        if (after === undefined) {
+            verdict.reasons.push(`Break-up ${key}: the function no longer exists after the commit`);
+            continue;
+        }
+        const reached = new Set<string>();
+        const queue: FnNode[] = [after];
+        let afterAwaits = 0;
+        let helperCalls = 0;
+        while (queue.length > 0) {
+            const fn = queue.shift() as FnNode;
+            afterAwaits += countAwaits(fn);
+            const { all, awaited } = calls(fn);
+            helperCalls += awaited.filter((name) => newByShort.has(name)).length;
+            for (const name of all) {
+                for (const k of newByShort.get(name) ?? []) {
+                    if (reached.has(k)) continue;
+                    reached.add(k);
+                    queue.push(afterFns.get(k) as FnNode);
+                }
+            }
+        }
+        for (const k of reached) reachedByAny.add(k);
+        const beforeAwaits = countAwaits(before);
+        verdict.notes.push(`break-up ${key}: awaits before=${beforeAwaits} after=${afterAwaits} awaited-helper-calls=${helperCalls}`);
+        if (afterAwaits - beforeAwaits !== helperCalls) {
+            verdict.reasons.push(
+                `Break-up ${key}: awaits after - before = ${afterAwaits - beforeAwaits}, but ${helperCalls} awaited helper call(s) were added (D-04)`,
+            );
+        }
+    }
+    for (const keys of newByShort.values()) {
+        for (const k of keys) if (!reachedByAny.has(k)) verdict.reasons.push(`${k}: a new function that no broken-up function calls (D-04)`);
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Invariant-file rule (AC-47; CONTEXT D-14 'AC-47 files')
 // ---------------------------------------------------------------------------
 
@@ -876,9 +1376,21 @@ function judgeCommit(run: RunCtx, info: CommitInfo): Verdict {
     };
     const touchesInvariant = changes.some((ch) => run.baseline.has(ch.path));
     const verdict: Verdict = { rule: touchesInvariant ? 'invariant' : 'none', reasons: [], notes: [] };
+    const trailers = breakUpTrailers(info.message);
+    const hasTrailer = trailers.items.length > 0 || trailers.malformed.length > 0;
     if (type === 'move') {
         verdict.rule = 'move';
         verdict.reasons.push(...judgeMove(ctx()));
+    } else if (type === 'split') {
+        verdict.rule = 'split';
+        verdict.reasons.push(...judgeSplit(ctx()));
+    } else if (hasTrailer) {
+        verdict.rule = 'break-up';
+        for (const line of trailers.malformed) verdict.reasons.push(`malformed trailer ${JSON.stringify(line)} (expected "Break-up: <path>#<function>")`);
+        judgeBreakUp(ctx(), trailers.items, verdict);
+    }
+    if (hasTrailer && (type === 'move' || type === 'split')) {
+        verdict.reasons.push('a Break-up trailer belongs on a refactor( commit of its own, never in a move or split (D-04)');
     }
     if (touchesInvariant) verdict.reasons.push(...judgeInvariant(ctx(), type, run.baseline));
     return verdict;
