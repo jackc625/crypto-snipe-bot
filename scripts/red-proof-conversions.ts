@@ -672,7 +672,7 @@ const SIGINT_T4 = 'Two-stage SIGINT — single force-exit path (Test 4)';
 const SIGINT_LISTENERS = `${SIGINT_T4} > startMultiChainBot registers exactly one SIGINT and one SIGTERM listener that run the two stages with SIGINT_GRACE_MS`;
 const SIGINT_BASE = `${SIGINT_T4} > bot.ts no longer contains the old single-stage gracefulShutdown / 5s force-exit timer`;
 // Plan 26-03 (AC-47): the state machine moved to src/twoStageShutdown.ts, so the rows that mutate it name that file.
-const SIGINT_MACHINE = 'src/twoStageShutdown.ts';
+const SIGINT_MACHINE = 'src/infra/twoStageShutdown.ts';
 const sigintRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file' | 'reach'> & { file?: string }): MutantRow => ({
     group: 'sigint',
     project: 'unit',

@@ -25,7 +25,7 @@
 // under `if (import.meta.main)`, so importing this file (npm run check:smoke) does nothing.
 
 import * as fs from 'node:fs';
-import { createTwoStageShutdown } from '../../../src/twoStageShutdown.ts';
+import { createTwoStageShutdown } from '../../../src/infra/twoStageShutdown.ts';
 
 const GRACE_MS = 8_000;
 const CLEANUP_WAIT_MS = 5_000;

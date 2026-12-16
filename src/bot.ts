@@ -134,9 +134,9 @@ export { makeExitWatchdog } from './utils/exitWatchdog.ts';
 export type { ExitWatchdogOptions } from './utils/exitWatchdog.ts';
 // Phase 26 plan 26-03 (AC-47): the two-stage SIGINT/SIGTERM state machine is its own module, so the Ctrl+C
 // proof can load the handler without the bot; re-exported for callers/tests.
-import { createTwoStageShutdown, type ShutdownBegin, type TwoStageShutdown } from './twoStageShutdown.ts';
-export { createTwoStageShutdown } from './twoStageShutdown.ts';
-export type { ShutdownBegin, TwoStageShutdown, TwoStageShutdownOptions } from './twoStageShutdown.ts';
+import { createTwoStageShutdown, type ShutdownBegin, type TwoStageShutdown } from './infra/twoStageShutdown.ts';
+export { createTwoStageShutdown } from './infra/twoStageShutdown.ts';
+export type { ShutdownBegin, TwoStageShutdown, TwoStageShutdownOptions } from './infra/twoStageShutdown.ts';
 import {
     type ChainConfig,
     type DexConfig,
