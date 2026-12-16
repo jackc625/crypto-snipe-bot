@@ -40,6 +40,9 @@
 //                  commit of frozen_at_sha..HEAD whose message has the line
 //                  "Fixes: <ID>" (d120.ts judgePhase25Fix); no proof, rail_test,
 //                  closes-finding marker or Phase 23 run evidence.
+//                  Phase 27 (plan 27-01; PROTOCOL.md section 12): a phase "27"
+//                  record is the same closure record, judged by the same rule
+//                  (lib.ts CLOSURE_RECORD_PHASES, shared with set-triage.ts).
 //   phase24        (Phase 24, plan 24-02; PROTOCOL.md section 9) triage's checks
 //                  plus the closure rules over inputs/phase24-population.json,
 //                  judged against lib.ts's frozen constants. --through-wave
@@ -123,6 +126,9 @@ import {
     PHASE24_PROOFS_DIR,
     PHASE24_FORK_CHECKS,
     PHASE24_ONLY_OUTCOMES,
+    CLOSURE_RECORD_PHASES,
+    TRIAGE_PHASES,
+    closureSection,
     ASSERTION_EDIT_KEYS,
     ASSERTION_EDIT_VERDICTS,
     ASSERTION_EDIT_REVIEWER_RE,
@@ -480,11 +486,12 @@ function checkTriageField(R: Reg, file: string, d: any): void {
     }
     for (const k of Object.keys(t)) if (!TRIAGE_KEYS.includes(k)) add(`triage.${k}`, `unknown triage key ${k} (allowed: ${TRIAGE_KEYS.join(', ')})`);
     if (!TRIAGE_OUTCOMES.includes(t.outcome)) add('triage.outcome', `must be one of ${TRIAGE_OUTCOMES.join(', ')}`);
-    if (t.phase !== '23' && t.phase !== '24' && t.phase !== '25') add('triage.phase', 'must be the string "23", "24" or "25" (the phase that recorded the outcome)');
+    if (!TRIAGE_PHASES.includes(t.phase)) add('triage.phase', 'must be the string "23", "24" or "25" (the phase that recorded the outcome) or "27" (a Phase 27 closure record)');
     if (PHASE24_ONLY_OUTCOMES.includes(t.outcome) && t.phase !== '24') add('triage.outcome', `outcome ${t.outcome} is valid only on a Phase 24 record (phase "24")`);
-    // Plan 25-01 (PROTOCOL.md section 11): a Phase 25 record is a closure only, fixed with its fix commit.
-    if (t.phase === '25' && t.outcome !== 'fixed') add('triage.outcome', `a phase-25 record is a Phase 25 closure record, outcome fixed only (outcome is ${t.outcome}; PROTOCOL.md section 11)`);
-    if (t.phase === '25' && t.outcome === 'fixed' && !('fix_commit' in t)) add('triage.fix_commit', 'a phase-25 fixed record needs fix_commit, the full 40-hex SHA of the commit that completes the fix (PROTOCOL.md section 11)');
+    // Plan 25-01 (PROTOCOL.md section 11), plan 27-01 (section 12): a phase-25 or phase-27 record is a closure only, fixed with its fix commit.
+    const closure = CLOSURE_RECORD_PHASES.includes(t.phase);
+    if (closure && t.outcome !== 'fixed') add('triage.outcome', `a phase-${t.phase} record is a Phase ${t.phase} closure record, outcome fixed only (outcome is ${t.outcome}; ${closureSection(t.phase)})`);
+    if (closure && t.outcome === 'fixed' && !('fix_commit' in t)) add('triage.fix_commit', `a phase-${t.phase} fixed record needs fix_commit, the full 40-hex SHA of the commit that completes the fix (${closureSection(t.phase)})`);
     if (!isStr(t.note)) add('triage.note', 'must be a non-empty one-line note');
     const allowed = OUTCOME_STATUS[String(t.outcome)];
     if (allowed && !allowed.includes(d.status))
@@ -494,8 +501,8 @@ function checkTriageField(R: Reg, file: string, d: any): void {
     if ('fix_commit' in t) {
         // D-120: a finding fixed after the D-120 commit names its fix commit instead of an R2 proof record.
         if (!ID_RE.sha.test(String(t.fix_commit))) add('triage.fix_commit', 'must be the full 40-hex SHA of the fix commit (D-120)');
-        // A phase-25 record carries fix_commit by its own rule above (outcome fixed only); phase 23/24 as before.
-        if (t.phase !== '25' && (t.phase !== '24' || t.outcome !== 'fixed')) add('triage.fix_commit', 'fix_commit is recorded only on a phase-24 fixed record (D-120)');
+        // A closure record (phase 25 or 27) carries fix_commit by its own rule above (outcome fixed only); phase 23/24 as before.
+        if (!closure && (t.phase !== '24' || t.outcome !== 'fixed')) add('triage.fix_commit', 'fix_commit is recorded only on a phase-24 fixed record (D-120)');
     }
     if ('ruling_ref' in t && !REVIEW_ID_RE.test(String(t.ruling_ref))) add('triage.ruling_ref', 'must name an operator review record (reviews/<ID>.json, for example TRIAGE-REVIEW-01)');
     if ('fork_ref' in t) {
@@ -903,8 +910,8 @@ function checkTriage(R: Reg): void {
         const rec = isStr(t.ruling_ref) ? reviews.get(t.ruling_ref) : undefined;
         const testFiles = isStr(t.test_id) ? scan.zoneFiles.filter((z) => path.posix.basename(z) === `${t.test_id}.test.ts`) : [];
         // A phase-24 fixed record's test may be a converted pin outside the zone; --stage phase24 rule 7 resolves it.
-        // A phase-25 closure record's test may be anywhere under test/ (PROTOCOL.md section 11).
-        if (isStr(t.test_id) && !testFiles.length && !((t.phase === '24' || t.phase === '25') && t.outcome === 'fixed'))
+        // A closure record's (phase 25 or 27) test may be anywhere under test/ (PROTOCOL.md sections 11 and 12).
+        if (isStr(t.test_id) && !testFiles.length && !((t.phase === '24' || CLOSURE_RECORD_PHASES.includes(t.phase)) && t.outcome === 'fixed'))
             add('FAIL', `${id}: test_id ${t.test_id} names no test file ${TRIAGE_DIR}**/${t.test_id}.test.ts`, 'triage.test_id');
         if (isStr(t.manual_evidence) && (t.manual_evidence.includes('\\') || path.isAbsolute(t.manual_evidence) || t.manual_evidence.split('/').includes('..') || !fs.existsSync(path.join(R.repo, ...t.manual_evidence.split('/')))))
             add('FAIL', `${id}: manual_evidence ${t.manual_evidence} must name an existing repo-relative file`, 'triage.manual_evidence');
@@ -928,12 +935,12 @@ function checkTriage(R: Reg): void {
                 else if (rec.rulings?.[id]?.ruling !== 'not-a-bug')
                     add('FAIL', `${id}: review record ${t.ruling_ref} does not rule not-a-bug on ${id} (its rulings must list this exact finding; a general reply does not count) (AC-17)`, 'triage.ruling_ref');
             }
-        } else if (t.outcome === 'fixed' && t.phase === '25') {
-            // Plan 25-01 (PROTOCOL.md section 11): a Phase 25 closure record is judged by its fix commit only
-            // (in HEAD's history, message line "Fixes: <ID>"); no proof, rail_test, closes-finding marker or
-            // Phase 23 run evidence. The commit reading is d120.ts's (frozen_at_sha..HEAD).
+        } else if (t.outcome === 'fixed' && CLOSURE_RECORD_PHASES.includes(t.phase)) {
+            // Plan 25-01 (PROTOCOL.md section 11), plan 27-01 (section 12): a Phase 25 or Phase 27 closure record is
+            // judged by its fix commit only (in HEAD's history, message line "Fixes: <ID>"); no proof, rail_test,
+            // closes-finding marker or Phase 23 run evidence. The commit reading is d120.ts's (frozen_at_sha..HEAD).
             const facts = phase25Facts();
-            if (!facts) add('FAIL', `${id}: a phase-25 fixed record cannot be judged: ${PHASE24_POPULATION_REL} has no frozen_at_sha that HEAD descends from (the commit reading starts there)`, 'triage.fix_commit');
+            if (!facts) add('FAIL', `${id}: a phase-${t.phase} fixed record cannot be judged: ${PHASE24_POPULATION_REL} has no frozen_at_sha that HEAD descends from (the commit reading starts there)`, 'triage.fix_commit');
             else if ('fix_commit' in t) for (const p of judgePhase25Fix(id, t.fix_commit, facts)) add('FAIL', `${id}: ${p}`, 'triage.fix_commit');
         } else if (t.outcome === 'fixed') {
             const marker = new RegExp(`(^|[^A-Za-z0-9-])closes-finding: ${escapeRe(id)}(?![A-Za-z0-9-])`, 'm');
