@@ -27,7 +27,7 @@ vi.mock('../../src/infra/logger.ts', () => ({
 }));
 
 // Import after mocks
-import { decodeReceipt } from '../../src/utils/receiptDecoder.ts';
+import { decodeReceipt } from '../../src/submission/receiptDecoder.ts';
 
 function makeProvider(receipts: Array<any | null>) {
     let call = 0;

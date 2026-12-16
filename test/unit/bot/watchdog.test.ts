@@ -209,7 +209,7 @@ vi.mock('../../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash'),
     escalatePrivateSell: vi.fn(),
 }));
-vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
+vi.mock('../../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
 vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));

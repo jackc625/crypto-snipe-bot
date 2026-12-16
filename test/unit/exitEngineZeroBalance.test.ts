@@ -120,7 +120,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             escalatePrivateSell: escalatePrivateSellMock,
         }));
 
-        vi.doMock('../../src/utils/receiptDecoder.ts', () => ({
+        vi.doMock('../../src/submission/receiptDecoder.ts', () => ({
             decodeReceipt: vi.fn(),
         }));
 
@@ -326,7 +326,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             sendTxWithRetry: sendTxWithRetryMock,
             escalatePrivateSell: escalatePrivateSellMock,
         }));
-        vi.doMock('../../src/utils/receiptDecoder.ts', () => ({
+        vi.doMock('../../src/submission/receiptDecoder.ts', () => ({
             decodeReceipt: vi.fn().mockResolvedValue({
                 amountOut: '1000',
                 gasCost: '100',

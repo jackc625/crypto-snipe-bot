@@ -76,7 +76,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 }));
 vi.mock('../../../src/config/legacy.ts', () => ({ CONFIG: { slippagePercent: 5 } }));
 vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
-vi.mock('../../../src/utils/receiptDecoder.ts', () => ({ decodeReceipt: vi.fn() }));
+vi.mock('../../../src/submission/receiptDecoder.ts', () => ({ decodeReceipt: vi.fn() }));
 vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
 
 // txManager: mock the WRAPPED PAYLOAD (escalatePrivateSell) so its body can be

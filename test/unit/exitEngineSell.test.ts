@@ -130,7 +130,7 @@ vi.mock('../../src/infra/concurrency/nonceAuthority.ts', () => ({
 }));
 
 const decodeReceiptMock = vi.fn();
-vi.mock('../../src/utils/receiptDecoder.ts', () => ({
+vi.mock('../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: decodeReceiptMock,
 }));
 

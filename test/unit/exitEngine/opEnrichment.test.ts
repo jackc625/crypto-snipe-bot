@@ -149,7 +149,7 @@ vi.mock('../../../src/utils/txManager.ts', () => ({
 }));
 
 const decodeReceiptMock = vi.fn();
-vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
+vi.mock('../../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: decodeReceiptMock,
 }));
 

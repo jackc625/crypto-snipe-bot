@@ -88,7 +88,7 @@ import { logger } from './infra/logger.ts';
 import { getProvider, getWallet, type WsSubscriber } from './infra/providers/index.ts';
 import { chunkRanges, getLogsChunked } from './infra/logRange.ts';
 import { withinRpcTimeout } from './infra/boundedRequest.ts';
-import { scanForWalletNonce } from './utils/walletNonceScan.ts';
+import { scanForWalletNonce } from './submission/walletNonceScan.ts';
 import { FACTORY_ABI, ROUTER_ABI, ERC20_ABI, PAIR_ABI, V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './infra/abis.ts';
 import { sendTxWithRetry, createMevStrategy, escalatePrivateBuy } from './utils/txManager.ts';
 import type { TransactionReceipt, TransactionRequest } from 'ethers';
@@ -124,7 +124,7 @@ import {
 import { positionDexUnresolved, storedPositionDex } from './chain/positionDex.ts';
 import { approvePrivately } from './utils/privateApproval.ts';
 import { intentRef, positionKey, tradeRef } from './chain/positionRef.ts';
-import { decodeReceipt } from './utils/receiptDecoder.ts';
+import { decodeReceipt } from './submission/receiptDecoder.ts';
 // Finding B layer 1 (D-WATCHDOG-ABORT): the watchdog is a self-contained liveness
 // primitive in its own helper module (kept out of the heavy bot.ts import graph so
 // it is independently unit-testable). bot.ts owns the budget knob + install call
@@ -172,7 +172,7 @@ import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circ
 import { recordDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS } from './anti-rug/dryRunOutcomes.ts';
 import * as readline from 'readline';
 import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './config/envNumber.ts';
-import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
+import { FloorRefused, floorFromQuote, pctToBps } from './submission/minOut.ts';
 import { startApiServer } from './api/server.ts';
 import { startTelegramListener, type TelegramListenerHandle } from './telegramListener.ts';
 

@@ -31,7 +31,7 @@ import {
 } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
 import { FakeNode, FakeWebSocket, encodeResult, harnessState, installSeams, labelAddress } from './harness/chain.ts';
-import { decodeReceipt } from '../../src/utils/receiptDecoder.ts';
+import { decodeReceipt } from '../../src/submission/receiptDecoder.ts';
 import { recordedAlerts } from './harness/capture.ts';
 import { fixedBug } from './harness/fixedBug.ts';
 import {

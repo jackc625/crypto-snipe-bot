@@ -13,7 +13,7 @@ import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } fro
 import { BuyGasAboveMaxError, EscalationUpgradedError } from './mevStrategies/types.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { NonceLockError } from '../infra/concurrency/nonceAuthority.ts';
-import { isExitAbort } from './exitAbort.ts';
+import { isExitAbort } from '../submission/exitAbort.ts';
 import { FlashbotsMevStrategy } from './mevStrategies/flashbots.ts';
 import { BloxrouteMevStrategy } from './mevStrategies/bloxroute.ts';
 import { PassthroughMevStrategy } from './mevStrategies/passthrough.ts';

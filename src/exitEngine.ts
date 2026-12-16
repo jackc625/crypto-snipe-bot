@@ -7,7 +7,7 @@ import type { TransactionRequest } from 'ethers';
 import { CONFIG } from './config/legacy.ts';
 import { readEnvNumber } from './config/envNumber.ts';
 import { withTimeout } from './infra/withTimeout.ts';
-import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
+import { FloorRefused, floorFromQuote, pctToBps } from './submission/minOut.ts';
 import { logger } from './infra/logger.ts';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chain/index.ts';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './infra/abis.ts';
@@ -79,8 +79,8 @@ import {
     type ReconcileOutcome,
 } from './utils/mevStrategies/reconciliation.ts';
 import { bundleTargetBlocks, waitPastTargetBlock } from './utils/mevStrategies/flashbots.ts';
-import { decodeReceipt } from './utils/receiptDecoder.ts';
-import { scanForWalletNonce } from './utils/walletNonceScan.ts';
+import { decodeReceipt } from './submission/receiptDecoder.ts';
+import { scanForWalletNonce } from './submission/walletNonceScan.ts';
 import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateApproval.ts';
 // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the

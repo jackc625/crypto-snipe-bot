@@ -159,7 +159,7 @@ const sendCtxAlertMock = vi.fn();
 vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock }));
 
 const decodeReceiptMock = vi.fn();
-vi.mock('../../../src/utils/receiptDecoder.ts', () => ({ decodeReceipt: decodeReceiptMock }));
+vi.mock('../../../src/submission/receiptDecoder.ts', () => ({ decodeReceipt: decodeReceiptMock }));
 
 const unregisterAntiRugPositionMock = vi.fn();
 vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: unregisterAntiRugPositionMock }));

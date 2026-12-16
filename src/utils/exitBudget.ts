@@ -17,9 +17,9 @@ import { buildReconcileConfig, reconcileInclusionBoundMs } from './mevStrategies
 import type { NonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 import { publicTxWaitMs } from './txSettle.ts';
 
-import { ExitAbort } from './exitAbort.ts';
+import { ExitAbort } from '../submission/exitAbort.ts';
 
-export { ExitAbort, isExitAbort, type ExitAbortWhy } from './exitAbort.ts';
+export { ExitAbort, isExitAbort, type ExitAbortWhy } from '../submission/exitAbort.ts';
 
 export interface ExitBudget {
     /** The budget's length in ms. */
