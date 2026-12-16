@@ -161,7 +161,7 @@ const VI_EXPORTS = new Set(['vi', 'vitest']);
 
 /** The AC-02 list: label and the specifier that names it from the repo root. */
 const ALLOWED_MODULES: ReadonlyArray<readonly [label: string, specifier: string]> = [
-    ['logger', './src/utils/logger.ts'],
+    ['logger', './src/infra/logger.ts'],
     ['notifier', './src/utils/notifier.ts'],
     ['broadcaster', './src/api/ws/broadcaster.ts'],
     ['relay HTTP (axios)', 'axios'],

@@ -213,7 +213,7 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
         const old = sc.graph;
         // The module instances the old graph's code calls.
-        const oldLogger = (await import('../../src/utils/logger.ts')).logger;
+        const oldLogger = (await import('../../src/infra/logger.ts')).logger;
         const oldNotifier = await import('../../src/utils/notifier.ts');
         const oldBroadcaster = await import('../../src/api/ws/broadcaster.ts');
         const token = '0x00000000000000000000000000000000000a0e06';
@@ -279,7 +279,7 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         expect(fromOld.retryRan).toBe(false);
 
         // The control: once the stop is over, logging, alerting and writing record again.
-        const newLogger = (await import('../../src/utils/logger.ts')).logger;
+        const newLogger = (await import('../../src/infra/logger.ts')).logger;
         newLogger.info({ op: 'harness.new-graph' }, 'the new graph logs');
         expect(sc.timeline.entries.some((e) => e.kind === 'op' && e.op === 'harness.new-graph')).toBe(true);
         await (await import('../../src/utils/notifier.ts')).sendTelegramAlert('realpath restart: an alert from the new graph');

@@ -9,7 +9,7 @@ import { V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } fro
 
 // ---- Mock dependencies required before chainRegistry import ----
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),

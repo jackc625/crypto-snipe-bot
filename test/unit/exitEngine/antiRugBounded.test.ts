@@ -51,7 +51,7 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 const sendCtxAlertMock = vi.fn(() => Promise.resolve(undefined));
 vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock }));
 vi.mock('../../../src/api/ws/broadcaster.ts', () => ({ broadcast: vi.fn() }));
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }) },
 }));
 

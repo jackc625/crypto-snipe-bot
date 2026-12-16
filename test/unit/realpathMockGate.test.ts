@@ -91,7 +91,7 @@ describe('AC-02 real-path mock-list gate', () => {
     });
 
     it('compares by resolved file, so a relative, an absolute and a bare specifier of an allowed module all pass, and a sibling file does not', () => {
-        const logger = posix(path.join(REPO_ROOT, 'src', 'utils', 'logger'));
+        const logger = posix(path.join(REPO_ROOT, 'src', 'infra', 'logger'));
         expect(checkSource(`import { vi } from 'vitest';\nvi.mock('${logger}');\nvi.mock('${logger}.ts');\n`)).toEqual([]);
         // Another file beside it is another module.
         const repoRoot = posix(REPO_ROOT);
@@ -102,7 +102,7 @@ describe('AC-02 real-path mock-list gate', () => {
 
     it('the allow list is exactly the AC-02 modules, and each resolves to a real file', () => {
         expect(ALLOWED_MODULES.map(([, s]) => s)).toEqual([
-            './src/utils/logger.ts',
+            './src/infra/logger.ts',
             './src/utils/notifier.ts',
             './src/api/ws/broadcaster.ts',
             'axios',

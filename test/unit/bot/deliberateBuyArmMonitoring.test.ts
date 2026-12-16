@@ -153,7 +153,7 @@ vi.mock('../../../src/riskManager.ts', () => ({
     releaseRiskBudget: () => undefined,
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }) },
 }));
 

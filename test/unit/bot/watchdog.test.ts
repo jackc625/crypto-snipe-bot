@@ -188,7 +188,7 @@ vi.mock('../../../src/utils/db.ts', () => ({
     resetExitFailures: { run: vi.fn() },
     deleteClosedTradeExitStates: vi.fn(() => []),
 }));
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
 vi.mock('../../../src/config.ts', () => ({

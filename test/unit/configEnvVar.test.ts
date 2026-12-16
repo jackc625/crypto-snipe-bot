@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // NOTE: resolves to the mocked logger object (see vi.mock at lines 8-23 below).
-import { logger } from '../../src/utils/logger.ts';
+import { logger } from '../../src/infra/logger.ts';
 
 // ---- Mock dependencies ----
 
@@ -12,7 +12,7 @@ import { logger } from '../../src/utils/logger.ts';
 // delete or set to empty, and no dotenv mock is needed.
 
 // Mock logger to prevent real logging and capture process.exit calls
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),

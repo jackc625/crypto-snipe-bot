@@ -35,7 +35,7 @@ const logWarn = vi.fn();
 const logDebug = vi.fn();
 const logError = vi.fn();
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             fatal: logFatal,

@@ -26,7 +26,7 @@ vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => {
+vi.mock('../../../src/infra/logger.ts', () => {
     const child = () => ({
         warn: (obj: unknown, msg?: unknown) => {
             recorded.warns.push({ obj, msg });

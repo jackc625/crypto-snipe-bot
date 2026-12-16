@@ -248,7 +248,7 @@ vi.mock('../../src/exitEngine.ts', () => ({
     },
 }));
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         // Top-level methods: the real src/utils/db and src/utils/dbSchema that Tests 1-4 load call
         // logger.info directly (migration steps, closeDb).

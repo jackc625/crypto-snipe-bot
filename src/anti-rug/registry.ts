@@ -21,7 +21,7 @@ import type { Log } from 'ethers';
 import type { ChainContext, DexConfig } from '../chainRegistry.ts';
 import type { LpBaselineRow, RugEvaluation } from './types.ts';
 import { asTradeId, positionKey, positionLogFields, type PositionRef } from '../utils/positionRef.ts';
-import { logger } from '../utils/logger.ts';
+import { logger } from '../infra/logger.ts';
 import { EPOCH } from '../guards/epoch.ts';
 import { registerSingleton } from '../guards/singleton.ts';
 

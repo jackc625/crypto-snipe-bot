@@ -62,7 +62,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { EPOCH } from '../guards/epoch.ts';
 import { registerSingleton } from '../guards/singleton.ts';
 import { readEnvNumber } from './envNumber.ts';
-import { logger } from './logger.ts';
+import { logger } from '../infra/logger.ts';
 import { sendTelegramAlert } from './notifier.ts';
 
 registerSingleton('nonceAuthority', import.meta.filename, EPOCH);

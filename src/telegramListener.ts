@@ -8,7 +8,7 @@ import { NewMessage, NewMessageEvent } from 'telegram/events/index.js';
 import type { ChainContext } from './chainRegistry.ts';
 import { handleAlphaDropForChain, type AlphaDropHandlers, type AlphaRoutingOutcome } from './alphaDrop.ts';
 import { isChainStopped } from './chainStop.ts';
-import { logger } from './utils/logger.ts';
+import { logger } from './infra/logger.ts';
 import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from './utils/envNumber.ts';
 
 const log = logger.child({ module: 'telegramListener' });

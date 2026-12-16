@@ -30,7 +30,7 @@ vi.mock('axios', () => ({
 }));
 
 // ---- Mock the module-level logger used inside safetyProviders/unicrypt.ts ----
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),

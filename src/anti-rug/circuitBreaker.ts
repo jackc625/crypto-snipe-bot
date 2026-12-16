@@ -68,7 +68,7 @@
 
 import type { ChainContext } from '../chainRegistry.ts';
 import type { TriggerEvent } from './types.ts';
-import { logger } from '../utils/logger.ts';
+import { logger } from '../infra/logger.ts';
 import { sendCtxAlert } from '../utils/notifier.ts';
 import { broadcast } from '../api/ws/broadcaster.ts';
 import { recordBreakerReset, recordBreakerTrip, selectTrippedBreakers, updateBreakerTripEvents } from '../utils/db.ts';

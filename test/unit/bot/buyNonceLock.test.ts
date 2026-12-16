@@ -40,7 +40,7 @@ vi.mock('../../../src/utils/txManager.ts', () => ({
 }));
 
 // Logger is module-level in bot.ts.
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }),
         info: vi.fn(),

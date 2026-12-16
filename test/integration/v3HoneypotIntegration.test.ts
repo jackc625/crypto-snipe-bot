@@ -230,7 +230,7 @@ vi.doMock('../../src/utils/db.ts', () => {
     };
 });
 
-vi.doMock('../../src/utils/logger.ts', () => ({
+vi.doMock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: loggerInfoMock,

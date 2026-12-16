@@ -26,7 +26,7 @@ import { assertAllFaultsFired, assertNoStrays, disposeScenarios, resetTestState 
 
 harnessState();
 
-vi.mock('../../../src/utils/logger.ts', () => {
+vi.mock('../../../src/infra/logger.ts', () => {
     const KEY = Symbol.for('csb.realpath.harness');
     type Sink = {
         seq: number;

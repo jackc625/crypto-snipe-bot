@@ -7,7 +7,7 @@ import type { Duplex } from 'stream';
 import type { WebSocketServer } from 'ws';
 import { addClient } from './broadcaster.ts';
 import { validateSession, SESSION_TTL_MS } from '../middleware/auth.ts';
-import { logger } from '../../utils/logger.ts';
+import { logger } from '../../infra/logger.ts';
 
 const log = logger.child({ module: 'api:ws' });
 

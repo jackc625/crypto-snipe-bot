@@ -52,7 +52,7 @@ vi.mock('ethers', async () => {
 const logInfo = vi.fn();
 const logWarn = vi.fn();
 const logError = vi.fn();
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({ info: logInfo, warn: logWarn, error: logError, debug: vi.fn() }),
     },

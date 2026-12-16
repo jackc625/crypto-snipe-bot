@@ -1,4 +1,4 @@
-import { logger } from './logger.ts';
+import { logger } from '../infra/logger.ts';
 import { EPOCH } from '../guards/epoch.ts';
 import { registerSingleton } from '../guards/singleton.ts';
 import type { NonceLockTicket } from './nonceAuthority.ts';

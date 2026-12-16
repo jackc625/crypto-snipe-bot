@@ -67,7 +67,7 @@ function positions(...list: Array<{ buy: ReturnType<typeof buyRow>; sells?: Arra
     return { positions: list.map((p) => ({ buy: p.buy, sells: p.sells ?? [] })), unlinked: [] };
 }
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -188,7 +188,7 @@ describe('Phase 6 harm-prevention: RISK daily-loss gate blocks the snipe with st
         // `expect.any(String)` shape; mirrors test/integration/exitMonitor.test.ts:12-29 pattern.)
 
         warnMock = vi.fn();
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),

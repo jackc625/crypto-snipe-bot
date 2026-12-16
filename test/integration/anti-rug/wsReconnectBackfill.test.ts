@@ -196,7 +196,7 @@ beforeEach(() => {
     socketFailuresRemaining = 0;
     wsExports.WebSocket = MockSocket;
 
-    vi.doMock('../../../src/utils/logger.ts', () => ({
+    vi.doMock('../../../src/infra/logger.ts', () => ({
         logger: {
             child: () => ({
                 info: logInfo,

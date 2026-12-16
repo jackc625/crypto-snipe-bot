@@ -10,7 +10,7 @@ import type { ChainContext } from '../../chainRegistry.ts';
 import { exitConfig } from '../../exitEngine.ts';
 import { getRiskLimits } from '../../riskManager.ts';
 import { broadcast } from '../ws/broadcaster.ts';
-import { logger } from '../../utils/logger.ts';
+import { logger } from '../../infra/logger.ts';
 import { isChainStopped, markChainStarted, markChainStopped } from '../../chainStop.ts';
 
 const log = logger.child({ module: 'api:chains' });

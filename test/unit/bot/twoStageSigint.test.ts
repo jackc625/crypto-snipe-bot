@@ -294,7 +294,7 @@ function uninstallBootMocks(): void {
     vi.doUnmock('../../../src/telegramListener.ts');
     vi.doUnmock('../../../src/api/ws/broadcaster.ts');
     vi.doUnmock('../../../src/utils/provider.ts');
-    vi.doUnmock('../../../src/utils/logger.ts');
+    vi.doUnmock('../../../src/infra/logger.ts');
     vi.doUnmock('../../../src/utils/txManager.ts');
 }
 
@@ -418,7 +418,7 @@ function installBootMocks(): void {
         fatal: record('fatal'),
     };
     recorder.child = () => recorder;
-    vi.doMock('../../../src/utils/logger.ts', () => ({ logger: recorder }));
+    vi.doMock('../../../src/infra/logger.ts', () => ({ logger: recorder }));
     vi.doMock('../../../src/utils/txManager.ts', () => ({
         sendTxWithRetry: async () => '0xtxhash',
         createMevStrategy: () => ({ healthCheck: async () => true }),

@@ -35,7 +35,7 @@ vi.mock('../../src/alphaDrop.ts', () => ({
 }));
 
 // Mock logger
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     // info/warn/error/debug at the top too (plan 24-28 Task 4): src/chainStop.ts reads the saved stops from the real test
     // database, whose migration logs through logger itself.
     logger: {

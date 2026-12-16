@@ -99,7 +99,7 @@ vi.mock('../../../src/exitEngine.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),

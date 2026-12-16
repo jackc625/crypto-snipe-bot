@@ -14,7 +14,7 @@ describe('Sell lock mutex (exitManager)', () => {
     });
 
     async function importExitManager() {
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -190,7 +190,7 @@ describe('Exit trigger correctness', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -444,7 +444,7 @@ describe('Connection failure in exit monitor', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -552,7 +552,7 @@ describe('Connection failure in exit monitor', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -664,7 +664,7 @@ describe('Connection failure in exit monitor', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -753,7 +753,7 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
     });
 
     async function importExitManager() {
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),

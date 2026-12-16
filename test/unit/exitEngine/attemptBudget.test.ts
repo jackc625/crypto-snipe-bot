@@ -50,7 +50,7 @@ vi.mock('../../../src/utils/txSettle.ts', async () => {
 });
 import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/utils/mevStrategies/reconciliation.ts';
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
 

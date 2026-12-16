@@ -11,7 +11,7 @@ import { STRATEGY_CHAIN, nonBinding } from '../helpers/strategyChain.ts';
 
 vi.mock('../../src/utils/db.ts', () => ({ db: {} }));
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),

@@ -46,7 +46,7 @@ import { collectEnvProblems, type EnvProblems } from '../src/utils/envNumber.ts'
 
 type PreflightResult = import('../src/preflight.ts').PreflightResult;
 type PreflightRegistry = import('../src/preflight.ts').PreflightRegistry;
-type CliLogger = ReturnType<typeof import('../src/utils/logger.ts').logger.child>;
+type CliLogger = ReturnType<typeof import('../src/infra/logger.ts').logger.child>;
 
 /** Set once stage 2 has loaded the logger; the crash handler falls back to stderr before that. */
 let log: CliLogger | null = null;
@@ -154,7 +154,7 @@ async function main(): Promise<void> {
     }
 
     // ---- Stage 2: checks ----
-    const { logger } = await import('../src/utils/logger.ts');
+    const { logger } = await import('../src/infra/logger.ts');
     log = logger.child({ module: 'preflight-cli' });
     const { preflightDryRun } = await import('../src/preflight.ts');
 

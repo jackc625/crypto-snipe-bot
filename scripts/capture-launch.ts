@@ -61,7 +61,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
 
-import { logger } from '../src/utils/logger.ts';
+import { logger } from '../src/infra/logger.ts';
 import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, PAIR_ABI, ERC20_ABI } from '../src/utils/abis.ts';
 
 const log = logger.child({ module: 'capture-launch' });

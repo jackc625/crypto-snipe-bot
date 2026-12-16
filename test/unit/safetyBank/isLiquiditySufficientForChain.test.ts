@@ -16,7 +16,7 @@ import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
 const MOCK_PAIR = '0xabcdef1234567890abcdef1234567890abcdef12';
 
 // ---- Module-level logger mock ----
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),

@@ -8,7 +8,7 @@ import { buyCostWei, buyGasWei, ethNumberToWei, gasWei, positionTokenUnits, sell
 import { knownCurrencyOf, nativeCurrencyOf } from './utils/nativeCurrency.ts';
 
 export { nativeCurrencyOf };
-import { logger } from './utils/logger.ts';
+import { logger } from './infra/logger.ts';
 import { readEnvNumber, readOptionalEnvNumber } from './utils/envNumber.ts';
 
 // --- Types (Research Pattern 1: result object, not boolean) ---

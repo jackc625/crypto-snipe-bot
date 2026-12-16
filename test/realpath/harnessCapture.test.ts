@@ -37,7 +37,7 @@ import { fixedBug } from './harness/fixedBug.ts';
 import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type Scenario } from './harness/world.ts';
 import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position.ts';
 import type { ExitStateParams } from '../../src/utils/db.ts';
-import { logger } from '../../src/utils/logger.ts';
+import { logger } from '../../src/infra/logger.ts';
 import { sendTelegramAlert } from '../../src/utils/notifier.ts';
 
 const ROUTER = new Interface([

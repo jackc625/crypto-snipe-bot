@@ -61,7 +61,7 @@ import { positionKey, positionLogFields, type PositionRef } from '../utils/posit
 import { clearAllTimersForToken } from '../utils/exitManager.ts';
 import { sendCtxAlert } from '../utils/notifier.ts';
 import { broadcast } from '../api/ws/broadcaster.ts';
-import { logger } from '../utils/logger.ts';
+import { logger } from '../infra/logger.ts';
 import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker.ts';
 import { withTimeout } from '../utils/withTimeout.ts';
 import { recordDryRunDetection } from './dryRunOutcomes.ts';

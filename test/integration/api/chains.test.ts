@@ -27,7 +27,7 @@ vi.mock('../../../src/riskManager.ts', () => ({
 }));
 
 // Mock logger to avoid pino side effects
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): src/chainStop.ts reads the saved stops from the real test database, whose
     // migration logs through logger itself (info), so the mock carries the level methods too.
     logger: {

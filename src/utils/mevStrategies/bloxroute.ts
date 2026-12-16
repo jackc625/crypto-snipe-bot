@@ -37,7 +37,7 @@ import {
 } from './reconciliation.ts';
 import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
 import { NonceLockError, currentNonceLockScope } from '../nonceAuthority.ts';
-import { logger } from '../logger.ts';
+import { logger } from '../../infra/logger.ts';
 import { rpcTimeoutMs } from '../boundedRequest.ts';
 import { withTimeout } from '../withTimeout.ts';
 

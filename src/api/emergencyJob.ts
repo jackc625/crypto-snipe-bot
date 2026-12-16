@@ -31,7 +31,7 @@ import { executeFullSell, type FullSellReport } from '../exitEngine.ts';
 import { createExitBudget, dashboardSellBudgetMs, type ExitBudget } from '../utils/exitBudget.ts';
 import { clearAllTimersForToken } from '../utils/exitManager.ts';
 import { getStuckWallets, nonceLockHolderOp, ticketLockWait } from '../utils/nonceAuthority.ts';
-import { logger } from '../utils/logger.ts';
+import { logger } from '../infra/logger.ts';
 import { positionDexUnresolved, storedPositionDex } from '../utils/positionDex.ts';
 import { tradeRef } from '../utils/positionRef.ts';
 

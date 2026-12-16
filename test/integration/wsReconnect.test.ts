@@ -24,7 +24,7 @@ describe('WebSocket provider cache lifecycle', () => {
         // Mock ethers to track WebSocketProvider construction
         const mockWsInstances: any[] = [];
 
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),

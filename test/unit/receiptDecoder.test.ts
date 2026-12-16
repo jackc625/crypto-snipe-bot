@@ -15,7 +15,7 @@ import {
     FOREIGN_TOKEN_ADDRESS,
 } from '../fixtures/receipt.fixtures.ts';
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),

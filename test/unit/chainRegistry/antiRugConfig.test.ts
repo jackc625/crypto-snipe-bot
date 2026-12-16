@@ -44,7 +44,7 @@ import { ethers } from 'ethers';
 import * as ts from 'typescript';
 import { loadRepoModules } from '../../helpers/sourceGraph.ts';
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -447,7 +447,7 @@ describe('Phase 19 plan 19-02 Task 2 — config.ts + .env.example', () => {
         const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
         try {
             await import('../../../src/config.ts');
-            const { logger } = await import('../../../src/utils/logger.ts');
+            const { logger } = await import('../../../src/infra/logger.ts');
             const fatal = vi.mocked(logger.fatal);
             const missing = fatal.mock.calls
                 .filter((call) => call[1] === 'Missing required environment variables')

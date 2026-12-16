@@ -26,7 +26,7 @@ import type { RugEvaluation } from './types.ts';
 import { liveExitState, probePricePerToken } from '../exitEngine.ts';
 import { asTradeId, positionLogFields, type PositionRef } from '../utils/positionRef.ts';
 import { getExitState, insertDryRunEvent, selectPendingDryRunEvents, writeDryRunOutcome, getDryRunPositionFacts, type DryRunEventRow } from '../utils/db.ts';
-import { logger } from '../utils/logger.ts';
+import { logger } from '../infra/logger.ts';
 import { readEnvNumber } from '../utils/envNumber.ts';
 import { withTimeout } from '../utils/withTimeout.ts';
 

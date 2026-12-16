@@ -37,7 +37,7 @@ import type { JsonRpcProvider, Wallet, TransactionReceipt } from 'ethers';
 import { Interface, Transaction, isError, parseUnits, formatUnits } from 'ethers';
 import { EscalationUpgradedError, ReplacementBelowBumpError, applyGasMultiplier } from './types.ts';
 import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo, StrategyChainConfig, FeeLeg } from './types.ts';
-import { logger } from '../logger.ts';
+import { logger } from '../../infra/logger.ts';
 import { NonceLockError, currentNonceLockScope } from '../nonceAuthority.ts';
 import { rpcTimeoutMs } from '../boundedRequest.ts';
 import { withTimeout } from '../withTimeout.ts';

@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { logger } from './logger.ts';
+import { logger } from '../infra/logger.ts';
 import { broadcast } from '../api/ws/broadcaster.ts';
 import type { ChainContext } from '../chainRegistry.ts';
 import { redactText } from './redact.ts';

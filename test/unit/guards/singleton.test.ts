@@ -150,11 +150,11 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
             await mod.load();
             vi.resetModules();
             // src/utils/logger: a module every guarded module imports (src/utils/retry until plan 25-20 deleted it).
-            vi.doMock('../../../src/utils/logger.ts', async (importOriginal) => await importOriginal());
+            vi.doMock('../../../src/infra/logger.ts', async (importOriginal) => await importOriginal());
             try {
                 await expect(mod.load()).resolves.toBeDefined();
             } finally {
-                vi.doUnmock('../../../src/utils/logger.ts');
+                vi.doUnmock('../../../src/infra/logger.ts');
             }
         },
         TEST_TIMEOUT_MS,

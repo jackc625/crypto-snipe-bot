@@ -54,7 +54,7 @@ import type { ChainContext, DexConfig } from '../chainRegistry.ts';
 import { PAIR_ABI, V3_POOL_ABI } from '../utils/abis.ts';
 import { upsertLpBaseline, getLpBaseline, deleteLpBaseline } from '../utils/db.ts';
 import type { LpBaselineRow } from './types.ts';
-import { logger } from '../utils/logger.ts';
+import { logger } from '../infra/logger.ts';
 
 const log = logger.child({ module: 'antiRug:lpBaseline' });
 

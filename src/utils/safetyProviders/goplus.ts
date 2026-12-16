@@ -5,7 +5,7 @@
 // No API key needed for basic use.
 
 import axios from 'axios';
-import { logger } from '../logger.ts';
+import { logger } from '../../infra/logger.ts';
 import { rpcTimeoutMs } from '../boundedRequest.ts';
 import { withTimeout } from '../withTimeout.ts';
 import type { ChainContext } from '../../chainRegistry.ts';

@@ -36,7 +36,7 @@ import {
     freshNonce,
     strategyHelperAlert,
 } from './reconciliation.ts';
-import { logger } from '../logger.ts';
+import { logger } from '../../infra/logger.ts';
 import { boundedFetchRequest } from '../boundedRequest.ts';
 import { readEnvNumber } from '../envNumber.ts';
 

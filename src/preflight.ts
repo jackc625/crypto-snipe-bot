@@ -43,7 +43,7 @@
 
 import { ethers } from 'ethers';
 import type { JsonRpcProvider, Wallet } from 'ethers';
-import { logger } from './utils/logger.ts';
+import { logger } from './infra/logger.ts';
 import { sendTelegramAlert } from './utils/notifier.ts';
 import { createMevStrategy } from './utils/txManager.ts';
 // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54): no static import of ./utils/db. Loading that module

@@ -86,7 +86,7 @@ import { asTradeId, positionKey, positionLabel, positionLogFields, type Position
 import { isAddressAllowlisted } from './allowlist.ts';
 import type { LpBaselineRow, RugEvaluation, RugSignals } from './types.ts';
 import { PAIR_ABI, V3_POOL_ABI, V3_QUOTER_V2_ABI, ERC20_ABI } from '../utils/abis.ts';
-import { logger } from '../utils/logger.ts';
+import { logger } from '../infra/logger.ts';
 import { dispatchAntiRugExit, type AntiRugDispatchOutcome } from './exitTrigger.ts';
 // Plan 19-04c — WS lifecycle dependencies (heartbeat + reconnect + backfill
 // + HTTP polling fallback + tiered D-VIS-WS-HEALTH alerts).

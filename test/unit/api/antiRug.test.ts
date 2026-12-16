@@ -52,7 +52,7 @@ vi.mock('../../../src/anti-rug/circuitBreaker.ts', () => ({
     getRecentTriggers: (...args: any[]) => getRecentTriggersMock(...args),
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: () => {},

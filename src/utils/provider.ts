@@ -45,7 +45,7 @@ import type WsWebSocket from 'ws';
 import { CONFIG } from '../config.ts';
 import { boundedGetUrl } from './boundedRequest.ts';
 import { readEnvNumber } from './envNumber.ts';
-import { logger } from './logger.ts';
+import { logger } from '../infra/logger.ts';
 
 const httpProviders = new Map<string, JsonRpcProvider>();
 /** The chain ID each cached HTTP provider was built with, by the same key. */

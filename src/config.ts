@@ -1,5 +1,5 @@
 // src/config.ts
-import { logger } from './utils/logger.ts';
+import { logger } from './infra/logger.ts';
 import { readEnvNumber } from './utils/envNumber.ts';
 
 // --- Startup Environment Validation ---

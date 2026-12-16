@@ -3,7 +3,7 @@
 // Maps chain names to typed ChainConfig with RPC, DEX, MEV, safety, gas settings.
 import { ethers, JsonRpcProvider, WebSocketProvider, Wallet } from 'ethers';
 import type pino from 'pino';
-import { logger } from './utils/logger.ts';
+import { logger } from './infra/logger.ts';
 import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './utils/provider.ts';
 import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, type ChainPrefix } from './utils/envNumber.ts';
 import { NATIVE_CURRENCY_BY_CHAIN } from './utils/nativeCurrency.ts';

@@ -35,7 +35,7 @@ import {
     freshNonce,
     strategyHelperAlert,
 } from './reconciliation.ts';
-import { logger } from '../logger.ts';
+import { logger } from '../../infra/logger.ts';
 import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
 import { NonceLockError } from '../nonceAuthority.ts';
 

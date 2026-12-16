@@ -15,7 +15,7 @@
 import { Interface } from 'ethers';
 import type { JsonRpcProvider, TransactionReceipt } from 'ethers';
 import { WETH_ABI } from './abis.ts';
-import { logger } from './logger.ts';
+import { logger } from '../infra/logger.ts';
 
 const log = logger.child({ module: 'receiptDecoder' });
 

@@ -18,7 +18,7 @@ const MOCK_TOKEN = '0x1234567890abcdef1234567890abcdef12345678';
 const MOCK_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 
 // ---- Module-level logger mock ----
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),

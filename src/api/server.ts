@@ -24,7 +24,7 @@ import { errorMiddleware } from './middleware/errorHandler.ts';
 import { handleUpgrade } from './ws/handler.ts';
 import { broadcast, getClientCount } from './ws/broadcaster.ts';
 import { buildPositionsWithLivePrices } from './helpers/positions.ts';
-import { logger } from '../utils/logger.ts';
+import { logger } from '../infra/logger.ts';
 import { readEnvNumber } from '../utils/envNumber.ts';
 
 const log = logger.child({ module: 'api' });

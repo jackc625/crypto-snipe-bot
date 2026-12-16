@@ -41,7 +41,7 @@
 
 import type { AllowlistEntry } from './types.ts';
 import { DEAD_ADDRESS } from './events.ts';
-import { logger } from '../utils/logger.ts';
+import { logger } from '../infra/logger.ts';
 import type { ChainContext } from '../chainRegistry.ts';
 
 const log = logger.child({ module: 'antiRug:allowlist' });

@@ -54,10 +54,10 @@ async function main(): Promise<void> {
     });
 
     let mudra: typeof import('../../../../src/utils/safetyProviders/mudra.ts');
-    let logger: typeof import('../../../../src/utils/logger.ts').logger;
+    let logger: typeof import('../../../../src/infra/logger.ts').logger;
     try {
         mudra = await import('../../../../src/utils/safetyProviders/mudra.ts');
-        ({ logger } = await import('../../../../src/utils/logger.ts'));
+        ({ logger } = await import('../../../../src/infra/logger.ts'));
     } catch (err) {
         setupError(`import failed: ${String((err as Error)?.message ?? err)}`);
     }

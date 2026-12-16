@@ -54,7 +54,7 @@ vi.mock('../../../src/exitEngine.ts', () => ({
 }));
 
 // Mock logger
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: () => {},

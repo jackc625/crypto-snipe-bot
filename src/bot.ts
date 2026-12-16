@@ -84,7 +84,7 @@ import { preflight, checkWalletBalance, checkEntryExitAffordability } from './pr
 // Phase 20 / OPS-LIVE-02 — mid-run undercut broadcasts pause_state_change so the
 // dashboard banner (Plan 20-05/06) reacts within one WS round-trip.
 import { broadcast } from './api/ws/broadcaster.ts';
-import { logger } from './utils/logger.ts';
+import { logger } from './infra/logger.ts';
 import { getProvider, getWallet, type WsSubscriber } from './utils/provider.ts';
 import { chunkRanges, getLogsChunked } from './utils/logRange.ts';
 import { withinRpcTimeout } from './utils/boundedRequest.ts';

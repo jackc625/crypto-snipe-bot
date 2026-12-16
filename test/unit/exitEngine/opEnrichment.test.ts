@@ -89,7 +89,7 @@ vi.mock('../../../src/utils/db.ts', () => ({
 // Module-level logger child is NOT the one the exit engine logs to on most paths
 // (it uses ctx.log), but buildExitConfig() logs via it at import time — give it
 // real no-op spies so import does not throw.
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),

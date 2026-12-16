@@ -71,7 +71,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             getTradeIdForPendingToken: { get: vi.fn() },
         }));
 
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -282,7 +282,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             deleteClosedTradeExitStates: vi.fn(() => []),
             getTradeIdForPendingToken: { get: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),

@@ -52,7 +52,7 @@ vi.mock('ethers', async () => {
 
 function setupBaseMocks() {
     vi.doMock('../../src/utils/db.ts', () => ({ db: {} }));
-    vi.doMock('../../src/utils/logger.ts', () => ({
+    vi.doMock('../../src/infra/logger.ts', () => ({
         listChainStops: { all: () => [] },
         insertChainStop: { run: () => ({ changes: 1 }) },
         deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -267,7 +267,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
     });
 
     async function importFlashbotsStrategy(mockFbProvider: Record<string, unknown>) {
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),

@@ -41,7 +41,7 @@ async function main(): Promise<void> {
     }
     let loggerLevel: string;
     try {
-        const { logger } = await import('../../../../src/utils/logger.ts');
+        const { logger } = await import('../../../../src/infra/logger.ts');
         loggerLevel = logger.level;
     } catch (err) {
         setupError(`import of src/utils/logger failed: ${String((err as Error)?.message ?? err)}`);

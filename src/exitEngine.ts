@@ -8,7 +8,7 @@ import { CONFIG } from './config.ts';
 import { readEnvNumber } from './utils/envNumber.ts';
 import { withTimeout } from './utils/withTimeout.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
-import { logger } from './utils/logger.ts';
+import { logger } from './infra/logger.ts';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry.ts';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './utils/abis.ts';
 import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './utils/exitBudget.ts';

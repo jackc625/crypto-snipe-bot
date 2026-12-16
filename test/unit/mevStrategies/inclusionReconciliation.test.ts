@@ -131,7 +131,7 @@ vi.mock('ethers', () => ethersWithMockFetch());
 const logInfo = vi.fn();
 const logWarn = vi.fn();
 const logError = vi.fn();
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     // info/warn/error/debug at the top too (plan 24-28 Task 4): src/chainStop.ts reads the saved stops through the
     // database module, whose migration logs through logger itself.
     logger: {
