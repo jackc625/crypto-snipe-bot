@@ -624,7 +624,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             setExitWorkerWatchdog: vi.fn(),
         }));
         // Safety-bank: all checks pass so CP1 is the gate that catches the pause.
-        vi.doMock('../../src/utils/tokenSafety.ts', () => ({
+        vi.doMock('../../src/safety/tokenSafety.ts', () => ({
             isLiquidityLockedForChain: vi.fn().mockResolvedValue(true),
             simulateSwapForChain: vi.fn().mockResolvedValue(true),
             isLiquiditySufficientForChain: vi.fn().mockResolvedValue(true),

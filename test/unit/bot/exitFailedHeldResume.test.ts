@@ -170,7 +170,7 @@ vi.mock('../../../src/infra/db/index.ts', () => ({
 }));
 
 // Heavyweight transitive imports — silence them (mirrors botWiring.test.ts).
-vi.mock('../../../src/utils/tokenSafety.ts', () => ({
+vi.mock('../../../src/safety/tokenSafety.ts', () => ({
     isLiquidityLockedForChain: vi.fn(),
     simulateSwapForChain: vi.fn(),
     isLiquiditySufficientForChain: vi.fn(),

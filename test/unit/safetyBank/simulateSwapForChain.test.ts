@@ -74,7 +74,7 @@ function makeMockCtx(): ChainContext {
     };
 }
 
-let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety.ts');
+let tokenSafetyModule: typeof import('../../../src/safety/tokenSafety.ts');
 
 beforeEach(async () => {
     mockStaticCallSwap.mockReset();
@@ -98,7 +98,7 @@ beforeEach(async () => {
         };
     });
 
-    tokenSafetyModule = await import('../../../src/utils/tokenSafety.ts');
+    tokenSafetyModule = await import('../../../src/safety/tokenSafety.ts');
 });
 
 describe('simulateSwapForChain regression — never returns safe on edge cases', () => {

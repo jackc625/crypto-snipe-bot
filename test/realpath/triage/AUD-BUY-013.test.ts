@@ -74,7 +74,7 @@ describe('AUD-BUY-013: the anti-bot selector scan and the blocklist can never fi
         const code = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getCode', params: [sc.token, 'latest'] })) as { result: string };
         expect(code.result.toLowerCase()).toContain('63dd62ed3e');
         await launchAndBuy(sc);
-        const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
+        const tokenSafety = (await import('../../../src/safety/tokenSafety.ts')) as unknown as Record<string, unknown>;
         const antibotLine = newTokenAlertLines().find((l) => /^(Blacklist Function|Antibot):/.test(l)) ?? null;
         // closes-finding: AUD-BUY-013
         fixedBug(ctx, 'AUD-BUY-013', {

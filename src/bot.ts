@@ -19,7 +19,7 @@ import {
     hasMaxWalletOrTxLimitsForChain,
     // isBlacklistedTokenForChain REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): the anti-bot
     // selector scan could never match; the alerts and logs say "Antibot: not checked".
-} from './utils/tokenSafety.ts';
+} from './safety/tokenSafety.ts';
 // HONEY-07 / HONEY-08 (plan 18-10): the in-place V2 + V3 gate replacements
 // dispatch through simulateHoneypotRoundtrip in src/utils/honeypot/index.ts.
 // V2 path: 3-arg call (ctx, dex, token); V3 path: 4-arg call passing the

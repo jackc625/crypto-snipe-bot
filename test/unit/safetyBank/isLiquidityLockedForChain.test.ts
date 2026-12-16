@@ -89,7 +89,7 @@ function makeMockCtx(): ChainContext {
     };
 }
 
-let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety.ts');
+let tokenSafetyModule: typeof import('../../../src/safety/tokenSafety.ts');
 
 // Plan 24-11 Task 10 (AUD-BUY-028, D-15): the gate asks Unicrypt (the chain's lock provider) and
 // GoPlus (its token-security provider), then reads the LP totalSupply and balanceOf on chain.
@@ -126,7 +126,7 @@ beforeEach(async () => {
     (ethersMod.Contract as unknown as ReturnType<typeof vi.fn>).mockImplementation(function () {
         return { balanceOf: balanceOfMock, totalSupply: totalSupplyMock };
     });
-    tokenSafetyModule = await import('../../../src/utils/tokenSafety.ts');
+    tokenSafetyModule = await import('../../../src/safety/tokenSafety.ts');
 });
 
 describe('isLiquidityLockedForChain regression — never returns safe on edge cases', () => {

@@ -1205,7 +1205,7 @@ function installBotMocks(): void {
         clearPauseState: { run: noop },
         forceWalCheckpoint: noop,
     }));
-    vi.doMock('../../../src/utils/tokenSafety.ts', () => ({
+    vi.doMock('../../../src/safety/tokenSafety.ts', () => ({
         isLiquidityLockedForChain: async () => true,
         simulateSwapForChain: async () => true,
         isLiquiditySufficientForChain: async () => true,
@@ -1274,7 +1274,7 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/anti-rug/allowlist.ts');
     vi.doUnmock('../../../src/anti-rug/lpBaseline.ts');
     vi.doUnmock('../../../src/infra/db/index.ts');
-    vi.doUnmock('../../../src/utils/tokenSafety.ts');
+    vi.doUnmock('../../../src/safety/tokenSafety.ts');
     vi.doUnmock('../../../src/safety/honeypot/index.ts');
     vi.doUnmock('../../../src/safety/honeypot/bytecodeScan.ts');
     vi.doUnmock('../../../src/safety/honeypot/sanitize.ts');
@@ -1314,7 +1314,7 @@ describe('STOP-THE-LINE-03 — V2 safety bank fires no real buy (V2-unsafe-real-
             // is the on-chain simulateHoneypotRoundtrip (HONEY-07/09, fail-closed), unchanged.
 
             // (1) The tokenSafety module does not export the removed function.
-            const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as Record<string, unknown>;
+            const tokenSafety = (await import('../../../src/safety/tokenSafety.ts')) as Record<string, unknown>;
             expect(
                 Object.keys(tokenSafety).filter((k) => k === FN),
                 'tokenSafety exports',

@@ -292,7 +292,7 @@ vi.mock('../../../src/infra/db/index.ts', () => ({
 
 // Heavyweight imports that bot.ts pulls in transitively. The chain-aware checks answer the
 // happy path so a buy handler reaches its buy-success branch.
-vi.mock('../../../src/utils/tokenSafety.ts', () => ({
+vi.mock('../../../src/safety/tokenSafety.ts', () => ({
     isLiquidityLockedForChain: async () => true,
     simulateSwapForChain: async () => true,
     isLiquiditySufficientForChain: async () => true,

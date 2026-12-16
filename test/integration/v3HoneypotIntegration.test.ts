@@ -120,7 +120,7 @@ vi.doMock('../../src/safety/honeypot/bytecodeScan.ts', () => ({
     isMutableTokenForChain: isMutableTokenForChainMock,
 }));
 
-vi.doMock('../../src/utils/tokenSafety.ts', () => ({
+vi.doMock('../../src/safety/tokenSafety.ts', () => ({
     // Chain-aware
     isLiquidityLockedForChain: vi.fn().mockResolvedValue(true),
     simulateSwapForChain: vi.fn().mockResolvedValue(true),

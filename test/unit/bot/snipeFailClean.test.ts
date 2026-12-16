@@ -53,7 +53,7 @@ const loggerWarnMock = vi.fn();
 const loggerDebugMock = vi.fn();
 const checkEntryExitAffordabilityMock = vi.fn();
 
-vi.doMock('../../../src/utils/tokenSafety.ts', () => ({
+vi.doMock('../../../src/safety/tokenSafety.ts', () => ({
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,

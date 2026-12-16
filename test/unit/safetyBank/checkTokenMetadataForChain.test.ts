@@ -77,7 +77,7 @@ function makeMockCtx(): ChainContext {
     };
 }
 
-let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety.ts');
+let tokenSafetyModule: typeof import('../../../src/safety/tokenSafety.ts');
 
 beforeEach(async () => {
     symbolMock.mockReset();
@@ -88,7 +88,7 @@ beforeEach(async () => {
     loggerInfoMock.mockReset();
     loggerDebugMock.mockReset();
     loggerErrorMock.mockReset();
-    tokenSafetyModule = await import('../../../src/utils/tokenSafety.ts');
+    tokenSafetyModule = await import('../../../src/safety/tokenSafety.ts');
 });
 
 describe('checkTokenMetadataForChain regression — never returns safe on edge cases', () => {

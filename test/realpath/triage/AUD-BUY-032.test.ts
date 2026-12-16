@@ -49,7 +49,7 @@ describe('AUD-BUY-032: the unused honeypot adapters read a partial API response 
         routeHttp('https://api.honeypot.is/v1/TokenInfo/', () => ({ data: { token: { address: sc.token } } }));
 
         const goplus = (await import('../../../src/safety/providers/goplus.ts')) as unknown as Record<string, unknown>;
-        const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
+        const tokenSafety = (await import('../../../src/safety/tokenSafety.ts')) as unknown as Record<string, unknown>;
         // honeypot.is: D-14 deleted the whole module, so its adapter is measured as the module's absence
         // on disk (every file the TypeScript/Node resolution of the old import would have loaded). A
         // file there again is measured 'module-present', which fails the claim like 'safe-on-partial'

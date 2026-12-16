@@ -798,7 +798,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     }),
     inclusionRow({
         name: 'removed-fn-restored',
-        file: 'src/utils/tokenSafety.ts',
+        file: 'src/safety/tokenSafety.ts',
         edits: [{ find: UNICRYPT_LINE, replace: `${UNICRYPT_LINE}\nexport async function ${REMOVED_TAX_FN}(): Promise<boolean> { return false; }` }],
         reach: 'vite',
         expected: [V2_UNSAFE_TITLE],
@@ -806,7 +806,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     }),
     inclusionRow({
         name: 'safety-sim-sends-real-swap',
-        file: 'src/utils/tokenSafety.ts',
+        file: 'src/safety/tokenSafety.ts',
         edits: [{ find: STATIC_SWAP_CALL, replace: STATIC_SWAP_CALL.replace('swapExactETHForTokens.staticCall(', 'swapExactETHForTokens(') }],
         reach: 'vite',
         expected: [V2_UNSAFE_TITLE],

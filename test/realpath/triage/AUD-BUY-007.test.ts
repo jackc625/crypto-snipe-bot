@@ -145,7 +145,7 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
             const fromLog = recordedLogs().length;
             const fromCall = sc.node.callLog.length;
             // The graph's own module instance (loadGraph reset the registry, then imported the graph).
-            const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
+            const tokenSafety = (await import('../../../src/safety/tokenSafety.ts')) as unknown as Record<string, unknown>;
             const simulateSell = tokenSafety.simulateSell as SimulateSell | undefined;
             let settled = false;
             let returned: boolean | undefined;
@@ -212,7 +212,7 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
             for (const e of mod.exports) if (NAMES.has(e)) declarations.push(`${mod.file}:export ${e}`);
         }
         // The graph's own module instance agrees (what the realpath graph would call).
-        const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
+        const tokenSafety = (await import('../../../src/safety/tokenSafety.ts')) as unknown as Record<string, unknown>;
         const exported = Object.keys(tokenSafety).filter((k) => NAMES.has(k));
         // closes-finding: AUD-BUY-007
         fixedBug(ctx, 'AUD-BUY-007', {

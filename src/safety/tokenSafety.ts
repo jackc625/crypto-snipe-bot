@@ -1,10 +1,10 @@
 import { Contract, ethers } from 'ethers';
 import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from '../infra/abis.ts';
 import type { ChainContext } from '../chain/index.ts';
-import { goplusLocks } from '../safety/providers/goplus.ts';
-import { unicryptLocks } from '../safety/providers/unicrypt.ts';
-import { mudraLocks } from '../safety/providers/mudra.ts';
-import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from '../safety/providers/lockShare.ts';
+import { goplusLocks } from './providers/goplus.ts';
+import { unicryptLocks } from './providers/unicrypt.ts';
+import { mudraLocks } from './providers/mudra.ts';
+import { computeLockedShare, LP_BURN_ADDRESSES, type LockRecord } from './providers/lockShare.ts';
 import { readEnvNumber } from '../config/envNumber.ts';
 
 // DELETED: checkHoneypot (Phase 24 plan 24-11, AUD-BUY-032, OD-30, D-14). The legacy single-chain

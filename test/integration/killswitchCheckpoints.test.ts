@@ -70,7 +70,7 @@ const pairToken0Mock = vi.fn();
 const pairGetReservesMock = vi.fn();
 const v3QuoterStaticCallMock = vi.fn();
 
-vi.doMock('../../src/utils/tokenSafety.ts', () => ({
+vi.doMock('../../src/safety/tokenSafety.ts', () => ({
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,
