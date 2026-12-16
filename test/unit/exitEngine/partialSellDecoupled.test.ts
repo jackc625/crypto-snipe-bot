@@ -89,7 +89,7 @@ vi.mock('../../../src/config.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/exitManager.ts', () => ({
+vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -267,7 +267,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         expect(sendTxWithRetryMock).toHaveBeenCalledTimes(1);
 
         // Clear the registered interval so the fake clock has nothing pending.
-        const exitMgr = await import('../../../src/utils/exitManager.ts');
+        const exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
         for (const c of (exitMgr.registerExitMonitor as ReturnType<typeof vi.fn>).mock.calls) {
             clearInterval(c[2] as ReturnType<typeof setInterval>);
         }
@@ -294,7 +294,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         expect(first).toBeGreaterThanOrEqual(1);
         expect(second).toBeGreaterThan(first); // timer still armed → another cycle ran
 
-        const exitMgr = await import('../../../src/utils/exitManager.ts');
+        const exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
         for (const c of (exitMgr.registerExitMonitor as ReturnType<typeof vi.fn>).mock.calls) {
             clearInterval(c[2] as ReturnType<typeof setInterval>);
         }

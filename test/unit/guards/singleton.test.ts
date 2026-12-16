@@ -34,9 +34,9 @@ const GUARDED_MODULES: GuardedModule[] = [
     },
     {
         name: 'exitManager',
-        relPath: 'src/utils/exitManager.ts',
+        relPath: 'src/infra/concurrency/exitManager.ts',
         aliasBase: 'ExitManager.ts',
-        load: () => import('../../../src/utils/exitManager.ts'),
+        load: () => import('../../../src/infra/concurrency/exitManager.ts'),
         loadAlias: () => import('../../../src/utils/ExitManager.ts' as string),
     },
     {

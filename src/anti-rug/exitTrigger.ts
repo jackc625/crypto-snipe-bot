@@ -58,7 +58,7 @@ import type { ChainContext, DexConfig } from '../chainRegistry.ts';
 import type { RugEvaluation, TriggerEvent } from './types.ts';
 import { executeFullSell, exitGiveUpMs } from '../exitEngine.ts';
 import { positionKey, positionLogFields, type PositionRef } from '../utils/positionRef.ts';
-import { clearAllTimersForToken } from '../utils/exitManager.ts';
+import { clearAllTimersForToken } from '../infra/concurrency/exitManager.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { broadcast } from '../infra/broadcast.ts';
 import { logger } from '../infra/logger.ts';

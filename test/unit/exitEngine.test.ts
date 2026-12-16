@@ -66,7 +66,7 @@ vi.mock('../../src/config.ts', () => ({
     },
 }));
 
-vi.mock('../../src/utils/exitManager.ts', () => ({
+vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},

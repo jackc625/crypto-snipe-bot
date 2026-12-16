@@ -195,7 +195,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
         bot = await import('../../src/bot.ts');
-        exitManager = await import('../../src/utils/exitManager.ts');
+        exitManager = await import('../../src/infra/concurrency/exitManager.ts');
         chainRegistry = await import('../../src/chainRegistry.ts');
         detector = await import('../../src/anti-rug/detector.ts');
         registry = await import('../../src/anti-rug/registry.ts');

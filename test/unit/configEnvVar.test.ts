@@ -156,7 +156,7 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
     it('custom STOP_LOSS_PCT flows through to exitConfig.stopLossPct', { timeout: 20_000 }, async () => {
         setEnv('STOP_LOSS_PCT', '18');
         // Mock exitManager dependency needed by exitEngine
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),

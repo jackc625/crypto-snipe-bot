@@ -166,7 +166,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
         exitEngine = await import('../../src/exitEngine.ts');
         dbMod = await import('../../src/utils/db.ts');
-        exitManager = await import('../../src/utils/exitManager.ts');
+        exitManager = await import('../../src/infra/concurrency/exitManager.ts');
         chainRegistry = await import('../../src/chainRegistry.ts');
         bot = await import('../../src/bot.ts');
         detector = await import('../../src/anti-rug/detector.ts');

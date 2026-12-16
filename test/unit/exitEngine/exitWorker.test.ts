@@ -196,14 +196,14 @@ const flush = () => new Promise<void>((r) => setImmediate(r));
 
 let mod: typeof import('../../../src/exitEngine.ts');
 let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
-let exitMgr: typeof import('../../../src/utils/exitManager.ts');
+let exitMgr: typeof import('../../../src/infra/concurrency/exitManager.ts');
 
 beforeEach(async () => {
     withNonceLockCalls.length = 0;
     vi.resetModules();
     mod = await import('../../../src/exitEngine.ts');
     nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
-    exitMgr = await import('../../../src/utils/exitManager.ts');
+    exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
     nonceMod._resetNonceChainsForTesting();
     // Clear any per-position lock state from a prior test.
     if (typeof (exitMgr as { _resetSellLocksForTesting?: () => void })._resetSellLocksForTesting === 'function') {

@@ -186,7 +186,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
         bot = await import('../../src/bot.ts');
         chainRegistry = await import('../../src/chainRegistry.ts');
-        exitManager = await import('../../src/utils/exitManager.ts');
+        exitManager = await import('../../src/infra/concurrency/exitManager.ts');
 
         const Database = (await import('better-sqlite3')).default;
         readDb = new Database(process.env.DB_PATH as string, { readonly: true });

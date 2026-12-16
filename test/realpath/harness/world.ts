@@ -222,7 +222,7 @@ type DbModule = typeof import('../../../src/utils/db.ts');
 type ExitEngineModule = typeof import('../../../src/exitEngine.ts');
 type DetectorModule = typeof import('../../../src/anti-rug/detector.ts');
 type RegistryModule = typeof import('../../../src/anti-rug/registry.ts');
-type ExitManagerModule = typeof import('../../../src/utils/exitManager.ts');
+type ExitManagerModule = typeof import('../../../src/infra/concurrency/exitManager.ts');
 type TelegramListenerModule = typeof import('../../../src/telegramListener.ts');
 
 export interface Graph {
@@ -372,7 +372,7 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
         throw new Error(`loadGraph: the graph opened ${dbModule.getDbFilePath()}, not the requested ${file}`);
     }
     const chainRegistry = await import('../../../src/chainRegistry.ts');
-    const exitManager = await import('../../../src/utils/exitManager.ts');
+    const exitManager = await import('../../../src/infra/concurrency/exitManager.ts');
     const exitEngine = await import('../../../src/exitEngine.ts');
     const detector = await import('../../../src/anti-rug/detector.ts');
     // The exit engine and the detector already evaluated the registry (their import), so this returns the cached module and

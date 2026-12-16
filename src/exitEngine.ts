@@ -28,7 +28,7 @@ import {
     whenAntiRugUpgradeRequested,
     type SellLockHandoff,
     type SellLockRelease,
-} from './utils/exitManager.ts';
+} from './infra/concurrency/exitManager.ts';
 import {
     withNonceLock,
     createNonceLockTicket,

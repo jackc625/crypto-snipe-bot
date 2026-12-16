@@ -279,7 +279,12 @@ function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: E
  * (the worker's drain finally ran), or reject after `timeoutMs`. A pending
  * (deadlocked) drain never releases the lock, so this rejects → the RED proof.
  */
-function waitForPositionReleased(exitMgr: typeof import('../../../src/utils/exitManager.ts'), chain: string, token: string, timeoutMs: number): Promise<void> {
+function waitForPositionReleased(
+    exitMgr: typeof import('../../../src/infra/concurrency/exitManager.ts'),
+    chain: string,
+    token: string,
+    timeoutMs: number,
+): Promise<void> {
     return new Promise((resolve, reject) => {
         const deadline = Date.now() + timeoutMs;
         const tick = () => {
@@ -302,13 +307,13 @@ function waitForPositionReleased(exitMgr: typeof import('../../../src/utils/exit
 
 let mod: typeof import('../../../src/exitEngine.ts');
 let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
-let exitMgr: typeof import('../../../src/utils/exitManager.ts');
+let exitMgr: typeof import('../../../src/infra/concurrency/exitManager.ts');
 
 beforeEach(async () => {
     vi.resetModules();
     mod = await import('../../../src/exitEngine.ts');
     nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
-    exitMgr = await import('../../../src/utils/exitManager.ts');
+    exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
     nonceMod._resetNonceChainsForTesting();
     exitMgr._resetSellLocksForTesting();
 

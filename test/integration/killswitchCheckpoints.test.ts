@@ -180,7 +180,7 @@ vi.doMock('../../src/utils/txManager.ts', () => ({
     createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
 }));
 
-vi.doMock('../../src/utils/exitManager.ts', () => ({
+vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
     clearAllTimers: vi.fn(),
 }));
 

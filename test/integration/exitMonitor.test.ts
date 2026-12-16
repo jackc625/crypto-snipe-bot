@@ -31,7 +31,7 @@ describe('Sell lock mutex (exitManager)', () => {
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             closeDb: vi.fn(),
         }));
-        return await import('../../src/utils/exitManager.ts');
+        return await import('../../src/infra/concurrency/exitManager.ts');
     }
 
     it('tryAcquireSellLock returns true on first call', async () => {
@@ -221,7 +221,7 @@ describe('Exit trigger correctness', () => {
         vi.doMock('../../src/utils/txManager.ts', () => ({
             sendTxWithRetry: vi.fn().mockResolvedValue('0xmockhash'),
         }));
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn().mockReturnValue(true),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -475,7 +475,7 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/utils/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -583,7 +583,7 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/utils/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -695,7 +695,7 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/utils/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -749,7 +749,7 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
         // persist across describes — vi.resetModules() clears the module cache but NOT the
         // doMock registry. Without doUnmock, importing exitManager here yields the prior
         // describe's stub, not the real production module — causing undefined returns.
-        vi.doUnmock('../../src/utils/exitManager.ts');
+        vi.doUnmock('../../src/infra/concurrency/exitManager.ts');
     });
 
     async function importExitManager() {
@@ -770,7 +770,7 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             closeDb: vi.fn(),
         }));
-        return await import('../../src/utils/exitManager.ts');
+        return await import('../../src/infra/concurrency/exitManager.ts');
     }
 
     it('lock acquired by thread A blocks thread B from acquiring (no second sell-tx submitted)', async () => {

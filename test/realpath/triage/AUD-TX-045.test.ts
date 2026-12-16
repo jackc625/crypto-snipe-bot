@@ -32,7 +32,7 @@ describe('AUD-TX-045: settle-loop listeners pile up for the whole length of a se
         const sc: Scenario = await createScenario({ chain: 'eth', dexType: 'v2' });
         const settle = await import('../../../src/utils/txSettle.ts');
         const lock = await import('../../../src/infra/concurrency/nonceAuthority.ts');
-        const exits = await import('../../../src/utils/exitManager.ts');
+        const exits = await import('../../../src/infra/concurrency/exitManager.ts');
         const chain = sc.ctx.chain.name;
         let done = false;
         let value: unknown;

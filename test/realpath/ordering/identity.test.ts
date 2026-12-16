@@ -54,9 +54,9 @@ const GUARDED: GuardedModule[] = [
     {
         name: 'exitManager',
         fileName: 'exitManager.ts',
-        load: () => import('../../../src/utils/exitManager.ts'),
+        load: () => import('../../../src/infra/concurrency/exitManager.ts'),
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
-        loadSecond: () => import(`../../../src/utils/exitManager.ts?realpath-second-copy`),
+        loadSecond: () => import(`../../../src/infra/concurrency/exitManager.ts?realpath-second-copy`),
     },
     {
         name: 'exitEngine',

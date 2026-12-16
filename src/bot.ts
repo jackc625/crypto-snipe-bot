@@ -107,7 +107,7 @@ import { NonceLockError, assertNonceLockBounds, withNonceLock } from './infra/co
 // Phase 24 plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): the dashboard per-chain Stop, read by every buy entry point.
 import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from './chainStop.ts';
 import { settleUnderLock } from './utils/txSettle.ts';
-import { clearAllTimers, hasExitMonitorTimer } from './utils/exitManager.ts';
+import { clearAllTimers, hasExitMonitorTimer } from './infra/concurrency/exitManager.ts';
 import {
     startExitMonitor,
     resumeExitMonitor,

@@ -150,7 +150,7 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
 
         bot = await import('../../src/bot.ts');
         chainRegistry = await import('../../src/chainRegistry.ts');
-        exitManager = await import('../../src/utils/exitManager.ts');
+        exitManager = await import('../../src/infra/concurrency/exitManager.ts');
         detector = await import('../../src/anti-rug/detector.ts');
         registry = await import('../../src/anti-rug/registry.ts');
 

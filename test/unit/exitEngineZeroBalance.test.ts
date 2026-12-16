@@ -98,7 +98,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             },
         }));
 
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn().mockReturnValue(true),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -307,7 +307,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
                 volatilityMinSamples: 12,
             },
         }));
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn().mockReturnValue(true),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
