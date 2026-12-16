@@ -693,29 +693,31 @@ Notes: `'x' in mod` is safe on a factory mock (the proxy has only a `get` trap; 
 | A6 | `checkWalletBalance`'s `getBalance` and the MEV `healthCheck` calls are not already bounded by `RPC_TIMEOUT_MS` | NAC-9 | Extra or missing timeouts; verify in the Wave 3 plan |
 | A7 | Commit types `move(27-NN)` / `split(27-NN)` are acceptable to the operator | Pattern 1 | Cosmetic |
 
-## Open Questions (bring to the operator; several change the seam's shape)
+## Open Questions (RESOLVED)
 
-1. **Logger init (AC-21/AC-22).** The logger is an import-time effect (exit listener, `LOG_LEVEL` read), and AC-22's list leaves it out.
+All eleven are resolved: Q1 to Q10 by the operator before planning (27-CONTEXT.md D-14 to D-23), and Q11 by plan 27-01 (cards committed before any `behavior:` commit cites them).
+
+1. **Logger init (AC-21/AC-22).** **RESOLVED: D-15.** The logger is an import-time effect (exit listener, `LOG_LEVEL` read), and AC-22's list leaves it out.
    - Recommendation: add `initLogger()` to the init set with the deferred-root shape (5c), keeping today's per-entry `LOG_LEVEL` hold-back.
-2. **D-08 "call sites unchanged" vs exported consts.** `exitConfig` (exported const), the raw `db` export and `_sessionCleanupTimer` cannot keep their exact shape behind a guard.
+2. **D-08 "call sites unchanged" vs exported consts.** **RESOLVED: D-16.** `exitConfig` (exported const), the raw `db` export and `_sessionCleanupTimer` cannot keep their exact shape behind a guard.
    - Recommendation: delegates for the 74 statements (unchanged call sites), `requireDb()` for the raw `db` (few importers), and a getter delegate for `exitConfig`.
-3. **The fourth unguarded loop (provider.ts:866 WS health check).** The poll-overlap ruling ("the D-33 skip rule for every loop") covers it, but the SPEC lists three.
+3. **The fourth unguarded loop (provider.ts:866 WS health check).** **RESOLVED: D-18.** The poll-overlap ruling ("the D-33 skip rule for every loop") covers it, but the SPEC lists three.
    - Recommendation: guard it in a `behavior:` commit citing the poll-overlap card; re-surface it to the operator (D-STOP-THE-LINE premise rule).
-4. **AC-44 "snipe cannot reach public submission".** Snipe → arm → exit → public-fallback sell is legitimate, so a literal reachability rule fails.
+4. **AC-44 "snipe cannot reach public submission".** **RESOLVED: D-19.** Snipe → arm → exit → public-fallback sell is legitimate, so a literal reachability rule fails.
    - Recommendation: define "public submission" as the public **buy** leg module(s), put the deliberate buy's public leg in its own module, and use a `reachable` rule from `execution/snipe*` to it, plus a direct-import ban to `submission/mev/passthrough` (§4.1 R-PRIVATE-SNIPE).
-5. **R-SIGN "signer modules".** Which modules form "the nonce-authority signer" set (dependency-cruiser import rule), and does the census gain an allowed-file check?
+5. **R-SIGN "signer modules".** **RESOLVED: D-23.** Which modules form "the nonce-authority signer" set (dependency-cruiser import rule), and does the census gain an allowed-file check?
    - Recommendation: the set is the post-move homes of today's 15 locked sites. Add a file-set assertion to the census output check.
-6. **Grace force-exit timer vs AC-42 ordering.**
+6. **Grace force-exit timer vs AC-42 ordering.** **RESOLVED: D-17.**
    - Recommendation: the registry exempts a single "shutdown backstop" handle, disposed by process exit (it is unref'd), and AC-41's assertion excludes it by name. Or the operator accepts losing the backstop for the `closeDb` step.
-7. **D-09 "no test file is edited" is falsified** for the 37 `resetModules` re-import files.
+7. **D-09 "no test file is edited" is falsified** **RESOLVED: D-14.** for the 37 `resetModules` re-import files.
    - Recommendation: allow a one-line `await initForTest()` after each re-import in those files (no assertion change), or have the shared setup also export a helper the harness uses. Needs an explicit operator amendment, because NAC-1 limits test edits in move/split commits and these edits are neither.
-8. **Delete `guards/directEntry.ts`?** Its only purpose is refusing a direct start of `bot.ts`, which no longer exists. Deleting it changes mainEntry tests (5) and (6).
+8. **Delete `guards/directEntry.ts`?** **RESOLVED: D-20.** Its only purpose is refusing a direct start of `bot.ts`, which no longer exists. Deleting it changes mainEntry tests (5) and (6).
    - Recommendation: delete it, with the test changes planned.
-9. **`bindAntiRugArm` at import.** It is an import-time action besides `registerSingleton`, and partial compositions (`scripts/deliberate-buy.ts`) depend on it being bound without an init.
+9. **`bindAntiRugArm` at import.** **RESOLVED: D-21.** It is an import-time action besides `registerSingleton`, and partial compositions (`scripts/deliberate-buy.ts`) depend on it being bound without an init.
    - Recommendation: keep it as a module-load binding (no I/O; AC-21's observable list is clean) and record it as a named exception at D-10. Moving it into an init risks an unbound arm in partial compositions.
-10. **AUD-API-012 units.** The exit poll quotes `probePricePerToken` (a 1/1000 probe per token), while the broadcast quotes `queryPrice(held)` (exact wei for the full amount). A reused probe price × held is the same type and unit (AC-38) but not the same valuation (price impact). `ExitStateData` today has no "last quote + timestamp" field.
+10. **AUD-API-012 units.** **RESOLVED: D-22.** The exit poll quotes `probePricePerToken` (a 1/1000 probe per token), while the broadcast quotes `queryPrice(held)` (exact wei for the full amount). A reused probe price × held is the same type and unit (AC-38) but not the same valuation (price impact). `ExitStateData` today has no "last quote + timestamp" field.
     - Recommendation: add an in-memory `lastQuote { pricePerToken, at }` written by the exit poll in the AUD-API-012 behavior commit (no new RPC, so recordings keep their RPC order), and show the operator the valuation difference.
-11. **Decision-card IDs.** `check:commits` requires every cited OD to exist as `.planning/audit/decisions/OD-<n>.json` in the commit's own tree [VERIFIED: check-commit-taxonomy.ts:97, 283]. The OD-12 card, the poll-overlap card (new ID) and OD-63's "decided" update must be committed before any `behavior:` commit cites them.
+11. **Decision-card IDs.** **RESOLVED: plan 27-01.** `check:commits` requires every cited OD to exist as `.planning/audit/decisions/OD-<n>.json` in the commit's own tree [VERIFIED: check-commit-taxonomy.ts:97, 283]. The OD-12 card, the poll-overlap card (new ID) and OD-63's "decided" update must be committed before any `behavior:` commit cites them.
 
 ## Environment Availability
 
