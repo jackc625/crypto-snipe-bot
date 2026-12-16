@@ -580,7 +580,7 @@ describe('AC-37 standing source-text gate (CHAR-06)', () => {
                 // Fail: named reads.
                 'fail-sync.test.ts': "fs.readFileSync(path.join(__dirname, '../src/bot.ts'), 'utf8');\n",
                 'fail-callback-and-promise.test.ts':
-                    "fs.readFile(path.join(ROOT, 'scripts', 'pause.ts'), () => undefined);\nvoid fs.promises.readFile('src/config.ts', 'utf8');\n",
+                    "fs.readFile(path.join(ROOT, 'scripts', 'pause.ts'), () => undefined);\nvoid fs.promises.readFile('src/config/legacy.ts', 'utf8');\n",
                 'fail-create-source-file.test.ts': "ts.createSourceFile(path.join(ROOT, 'src', 'main.ts'), '', ts.ScriptTarget.Latest);\n",
                 'fail-create-program.test.ts':
                     "ts.createProgram([path.join(ROOT, 'src/infra/db/index.ts')], {});\nts.createProgram({ rootNames: ['scripts/preflight.ts'], options: {} });\n",
@@ -637,7 +637,7 @@ describe('AC-37 standing source-text gate (CHAR-06)', () => {
                 'import-alias.test.ts': { body: "import { readFileSync as rd } from 'fs';\nrd('src/bot.ts');\n", named: 1 },
                 'element-access.test.ts': { body: "fs['readFileSync']('src/bot.ts');\n", named: 1 },
                 'value-alias.test.ts': {
-                    body: "const read = fs.readFileSync;\nread('src/bot.ts');\nconst { readFile: rf } = fs;\nrf('scripts/pause.ts', () => undefined);\nconst bound = fs.readFileSync.bind(fs);\nbound('src/config.ts');\n",
+                    body: "const read = fs.readFileSync;\nread('src/bot.ts');\nconst { readFile: rf } = fs;\nrf('scripts/pause.ts', () => undefined);\nconst bound = fs.readFileSync.bind(fs);\nbound('src/config/legacy.ts');\n",
                     named: 3,
                 },
                 'call-apply.test.ts': { body: "fs.readFileSync.call(fs, 'src/bot.ts');\nfs.readFileSync.apply(fs, ['src/bot.ts']);\n", named: 2 },

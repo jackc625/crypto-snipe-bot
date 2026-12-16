@@ -490,7 +490,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     entryRow({
         name: 'guard-imports-config',
         file: 'src/guards/directEntry.ts',
-        edits: [{ find: "import path from 'path';", replace: "import path from 'path';\nimport '../config.ts';" }],
+        edits: [{ find: "import path from 'path';", replace: "import path from 'path';\nimport '../config/legacy.ts';" }],
         reach: 'child',
         expected: [ENTRY_TEST_6],
         messageIncludes: 'to deeply equal [',
