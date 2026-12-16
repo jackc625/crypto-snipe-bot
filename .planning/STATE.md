@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-02-PLAN.md
-last_updated: "2026-12-16T05:20:06.855Z"
+stopped_at: Completed 27-03-PLAN.md
+last_updated: "2026-12-16T05:47:09.341Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: c594651a4d8af0735f19e7492d1373fb3999b357
+state_head: 7ec80ac07cfa9070b059ca68ef43a251f7acc4f5
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 137
+  completed_plans: 138
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 3 of 35
+Plan: 4 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -269,11 +269,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P16 | 74min | 3 tasks | 3 files |
 | Phase 27 P01 | 9min | 3 tasks | 11 files |
 | Phase 27 P02 | 7min | 3 tasks | 6 files |
+| Phase 27 P03 | 23 min | 3 tasks | 3 files |
 
 ## Session
 
-**Last session:** 2026-12-16T05:20:05.655Z
-**Stopped at:** Completed 27-02-PLAN.md
+**Last session:** 2026-12-16T05:47:08.172Z
+**Stopped at:** Completed 27-03-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -380,6 +381,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-02: size counter counts a whitespace-only line inside a multi-line template as a code line (AC-11); reproduces SPEC 16 files / 29 functions
 - [Phase 27]: 27-02: AC-47/AC-48 invariant baseline is 7 files / 37 tests (boot, sameBlock, identity, wsOwner, AUD-ANTIRUG-026, AUD-API-023, wsReconnectBackfill), measured at f7d80539
 - [Phase 27]: 27-02: check-deps fails on any violation of any severity and on a known-violations baseline (summary.ignore > 0), NAC-4
+- [Phase 27]: 27-03: check-restructure-commit resolves every literal against the judged commit's own git tree (TreeResolver over git ls-tree via resolveSpecifier), so --phase 27 re-judges early moves correctly after later moves
+- [Phase 27]: 27-03: D-04 break-up after-count = the function plus the new helpers it reaches by calls; a new function no broken-up function reaches fails, closing the dropped-call bypass
+- [Phase 27]: 27-03: text embedding a moved path inside longer strings (red-proof find/replace code, src('utils/x') helper calls) is a move-module manual check, hand-edited in a follow-up commit; the pure-move judge rejects it inside the move commit
 
 ### Blockers
 None
