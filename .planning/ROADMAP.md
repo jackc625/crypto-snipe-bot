@@ -578,7 +578,7 @@ Plans:
   - Wave 3: runtime seams: explicit `init()`, the single config module, non-overlapping loops, and the disposables registry.
   - Wave 4: function decomposition. Non-money functions freely; money-path functions per OD-12.
 **Conventions**: D-NONCE-AUTHORITY-ALL (nonceAuthority identity is preserved, the R-SIGN rule makes it structural, and decomposed money-path functions keep every signing call inside `withNonceLock`); D-ROLLBACK (no shims, no `bot.ts` stub, no fallback to import-time init); D-STOP-THE-LINE (a capital bug exposed by a move is not fixed inside the move commit; it is re-surfaced and may spawn a decimal phase); D-ENV-EXAMPLE [USER-BINDING] (the config module becomes the source of truth for the env reference).
-**Operator decisions**: The poll-overlap card (candidate #21) before Wave 3. OD-12 before any money-path decomposition in Wave 4.
+**Operator decisions**: Decided 2026-12-15 (SPEC interview, recorded in plan 27-01): the poll-overlap card OD-80 (candidate #21; D-26, skip-in-flight, the D-33 skip rule for every repeating async loop) and OD-12 (D-24, decompose; money-path functions only after the AC-15 list is approved). OD-63 is decided typed-schema (D-25; implemented per D-05 to D-07).
 **Research flag**: No (standard mechanics; re-measure line ranges and function sizes at plan time).
 **Plans:** 35 plans (gate waves W1-W4 plus close; frontmatter waves 1-34)
 
@@ -852,6 +852,8 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-23 | Strictness target and coverage floors | **Target ruled in Phase 26 (D-03; no card, D-19):** `strictTypeChecked`, with typescript-eslint pinned to an exact version. Phase 28 keeps the rest: `noUncheckedIndexedAccess`, type-coverage and the coverage floors. |
 | OD-24 | Stryker mutation-testing scope | Before Phase 28 Wave 3 |
 | OD-25 | Risk defaults and other inventory thresholds | Surfaced in Phase 22; ruled in the Phase 24 discussion if anything is to change |
+| OD-63 | Env contract (typed schema) | **Ruled in Phase 27 (card OD-63, D-25):** typed-schema; implemented on zod 4.6.7 (D-05 to D-07) |
+| OD-80 | Poll-loop overlap | **Ruled in Phase 27 (card OD-80, D-26):** the D-33 skip rule for every repeating async loop |
 
 ## Progress
 

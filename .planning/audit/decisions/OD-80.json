@@ -1,0 +1,41 @@
+{
+  "id": "OD-80",
+  "title": "Poll loops cannot overlap (the D-33 skip rule for every repeating async loop)",
+  "area": "root",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "Keep current behaviour: the MEV health check, the mid-run wallet check, the dashboard broadcast and the WebSocket health check stay unguarded, so a tick can start while the previous tick still runs",
+      "behavior_impact": "none",
+      "risk": "A slow RPC lets ticks pile up: the mid-run wallet check can set the pause state and send alerts from overlapping ticks, the MEV health check can run twice at once, and the dashboard broadcast's per-position quotes share the HTTP provider and its rate limit with the exit monitors (AUD-API-012)."
+    },
+    {
+      "id": "skip-in-flight",
+      "name": "The D-33 skip rule for every repeating async loop: a tick that starts while the previous tick of the same loop runs is dropped (not queued, not caught up) and logged at debug with an op field; the in-flight flag clears in finally",
+      "behavior_impact": "The MEV health check, the mid-run wallet check, the dashboard broadcast and the WebSocket health check (provider.ts:866) each skip a tick while their previous tick runs. A skipped tick is dropped and logged at debug. No buy, sell, skip or exit decision changes.",
+      "risk": "A tick that never settles would silence its loop for good; NAC-9 requires every await in a guarded tick to be bounded (RPC_TIMEOUT_MS or the notifier timeout), and AC-34 clears the flag in finally."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "skip-in-flight: the D-33 skip rule for all repeating async loops (27-SPEC.md Interview Log round 2), with the WebSocket health check added per D-18.",
+  "default": "Keep current behaviour until the owning phase decides (milestone contract)",
+  "behavior_impact": "Decides whether the four repeating async loops (MEV health check, mid-run wallet check, dashboard broadcast, WebSocket health check) may overlap their own ticks. Each guard lands in a behavior: commit citing OD-80; the broadcast's also cites AUD-API-012.",
+  "findings": [
+    "AUD-API-012"
+  ],
+  "needed_by": "Before Phase 27 Wave 3",
+  "decided": {
+    "date": "2026-12-15",
+    "ruling": "- **D-26 (OD-80; operator, 2026-12-15, SPEC interview round 2 and D-18):** The poll-overlap ruling (ROADMAP candidate #21) is recorded as card OD-80, option skip-in-flight. The 27-SPEC.md Interview Log row, verbatim:\n  - Round 2, \"What happens to the unguarded async loops?\": \"**D-33 skip rule for all**, landed as `behavior:` commits citing the ruling\".\n  - It applies to the MEV health check, the mid-run wallet check, the dashboard broadcast and, per D-18, the WebSocket health check (`provider.ts:866`). Each guard lands in a `behavior:` commit citing OD-80; the broadcast's commit also cites AUD-API-012.\n  - A tick that starts while the previous tick of the same loop still runs is dropped, not queued and not caught up, and is logged at debug with an `op` field. The in-flight flag is cleared in `finally` (AC-34, AC-35).",
+    "ruling_ids": [
+      "D-26"
+    ],
+    "ruling_sha256": "c64a7a7ba8848569b34dedaf85d29858adb313850aaa7c29a2d827a5b095ce2c",
+    "option_ids": [
+      "skip-in-flight"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

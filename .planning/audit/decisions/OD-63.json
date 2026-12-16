@@ -1,8 +1,19 @@
 {
   "id": "OD-63",
   "area": "DB",
-  "status": "open",
-  "decided": null,
+  "status": "decided",
+  "decided": {
+    "date": "2026-12-15",
+    "ruling": "- **D-25 (OD-63; operator, 2026-12-15, SPEC interview round 2):** OD-63 is ruled **typed-schema** in Phase 27. The 27-SPEC.md Interview Log row, verbatim:\n  - Round 2, \"Build the config module on OD-63's typed schema now?\": \"OD-63 ruled **typed-schema** in Phase 27; AUD-DB-011/016 closed here\".\n  - AUD-DB-011 and AUD-DB-016 are closed in this phase and recorded fixed through the Phase 27 closure record.\n  - D-05, D-06 and D-07 are the implementation: the one typed schema is built on zod 4, a malformed value's refusal keeps today's exact text, and zod 4.6.7 is pinned exactly in `dependencies`.\n  - The change lands in `behavior:` commits citing OD-63.",
+    "ruling_ids": [
+      "D-25"
+    ],
+    "ruling_sha256": "bf83cb13fb3a2473b9dfa62b629bd302a6cf8ebb1b5d6ead16dff1e05a11031f",
+    "option_ids": [
+      "typed-schema"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  },
   "keep_current_option_id": "keep-current",
   "title": "Env contract: one typed schema for every key (required-when, type, range, default), ETH_RPC_URL as the required key, legacy CONFIG removed",
   "capital": true,

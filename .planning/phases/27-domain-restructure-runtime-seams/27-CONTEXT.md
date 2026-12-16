@@ -186,6 +186,15 @@ The SPEC interview (27-SPEC.md Interview Log) ruled these before discussion. Pla
   - Round 1, "What is the function size limit, and does it block?": "**120 code lines, blocking CI** from the end of decomposition".
   - Round 4, "What proof for OD-12 break-ups, given the Phase 24 cut of deliberate-break checks?": "**Pin + branch coverage**, measured once; no deliberate break".
   - Money-path functions are broken up only after the AC-15 list is approved and their branches are pinned by real-path tests. The order of effects, awaits and lock scopes stays unchanged (AC-17, AC-18). The ROADMAP success criterion 4 alternative, a recorded config override that scopes them out of the size gate, is not taken.
+- **D-25 (OD-63; operator, 2026-12-15, SPEC interview round 2):** OD-63 is ruled **typed-schema** in Phase 27. The 27-SPEC.md Interview Log row, verbatim:
+  - Round 2, "Build the config module on OD-63's typed schema now?": "OD-63 ruled **typed-schema** in Phase 27; AUD-DB-011/016 closed here".
+  - AUD-DB-011 and AUD-DB-016 are closed in this phase and recorded fixed through the Phase 27 closure record.
+  - D-05, D-06 and D-07 are the implementation: the one typed schema is built on zod 4, a malformed value's refusal keeps today's exact text, and zod 4.6.7 is pinned exactly in `dependencies`.
+  - The change lands in `behavior:` commits citing OD-63.
+- **D-26 (OD-80; operator, 2026-12-15, SPEC interview round 2 and D-18):** The poll-overlap ruling (ROADMAP candidate #21) is recorded as card OD-80, option skip-in-flight. The 27-SPEC.md Interview Log row, verbatim:
+  - Round 2, "What happens to the unguarded async loops?": "**D-33 skip rule for all**, landed as `behavior:` commits citing the ruling".
+  - It applies to the MEV health check, the mid-run wallet check, the dashboard broadcast and, per D-18, the WebSocket health check (`provider.ts:866`). Each guard lands in a `behavior:` commit citing OD-80; the broadcast's commit also cites AUD-API-012.
+  - A tick that starts while the previous tick of the same loop still runs is dropped, not queued and not caught up, and is logged at debug with an `op` field. The in-flight flag is cleared in `finally` (AC-34, AC-35).
 
 ### Claude's Discretion
 - The config accessor style (for example one typed `get('KEY')` that reads and parses `process.env` on every call) and the shape for chain-prefixed keys. Bound: AC-30 (a per-call key stays per-call; boot-time reads move into `init()`; precedence shell → `.env` → default; `.env` loads once).

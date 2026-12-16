@@ -108,6 +108,7 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
    - Current: the MEV health check, the mid-run wallet check and the dashboard broadcast have no guard.
    - Target: all three skip in-flight ticks, landed in `behavior:` commits citing the ruling.
    - Acceptance: AC-33 to AC-36.
+   > Amended 2026-12-15 by 27-CONTEXT.md D-18: the WebSocket health check (`provider.ts:866`) is a fourth guarded loop, in a `behavior:` commit citing the poll-overlap card OD-80.
 
 10. **Dashboard broadcast quotes bounded (AUD-API-012, fully closed)**: The broadcast reuses fresh exit-monitor prices and bounds every other quote.
     - Current: each cycle quotes every open position on the shared RPC with no timeout.
@@ -171,6 +172,7 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
   - **D-FORK-REHEARSAL**: the fork run proves wiring, not inclusion.
   - **D-TEST-BOTH**, **D-ALERTS**.
 - **Behavior.** Trading behavior is unchanged. The only allowed `behavior:` commits cite OD-63, the poll-overlap ruling or AUD-API-012, and any other recording change stops the line.
+  > Amended 2026-12-15 by 27-CONTEXT.md D-13: operator-ruled `behavior(27-findings)` commits, each citing its card, are also allowed (the poll-overlap ruling is card OD-80, D-26).
 - **Bot stays off.** The bot never starts on the real `.env` or `data/bot.db`. Verification uses the test suites, `npm run check:smoke` and `npm run preflight` (read-only). Node 26.15.0 is run by absolute path, never `nvm use`.
 - **Order forced by the measurements.** The 400-line check can block CI only after the six functions over 400 lines are broken up. The function-size check blocks from the end of the decomposition wave, the file-size check by phase end, and dependency-cruiser once the operator has approved the matrix.
 - **Test-run economy** (operator rulings 2026-11-16 to 2026-12-14):
@@ -194,6 +196,7 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
 - [ ] AC-8: A source file emptied by a split is deleted in the same commit.
 - [ ] AC-9: At every wave gate, every real-path recording compares equal after a full realpath run (`npm run check:recordings-compared` passes), and `npm run check:commits` and `npm run check:smoke` pass.
 - [ ] AC-10: Every recording change in the phase is in a `behavior:` commit citing OD-63, the poll-overlap ruling or AUD-API-012.
+  > Amended 2026-12-15 by 27-CONTEXT.md D-13: operator-ruled `behavior(27-findings)` commits, each citing its card, are also allowed, and none is ever inside a move, split or break-up commit.
 
 **R3: 400-line file limit**
 - [ ] AC-11: No `src/**/*.ts` file has more than 400 code lines, and no exemption exists. A line counts when it holds any code token: a code line with a trailing comment counts, as do lines inside a multi-line string or template. Comment-only and blank lines don't count. 400 passes and 401 fails.
@@ -225,7 +228,10 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
 
 **R7: Imports without side effects**
 - [ ] AC-21: An import-side-effect test imports every `src/` module except `app/main.ts`, in a fresh Node process with an empty environment. It observes no file opened or created (database included), no timer, no socket or HTTP connection, no change to `process.env`, no process event listener and no log line. `registerSingleton` is the only import-time action.
+  > Amended 2026-12-15 by 27-CONTEXT.md D-15: the inert logger root created at import (output not yet connected) and its module-load `child()` calls are a named import-time exception beside `registerSingleton`.
+  > Amended 2026-12-15 by 27-CONTEXT.md D-21: the load-time `bindAntiRugArm` binding (no I/O) is a named import-time exception beside `registerSingleton`.
 - [ ] AC-22: Opening and migrating the database, loading `.env`, preparing statements, building the exit config, starting the session-cleanup timer and reading `package.json` happen only in explicit `init()` calls. The `package.json` read uses the repo-root resolver, and AUD-API-011 is recorded fixed.
+  > Amended 2026-12-15 by 27-CONTEXT.md D-15: `initLogger()` joins the init set; it sets the level and connects the logger's output.
 - [ ] AC-23: Code that needs `init()` and runs before it throws a named error. It never opens a default database path or loads `.env` by itself.
 - [ ] AC-24: A second `init()` in one process throws a named error.
 - [ ] AC-25: Every script that uses bot modules calls `init()` explicitly, and `npm run preflight` stays read-only: a probe copy, never a migration.
@@ -244,6 +250,7 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
 
 **R9: Poll loops**
 - [ ] AC-33: The MEV health check, the mid-run wallet check and the dashboard broadcast skip a tick while their previous tick runs. The change lands in `behavior:` commits citing the poll-overlap ruling (MEV health, mid-run) and AUD-API-012 (broadcast).
+  > Amended 2026-12-15 by 27-CONTEXT.md D-18: the WebSocket health check (`provider.ts:866`) is a fourth guarded loop, in a `behavior:` commit citing OD-80, and AC-34 and AC-35 apply to it.
 - [ ] AC-34: Each in-flight flag is cleared in a `finally`, so a tick that throws or rejects doesn't stop later ticks.
 - [ ] AC-35: A skipped tick is dropped, not queued and not caught up, and is logged at debug with an `op` field.
 - [ ] AC-36: No `setInterval` with an async callback and no in-flight guard remains in `src/`. The phase SUMMARY lists every repeating loop with its guard.
@@ -257,9 +264,11 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
 - [ ] AC-40: Every `setTimeout` and `setInterval` in `src/` is created through the disposables registry, and a check fails on a bare call outside the registry module.
 - [ ] AC-41: An automated test shows that after shutdown completes, `process.getActiveResourcesInfo()` lists no `Timeout` or `Immediate` the bot created.
 - [ ] AC-42: Shutdown drains in-flight buys and sells first, then disposes the registry. A timer requested after disposal is not started and is logged, and every timer is disposed before the database closes.
+  > Amended 2026-12-15 by 27-CONTEXT.md D-17: the named shutdown backstop timer (the force-exit timer in `twoStageShutdown.ts`) is exempt from "disposed before the database closes"; it stays unref'd and ends with the process.
 
 **R12: dependency-cruiser**
 - [ ] AC-43: The operator approves the dependency-direction matrix at one checkpoint before the rules go into CI. The matrix starts from ARCHITECTURE.md §4.1, places every module the restructure creates, and lists each difference from §4.1 with a reason.
+  > Amended 2026-12-15 by 27-CONTEXT.md D-10: the single matrix checkpoint comes before the first move, and an unforeseen forbidden edge found later is brought to the operator.
 - [ ] AC-44: `.dependency-cruiser.cjs` enforces these rules at severity error:
   - the approved matrix: a type-only import crosses a boundary only where the matrix says "types only", and a dynamic `import()` counts as an edge
   - no cycles
@@ -267,6 +276,8 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
   - the snipe handlers cannot reach public-mempool submission
   - nothing outside `app/` imports `api/`
   - nothing imports `app/main.ts`
+  > Amended 2026-12-15 by 27-CONTEXT.md D-19: "public-mempool submission" in the snipe rule means the public buy leg; the exit engine's public-fallback sell stays allowed.
+  > Amended 2026-12-15 by 27-CONTEXT.md D-23: the approved signer set is the post-move homes of today's 15 lock-protected signing sites.
 - [ ] AC-45: Each rule is shown failing once on a violating fixture, with the output recorded in the plan SUMMARY, and the CI step fails when it checks zero modules.
 - [ ] AC-46: CI runs dependency-cruiser as a blocking step.
 
@@ -276,6 +287,7 @@ Measured on `main` at 7ef48257 (2026-12-15), after Phase 26 merged. "Code lines"
   - the same-block ordering test
   - the listener-count tests
   - the singleton-identity test
+  > Amended 2026-12-15 by 27-CONTEXT.md D-14 ('AC-47 files'): an invariant test file may also carry D-14's one `await initForTest()` line after a re-import (and its one `import { initForTest } ...` line), in its own test-harness commit with no assertion or expected-value change; the commit checker accepts exactly that shape outside move commits, and the file stays on the invariant baseline.
 - [ ] AC-48: None of these tests is skipped, marked todo or deleted, and their test count is equal at phase start and end.
 - [ ] AC-49: `npm run check:census` finds at least 17 signing sites after every wave. The floor stays 17 and the unlocked list is unchanged.
 
