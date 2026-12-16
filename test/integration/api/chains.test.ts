@@ -6,7 +6,7 @@ import express from 'express';
 import { chainRoutes, maskUrl } from '../../../src/api/routes/chains.ts';
 import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures.ts';
 import { broadcast } from '../../../src/infra/broadcast.ts';
-import { _resetChainStopForTesting, isChainStopped, markChainStopped } from '../../../src/chainStop.ts';
+import { _resetChainStopForTesting, isChainStopped, markChainStopped } from '../../../src/chain/chainStop.ts';
 
 // Mock exitEngine to avoid importing config/db dependencies
 vi.mock('../../../src/exitEngine.ts', () => ({

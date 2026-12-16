@@ -84,9 +84,9 @@ const GUARDED: GuardedModule[] = [
         // 25-REVIEW IN-91: guarded since plan 24-18 (loaded by bot.ts in every scenario graph).
         name: 'chainStop',
         fileName: 'chainStop.ts',
-        load: () => import('../../../src/chainStop.ts'),
+        load: () => import('../../../src/chain/chainStop.ts'),
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
-        loadSecond: () => import(`../../../src/chainStop.ts?realpath-second-copy`),
+        loadSecond: () => import(`../../../src/chain/chainStop.ts?realpath-second-copy`),
     },
 ];
 

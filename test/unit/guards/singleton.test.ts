@@ -64,9 +64,9 @@ const GUARDED_MODULES: GuardedModule[] = [
     },
     {
         name: 'chainStop',
-        relPath: 'src/chainStop.ts',
+        relPath: 'src/chain/chainStop.ts',
         aliasBase: 'ChainStop.ts',
-        load: () => import('../../../src/chainStop.ts'),
+        load: () => import('../../../src/chain/chainStop.ts'),
         loadAlias: () => import('../../../src/ChainStop.ts' as string),
     },
 ];

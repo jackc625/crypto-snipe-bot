@@ -105,7 +105,7 @@ import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, public
 // fetch getTransactionCount('latest') and sign against the SAME nonce.
 import { NonceLockError, assertNonceLockBounds, withNonceLock } from './infra/concurrency/nonceAuthority.ts';
 // Phase 24 plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): the dashboard per-chain Stop, read by every buy entry point.
-import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from './chainStop.ts';
+import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from './chain/chainStop.ts';
 import { settleUnderLock } from './utils/txSettle.ts';
 import { clearAllTimers, hasExitMonitorTimer } from './infra/concurrency/exitManager.ts';
 import {

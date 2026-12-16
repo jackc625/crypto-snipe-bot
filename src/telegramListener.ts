@@ -7,7 +7,7 @@ import { StringSession } from 'telegram/sessions/index.js';
 import { NewMessage, NewMessageEvent } from 'telegram/events/index.js';
 import type { ChainContext } from './chain/index.ts';
 import { handleAlphaDropForChain, type AlphaDropHandlers, type AlphaRoutingOutcome } from './alphaDrop.ts';
-import { isChainStopped } from './chainStop.ts';
+import { isChainStopped } from './chain/chainStop.ts';
 import { logger } from './infra/logger.ts';
 import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from './config/envNumber.ts';
 
