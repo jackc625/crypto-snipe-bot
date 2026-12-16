@@ -25,7 +25,7 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
-import { runUpgradeTransaction } from '../../../src/utils/dbUpgrade.ts';
+import { runUpgradeTransaction } from '../../../src/infra/db/dbUpgrade.ts';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { tempFolder } from './fixtures/childCase.ts';

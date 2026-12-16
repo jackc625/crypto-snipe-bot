@@ -23,7 +23,7 @@
 // src/utils/db.ts (which opens DB_PATH at load).
 
 import type Database from 'better-sqlite3';
-import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, runLegacyDataUpgrade, type LegacyUpgradeResult } from '../infra/db/dbSchema.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, runLegacyDataUpgrade, type LegacyUpgradeResult } from './dbSchema.ts';
 
 /** Thrown when BEGIN EXCLUSIVE itself fails (no transaction was opened); `cause` is SQLite's error. */
 export class UpgradeBeginError extends Error {
