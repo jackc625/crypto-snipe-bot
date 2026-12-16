@@ -33,7 +33,7 @@ import { clearAllTimersForToken } from '../infra/concurrency/exitManager.ts';
 import { getStuckWallets, nonceLockHolderOp, ticketLockWait } from '../infra/concurrency/nonceAuthority.ts';
 import { logger } from '../infra/logger.ts';
 import { positionDexUnresolved, storedPositionDex } from '../utils/positionDex.ts';
-import { tradeRef } from '../utils/positionRef.ts';
+import { tradeRef } from '../chain/positionRef.ts';
 
 const log = logger.child({ module: 'api:emergency-job' });
 

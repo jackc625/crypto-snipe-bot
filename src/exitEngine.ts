@@ -93,13 +93,13 @@ import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateA
 import { unregisterAntiRugPosition as unsubscribeAntiRug, armAntiRugPosition } from './anti-rug/registry.ts';
 import { EPOCH } from './infra/epoch.ts';
 import { registerSingleton } from './infra/singleton.ts';
-import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './utils/positionRef.ts';
+import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './chain/positionRef.ts';
 import { positionDexUnresolved, storedPositionDex } from './utils/positionDex.ts';
 import type { InsertTradeParams } from './infra/db/index.ts';
 
 // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, OD-6, D-12): the position reference every exit link
 // carries (its trades row, or its buy intent while that row cannot be written).
-export { asTradeId, positionKey, type PositionRef } from './utils/positionRef.ts';
+export { asTradeId, positionKey, type PositionRef } from './chain/positionRef.ts';
 
 const log = logger.child({ module: 'exitEngine' });
 

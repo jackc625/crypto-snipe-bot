@@ -6,7 +6,7 @@ import type pino from 'pino';
 import { logger } from './infra/logger.ts';
 import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './infra/providers/index.ts';
 import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, type ChainPrefix } from './config/envNumber.ts';
-import { NATIVE_CURRENCY_BY_CHAIN } from './utils/nativeCurrency.ts';
+import { NATIVE_CURRENCY_BY_CHAIN } from './chain/nativeCurrency.ts';
 import type { HoneypotCheckerConfig } from './utils/honeypot/types.ts';
 import type { AllowlistEntry, AntiRugConfig } from './anti-rug/types.ts';
 

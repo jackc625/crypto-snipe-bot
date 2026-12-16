@@ -5,7 +5,7 @@
 import { getOpenPositionCount, positionsForRisk, selectUnresolvedIntents, type RiskBuyRow, type RiskSellRow } from './infra/db/index.ts';
 import { ethers } from 'ethers';
 import { buyCostWei, buyGasWei, ethNumberToWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth } from './infra/amounts.ts';
-import { knownCurrencyOf, nativeCurrencyOf } from './utils/nativeCurrency.ts';
+import { knownCurrencyOf, nativeCurrencyOf } from './chain/nativeCurrency.ts';
 
 export { nativeCurrencyOf };
 import { logger } from './infra/logger.ts';

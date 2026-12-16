@@ -24,7 +24,7 @@
 import type { ChainContext, DexConfig } from '../chainRegistry.ts';
 import type { RugEvaluation } from './types.ts';
 import { liveExitState, probePricePerToken } from '../exitEngine.ts';
-import { asTradeId, positionLogFields, type PositionRef } from '../utils/positionRef.ts';
+import { asTradeId, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import {
     getExitState,
     insertDryRunEvent,

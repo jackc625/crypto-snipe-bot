@@ -8,7 +8,7 @@ import { queryPrice, exitConfig } from '../../exitEngine.ts';
 import type { ExitStateRow } from '../../exitEngine.ts';
 import { weiToEth } from '../../infra/amounts.ts';
 import { storedPositionDex } from '../../utils/positionDex.ts';
-import { nativeCurrencyOf } from '../../utils/nativeCurrency.ts';
+import { nativeCurrencyOf } from '../../chain/nativeCurrency.ts';
 
 // ---------------------------------------------------------------------------
 // Types

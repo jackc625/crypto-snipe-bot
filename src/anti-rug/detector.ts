@@ -82,7 +82,7 @@ import type { Log } from 'ethers';
 import type { ChainContext, DexConfig } from '../chainRegistry.ts';
 import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC, rugEventIdOf } from './events.ts';
 import { loadLpBaseline, type LpBaselineReading } from './lpBaseline.ts';
-import { asTradeId, positionKey, positionLabel, positionLogFields, type PositionRef } from '../utils/positionRef.ts';
+import { asTradeId, positionKey, positionLabel, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import { isAddressAllowlisted } from './allowlist.ts';
 import type { LpBaselineRow, RugEvaluation, RugSignals } from './types.ts';
 import { PAIR_ABI, V3_POOL_ABI, V3_QUOTER_V2_ABI, ERC20_ABI } from '../infra/abis.ts';

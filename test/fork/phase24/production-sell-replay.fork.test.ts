@@ -115,7 +115,7 @@ type PrivateApprovalModule = typeof import('../../../src/utils/privateApproval.t
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 type TxSettleModule = typeof import('../../../src/utils/txSettle.ts');
 type ReceiptDecoderModule = typeof import('../../../src/utils/receiptDecoder.ts');
-type PositionRefModule = typeof import('../../../src/utils/positionRef.ts');
+type PositionRefModule = typeof import('../../../src/chain/positionRef.ts');
 type AbisModule = typeof import('../../../src/infra/abis.ts');
 type ReconciliationModule = typeof import('../../../src/utils/mevStrategies/reconciliation.ts');
 type MinOutModule = typeof import('../../../src/utils/minOut.ts');
@@ -124,7 +124,7 @@ type ChainContext = import('../../../src/chainRegistry.ts').ChainContext;
 type DexConfig = import('../../../src/chainRegistry.ts').DexConfig;
 type DexConfigV2 = import('../../../src/chainRegistry.ts').DexConfigV2;
 type DexConfigV3 = import('../../../src/chainRegistry.ts').DexConfigV3;
-type PositionRef = import('../../../src/utils/positionRef.ts').PositionRef;
+type PositionRef = import('../../../src/chain/positionRef.ts').PositionRef;
 
 /** First real run is the operator's (archive reads through Hardhat): no measured time yet. */
 const CASE_TIMEOUT_MS = 600_000;
@@ -735,7 +735,7 @@ beforeAll(async () => {
     nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     txSettle = await import('../../../src/utils/txSettle.ts');
     receiptDecoder = await import('../../../src/utils/receiptDecoder.ts');
-    positionRef = await import('../../../src/utils/positionRef.ts');
+    positionRef = await import('../../../src/chain/positionRef.ts');
     abis = await import('../../../src/infra/abis.ts');
     reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
     minOut = await import('../../../src/utils/minOut.ts');

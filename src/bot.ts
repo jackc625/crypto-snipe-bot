@@ -123,7 +123,7 @@ import {
 } from './exitEngine.ts';
 import { positionDexUnresolved, storedPositionDex } from './utils/positionDex.ts';
 import { approvePrivately } from './utils/privateApproval.ts';
-import { intentRef, positionKey, tradeRef } from './utils/positionRef.ts';
+import { intentRef, positionKey, tradeRef } from './chain/positionRef.ts';
 import { decodeReceipt } from './utils/receiptDecoder.ts';
 // Finding B layer 1 (D-WATCHDOG-ABORT): the watchdog is a self-contained liveness
 // primitive in its own helper module (kept out of the heavy bot.ts import graph so

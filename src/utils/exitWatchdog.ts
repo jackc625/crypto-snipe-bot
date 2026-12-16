@@ -29,7 +29,7 @@
 
 import { sendCtxAlert } from '../infra/notifier.ts';
 import type { ExitWatchdog, ExitWorkItem } from '../exitEngine.ts';
-import { positionLogFields } from './positionRef.ts';
+import { positionLogFields } from '../chain/positionRef.ts';
 
 export interface ExitWatchdogOptions {
     /**
