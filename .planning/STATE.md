@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-06-PLAN.md
-last_updated: "2026-12-16T22:54:47.756Z"
+stopped_at: 27-07 halted after 4 commits (db, schema, chain-leaf splits); awaiting operator ruling A/B
+last_updated: "2026-12-16T23:16:10.276Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 6a4a48b4baa0a4ac2595f903114d6c4efe5f177e
+state_head: 5de0d94ff4292c89db3dbe448235b82e746d89c9
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 141
+  completed_plans: 142
   percent: 45
 ---
 
@@ -276,9 +276,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 
 ## Session
 
-**Last session:** 2026-12-16T22:54:46.285Z
-**Stopped at:** Completed 27-06-PLAN.md
-**Resume file:** None
+**Last session:** 2026-12-16T23:16:08.536Z
+**Stopped at:** 27-07 halted after 4 commits (db, schema, chain-leaf splits); awaiting operator ruling A/B
+**Resume file:** .planning/phases/27-domain-restructure-runtime-seams/27-07-SUMMARY.md
 
 ## Decisions
 
@@ -397,4 +397,5 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-06: move codemod mention scan ignores case so 27-10/27-11 moves list singleton.test's ExitEngine/Detector/Registry casing aliases as manual checks
 
 ### Blockers
-None
+
+- 27-07 halted (falsified D-27 test-impact premise): the env-spec split, the legacy config split and the final chain-registry split change what test/realpath/env/envMatrix.test.ts and test/unit/envNumberScan.test.ts see (they find modules by file). Operator chooses A (one test-only source-graph commit, then the splits) or B (defer the three splits until after 27-15). See 27-07-SUMMARY.md.
