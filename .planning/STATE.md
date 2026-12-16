@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-03-PLAN.md
-last_updated: "2026-12-16T05:47:09.341Z"
+stopped_at: Completed 27-04-PLAN.md
+last_updated: "2026-12-16T21:33:30.409Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 7ec80ac07cfa9070b059ca68ef43a251f7acc4f5
+state_head: 3170cf5753400854512201d4f385144f23932037
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 138
+  completed_plans: 139
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 4 of 35
+Plan: 5 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -270,11 +270,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P01 | 9min | 3 tasks | 11 files |
 | Phase 27 P02 | 7min | 3 tasks | 6 files |
 | Phase 27 P03 | 23 min | 3 tasks | 3 files |
+| Phase 27 P04 | 15h (mostly checkpoint wait) | 3 tasks | 3 files |
 
 ## Session
 
-**Last session:** 2026-12-16T05:47:08.172Z
-**Stopped at:** Completed 27-03-PLAN.md
+**Last session:** 2026-12-16T21:33:28.925Z
+**Stopped at:** Completed 27-04-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -384,6 +385,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-03: check-restructure-commit resolves every literal against the judged commit's own git tree (TreeResolver over git ls-tree via resolveSpecifier), so --phase 27 re-judges early moves correctly after later moves
 - [Phase 27]: 27-03: D-04 break-up after-count = the function plus the new helpers it reaches by calls; a new function no broken-up function reaches fails, closing the dropped-call bypass
 - [Phase 27]: 27-03: text embedding a moved path inside longer strings (red-proof find/replace code, src('utils/x') helper calls) is a move-module manual check, hand-edited in a follow-up commit; the pure-move judge rejects it inside the move commit
+- [Phase 27]: D-27: 27-PLACEMENT.md approved at the D-10 checkpoint as committed in 8a562631, unchanged; sub-rulings D-28 to D-36 take every recommended answer
+- [Phase 27]: D-33: no exit/index.ts or anti-rug/index.ts; exit/exitEngine.ts and anti-rug/detector.ts stay the surfaces (overrides 27-10/27-11 wording); D-32: late-bound monitor re-arm R1 (E5) in 27-10
+- [Phase 27]: D-31: nothing outside the repo starts src/main.ts; the stale dist/ question was not asked separately and is left to 27-13's plan text
 
 ### Blockers
 None
