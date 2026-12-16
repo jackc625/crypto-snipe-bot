@@ -39,7 +39,7 @@ import { EscalationUpgradedError, ReplacementBelowBumpError, applyGasMultiplier 
 import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo, StrategyChainConfig, FeeLeg } from './types.ts';
 import { logger } from '../../infra/logger.ts';
 import { NonceLockError, currentNonceLockScope } from '../nonceAuthority.ts';
-import { rpcTimeoutMs } from '../boundedRequest.ts';
+import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
 import { ENV_NUMBER_SPECS, readEnvNumber } from '../envNumber.ts';
 

@@ -13,7 +13,7 @@
 // token-security provider) on every check, which replaces the old Mudra-error fallback to GoPlus.
 
 import axios from 'axios';
-import { rpcTimeoutMs } from '../boundedRequest.ts';
+import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
 import type { ChainContext } from '../../chainRegistry.ts';
 import type { LockRecord } from './lockShare.ts';

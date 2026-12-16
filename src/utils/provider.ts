@@ -43,7 +43,7 @@ import { createRequire } from 'node:module';
 import { ethers, FetchRequest, JsonRpcProvider, Network, WebSocketProvider, Wallet, type WebSocketLike } from 'ethers';
 import type WsWebSocket from 'ws';
 import { CONFIG } from '../config.ts';
-import { boundedGetUrl } from './boundedRequest.ts';
+import { boundedGetUrl } from '../infra/boundedRequest.ts';
 import { readEnvNumber } from './envNumber.ts';
 import { logger } from '../infra/logger.ts';
 

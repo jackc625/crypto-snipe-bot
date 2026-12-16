@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi } from 'vitest';
 import type { Filter, Log } from 'ethers';
-import { chunkRanges, getLogsChunked } from '../../src/utils/logRange.ts';
+import { chunkRanges, getLogsChunked } from '../../src/infra/logRange.ts';
 
 const FILTER = { address: ['0x00000000000000000000000000000000000000aa'], topics: [['0x' + '11'.repeat(32)]] };
 

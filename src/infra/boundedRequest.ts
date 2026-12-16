@@ -6,7 +6,7 @@
 // FetchRequest.timeout and a wall-clock transport timer are needed. This module imports only ethers
 // and the env parser (no src/config.ts), so it changes no load order.
 import { FetchRequest, makeError, type FetchGetUrlFunc } from 'ethers';
-import { readEnvNumber } from './envNumber.ts';
+import { readEnvNumber } from '../utils/envNumber.ts';
 
 /** The wall-clock bound of one RPC or relay request, in ms (RPC_TIMEOUT_MS, default 15000). */
 export function rpcTimeoutMs(): number {

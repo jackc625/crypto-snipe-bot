@@ -37,7 +37,7 @@ import {
     strategyHelperAlert,
 } from './reconciliation.ts';
 import { logger } from '../../infra/logger.ts';
-import { boundedFetchRequest } from '../boundedRequest.ts';
+import { boundedFetchRequest } from '../../infra/boundedRequest.ts';
 import { readEnvNumber } from '../envNumber.ts';
 
 const log = logger.child({ module: 'mev-flashbots' });
