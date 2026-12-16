@@ -547,7 +547,7 @@ const configRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
     group: 'antirug-config',
     project: 'unit',
     testFile: ANTIRUG_CONFIG_TEST,
-    file: 'src/config/legacy.ts',
+    file: 'src/config/requiredEnv.ts',
     ...row,
 });
 const BASE_ANTIRUG_FIRST = "    { name: 'BASE_ANTIRUG_LIVE_EXECUTE',";
