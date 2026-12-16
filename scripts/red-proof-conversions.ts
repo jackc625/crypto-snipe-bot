@@ -427,7 +427,7 @@ const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): Mutan
 const CLI_ENTRY_MUTANTS: MutantRow[] = [
     ...(
         [
-            ['config', './config'],
+            ['config', './config/legacy'],
             ['db', './infra/db/index'],
             ['bot', './bot'],
         ] as const

@@ -96,7 +96,9 @@ describe('AC-02 real-path mock-list gate', () => {
         // Another file beside it is another module.
         const repoRoot = posix(REPO_ROOT);
         expect(
-            checkSource(`import { vi } from 'vitest';\nvi.mock('${repoRoot}/src/infra/db/index.ts');\nvi.mock('${repoRoot}/src/config');\n`).map((v) => v.kind),
+            checkSource(`import { vi } from 'vitest';\nvi.mock('${repoRoot}/src/infra/db/index.ts');\nvi.mock('${repoRoot}/src/config/legacy');\n`).map(
+                (v) => v.kind,
+            ),
         ).toEqual(['forbidden-mock', 'forbidden-mock']);
     });
 
