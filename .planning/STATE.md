@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Phase 27 context gathered
-last_updated: "2026-12-16T04:32:05.428Z"
+stopped_at: Completed 27-01-PLAN.md
+last_updated: "2026-12-16T05:10:31.205Z"
 last_activity: 2026-12-15
-last_activity_desc: Phase 26 shipped (PR to main opened)
-state_head: e13e5cfdf395ea1723a17bd3a9d3d9205c5681c8
+last_activity_desc: Phase 27 execution started
+state_head: 1fa1539d8aa95718c5987fd050be75f42d7239f8
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 135
+  completed_plans: 136
   percent: 45
 ---
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 
 ## Current Position
 
-Phase: 27 (Domain Restructure & Runtime Seams) — READY TO EXECUTE
-Plan: Not started
+Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
+Plan: 2 of 35
 Status: Ready to execute
-Last activity: 2026-12-15 -- Phase 26 shipped (PR to main opened)
+Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
@@ -267,12 +267,13 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P13 | 22min | 3 tasks | 9 files |
 | Phase 26 P15 | 12 min | 2 tasks | 12 files |
 | Phase 26 P16 | 74min | 3 tasks | 3 files |
+| Phase 27 P01 | 9min | 3 tasks | 11 files |
 
 ## Session
 
-**Last session:** 2026-12-15T17:13:08.483Z
-**Stopped at:** Phase 27 context gathered
-**Resume file:** .planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md
+**Last session:** 2026-12-16T05:10:30.009Z
+**Stopped at:** Completed 27-01-PLAN.md
+**Resume file:** None
 
 ## Decisions
 
@@ -373,5 +374,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 
 - [Phase 26]: phase gates 2026-12-15: 26-REVIEW (270 substantive files; 469 mechanical-only excluded) found 0 critical, 3 warning, 2 info, all fixed inline (26-REVIEW-FIX.md, 26-REVIEW-DISPOSITION.md 0 of 5 open). WR-03 went to the operator under D-11: ruling D-20 on card OD-79 "Fix now", RED 2ae9af56 then behavior(26-findings) ac5bc48d (alert, refusal and usage text name Node 26's node.exe on src/main.ts; no trading decision or recording changed). This supersedes the 26-16 line "0 behavior: commits". The W2 wave gate re-ran once at 8a213ee9 (GATE_FAIL=0, 2,709 passed, 158 recordings equal) as D-11's re-run and the regression gate; 26-VERIFICATION.md passed 11/11
 - [Phase 26]: 26-REVIEW IN-01 rest (singleton.test.ts's six 'as string' alias imports, harnessCapture's widened upsertExitState binding) is recorded for Phase 28 in 26 deferred-items.md under D-12; the action-pin and realpath-config gates were hardened (WR-01 any YAML uses form, WR-02 any root resolve key)
+- [Phase 27]: 27-01: OD-12 decided decompose (D-24), OD-63 typed-schema (D-25), poll-overlap card OD-80 skip-in-flight for four loops incl. WebSocket health check (D-26), all via set-ruling.ts
+- [Phase 27]: 27-01: closure-record phases live in lib.ts CLOSURE_RECORD_PHASES ['25','27']; set-triage.ts --phase 27 uses the Phase 25 contract (judgePhase25Fix unchanged), PROTOCOL.md section 12
+
 ### Blockers
 None
