@@ -273,8 +273,8 @@ const CLI_PREFLIGHT_MUTANTS: MutantRow[] = [
         // there; the mutation is the same (the CLI's run loads the bot module).
         edits: [
             {
-                find: "const { logger } = await import('../src/utils/logger.ts');",
-                replace: "const { logger } = await import('../src/utils/logger.ts');\n    await import('../src/bot.ts');",
+                find: "const { logger } = await import('../src/infra/logger.ts');",
+                replace: "const { logger } = await import('../src/infra/logger.ts');\n    await import('../src/bot.ts');",
             },
         ],
         reach: 'child',
