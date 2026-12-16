@@ -38,8 +38,8 @@ import { escapeTelegramMarkdown } from './infra/telegramMarkdown.ts';
 import { redactText } from './infra/redact.ts';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
-import { sendTelegramAlert } from './utils/notifier.ts';
-import { sendCtxAlert } from './utils/notifier.ts';
+import { sendTelegramAlert } from './infra/notifier.ts';
+import { sendCtxAlert } from './infra/notifier.ts';
 import {
     db,
     insertTradeInTransaction,

@@ -213,7 +213,7 @@ beforeEach(() => {
         },
     }));
 
-    vi.doMock('../../../src/utils/notifier.ts', () => ({
+    vi.doMock('../../../src/infra/notifier.ts', () => ({
         sendCtxAlert: sendCtxAlertMock,
     }));
 

@@ -59,7 +59,7 @@ import type { RugEvaluation, TriggerEvent } from './types.ts';
 import { executeFullSell, exitGiveUpMs } from '../exitEngine.ts';
 import { positionKey, positionLogFields, type PositionRef } from '../utils/positionRef.ts';
 import { clearAllTimersForToken } from '../utils/exitManager.ts';
-import { sendCtxAlert } from '../utils/notifier.ts';
+import { sendCtxAlert } from '../infra/notifier.ts';
 import { broadcast } from '../infra/broadcast.ts';
 import { logger } from '../infra/logger.ts';
 import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker.ts';

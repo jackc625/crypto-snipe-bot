@@ -85,7 +85,7 @@ vi.mock('../../../src/infra/logger.ts', () => {
 
 // The real module's three functions, as plain functions with the real signatures
 // (src/utils/notifier.ts:59, :89, :98). Each records one { via, chain, message } in call order.
-vi.mock('../../../src/utils/notifier.ts', () => {
+vi.mock('../../../src/infra/notifier.ts', () => {
     const KEY = Symbol.for('csb.realpath.harness');
     type Alert = { via: 'telegram' | 'chain' | 'ctx'; chain: string | null; message: string };
     type Hold = { parked: Array<() => void>; released: boolean } | null;

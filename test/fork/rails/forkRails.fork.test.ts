@@ -27,7 +27,7 @@ vi.mock('../../../src/infra/broadcast.ts', () => ({
     },
 }));
 
-import { sendCtxAlert, sendTelegramAlert } from '../../../src/utils/notifier.ts';
+import { sendCtxAlert, sendTelegramAlert } from '../../../src/infra/notifier.ts';
 import type { ChainContext } from '../../../src/chainRegistry.ts';
 
 const req = createRequire(import.meta.url);

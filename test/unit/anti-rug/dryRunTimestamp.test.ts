@@ -137,7 +137,7 @@ vi.mock('../../../src/anti-rug/lpBaseline.ts', () => ({
 
 // Notifier + broadcaster + provider: WS-lifecycle dependencies (Plan 19-04c)
 // that may fire from startChainAntiRugListener. Stub to no-ops.
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
 }));

@@ -91,7 +91,7 @@ vi.doMock('../../src/utils/honeypot/sanitize.ts', () => ({
     sanitizeReason: (r: string) => r,
 }));
 
-vi.doMock('../../src/utils/notifier.ts', () => ({
+vi.doMock('../../src/infra/notifier.ts', () => ({
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
     sendCtxAlert: sendCtxAlertMock,
 }));

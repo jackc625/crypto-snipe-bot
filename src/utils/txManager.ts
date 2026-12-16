@@ -11,7 +11,7 @@
 import type { TransactionRequest, JsonRpcProvider, Wallet } from 'ethers';
 import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } from './mevStrategies/types.ts';
 import { BuyGasAboveMaxError, EscalationUpgradedError } from './mevStrategies/types.ts';
-import { sendCtxAlert } from './notifier.ts';
+import { sendCtxAlert } from '../infra/notifier.ts';
 import { NonceLockError } from './nonceAuthority.ts';
 import { isExitAbort } from './exitAbort.ts';
 import { FlashbotsMevStrategy } from './mevStrategies/flashbots.ts';

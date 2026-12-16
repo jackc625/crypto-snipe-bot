@@ -111,7 +111,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             releasePositionQueue: vi.fn(),
         }));
 
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn().mockResolvedValue(undefined),
         }));
 
@@ -319,7 +319,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             tryEnqueuePosition: vi.fn().mockReturnValue(true),
             releasePositionQueue: vi.fn(),
         }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn().mockResolvedValue(undefined),
         }));
         vi.doMock('../../src/utils/txManager.ts', () => ({

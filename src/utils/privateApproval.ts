@@ -33,7 +33,7 @@ import type { ChainContext } from '../chainRegistry.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
 import { readEnvNumber } from './envNumber.ts';
 import { currentNonceLockScope, withNonceLock } from './nonceAuthority.ts';
-import { sendCtxAlert } from './notifier.ts';
+import { sendCtxAlert } from '../infra/notifier.ts';
 import { publicFeeOverrides } from './mevStrategies/reconciliation.ts';
 import type { BroadcastHandle, TakeoverInput } from './mevStrategies/types.ts';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './txSettle.ts';

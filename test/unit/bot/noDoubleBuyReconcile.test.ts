@@ -183,7 +183,7 @@ vi.mock('../../../src/preflight.ts', () => ({
 }));
 
 const sendCtxAlertMock = vi.fn();
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock, sendTelegramAlert: vi.fn() }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock, sendTelegramAlert: vi.fn() }));
 
 vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 

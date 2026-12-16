@@ -181,7 +181,7 @@ vi.mock('../../../src/utils/tokenSafety.ts', () => ({
 vi.mock('../../../src/utils/honeypot/index.ts', () => ({ simulateHoneypotRoundtrip: vi.fn() }));
 vi.mock('../../../src/utils/honeypot/bytecodeScan.ts', () => ({ isMutableTokenForChain: vi.fn() }));
 vi.mock('../../../src/utils/honeypot/sanitize.ts', () => ({ sanitizeReason: vi.fn().mockReturnValue('sanitized') }));
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: vi.fn().mockResolvedValue(undefined) }));
 vi.mock('../../../src/utils/provider.ts', () => ({ getProvider: vi.fn(), getWallet: vi.fn(), getWsProvider: vi.fn() }));
 vi.mock('../../../src/utils/txManager.ts', () => ({ sendTxWithRetry: vi.fn(), createMevStrategy: vi.fn(), escalatePrivateSell: vi.fn() }));
 vi.mock('../../../src/utils/exitManager.ts', () => ({
@@ -368,7 +368,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
         // step rejected and its escalation's alert promise was undefined: an unhandled rejection the
         // full runs since 4355e1b reported as "Errors 1").
         closeZeroBalancePositionMock.mockReturnValue({ sellRowId: 1, unsoldTokenUnits: null, hadExitState: true });
-        const notifier = await import('../../../src/utils/notifier.ts');
+        const notifier = await import('../../../src/infra/notifier.ts');
         (notifier.sendCtxAlert as unknown as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
 
         resumeMultiChainMonitoring([ctx as unknown as Parameters<typeof resumeMultiChainMonitoring>[0][number]]);

@@ -56,7 +56,7 @@ vi.mock('../../../src/utils/txManager.ts', () => ({
 }));
 
 // Notifier — disable Telegram + WS broadcast during preflight tests.
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn(),
     sendTelegramAlert: vi.fn(),
     sendChainAlert: vi.fn(),

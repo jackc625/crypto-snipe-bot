@@ -156,7 +156,7 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 }));
 
 const sendCtxAlertMock = vi.fn();
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock }));
 
 const decodeReceiptMock = vi.fn();
 vi.mock('../../../src/utils/receiptDecoder.ts', () => ({ decodeReceipt: decodeReceiptMock }));

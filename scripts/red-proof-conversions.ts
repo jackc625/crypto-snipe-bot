@@ -830,7 +830,7 @@ const dotenvRow = (name: string, file: string): MutantRow => ({
 });
 const DOTENV_GATE_MUTANTS: MutantRow[] = [
     dotenvRow('dotenv-unguarded-config', 'src/config.ts'),
-    dotenvRow('dotenv-unguarded-notifier', 'src/utils/notifier.ts'),
+    dotenvRow('dotenv-unguarded-notifier', 'src/infra/notifier.ts'),
     dotenvRow('dotenv-unguarded-pause', 'scripts/pause.ts'),
     dotenvRow('dotenv-unguarded-resume', 'scripts/resume.ts'),
     dotenvRow('dotenv-unguarded-preflight', 'scripts/preflight.ts'),

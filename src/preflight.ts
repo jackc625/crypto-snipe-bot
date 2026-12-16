@@ -44,7 +44,7 @@
 import { ethers } from 'ethers';
 import type { JsonRpcProvider, Wallet } from 'ethers';
 import { logger } from './infra/logger.ts';
-import { sendTelegramAlert } from './utils/notifier.ts';
+import { sendTelegramAlert } from './infra/notifier.ts';
 import { createMevStrategy } from './utils/txManager.ts';
 // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54): no static import of ./utils/db. Loading that module
 // opens the database read-write, sets the WAL pragmas and (before AUD-DB-006's fix) rewrote

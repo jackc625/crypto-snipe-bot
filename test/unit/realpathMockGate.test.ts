@@ -103,7 +103,7 @@ describe('AC-02 real-path mock-list gate', () => {
     it('the allow list is exactly the AC-02 modules, and each resolves to a real file', () => {
         expect(ALLOWED_MODULES.map(([, s]) => s)).toEqual([
             './src/infra/logger.ts',
-            './src/utils/notifier.ts',
+            './src/infra/notifier.ts',
             './src/infra/broadcast.ts',
             'axios',
             'telegram',

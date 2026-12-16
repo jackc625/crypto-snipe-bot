@@ -52,7 +52,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 }));
 
 // Silence the side-effecty leaves of the bot import graph that are irrelevant here.
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn(), sendTelegramAlert: vi.fn() }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn(), sendTelegramAlert: vi.fn() }));
 vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 
 let mod: typeof import('../../../src/bot.ts');

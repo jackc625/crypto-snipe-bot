@@ -12,7 +12,7 @@
 import type { ChainContext, DexConfig } from '../chainRegistry.ts';
 import { getExitState, markExitFailedHeld } from './db.ts';
 import { logger } from '../infra/logger.ts';
-import { sendCtxAlert } from './notifier.ts';
+import { sendCtxAlert } from '../infra/notifier.ts';
 
 const log = logger.child({ module: 'positionDex' });
 

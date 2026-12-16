@@ -30,7 +30,7 @@ import { FakeNode, harnessState, installSeams, labelAddress } from './harness/ch
 import { recordedAlerts, recordedLogs, type OpEntry } from './harness/capture.ts';
 import { runRailedChildToEnd, serveLoopback, type ChildRun } from './harness/loopback.ts';
 import { createScenario, createTempDbFile, loadGraph, restartGraph, stepFor, stepUntil, stepUntilTrue, useFixedClock, type Scenario } from './harness/world.ts';
-import { sendTelegramAlert } from '../../src/utils/notifier.ts';
+import { sendTelegramAlert } from '../../src/infra/notifier.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -214,7 +214,7 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         const old = sc.graph;
         // The module instances the old graph's code calls.
         const oldLogger = (await import('../../src/infra/logger.ts')).logger;
-        const oldNotifier = await import('../../src/utils/notifier.ts');
+        const oldNotifier = await import('../../src/infra/notifier.ts');
         const oldBroadcaster = await import('../../src/infra/broadcast.ts');
         const token = '0x00000000000000000000000000000000000a0e06';
         const held = sc.node.hold('eth_blockNumber');
@@ -282,7 +282,7 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         const newLogger = (await import('../../src/infra/logger.ts')).logger;
         newLogger.info({ op: 'harness.new-graph' }, 'the new graph logs');
         expect(sc.timeline.entries.some((e) => e.kind === 'op' && e.op === 'harness.new-graph')).toBe(true);
-        await (await import('../../src/utils/notifier.ts')).sendTelegramAlert('realpath restart: an alert from the new graph');
+        await (await import('../../src/infra/notifier.ts')).sendTelegramAlert('realpath restart: an alert from the new graph');
         await sendTelegramAlert('realpath restart: an alert from the test itself');
         expect(recordedAlerts().map((a) => a.message)).toEqual([
             'realpath restart: an alert from the new graph',

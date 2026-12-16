@@ -215,7 +215,7 @@ describe('Exit trigger correctness', () => {
                 volatilityMinSamples: 5,
             },
         }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
         vi.doMock('../../src/utils/txManager.ts', () => ({
@@ -469,7 +469,7 @@ describe('Connection failure in exit monitor', () => {
                 volatilityMinSamples: 5,
             },
         }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
         vi.doMock('../../src/utils/txManager.ts', () => ({
@@ -577,7 +577,7 @@ describe('Connection failure in exit monitor', () => {
                 volatilityMinSamples: 5,
             },
         }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
         vi.doMock('../../src/utils/txManager.ts', () => ({
@@ -689,7 +689,7 @@ describe('Connection failure in exit monitor', () => {
                 volatilityMinSamples: 5,
             },
         }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
         vi.doMock('../../src/utils/txManager.ts', () => ({

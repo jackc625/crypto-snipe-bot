@@ -32,8 +32,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const { sendCtxAlertMock } = vi.hoisted(() => ({
     sendCtxAlertMock: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../../../src/utils/notifier.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/notifier.ts')>('../../../src/utils/notifier.ts');
+vi.mock('../../../src/infra/notifier.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/infra/notifier.ts')>('../../../src/infra/notifier.ts');
     return { ...actual, sendCtxAlert: sendCtxAlertMock, sendTelegramAlert: vi.fn() };
 });
 

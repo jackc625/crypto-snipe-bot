@@ -62,7 +62,7 @@ import {
 import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './utils/db.ts';
 import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types.ts';
 import { TakeoverLostRaceError } from './utils/mevStrategies/types.ts';
-import { sendCtxAlert } from './utils/notifier.ts';
+import { sendCtxAlert } from './infra/notifier.ts';
 import { escapeTelegramMarkdown } from './infra/telegramMarkdown.ts';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager.ts';
 import {

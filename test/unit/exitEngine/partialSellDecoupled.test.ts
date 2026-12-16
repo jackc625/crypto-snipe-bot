@@ -107,7 +107,7 @@ vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
     return { ...actual };
 });
 
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
 
 // sendTxWithRetry: controllable. Default a slow (never-resolving-in-cycle) submit
 // to prove the poll tick does NOT block on it.

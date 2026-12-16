@@ -145,7 +145,7 @@ vi.doMock('../../src/api/server.ts', () => ({
     startApiServer: startApiServerMock,
 }));
 
-vi.doMock('../../src/utils/notifier.ts', () => ({
+vi.doMock('../../src/infra/notifier.ts', () => ({
     sendTelegramAlert: sendTelegramAlertMock,
     sendCtxAlert: sendCtxAlertMock,
 }));

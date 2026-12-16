@@ -58,7 +58,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 }));
 
 const sendCtxAlertMock = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
 }));
 

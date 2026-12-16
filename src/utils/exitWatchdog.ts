@@ -27,7 +27,7 @@
 // poll tick. The race timer is `.unref()`'d and cleared in `finally` so it never
 // leaks / keeps the process alive (mirrors withTimeout.ts, T-21.2-TIMER-LEAK).
 
-import { sendCtxAlert } from './notifier.ts';
+import { sendCtxAlert } from '../infra/notifier.ts';
 import type { ExitWatchdog, ExitWorkItem } from '../exitEngine.ts';
 import { positionLogFields } from './positionRef.ts';
 

@@ -30,7 +30,7 @@ const core = createRequire(import.meta.filename)('../core.cjs') as {
 const TARGETS: Record<string, () => Promise<unknown>> = {
     loader: () => import('../../../src/env/load.ts'),
     config: () => import('../../../src/config.ts'),
-    notifier: () => import('../../../src/utils/notifier.ts'),
+    notifier: () => import('../../../src/infra/notifier.ts'),
 };
 
 async function run(): Promise<void> {

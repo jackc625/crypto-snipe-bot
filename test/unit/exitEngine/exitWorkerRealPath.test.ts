@@ -131,7 +131,7 @@ vi.mock('../../../src/config.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
 
 const sendTxWithRetryMock = vi.fn();
 const escalatePrivateSellMock = vi.fn();

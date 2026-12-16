@@ -75,7 +75,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
 vi.mock('../../../src/config.ts', () => ({ CONFIG: { slippagePercent: 5 } }));
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
 vi.mock('../../../src/utils/receiptDecoder.ts', () => ({ decodeReceipt: vi.fn() }));
 vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
 

@@ -90,7 +90,7 @@ import { logger } from '../infra/logger.ts';
 import { dispatchAntiRugExit, type AntiRugDispatchOutcome } from './exitTrigger.ts';
 // Plan 19-04c — WS lifecycle dependencies (heartbeat + reconnect + backfill
 // + HTTP polling fallback + tiered D-VIS-WS-HEALTH alerts).
-import { sendCtxAlert } from '../utils/notifier.ts';
+import { sendCtxAlert } from '../infra/notifier.ts';
 import { broadcast } from '../infra/broadcast.ts';
 import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../utils/provider.ts';
 import { setAntiRugHealthSource, type AntiRugHealthState } from './health.ts';

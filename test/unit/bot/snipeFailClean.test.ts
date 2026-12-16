@@ -65,7 +65,7 @@ vi.doMock('../../../src/utils/tokenSafety.ts', () => ({
 vi.doMock('../../../src/utils/honeypot/index.ts', () => ({ simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock }));
 vi.doMock('../../../src/utils/honeypot/bytecodeScan.ts', () => ({ isMutableTokenForChain: isMutableTokenForChainMock }));
 vi.doMock('../../../src/utils/honeypot/sanitize.ts', () => ({ sanitizeReason: (r: string) => r }));
-vi.doMock('../../../src/utils/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: sendCtxAlertMock }));
+vi.doMock('../../../src/infra/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: sendCtxAlertMock }));
 
 vi.doMock('../../../src/utils/db.ts', () => ({
     listChainStops: { all: () => [] },

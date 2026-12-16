@@ -49,7 +49,7 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 
 // sendCtxAlert MUST return a promise (production calls `.catch(...)` on it).
 const sendCtxAlertMock = vi.fn(() => Promise.resolve(undefined));
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock }));
 vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }) },

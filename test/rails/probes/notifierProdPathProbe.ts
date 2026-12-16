@@ -59,7 +59,7 @@ async function run(): Promise<void> {
     const loaderLoadedEnv = loaded();
     await load('../../../src/config.ts', () => import('../../../src/config.ts'));
     const configLoadedEnv = loaded();
-    const notifier = (await load('../../../src/utils/notifier.ts', () => import('../../../src/utils/notifier.ts'))) as {
+    const notifier = (await load('../../../src/infra/notifier.ts', () => import('../../../src/infra/notifier.ts'))) as {
         sendTelegramAlert(m: string): Promise<void>;
         sendCtxAlert(c: unknown, m: string): Promise<void>;
     };

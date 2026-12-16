@@ -590,7 +590,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         vi.doMock('../../src/api/server.ts', () => ({
             startApiServer: startApiServerSpy,
         }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
             sendCtxAlert: sendCtxAlertSpy,
         }));

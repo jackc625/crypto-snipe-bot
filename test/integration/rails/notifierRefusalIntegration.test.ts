@@ -19,7 +19,7 @@ vi.mock('../../../src/infra/broadcast.ts', () => ({
     },
 }));
 
-import { sendCtxAlert, sendTelegramAlert } from '../../../src/utils/notifier.ts';
+import { sendCtxAlert, sendTelegramAlert } from '../../../src/infra/notifier.ts';
 
 const req = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports

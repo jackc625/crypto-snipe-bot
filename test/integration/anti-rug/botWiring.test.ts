@@ -319,7 +319,7 @@ vi.mock('../../../src/utils/honeypot/sanitize.ts', () => ({
     sanitizeReason: vi.fn().mockReturnValue('sanitized'),
 }));
 
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendTelegramAlert: vi.fn(),
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
 }));

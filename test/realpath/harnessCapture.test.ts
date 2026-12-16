@@ -38,7 +38,7 @@ import { FIXED_EPOCH_MS, createScenario, loadGraph, stepFor, stepUntilTrue, type
 import { settleApproveAtBuy } from './triage/fixtures/AUD-EXIT-002-position.ts';
 import type { ExitStateParams } from '../../src/utils/db.ts';
 import { logger } from '../../src/infra/logger.ts';
-import { sendTelegramAlert } from '../../src/utils/notifier.ts';
+import { sendTelegramAlert } from '../../src/infra/notifier.ts';
 
 const ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',

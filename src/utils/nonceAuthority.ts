@@ -63,7 +63,7 @@ import { EPOCH } from '../infra/epoch.ts';
 import { registerSingleton } from '../infra/singleton.ts';
 import { readEnvNumber } from './envNumber.ts';
 import { logger } from '../infra/logger.ts';
-import { sendTelegramAlert } from './notifier.ts';
+import { sendTelegramAlert } from '../infra/notifier.ts';
 
 registerSingleton('nonceAuthority', import.meta.filename, EPOCH);
 

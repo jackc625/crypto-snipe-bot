@@ -110,7 +110,7 @@ vi.doMock('../../src/utils/tokenSafety.ts', () => ({
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
 }));
 
-vi.doMock('../../src/utils/notifier.ts', () => ({
+vi.doMock('../../src/infra/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
     sendChainAlert: vi.fn().mockResolvedValue(undefined),

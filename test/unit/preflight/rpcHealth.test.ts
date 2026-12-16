@@ -25,7 +25,7 @@ vi.mock('../../../src/utils/txManager.ts', () => ({
     sendTxWithRetry: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn(),
     sendTelegramAlert: vi.fn(),
     sendChainAlert: vi.fn(),
