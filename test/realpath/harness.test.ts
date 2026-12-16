@@ -1233,7 +1233,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             // The same GoPlus fake reports the token's lock for this pair, held by the scenario's lock
             // custodian, and nothing for the pair asked about as a token: the lock data comes from the
             // token query (plan 24-11 Task 10: goplusLocks returns the per-lock records the gate sums).
-            const goplus = await import('../../src/utils/safetyProviders/goplus.ts');
+            const goplus = await import('../../src/safety/providers/goplus.ts');
             expect((await stepUntil(goplus.goplusLocks(chainCtx, token, pair))).map((r) => r.locker)).toEqual([sc.lpLockCustodian.toLowerCase()]);
             expect(await stepUntil(goplus.goplusLocks(chainCtx, pair, pair))).toEqual([]);
         });
