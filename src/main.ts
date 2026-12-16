@@ -31,7 +31,7 @@
 // Phase 26 plan 26-03 (R13, AC-28): the Node floor runs first, so a Node below 26.15.0 is refused before
 // anything else loads; the env loader runs second.
 import './guards/nodeFloor.ts';
-import './env/loadLegacyLogOrder.ts';
+import './config/loadLegacyLogOrder.ts';
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5; D-03): the import above loads .env into process.env once,
 // through the shared loader (src/env/loadEnv.ts), before anything else here runs; the start decision
 // below reads process.env. It is the variant that holds LOG_LEVEL back: before this loader the bot's

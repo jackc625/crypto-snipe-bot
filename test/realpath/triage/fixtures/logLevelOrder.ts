@@ -35,7 +35,7 @@ function setupError(why: string): never {
 async function main(): Promise<void> {
     const vitestSet = !!process.env.VITEST;
     try {
-        await import('../../../../src/env/loadLegacyLogOrder.ts');
+        await import('../../../../src/config/loadLegacyLogOrder.ts');
     } catch (err) {
         setupError(`import of the env loader failed: ${String((err as Error)?.message ?? err)}`);
     }

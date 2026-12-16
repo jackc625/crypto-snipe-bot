@@ -48,7 +48,7 @@ if (process.env[FAKE_ENV_KEY] !== undefined) {
 }
 void (async (): Promise<void> => {
     const before = new Set(Object.keys(process.env));
-    await import('../../../../src/env/load.ts');
+    await import('../../../../src/config/load.ts');
     const added = Object.keys(process.env)
         .filter((k) => !before.has(k))
         .sort();

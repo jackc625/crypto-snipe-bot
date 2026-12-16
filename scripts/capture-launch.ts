@@ -51,7 +51,7 @@
 // Exit conventions (preflight.ts): 0 success, 1 usage/expected failure,
 // 2 uncaught throw. Pino-only — no console API.
 
-import '../src/env/loadLegacyLogOrder.ts';
+import '../src/config/loadLegacyLogOrder.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored

@@ -13,7 +13,7 @@
 // TELEGRAM_SESSION=... (replacing the old value). The session string is a
 // secret — it grants full access to the account; never commit or share it.
 
-import '../src/env/load.ts';
+import '../src/config/load.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: this script loads no logger.
 // Under Vitest the file is now skipped (the loader's VITEST gate; the old call here was unguarded,

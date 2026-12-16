@@ -12,7 +12,7 @@
 // It quotes first, prints the expected ETH, approves the router if needed, then
 // swaps the FULL LADYS balance with a 10% slippage floor. It never prints any key.
 
-import '../src/env/load.ts';
+import '../src/config/load.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: this script loads no logger.
 // Under Vitest the file is now skipped (the loader's VITEST gate; the old call here was unguarded,

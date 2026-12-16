@@ -55,7 +55,7 @@ async function run(): Promise<void> {
     }
 
     // test/rails/probes/ is three levels below the repo root.
-    await load('../../../src/env/load.ts', () => import('../../../src/env/load.ts'));
+    await load('../../../src/config/load.ts', () => import('../../../src/config/load.ts'));
     const loaderLoadedEnv = loaded();
     await load('../../../src/config.ts', () => import('../../../src/config.ts'));
     const configLoadedEnv = loaded();

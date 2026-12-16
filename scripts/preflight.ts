@@ -34,7 +34,7 @@
 //   npm run preflight              # human-readable per-chain summary
 //   npm run preflight -- --json    # machine-readable JSON output
 
-import '../src/env/load.ts';
+import '../src/config/load.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads; under Vitest the file is skipped (the
 // loader's VITEST gate). It is the plain variant: a LOG_LEVEL set only in .env is honored here, as it

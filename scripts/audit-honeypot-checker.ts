@@ -8,7 +8,7 @@
 //
 // No private key needed — read-only.
 
-import '../src/env/load.ts';
+import '../src/config/load.ts';
 // Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
 // loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: a LOG_LEVEL set
 // only in .env is honored, as it was with the old first import of dotenv's config entry (the logger
