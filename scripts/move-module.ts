@@ -199,6 +199,10 @@ function buildPlan(g: Git, pairs: Array<[string, string]>): Plan {
  * red-proof find/replace text), a template with substitutions, a message. The codemod cannot tell
  * what such text means, so it lists it for a hand edit in a follow-up commit; the pure-move judge
  * would reject the edit inside the move commit.
+ * The text is matched ignoring case: a casing alias such as `'../../../src/chain/ChainStop.ts' as string`
+ * (test/unit/guards/singleton.test.ts) resolves to the moved file on Windows but not against the
+ * tracked paths, so it is neither a reference nor an exact-case mention (27-06 found two aliases
+ * that 27-05's moves had left on the old folder).
  */
 function embeddedMentions(sf: ts.SourceFile, file: string, refs: readonly Ref[], needles: readonly string[]): string[] {
     const inRef = new Set<ts.Node>(refs.flatMap((r) => r.literals));
@@ -206,7 +210,8 @@ function embeddedMentions(sf: ts.SourceFile, file: string, refs: readonly Ref[],
     const visit = (n: ts.Node): void => {
         const textual = ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n);
         if (textual && !inRef.has(n)) {
-            const hit = needles.find((needle) => (n as ts.LiteralLikeNode).text.includes(needle));
+            const text = (n as ts.LiteralLikeNode).text.toLowerCase();
+            const hit = needles.find((needle) => text.includes(needle.toLowerCase()));
             if (hit !== undefined)
                 out.push(
                     `${file}:${sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1} holds "${hit}" inside longer text; edit it by hand if it names a moved file`,
