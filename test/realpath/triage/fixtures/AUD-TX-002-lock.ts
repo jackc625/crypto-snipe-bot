@@ -31,11 +31,11 @@ import type { Submitted } from '../../harness/chain.ts';
 import { recordedLogs } from '../../harness/capture.ts';
 import { expectStillPending, stepUntilTrue, type Scenario } from '../../harness/world.ts';
 
-type NonceAuthorityModule = typeof import('../../../../src/utils/nonceAuthority.ts');
+type NonceAuthorityModule = typeof import('../../../../src/infra/concurrency/nonceAuthority.ts');
 
 /** The graph's own withNonceLock (see the file header). */
 export async function graphWithNonceLock(): Promise<NonceAuthorityModule['withNonceLock']> {
-    const m = await import('../../../../src/utils/nonceAuthority.ts');
+    const m = await import('../../../../src/infra/concurrency/nonceAuthority.ts');
     return m.withNonceLock;
 }
 

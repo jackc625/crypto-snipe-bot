@@ -105,8 +105,8 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 
 // withNonceLock: pass-through that still serializes (Finding C worker wraps the
 // submit in it). Kept real so the drain semantics are exercised end-to-end.
-vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority.ts')>('../../../src/utils/nonceAuthority.ts');
+vi.mock('../../../src/infra/concurrency/nonceAuthority.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/infra/concurrency/nonceAuthority.ts')>('../../../src/infra/concurrency/nonceAuthority.ts');
     return { ...actual };
 });
 

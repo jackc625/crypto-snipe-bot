@@ -1,7 +1,7 @@
 import { logger } from '../infra/logger.ts';
 import { EPOCH } from '../infra/epoch.ts';
 import { registerSingleton } from '../infra/singleton.ts';
-import type { NonceLockTicket } from './nonceAuthority.ts';
+import type { NonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 
 const log = logger.child({ module: 'exitManager' });
 

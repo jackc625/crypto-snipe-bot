@@ -43,7 +43,7 @@ describe("AUD-TX-048: the next taker of a returned unsettled grant does not see 
             const { node } = sc;
             const wallet = sc.wallet.address;
             const withNonceLock = await graphWithNonceLock();
-            const lockMod = await import('../../../src/utils/nonceAuthority.ts');
+            const lockMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
             const settleMod = await import('../../../src/utils/txSettle.ts');
 
             // The first taker: lent the nonce, it signs and sends one transaction on it and leaves the grant unsettled.

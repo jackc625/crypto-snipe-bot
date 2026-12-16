@@ -102,8 +102,8 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 }));
 
 // REAL withNonceLock (the partial submit serializes through it). NOT mocked.
-vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority.ts')>('../../../src/utils/nonceAuthority.ts');
+vi.mock('../../../src/infra/concurrency/nonceAuthority.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/infra/concurrency/nonceAuthority.ts')>('../../../src/infra/concurrency/nonceAuthority.ts');
     return { ...actual };
 });
 

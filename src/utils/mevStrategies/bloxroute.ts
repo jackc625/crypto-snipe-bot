@@ -36,7 +36,7 @@ import {
     strategyHelperAlert,
 } from './reconciliation.ts';
 import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
-import { NonceLockError, currentNonceLockScope } from '../nonceAuthority.ts';
+import { NonceLockError, currentNonceLockScope } from '../../infra/concurrency/nonceAuthority.ts';
 import { logger } from '../../infra/logger.ts';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';

@@ -114,8 +114,8 @@ vi.mock('ethers', async () => {
 // can assert (Test 4) that the worker routed the submit through it keyed by the
 // wallet address, AND keep the real per-wallet serial-by-construction behavior.
 const withNonceLockCalls: string[] = [];
-vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority.ts')>('../../../src/utils/nonceAuthority.ts');
+vi.mock('../../../src/infra/concurrency/nonceAuthority.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/infra/concurrency/nonceAuthority.ts')>('../../../src/infra/concurrency/nonceAuthority.ts');
     return {
         ...actual,
         withNonceLock: vi.fn(async <T>(chain: string, walletAddress: string, op: () => Promise<T>): Promise<T> => {
@@ -195,14 +195,14 @@ function makeControllableExecutor() {
 const flush = () => new Promise<void>((r) => setImmediate(r));
 
 let mod: typeof import('../../../src/exitEngine.ts');
-let nonceMod: typeof import('../../../src/utils/nonceAuthority.ts');
+let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 let exitMgr: typeof import('../../../src/utils/exitManager.ts');
 
 beforeEach(async () => {
     withNonceLockCalls.length = 0;
     vi.resetModules();
     mod = await import('../../../src/exitEngine.ts');
-    nonceMod = await import('../../../src/utils/nonceAuthority.ts');
+    nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     exitMgr = await import('../../../src/utils/exitManager.ts');
     nonceMod._resetNonceChainsForTesting();
     // Clear any per-position lock state from a prior test.

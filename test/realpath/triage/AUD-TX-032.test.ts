@@ -195,7 +195,7 @@ describe('AUD-TX-032: a routine sell escalation that steps aside for an anti-rug
 describe("AUD-TX-032 plain cases: the exit run hold on the graph's own nonce lock (D-93)", () => {
     async function api() {
         await createScenario({ chain: 'eth', dexType: 'v2' });
-        return import('../../../src/utils/nonceAuthority.ts');
+        return import('../../../src/infra/concurrency/nonceAuthority.ts');
     }
     function gate(): { wait: () => Promise<void>; open(): void } {
         let open!: () => void;

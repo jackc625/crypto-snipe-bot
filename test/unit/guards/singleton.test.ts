@@ -27,9 +27,9 @@ interface GuardedModule {
 const GUARDED_MODULES: GuardedModule[] = [
     {
         name: 'nonceAuthority',
-        relPath: 'src/utils/nonceAuthority.ts',
+        relPath: 'src/infra/concurrency/nonceAuthority.ts',
         aliasBase: 'NonceAuthority.ts',
-        load: () => import('../../../src/utils/nonceAuthority.ts'),
+        load: () => import('../../../src/infra/concurrency/nonceAuthority.ts'),
         loadAlias: () => import('../../../src/utils/NonceAuthority.ts' as string),
     },
     {

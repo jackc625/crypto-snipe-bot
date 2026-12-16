@@ -47,9 +47,9 @@ const GUARDED: GuardedModule[] = [
     {
         name: 'nonceAuthority',
         fileName: 'nonceAuthority.ts',
-        load: () => import('../../../src/utils/nonceAuthority.ts'),
+        load: () => import('../../../src/infra/concurrency/nonceAuthority.ts'),
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
-        loadSecond: () => import(`../../../src/utils/nonceAuthority.ts?realpath-second-copy`),
+        loadSecond: () => import(`../../../src/infra/concurrency/nonceAuthority.ts?realpath-second-copy`),
     },
     {
         name: 'exitManager',
@@ -159,7 +159,7 @@ describe('duplicate-load guard (the real registerSingleton) in a scenario graph'
                 exitEngine: sc.graph.exitEngine,
                 detector: sc.graph.detector,
                 registry: sc.graph.registry,
-                nonceAuthority: await import('../../../src/utils/nonceAuthority.ts'),
+                nonceAuthority: await import('../../../src/infra/concurrency/nonceAuthority.ts'),
             };
 
             // The reset loads all six guarded modules again; none is refused.
@@ -170,7 +170,7 @@ describe('duplicate-load guard (the real registerSingleton) in a scenario graph'
                 exitEngine: sc.graph.exitEngine,
                 detector: sc.graph.detector,
                 registry: sc.graph.registry,
-                nonceAuthority: await import('../../../src/utils/nonceAuthority.ts'),
+                nonceAuthority: await import('../../../src/infra/concurrency/nonceAuthority.ts'),
             };
             expect(after.epoch).not.toBe(before.epoch);
             expect(after.exitManager).not.toBe(before.exitManager);

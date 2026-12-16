@@ -13,7 +13,7 @@ import { jobIdOf, readJob, type Dash, type JobRecord, type Reply } from './AUD-A
 
 /** The graph's own nonce authority (the graph loaded its own module instances). */
 async function nonceAuthority() {
-    return import('../../../../src/utils/nonceAuthority.ts');
+    return import('../../../../src/infra/concurrency/nonceAuthority.ts');
 }
 
 /** The stuck nonce the marks below name (any nonce: nothing settles it, the mark is the whole state). */

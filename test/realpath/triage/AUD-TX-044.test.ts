@@ -21,7 +21,7 @@ import { createScenario, stepFor } from '../harness/world.ts';
 describe("AUD-TX-044: a throw in the wallet lock's release leaves the holder set", () => {
     it('release-throw-leaves-wallet-locked: a priority exit-run op whose release cannot read WATCHDOG_BUDGET_MS keeps the wallet locked, and the next op never runs', async (ctx) => {
         await createScenario({ chain: 'eth', dexType: 'v2' });
-        const m = await import('../../../src/utils/nonceAuthority.ts');
+        const m = await import('../../../src/infra/concurrency/nonceAuthority.ts');
         const wallet = Wallet.createRandom().address;
         const ticket = m.createNonceLockTicket();
         const saved = process.env.WATCHDOG_BUDGET_MS;

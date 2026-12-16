@@ -36,7 +36,7 @@ describe('AUD-EXIT-029: whenAntiRugUpgradeRequested waiters are never removed', 
         async (ctx) => {
             const sc: Scenario = await createScenario({ chain: 'eth', dexType: 'v2' });
             const settle = await import('../../../src/utils/txSettle.ts');
-            const lock = await import('../../../src/utils/nonceAuthority.ts');
+            const lock = await import('../../../src/infra/concurrency/nonceAuthority.ts');
             const exits = await import('../../../src/utils/exitManager.ts');
             const chain = sc.ctx.chain.name;
             let done = false;

@@ -25,7 +25,7 @@ vi.mock('../../../src/riskManager.ts', () => ({
 
 // Dynamic import after mocks
 const { healthRoutes, healthDetailRoutes } = await import('../../../src/api/routes/health.ts');
-const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
+const nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
 
 /**
  * Helper: create an Express app with healthRoutes mounted,

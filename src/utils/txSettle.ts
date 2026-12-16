@@ -60,7 +60,7 @@ import {
     type NonceLockScope,
     type NonceTakeoverGrant,
     type NonceTakeoverResult,
-} from './nonceAuthority.ts';
+} from '../infra/concurrency/nonceAuthority.ts';
 import { readEnvNumber } from './envNumber.ts';
 import { rpcTimeoutMs } from '../infra/boundedRequest.ts';
 import { withTimeout } from '../infra/withTimeout.ts';

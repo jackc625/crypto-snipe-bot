@@ -925,7 +925,7 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         const uRow = uRowOf();
         if (!uRow || uRow.status !== 'pending') throw new Error(`no pending buy row for U (${JSON.stringify(uRow)})`);
         const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
-        const { getStuckWallets } = await import('../../../src/utils/nonceAuthority.ts');
+        const { getStuckWallets } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
         const wallet = sc.wallet.address.toLowerCase();
         const held = new Set<string>();
         const fromSell = sc.node.submitted.length;
@@ -1282,7 +1282,7 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
     it('missed takeover bundle: the anti-rug bundle on the settling deliberate nonce misses its target blocks; the grant stays unsettled (back to the settle, the lock kept), and the next anti-rug attempt keeps the pinned nonce and the bid floor', async () => {
         const w = await heldTAndDeliberatePublic({ ETH_MAX_GAS_PRICE_GWEI: '15' });
         const antiRugCeiling = gweiWei(process.env.ETH_ANTIRUG_MAX_GAS_PRICE_GWEI!);
-        const { getStuckWallets } = await import('../../../src/utils/nonceAuthority.ts');
+        const { getStuckWallets } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
         await driveEth(w.sc, { forMs: SETTLE_WAIT_MS + 13_000, held: w.held, mode: 'miss' });
         // T's V2 public fallback sell (the router's fee-on-transfer sell) estimates and executes.
         w.sc.node.setRead(w.sc.dex.routerAddress, 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)', '0x');

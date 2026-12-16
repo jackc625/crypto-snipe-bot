@@ -32,12 +32,12 @@ import { Contract, Interface, isError, type TransactionRequest } from 'ethers';
 import type { ChainContext } from '../chainRegistry.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
 import { readEnvNumber } from './envNumber.ts';
-import { currentNonceLockScope, withNonceLock } from './nonceAuthority.ts';
+import { currentNonceLockScope, withNonceLock } from '../infra/concurrency/nonceAuthority.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { publicFeeOverrides } from './mevStrategies/reconciliation.ts';
 import type { BroadcastHandle, TakeoverInput } from './mevStrategies/types.ts';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './txSettle.ts';
-import type { NonceTakeoverGrant } from './nonceAuthority.ts';
+import type { NonceTakeoverGrant } from '../infra/concurrency/nonceAuthority.ts';
 import { sendTxWithRetry } from './txManager.ts';
 import { withTimeout } from '../infra/withTimeout.ts';
 

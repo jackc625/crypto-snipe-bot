@@ -54,7 +54,7 @@ function firstSimulatedTx(sc: Scenario): Transaction | null {
 /** A private sell through the real escalatePrivateSell (one attempt), inside the wallet lock. */
 async function privateSell(sc: Scenario): Promise<void> {
     const txManager = await import('../../../src/utils/txManager.ts');
-    const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
+    const nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     let settled = false;
     void nonceAuthority
         .withNonceLock(

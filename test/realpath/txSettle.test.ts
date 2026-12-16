@@ -24,14 +24,14 @@ import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from
 import { dashboardOverrides, openDashboard } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
 
 type TxSettleModule = typeof import('../../src/utils/txSettle.ts');
-type NonceAuthorityModule = typeof import('../../src/utils/nonceAuthority.ts');
+type NonceAuthorityModule = typeof import('../../src/infra/concurrency/nonceAuthority.ts');
 
 const GWEI = 1_000_000_000n;
 const TARGET = labelAddress('tx-settle.target');
 
 /** The graph's own module instances (loadGraph ran vi.resetModules first; see fixtures/AUD-TX-002-lock.ts). */
 async function graphModules(): Promise<{ settle: TxSettleModule; lock: NonceAuthorityModule }> {
-    return { settle: await import('../../src/utils/txSettle.ts'), lock: await import('../../src/utils/nonceAuthority.ts') };
+    return { settle: await import('../../src/utils/txSettle.ts'), lock: await import('../../src/infra/concurrency/nonceAuthority.ts') };
 }
 
 interface Run {

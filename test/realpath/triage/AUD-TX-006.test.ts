@@ -41,7 +41,7 @@ import { harnessState, type FakeNode } from '../harness/chain.ts';
 import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, expectStillPending, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
-type NonceAuthorityModule = typeof import('../../../src/utils/nonceAuthority.ts');
+type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 
 interface RecordedRelayResponse {
     state: string;
@@ -76,7 +76,7 @@ function replayRecordedStatsAnswer(node: FakeNode, rec: RecordedRelayResponse): 
  * 22 duplicate-load guard, and the control test proves the instance is shared).
  */
 async function graphWithNonceLock(): Promise<NonceAuthorityModule['withNonceLock']> {
-    const m = await import('../../../src/utils/nonceAuthority.ts');
+    const m = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     return m.withNonceLock;
 }
 

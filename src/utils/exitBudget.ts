@@ -14,7 +14,7 @@ import type { ChainContext } from '../chainRegistry.ts';
 import { readEnvNumber } from './envNumber.ts';
 import { bundleTargetBlocks } from './mevStrategies/flashbots.ts';
 import { buildReconcileConfig, reconcileInclusionBoundMs } from './mevStrategies/reconciliation.ts';
-import type { NonceLockTicket } from './nonceAuthority.ts';
+import type { NonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 import { publicTxWaitMs } from './txSettle.ts';
 
 import { ExitAbort } from './exitAbort.ts';

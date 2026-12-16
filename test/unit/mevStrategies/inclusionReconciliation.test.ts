@@ -912,7 +912,7 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         vi.resetModules();
         installBotMocks();
         bot = await import('../../../src/bot.ts');
-        nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
+        nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     });
 
     afterAll(() => {
@@ -1024,7 +1024,7 @@ const TRADE_ID = 41;
 const insertTradeRunSpy = vi.fn();
 const sendTxWithRetrySpy = vi.fn();
 let bot: typeof import('../../../src/bot.ts');
-let nonceAuthority: typeof import('../../../src/utils/nonceAuthority.ts');
+let nonceAuthority: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 
 /** One real event-loop turn: every microtask queued before it has run when it resolves. */
 function eventLoopTurn(): Promise<void> {

@@ -17,7 +17,7 @@ import { getPortfolioExposure, nativeCurrencyOf, pnlEvents } from '../../riskMan
 import { weiToEth } from '../../infra/amounts.ts';
 import { readAntiRugHealth } from '../../anti-rug/health.ts';
 import { asyncHandler } from '../middleware/errorHandler.ts';
-import { getStuckWallets } from '../../utils/nonceAuthority.ts';
+import { getStuckWallets } from '../../infra/concurrency/nonceAuthority.ts';
 
 const startTime = Date.now();
 const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '../../../package.json'), 'utf-8'));

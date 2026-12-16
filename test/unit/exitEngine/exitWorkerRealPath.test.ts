@@ -301,13 +301,13 @@ function waitForPositionReleased(exitMgr: typeof import('../../../src/utils/exit
 }
 
 let mod: typeof import('../../../src/exitEngine.ts');
-let nonceMod: typeof import('../../../src/utils/nonceAuthority.ts');
+let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 let exitMgr: typeof import('../../../src/utils/exitManager.ts');
 
 beforeEach(async () => {
     vi.resetModules();
     mod = await import('../../../src/exitEngine.ts');
-    nonceMod = await import('../../../src/utils/nonceAuthority.ts');
+    nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     exitMgr = await import('../../../src/utils/exitManager.ts');
     nonceMod._resetNonceChainsForTesting();
     exitMgr._resetSellLocksForTesting();

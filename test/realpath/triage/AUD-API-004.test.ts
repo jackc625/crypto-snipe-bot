@@ -157,7 +157,7 @@ async function blocksAt(sc: Scenario, pred: () => boolean, windowMs: number, bas
 
 /** The graph's own getStuckWallets (the graph loaded its own module instances). */
 async function stuckWallets(): Promise<() => Array<{ nonce: number; takeoverBlocked: boolean; ownerOp: string }>> {
-    const m = await import('../../../src/utils/nonceAuthority.ts');
+    const m = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     return () => m.getStuckWallets() as Array<{ nonce: number; takeoverBlocked: boolean; ownerOp: string }>;
 }
 

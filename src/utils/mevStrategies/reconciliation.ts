@@ -38,7 +38,7 @@ import { Interface, Transaction, isError, parseUnits, formatUnits } from 'ethers
 import { EscalationUpgradedError, ReplacementBelowBumpError, applyGasMultiplier } from './types.ts';
 import type { BroadcastHandle as SharedBroadcastHandle, FinalityConfig, FinalityHandler, InclusionInfo, StrategyChainConfig, FeeLeg } from './types.ts';
 import { logger } from '../../infra/logger.ts';
-import { NonceLockError, currentNonceLockScope } from '../nonceAuthority.ts';
+import { NonceLockError, currentNonceLockScope } from '../../infra/concurrency/nonceAuthority.ts';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
 import { ENV_NUMBER_SPECS, readEnvNumber } from '../envNumber.ts';

@@ -56,7 +56,7 @@ vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn(), sendTe
 vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 
 let mod: typeof import('../../../src/bot.ts');
-let nonceMod: typeof import('../../../src/utils/nonceAuthority.ts');
+let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 
 const WALLET = '0x1111111111111111111111111111111111111111';
 
@@ -93,7 +93,7 @@ function intentFor(token: string): Parameters<typeof mod.submitBuyTx>[3] {
 beforeEach(async () => {
     vi.resetModules();
     mod = await import('../../../src/bot.ts');
-    nonceMod = await import('../../../src/utils/nonceAuthority.ts');
+    nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     nonceMod._resetNonceChainsForTesting();
     sendTxWithRetryMock.mockClear();
     buySubmitImpl = async () => '0xbuyhash';

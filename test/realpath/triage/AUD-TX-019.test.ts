@@ -65,7 +65,7 @@ function alertsNaming(knob: string): number {
 /** A private sell through the real escalatePrivateSell (one attempt), inside the wallet lock, run until it settles. */
 async function privateSell(sc: Scenario, leg: 'sell' | 'antirug-sell', gasMultiplier?: number): Promise<void> {
     const txManager = await import('../../../src/utils/txManager.ts');
-    const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
+    const nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     const before = simulatedTxs(sc).length;
     let settled = false;
     void nonceAuthority

@@ -55,7 +55,7 @@ function buyBuilder(sc: Scenario<'v2'>): () => Promise<ethers.TransactionRequest
 
 /** The buy leg's strategy dispatch under the graph's own wallet nonce lock, with `handle` (the hook). */
 async function lockedBuySend(sc: Scenario<'v2'>, builder: () => Promise<ethers.TransactionRequest>, handle: { onSigned: HookRecorderFn }): Promise<string> {
-    const { withNonceLock } = await import('../../src/utils/nonceAuthority.ts');
+    const { withNonceLock } = await import('../../src/infra/concurrency/nonceAuthority.ts');
     const { sendTxWithRetry } = await import('../../src/utils/txManager.ts');
     return withNonceLock(
         sc.ctx.chain.name,

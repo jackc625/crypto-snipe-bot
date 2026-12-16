@@ -36,7 +36,7 @@ describe('AUD-TX-047: a same-token approval re-sent by a taker is reported as "n
         async (ctx) => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const settle = await import('../../../src/utils/txSettle.ts');
-            const lock = await import('../../../src/utils/nonceAuthority.ts');
+            const lock = await import('../../../src/infra/concurrency/nonceAuthority.ts');
             const chain = sc.ctx.chain.name;
             const wallet = sc.ctx.wallet.address;
             const spender = sc.dex.routerAddress;

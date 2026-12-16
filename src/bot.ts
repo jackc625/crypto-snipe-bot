@@ -103,7 +103,7 @@ import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, public
 // sells, anti-rug, public fallback, approvals, partial sells — routes through
 // withNonceLock so a buy and a concurrent same-wallet sell/anti-rug can never
 // fetch getTransactionCount('latest') and sign against the SAME nonce.
-import { NonceLockError, assertNonceLockBounds, withNonceLock } from './utils/nonceAuthority.ts';
+import { NonceLockError, assertNonceLockBounds, withNonceLock } from './infra/concurrency/nonceAuthority.ts';
 // Phase 24 plan 24-18 Task 2 (AUD-BUY-011, OD-29, D-46): the dashboard per-chain Stop, read by every buy entry point.
 import { chainPoller, isChainStopped, registerChainPoller, stopAllChainPollers, type ChainPollerHandle } from './chainStop.ts';
 import { settleUnderLock } from './utils/txSettle.ts';

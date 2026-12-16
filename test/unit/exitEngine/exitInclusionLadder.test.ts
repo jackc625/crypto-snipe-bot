@@ -184,7 +184,7 @@ vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', async () => {
 // withNonceLock(ctx.wallet.address, ...).
 const withNonceLockCalls: string[] = [];
 let nonceLockDepth = 0;
-vi.mock('../../../src/utils/nonceAuthority.ts', () => ({
+vi.mock('../../../src/infra/concurrency/nonceAuthority.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
     // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock

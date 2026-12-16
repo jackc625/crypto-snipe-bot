@@ -29,9 +29,15 @@ import {
     type SellLockHandoff,
     type SellLockRelease,
 } from './utils/exitManager.ts';
-import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions, type NonceLockTicket } from './utils/nonceAuthority.ts';
+import {
+    withNonceLock,
+    createNonceLockTicket,
+    type NonceLockErrorCode,
+    type NonceLockOptions,
+    type NonceLockTicket,
+} from './infra/concurrency/nonceAuthority.ts';
 import { MAX_SCAN_BLOCKS, currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './utils/txSettle.ts';
-import type { NonceTakeoverGrant } from './utils/nonceAuthority.ts';
+import type { NonceTakeoverGrant } from './infra/concurrency/nonceAuthority.ts';
 import {
     insertTrade,
     runInTransaction,

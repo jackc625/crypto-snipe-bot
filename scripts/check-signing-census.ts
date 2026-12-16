@@ -308,7 +308,7 @@ const ENTRY_REGISTRARS = ['on', 'once', 'addListener', 'prependListener', 'prepe
 const ENTRY_FUNCTIONS = ['setTimeout', 'setInterval', 'setImmediate', 'queueMicrotask', 'nextTick'];
 const MAX_DEPTH = 40;
 /** The one real lock (D-NONCE-AUTHORITY-ALL). A function of the same name declared anywhere else is not the lock (Phase 23 review WR-24). */
-const LOCK_MODULE_REL = 'src/utils/nonceAuthority.ts';
+const LOCK_MODULE_REL = 'src/infra/concurrency/nonceAuthority.ts';
 /**
  * The lock's argument positions: withNonceLock(chain, walletAddress, op, opts) (AUD-TX-037, CR-15, D-257: one
  * lock per chain and wallet). The WR-24 check ties both halves to the site's signer: the wallet address to the

@@ -38,7 +38,7 @@ describe("AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
             const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
             const { node } = sc;
             const { BloxrouteMevStrategy } = await import('../../../src/utils/mevStrategies/bloxroute.ts');
-            const { withNonceLock } = await import('../../../src/utils/nonceAuthority.ts');
+            const { withNonceLock } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
             // A provider configured as the bot's are (static network), for chain 97, on the scenario's RPC.
             const provider = new JsonRpcProvider(sc.ctx.chain.httpRpcUrl, Network.from(97), { staticNetwork: true });
             const wallet = sc.ctx.wallet.connect(provider);

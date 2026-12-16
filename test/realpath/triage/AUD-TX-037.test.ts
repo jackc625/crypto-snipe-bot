@@ -30,7 +30,7 @@ describe("AUD-TX-037: the takeover lends one chain's settling nonce to another c
             const { sc } = w;
             const wallet = sc.wallet.address;
             const withNonceLock = await graphWithNonceLock();
-            const lockMod = await import('../../../src/utils/nonceAuthority.ts');
+            const lockMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
             const settleMod = await import('../../../src/utils/txSettle.ts');
             const lentFrom = opEntries('nonce.lock.lent').length;
 

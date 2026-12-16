@@ -183,8 +183,8 @@ vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', async () => {
 
 // withNonceLock: real serialization is irrelevant to CR-02 (Task 1 covers the
 // deadlock). A recording passthrough keeps the ladder's signing sites running.
-vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority.ts')>('../../../src/utils/nonceAuthority.ts');
+vi.mock('../../../src/infra/concurrency/nonceAuthority.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/infra/concurrency/nonceAuthority.ts')>('../../../src/infra/concurrency/nonceAuthority.ts');
     return { ...actual };
 });
 
