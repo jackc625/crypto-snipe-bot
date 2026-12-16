@@ -85,7 +85,7 @@ import { preflight, checkWalletBalance, checkEntryExitAffordability } from './pr
 // dashboard banner (Plan 20-05/06) reacts within one WS round-trip.
 import { broadcast } from './infra/broadcast.ts';
 import { logger } from './infra/logger.ts';
-import { getProvider, getWallet, type WsSubscriber } from './utils/provider.ts';
+import { getProvider, getWallet, type WsSubscriber } from './infra/providers/index.ts';
 import { chunkRanges, getLogsChunked } from './infra/logRange.ts';
 import { withinRpcTimeout } from './infra/boundedRequest.ts';
 import { scanForWalletNonce } from './utils/walletNonceScan.ts';

@@ -161,7 +161,7 @@ describe('AC-61: preflight names every missing, invalid and stale setting (R10)'
             // Stage 1 stopped the run: nothing that parses settings at load or construction was loaded.
             const forbidden = (f: string): boolean =>
                 f === 'src/chainRegistry.ts' ||
-                f === 'src/utils/provider.ts' ||
+                f === 'src/infra/providers/index.ts' ||
                 f.startsWith('node_modules/telegram/') ||
                 f === 'src/telegramListener.ts' ||
                 f === 'src/alphaDrop.ts' ||

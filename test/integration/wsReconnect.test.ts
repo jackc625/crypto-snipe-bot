@@ -79,7 +79,7 @@ describe('WebSocket provider cache lifecycle', () => {
             };
         });
 
-        const mod = await import('../../src/utils/provider.ts');
+        const mod = await import('../../src/infra/providers/index.ts');
         return { mod, mockWsInstances };
     }
 
@@ -115,7 +115,7 @@ describe('WebSocket reconnect exponential backoff (the real src/utils/provider.t
     // 25-REVIEW PRE-D4: these cases used to re-implement the backoff and assert on their own copy, so
     // no src change could fail them. They now call the reconnect loop's own delay function.
     async function delayFn(): Promise<(attempt: number, random?: () => number) => number> {
-        return (await import('../../src/utils/provider.ts')).wsReconnectDelayMs;
+        return (await import('../../src/infra/providers/index.ts')).wsReconnectDelayMs;
     }
 
     it('delay doubles per attempt: 1s -> 2s -> 4s -> ... up to the 60s cap (no jitter)', async () => {

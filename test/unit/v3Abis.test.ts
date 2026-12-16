@@ -24,7 +24,7 @@ vi.mock('../../src/infra/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../src/utils/provider.ts', () => ({
+vi.mock('../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn(() => ({})),
     getWsProvider: vi.fn(() => null),
 }));

@@ -26,7 +26,7 @@ vi.mock('../../src/utils/txManager.ts', () => ({
     createMevStrategy: vi.fn(),
 }));
 
-import { getWsOwner, getWsProvider, type WsSubscriber } from '../../src/utils/provider.ts';
+import { getWsOwner, getWsProvider, type WsSubscriber } from '../../src/infra/providers/index.ts';
 import { createMevStrategy } from '../../src/utils/txManager.ts';
 
 /** A DEX subscriber double that counts its attaches and detaches (the onRestart re-registration). */

@@ -90,7 +90,7 @@ describe('INFRA-02: getProvider() singleton cache', () => {
     });
 
     it('two calls with the same network return the exact same instance (===)', async () => {
-        const { getProvider } = await import('../../src/utils/provider.ts');
+        const { getProvider } = await import('../../src/infra/providers/index.ts');
 
         const first = getProvider('eth', undefined, 1);
         const second = getProvider('eth', undefined, 1);
@@ -101,7 +101,7 @@ describe('INFRA-02: getProvider() singleton cache', () => {
     });
 
     it('two calls with no argument (uses CONFIG.network default) return the same instance', async () => {
-        const { getProvider } = await import('../../src/utils/provider.ts');
+        const { getProvider } = await import('../../src/infra/providers/index.ts');
 
         const first = getProvider();
         const second = getProvider();
@@ -111,7 +111,7 @@ describe('INFRA-02: getProvider() singleton cache', () => {
     });
 
     it('calls with different networks return different instances', async () => {
-        const { getProvider } = await import('../../src/utils/provider.ts');
+        const { getProvider } = await import('../../src/infra/providers/index.ts');
 
         const ethProvider = getProvider('eth', undefined, 1);
         const bscProvider = getProvider('bsc');
@@ -122,7 +122,7 @@ describe('INFRA-02: getProvider() singleton cache', () => {
     });
 
     it('throws an error when no RPC URL is configured for the requested network', async () => {
-        const { getProvider } = await import('../../src/utils/provider.ts');
+        const { getProvider } = await import('../../src/infra/providers/index.ts');
 
         expect(() => getProvider('unknown-chain')).toThrow(/No RPC URL configured/);
     });
@@ -135,7 +135,7 @@ describe('AUD-TX-028: every HTTP provider has a static network', () => {
     });
 
     it('a named chain is built with its registry chain ID and staticNetwork: true', async () => {
-        const { getProvider } = await import('../../src/utils/provider.ts');
+        const { getProvider } = await import('../../src/infra/providers/index.ts');
         const p = getProvider('eth', 'https://eth-rpc.example.com', 1) as unknown as MockJsonRpcProvider;
         expect(p._url).toBe('https://eth-rpc.example.com');
         expect(p._network).toEqual({ chainId: 1n });
@@ -143,7 +143,7 @@ describe('AUD-TX-028: every HTTP provider has a static network', () => {
     });
 
     it('a legacy no-argument call takes the chain ID of its legacy network key (mainnet 1, sepolia 11155111, bsc 56)', async () => {
-        const { getProvider } = await import('../../src/utils/provider.ts');
+        const { getProvider } = await import('../../src/infra/providers/index.ts');
         expect((getProvider() as unknown as MockJsonRpcProvider)._network).toEqual({ chainId: 1n });
         expect((getProvider('sepolia') as unknown as MockJsonRpcProvider)._network).toEqual({ chainId: 11155111n });
         expect((getProvider('bsc') as unknown as MockJsonRpcProvider)._network).toEqual({ chainId: 56n });
@@ -151,13 +151,13 @@ describe('AUD-TX-028: every HTTP provider has a static network', () => {
     });
 
     it('a key with no chain ID and no legacy entry throws naming it, and builds nothing', async () => {
-        const { getProvider } = await import('../../src/utils/provider.ts');
+        const { getProvider } = await import('../../src/infra/providers/index.ts');
         expect(() => getProvider('eth', 'https://eth-rpc.example.com')).toThrow(/No chain ID for network "eth"/);
         expect(constructorCallCount).toBe(0);
     });
 
     it('a cached provider is returned only for the chain ID it was built with', async () => {
-        const { getProvider } = await import('../../src/utils/provider.ts');
+        const { getProvider } = await import('../../src/infra/providers/index.ts');
         const first = getProvider('eth', 'https://eth-rpc.example.com', 1);
         expect(getProvider('eth')).toBe(first);
         expect(() => getProvider('eth', 'https://eth-rpc.example.com', 56)).toThrow(/chain ID 56 differs from the chain ID 1/);

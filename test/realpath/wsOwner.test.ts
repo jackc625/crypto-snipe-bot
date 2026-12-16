@@ -62,7 +62,7 @@
 
 import { describe, expect, it } from 'vitest';
 import type { DexConfig } from '../../src/chainRegistry.ts';
-import type { ChainWsOwner } from '../../src/utils/provider.ts';
+import type { ChainWsOwner } from '../../src/infra/providers/index.ts';
 import { FakeWebSocket } from './harness/chain.ts';
 import { recordedAlerts, recordedLogs } from './harness/capture.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world.ts';

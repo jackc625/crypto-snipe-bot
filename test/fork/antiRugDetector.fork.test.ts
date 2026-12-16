@@ -125,7 +125,7 @@ vi.mock('../../src/infra/db/index.ts', () => ({
     getBreakerRow: vi.fn(() => undefined),
 }));
 
-vi.mock('../../src/utils/provider.ts', () => ({}));
+vi.mock('../../src/infra/providers/index.ts', () => ({}));
 
 // Per-Contract mock dispatcher (same pattern as detectorEvaluator.test.ts).
 let pairGetReservesMock: ReturnType<typeof vi.fn>;

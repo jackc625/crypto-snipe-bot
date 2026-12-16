@@ -4,7 +4,7 @@
 import { ethers, JsonRpcProvider, WebSocketProvider, Wallet } from 'ethers';
 import type pino from 'pino';
 import { logger } from './infra/logger.ts';
-import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './utils/provider.ts';
+import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from './infra/providers/index.ts';
 import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, type ChainPrefix } from './utils/envNumber.ts';
 import { NATIVE_CURRENCY_BY_CHAIN } from './utils/nativeCurrency.ts';
 import type { HoneypotCheckerConfig } from './utils/honeypot/types.ts';

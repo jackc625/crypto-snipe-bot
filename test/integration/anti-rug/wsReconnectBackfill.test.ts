@@ -386,7 +386,7 @@ async function buildCtxWithWs(
     } = {},
 ): Promise<{ ctx: StubChainCtx; wsProvider: MockWsInstance }> {
     const ctx = buildCtx({ ...opts, withWs: true });
-    const provider = await import('../../../src/utils/provider.ts');
+    const provider = await import('../../../src/infra/providers/index.ts');
     provider.getWsProvider(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
     const owner = provider.getWsOwner(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
     Object.defineProperty(ctx, 'wsProvider', { get: () => owner.current, enumerable: true, configurable: true });

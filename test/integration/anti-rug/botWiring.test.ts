@@ -324,7 +324,7 @@ vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../../src/utils/provider.ts', () => ({
+vi.mock('../../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn(),
     // Phase 24 plan 24-06 (D-08): the boot reads the signing wallet's address for its database-owner
     // step. A plain function: mockReset (vitest.config) would wipe a vi.fn return value.

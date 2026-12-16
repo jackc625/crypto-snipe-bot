@@ -602,7 +602,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             addClient: vi.fn(),
             getClientCount: vi.fn().mockReturnValue(0),
         }));
-        vi.doMock('../../src/utils/provider.ts', () => ({
+        vi.doMock('../../src/infra/providers/index.ts', () => ({
             getProvider: vi.fn().mockReturnValue({
                 getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
                 getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),

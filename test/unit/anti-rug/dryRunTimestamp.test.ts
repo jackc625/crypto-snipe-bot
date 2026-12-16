@@ -144,7 +144,7 @@ vi.mock('../../../src/infra/notifier.ts', () => ({
 vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: vi.fn(),
 }));
-vi.mock('../../../src/utils/provider.ts', () => ({
+vi.mock('../../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn(),
 }));
 

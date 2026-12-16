@@ -1225,7 +1225,7 @@ function installBotMocks(): void {
     }));
     vi.doMock('../../../src/utils/honeypot/sanitize.ts', () => ({ sanitizeReason: () => 'sanitized' }));
     vi.doMock('../../../src/infra/notifier.ts', () => ({ sendTelegramAlert: resolved, sendCtxAlert: resolved }));
-    vi.doMock('../../../src/utils/provider.ts', () => ({
+    vi.doMock('../../../src/infra/providers/index.ts', () => ({
         getProvider: noop,
         getWallet: noop,
         getWsProvider: noop,
@@ -1279,7 +1279,7 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/utils/honeypot/bytecodeScan.ts');
     vi.doUnmock('../../../src/utils/honeypot/sanitize.ts');
     vi.doUnmock('../../../src/infra/notifier.ts');
-    vi.doUnmock('../../../src/utils/provider.ts');
+    vi.doUnmock('../../../src/infra/providers/index.ts');
     vi.doUnmock('../../../src/utils/txManager.ts');
     vi.doUnmock('../../../src/preflight.ts');
     vi.doUnmock('../../../src/exitEngine.ts');

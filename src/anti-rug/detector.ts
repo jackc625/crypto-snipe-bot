@@ -92,7 +92,7 @@ import { dispatchAntiRugExit, type AntiRugDispatchOutcome } from './exitTrigger.
 // + HTTP polling fallback + tiered D-VIS-WS-HEALTH alerts).
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { broadcast } from '../infra/broadcast.ts';
-import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../utils/provider.ts';
+import type { ChainWsOwner, WsLifecycleEvent, WsSubscriber } from '../infra/providers/index.ts';
 import { setAntiRugHealthSource, type AntiRugHealthState } from './health.ts';
 import { upsertChainState, getChainState, setAntirugDryRunStarted } from '../infra/db/index.ts';
 import { chunkRanges, getLogsChunked } from '../infra/logRange.ts';

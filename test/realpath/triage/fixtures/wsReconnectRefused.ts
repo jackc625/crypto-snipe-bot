@@ -103,7 +103,7 @@ async function main(): Promise<void> {
     let ctx: ReturnType<typeof reg.createChainContext>;
 
     if (site === 'boot') {
-        const { getWsProvider } = await import('../../../../src/utils/provider.ts');
+        const { getWsProvider } = await import('../../../../src/infra/providers/index.ts');
         markAt = chain.wsMark();
         ticker.current = startTicker();
         mark('BOOT_CONNECT_ATTEMPTED');
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
     // kept retrying after the refusal holds one once the port reopened (review WR-07).
     const settled = chain.wsConnectedAfter(markAt, { subscribed: site === 'dex-v3' || site === 'dex-v2' });
     // The independent heartbeat call goes through the bot's own HTTP provider for this chain.
-    const { getProvider } = await import('../../../../src/utils/provider.ts');
+    const { getProvider } = await import('../../../../src/infra/providers/index.ts');
     await finishAlive(ticker.current!, () => getProvider(cfg.name, cfg.httpRpcUrl).getBlockNumber(), settled);
 }
 

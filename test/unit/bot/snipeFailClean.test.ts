@@ -120,7 +120,7 @@ vi.doMock('../../../src/infra/db/index.ts', () => ({
     getResumeAntiRugTrades: { all: vi.fn().mockReturnValue([]) },
 }));
 
-vi.doMock('../../../src/utils/provider.ts', () => ({
+vi.doMock('../../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn(),
     getWallet: vi.fn(),
     getWsProvider: vi.fn().mockReturnValue(null),

@@ -293,7 +293,7 @@ function uninstallBootMocks(): void {
     vi.doUnmock('../../../src/infra/notifier.ts');
     vi.doUnmock('../../../src/telegramListener.ts');
     vi.doUnmock('../../../src/infra/broadcast.ts');
-    vi.doUnmock('../../../src/utils/provider.ts');
+    vi.doUnmock('../../../src/infra/providers/index.ts');
     vi.doUnmock('../../../src/infra/logger.ts');
     vi.doUnmock('../../../src/utils/txManager.ts');
 }
@@ -396,7 +396,7 @@ function installBootMocks(): void {
         addClient: noop,
         getClientCount: () => 0,
     }));
-    vi.doMock('../../../src/utils/provider.ts', () => ({
+    vi.doMock('../../../src/infra/providers/index.ts', () => ({
         getProvider: () => ({
             getNetwork: async () => ({ chainId: 1n }),
             getBalance: async () => BigInt('1000000000000000000'),

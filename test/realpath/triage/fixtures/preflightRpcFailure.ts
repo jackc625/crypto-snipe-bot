@@ -94,7 +94,7 @@ async function main(): Promise<void> {
     }
 
     const { buildChainRegistry } = await import('../../../../src/chainRegistry.ts');
-    const { getProvider, getWallet } = await import('../../../../src/utils/provider.ts');
+    const { getProvider, getWallet } = await import('../../../../src/infra/providers/index.ts');
     const { preflight } = await import('../../../../src/preflight.ts');
     const registry = new Map();
     for (const [name, chain] of buildChainRegistry()) {
