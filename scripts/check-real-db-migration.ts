@@ -81,7 +81,7 @@ import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
 import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/infra/db/dbSchema.ts';
 import { runUpgradeTransaction } from '../src/utils/dbUpgrade.ts';
-import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/utils/dbPath.ts';
+import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/infra/db/dbPath.ts';
 import { isSecretSettingName } from '../src/utils/envNumber.ts';
 
 class UsageError extends Error {}

@@ -86,7 +86,7 @@ async function buildPreflightRegistry(): Promise<PreflightRegistry> {
 
 /** The database path the bot would open (src/utils/db.ts's rule), refused under Vitest inside data/. */
 async function preflightDbPath(): Promise<string> {
-    const { assertNotProdDbUnderVitest, resolveDbPath } = await import('../src/utils/dbPath.ts');
+    const { assertNotProdDbUnderVitest, resolveDbPath } = await import('../src/infra/db/dbPath.ts');
     const { findRepoRoot } = await import('../src/infra/repoRoot.ts');
     const repoRoot = findRepoRoot(import.meta.filename);
     const underTestRunner = !!process.env.VITEST;

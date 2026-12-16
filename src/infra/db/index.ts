@@ -6,7 +6,7 @@ import path from 'path';
 import fs from 'fs';
 import { logger } from '../logger.ts';
 import { findRepoRoot } from '../repoRoot.ts';
-import { assertNotProdDbUnderVitest, openGuardedDb, resolveDbPath } from '../../utils/dbPath.ts';
+import { assertNotProdDbUnderVitest, openGuardedDb, resolveDbPath } from './dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, runLegacyDataUpgrade } from './dbSchema.ts';
 import { buyCostWei, buyGasWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth, weiToEthText } from '../amounts.ts';
 

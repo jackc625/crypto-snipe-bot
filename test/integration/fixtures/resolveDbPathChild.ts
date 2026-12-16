@@ -6,7 +6,7 @@
 // only: nothing is opened.
 
 async function run(): Promise<void> {
-    const { resolveDbPath } = await import('../../../src/utils/dbPath.ts');
+    const { resolveDbPath } = await import('../../../src/infra/db/dbPath.ts');
     const { findRepoRoot } = await import('../../../src/infra/repoRoot.ts');
     console.log(resolveDbPath('./data/bot.db', findRepoRoot(), { vitest: false }));
 }

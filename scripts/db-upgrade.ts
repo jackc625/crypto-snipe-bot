@@ -88,7 +88,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { computeAddress } from 'ethers';
 import { findRepoRoot } from '../src/infra/repoRoot.ts';
-import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath.ts';
+import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/infra/db/dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/infra/db/dbSchema.ts';
 import { runUpgradeTransaction, UpgradeBeginError, UpgradeOwnerError } from '../src/utils/dbUpgrade.ts';
 import {

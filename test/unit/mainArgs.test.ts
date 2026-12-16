@@ -11,7 +11,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { getAddress, parseEther } from 'ethers';
 import { bootDbPath, parseMainArgs } from '../../src/main.ts';
-import { resolveDbPath } from '../../src/utils/dbPath.ts';
+import { resolveDbPath } from '../../src/infra/db/dbPath.ts';
 import { findRepoRoot } from '../../src/infra/repoRoot.ts';
 
 const TOKEN = '0x12970e6868f88f6557b76120662c1b3e50a646bf';

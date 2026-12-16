@@ -28,7 +28,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { R9_OWNER_WALLET, runR9 } from '../../../scripts/check-real-db-migration.ts';
-import { assertDbOpenable } from '../../../src/utils/dbPath.ts';
+import { assertDbOpenable } from '../../../src/infra/db/dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/infra/db/dbSchema.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { tempFolder } from './fixtures/childCase.ts';
