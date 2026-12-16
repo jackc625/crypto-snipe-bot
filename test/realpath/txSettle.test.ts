@@ -363,7 +363,7 @@ function takerBody(
 ): () => Promise<unknown> {
     return async () => {
         const { settle } = await graphModules();
-        const rec = await import('../../src/utils/mevStrategies/reconciliation.ts');
+        const rec = await import('../../src/submission/mev/reconciliation.ts');
         before?.();
         const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address);
         if (t === null) return 'no-grant';

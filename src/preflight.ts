@@ -63,8 +63,8 @@ import { CURRENT_SCHEMA_VERSION } from './infra/db/dbSchema.ts';
 // conservative than the live clamp (D-QUALITY-FIRST — refuse a marginal entry
 // rather than risk an unexitable one). applyGasMultiplier guarantees no float
 // drift and is the banned-v5-pattern-safe scaling helper.
-import { applyGasMultiplier } from './utils/mevStrategies/types.ts';
-import { FeeMarketUnavailableError, latestFeeMarket } from './utils/mevStrategies/reconciliation.ts';
+import { applyGasMultiplier } from './submission/mev/types.ts';
+import { FeeMarketUnavailableError, latestFeeMarket } from './submission/mev/reconciliation.ts';
 import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber } from './config/envNumber.ts';
 import { redactText } from './infra/redact.ts';
 // Type-only import: preflight needs only the ChainConfig type, not

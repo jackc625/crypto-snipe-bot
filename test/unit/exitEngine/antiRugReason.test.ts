@@ -174,7 +174,7 @@ vi.mock('../../../src/infra/concurrency/nonceAuthority.ts', () => ({
     currentNonceLockScope: () => null,
     withNonceLock: withNonceLockMock,
 }));
-vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', () => ({
+vi.mock('../../../src/submission/mev/reconciliation.ts', () => ({
     reconcileInclusion: vi.fn().mockResolvedValue({ outcome: 'not-landed', hash: null }),
     buildReconcileConfig: vi.fn().mockReturnValue({ confirmWindowMs: 1000, pollMs: 100 }),
 }));

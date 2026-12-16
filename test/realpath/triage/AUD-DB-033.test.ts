@@ -26,9 +26,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { collectEnvProblems } from '../../../src/config/envNumber.ts';
-import { buildReconcileConfig } from '../../../src/utils/mevStrategies/reconciliation.ts';
-import { bundleTargetBlocks } from '../../../src/utils/mevStrategies/flashbots.ts';
-import type { StrategyChainConfig } from '../../../src/utils/mevStrategies/types.ts';
+import { buildReconcileConfig } from '../../../src/submission/mev/reconciliation.ts';
+import { bundleTargetBlocks } from '../../../src/submission/mev/flashbots.ts';
+import type { StrategyChainConfig } from '../../../src/submission/mev/types.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 
 const G = 1_000_000_000n;

@@ -148,7 +148,7 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         const ESTIMATE = 250_000n;
         node.setFees({ estimateGas: ESTIMATE });
         const preflight = await import('../../../src/preflight.ts');
-        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
 
         const chain = sc.ctx.chain;
         const snipeValue = parseEther(chain.snipeAmount);

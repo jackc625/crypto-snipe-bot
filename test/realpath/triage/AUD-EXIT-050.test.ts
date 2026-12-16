@@ -115,7 +115,7 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
         async (ctx) => {
             const w = await heldAAndB();
             const { sc, a } = w;
-            const { bundleTargetBlocks } = await import('../../../src/utils/mevStrategies/flashbots.ts');
+            const { bundleTargetBlocks } = await import('../../../src/submission/mev/flashbots.ts');
             const attemptWindowMs = bundleTargetBlocks() * sc.ctx.chain.blockTimeMs;
             const fromLog = recordedLogs().length;
             const fromTimeline = sc.timeline.entries.length;
@@ -188,8 +188,8 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
             const w = await heldAAndB({ MEV_CONFIRM_WINDOW_MS: '12000' });
             const { sc, a } = w;
             const { node } = sc;
-            const { bundleTargetBlocks } = await import('../../../src/utils/mevStrategies/flashbots.ts');
-            const { reconcileInclusionBoundMs } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+            const { bundleTargetBlocks } = await import('../../../src/submission/mev/flashbots.ts');
+            const { reconcileInclusionBoundMs } = await import('../../../src/submission/mev/reconciliation.ts');
             const { readEnvNumber } = await import('../../../src/config/envNumber.ts');
             const fromLog = recordedLogs().length;
             const isAPrivate = (s: Submitted): boolean => s.route === 'bundle' && w.aSells().includes(s);

@@ -139,7 +139,7 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
             const fees = sells.map((s) => Transaction.from(s.raw).maxPriorityFeePerGas!);
             const highestFee = fees.reduce((m, f) => (f > m ? f : m), 0n);
             // The ceiling from the bot's own reconcile config (the graph's module instance).
-            const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+            const { buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
             const ceilingWei = buildReconcileConfig(process.env, sc.ctx.chain.gas.maxGasLimit, 3, 'buy', sc.ctx.chain).maxPriorityFeeCeilingWei;
             const lines = recordedLogs().slice(fromLog);
             const claimsReached = lines.some(

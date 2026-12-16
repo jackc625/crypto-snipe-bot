@@ -134,7 +134,7 @@ vi.doMock('../../../src/utils/txManager.ts', () => ({
     escalatePrivateBuy: vi.fn(),
 }));
 
-vi.doMock('../../../src/utils/mevStrategies/reconciliation.ts', () => ({
+vi.doMock('../../../src/submission/mev/reconciliation.ts', () => ({
     reconcileInclusion: vi.fn(),
     buildReconcileConfig: vi.fn(),
 }));

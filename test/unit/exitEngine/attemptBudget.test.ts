@@ -48,7 +48,7 @@ vi.mock('../../../src/utils/txSettle.ts', async () => {
         settleUnderLock: async (sent: { nonce: number }) => ({ kind: 'nonce-consumed' as const, nonce: sent.nonce, hash: null, receipt: null }),
     };
 });
-import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/utils/mevStrategies/reconciliation.ts';
+import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/submission/mev/reconciliation.ts';
 
 vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
@@ -114,7 +114,7 @@ afterEach(() => {
 // -----------------------------------------------------------------------------
 describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissions', () => {
     async function countSubmissions(maxRetries: number): Promise<number> {
-        const { submitWithReconciliation, buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const { submitWithReconciliation, buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
         const provider = createMockProvider({
             getTransactionReceipt: vi.fn().mockResolvedValue(null), // never landed
             getTransactionCount: vi.fn().mockResolvedValue(42), // nonce never advances

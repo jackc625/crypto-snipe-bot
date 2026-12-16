@@ -8,7 +8,7 @@
 // never throws, and registers no listener.
 
 import { describe, expect, it } from 'vitest';
-import { waitForHead, waitPastTargetBlock } from '../../../src/utils/mevStrategies/flashbots.ts';
+import { waitForHead, waitPastTargetBlock } from '../../../src/submission/mev/flashbots.ts';
 
 /** A provider stub whose getBlockNumber answers `heads` in turn (an Error entry rejects; the last entry repeats). */
 function stubProvider(heads: Array<number | Error>): {

@@ -66,19 +66,13 @@ import {
     deleteClosedTradeExitStates,
 } from './infra/db/index.ts';
 import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './infra/db/index.ts';
-import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './utils/mevStrategies/types.ts';
-import { TakeoverLostRaceError } from './utils/mevStrategies/types.ts';
+import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './submission/mev/types.ts';
+import { TakeoverLostRaceError } from './submission/mev/types.ts';
 import { sendCtxAlert } from './infra/notifier.ts';
 import { escapeTelegramMarkdown } from './infra/telegramMarkdown.ts';
 import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './utils/txManager.ts';
-import {
-    reconcileInclusion,
-    buildReconcileConfig,
-    startInclusionRecheck,
-    publicFeeOverrides,
-    type ReconcileOutcome,
-} from './utils/mevStrategies/reconciliation.ts';
-import { bundleTargetBlocks, waitPastTargetBlock } from './utils/mevStrategies/flashbots.ts';
+import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides, type ReconcileOutcome } from './submission/mev/reconciliation.ts';
+import { bundleTargetBlocks, waitPastTargetBlock } from './submission/mev/flashbots.ts';
 import { decodeReceipt } from './submission/receiptDecoder.ts';
 import { scanForWalletNonce } from './submission/walletNonceScan.ts';
 import { approvePrivatelyLocked, directApprovalEstimate } from './utils/privateApproval.ts';

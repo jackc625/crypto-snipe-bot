@@ -37,7 +37,7 @@ describe("AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
         async (ctx) => {
             const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
             const { node } = sc;
-            const { BloxrouteMevStrategy } = await import('../../../src/utils/mevStrategies/bloxroute.ts');
+            const { BloxrouteMevStrategy } = await import('../../../src/submission/mev/bloxroute.ts');
             const { withNonceLock } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
             // A provider configured as the bot's are (static network), for chain 97, on the scenario's RPC.
             const provider = new JsonRpcProvider(sc.ctx.chain.httpRpcUrl, Network.from(97), { staticNetwork: true });
@@ -99,7 +99,7 @@ describe("AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
         { timeout: 60_000 },
         async (ctx) => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-            const { publicFeeOverrides, latestFeeMarket } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+            const { publicFeeOverrides, latestFeeMarket } = await import('../../../src/submission/mev/reconciliation.ts');
             sc.node.setFees({ maxPriorityFeePerGas: 30n * GWEI });
             const ceiling = BigInt(process.env.MEV_SELL_MAX_PRIORITY_FEE_GWEI ?? '') * GWEI;
             const fee = await stepUntil(publicFeeOverrides(sc.ctx, 'sell'), { maxSteps: 2_000 });

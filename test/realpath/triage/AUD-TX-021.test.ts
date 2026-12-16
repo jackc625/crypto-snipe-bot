@@ -81,7 +81,7 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         node.mine({ include: [], baseFeePerGas: 20n * GWEI });
         await stepFor(1_000);
         await sc.fireNewPair();
-        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
         const block = await stepUntil(sc.ctx.httpProvider.getBlock('latest'));
         const baseFee = block?.baseFeePerGas ?? 0n;
         const value = parseEther(sc.ctx.chain.snipeAmount);
@@ -118,7 +118,7 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         await sc.fireNewPair();
         // The Base GasPriceOracle answers every getL1Fee(bytes) with the claim's L1 data fee.
         node.setRead(L1_ORACLE, 'getL1Fee(bytes)', encodeResult(['uint256'], [L1_FEE]));
-        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
         const block = await stepUntil(sc.ctx.httpProvider.getBlock('latest'));
         const baseFee = block?.baseFeePerGas ?? 0n;
         const value = parseEther(sc.ctx.chain.snipeAmount);

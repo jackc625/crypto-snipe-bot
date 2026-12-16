@@ -123,7 +123,7 @@ async function main(): Promise<void> {
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
     const ctx = reg.createChainContext(cfg);
-    const { FlashbotsMevStrategy } = await import('../../../../src/utils/mevStrategies/flashbots.ts');
+    const { FlashbotsMevStrategy } = await import('../../../../src/submission/mev/flashbots.ts');
     const authKey = process.env.FLASHBOTS_AUTH_KEY;
     if (!authKey) return setupError('the FLASHBOTS_AUTH_KEY sentinel is missing');
     // Plan 24-12 (AUD-TX-007): the strategy prices with the real registry chain's fee settings.

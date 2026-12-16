@@ -169,10 +169,8 @@ vi.mock('../../../src/anti-rug/registry.ts', () => ({
 // The no-double-sell guard probe. Default 'not-landed' so the ladder proceeds to
 // the public fallback; Test 1 overrides it to 'included' to assert the ABORT.
 const reconcileInclusionMock = vi.fn();
-vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation.ts')>(
-        '../../../src/utils/mevStrategies/reconciliation.ts',
-    );
+vi.mock('../../../src/submission/mev/reconciliation.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/mev/reconciliation.ts')>('../../../src/submission/mev/reconciliation.ts');
     return {
         ...actual,
         reconcileInclusion: reconcileInclusionMock,

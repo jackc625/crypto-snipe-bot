@@ -106,21 +106,21 @@ describe('sendTxWithRetry (multi-chain path)', () => {
 
     async function importWithMockedStrategies() {
         setupBaseMocks();
-        vi.doMock('../../src/utils/mevStrategies/flashbots.ts', () => ({
+        vi.doMock('../../src/submission/mev/flashbots.ts', () => ({
             FlashbotsMevStrategy: class {
                 name = mockStrategy.name;
                 healthCheck = mockStrategy.healthCheck;
                 sendTransaction = mockStrategy.sendTransaction;
             },
         }));
-        vi.doMock('../../src/utils/mevStrategies/bloxroute.ts', () => ({
+        vi.doMock('../../src/submission/mev/bloxroute.ts', () => ({
             BloxrouteMevStrategy: class {
                 name = mockStrategy.name;
                 healthCheck = mockStrategy.healthCheck;
                 sendTransaction = mockStrategy.sendTransaction;
             },
         }));
-        vi.doMock('../../src/utils/mevStrategies/passthrough.ts', () => ({
+        vi.doMock('../../src/submission/mev/passthrough.ts', () => ({
             PassthroughMevStrategy: class {
                 name = mockStrategy.name;
                 healthCheck = mockStrategy.healthCheck;
@@ -216,9 +216,9 @@ describe('createMevStrategy', () => {
     async function importTxManagerReal() {
         setupBaseMocks();
         // Explicitly unmock strategy modules to use real classes
-        vi.doUnmock('../../src/utils/mevStrategies/flashbots.ts');
-        vi.doUnmock('../../src/utils/mevStrategies/bloxroute.ts');
-        vi.doUnmock('../../src/utils/mevStrategies/passthrough.ts');
+        vi.doUnmock('../../src/submission/mev/flashbots.ts');
+        vi.doUnmock('../../src/submission/mev/bloxroute.ts');
+        vi.doUnmock('../../src/submission/mev/passthrough.ts');
         return await import('../../src/utils/txManager.ts');
     }
 
@@ -284,10 +284,10 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
             },
         }));
         // Explicitly unmock to get real implementation
-        vi.doUnmock('../../src/utils/mevStrategies/flashbots.ts');
-        vi.doUnmock('../../src/utils/mevStrategies/bloxroute.ts');
-        vi.doUnmock('../../src/utils/mevStrategies/passthrough.ts');
-        const mod = await import('../../src/utils/mevStrategies/flashbots.ts');
+        vi.doUnmock('../../src/submission/mev/flashbots.ts');
+        vi.doUnmock('../../src/submission/mev/bloxroute.ts');
+        vi.doUnmock('../../src/submission/mev/passthrough.ts');
+        const mod = await import('../../src/submission/mev/flashbots.ts');
         return mod.FlashbotsMevStrategy;
     }
 

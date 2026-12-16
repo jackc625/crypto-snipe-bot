@@ -75,8 +75,8 @@ import {
     closeDb,
 } from './infra/db/index.ts';
 import type { BuyIntentRow, ClosedSellRecord, InsertTradeParams, IntentSignedHash } from './infra/db/index.ts';
-import type { BroadcastHandle, FinalityHandler, SignedAttempt } from './utils/mevStrategies/types.ts';
-import { BuyGasAboveMaxError } from './utils/mevStrategies/types.ts';
+import type { BroadcastHandle, FinalityHandler, SignedAttempt } from './submission/mev/types.ts';
+import { BuyGasAboveMaxError } from './submission/mev/types.ts';
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
 // floor formula lives in one place (D-BALANCE-FLOOR / W4 fix per Plan 20-02).
@@ -97,7 +97,7 @@ import type { TransactionReceipt, TransactionRequest } from 'ethers';
 // buildReconcileConfig('buy') (the independent higher buy ceiling + confirm window
 // from plan 01). Plan 24-11 Task 4 (AUD-BUY-003, D-09): both deliberate legs take their floor from
 // the one helper floorFromQuote (src/utils/minOut.ts), not from the exit ladder's computePublicMinOut.
-import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './utils/mevStrategies/reconciliation.ts';
+import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides } from './submission/mev/reconciliation.ts';
 // Phase 21.2 Plan 21.2-13 / WR-01 (D-NONCE-AUTHORITY-ALL): the buy entry path
 // joins the bot-wide per-wallet nonce authority. Every signing submit — buys,
 // sells, anti-rug, public fallback, approvals, partial sells — routes through

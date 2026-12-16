@@ -87,7 +87,7 @@ const MAX_OPEN = 2;
 
 const CHECKER = new Interface(['function checkV2(address router, address token, uint256 amountIn)']);
 
-type Reconciliation = typeof import('../../../src/utils/mevStrategies/reconciliation.ts');
+type Reconciliation = typeof import('../../../src/submission/mev/reconciliation.ts');
 type Preflight = typeof import('../../../src/preflight.ts');
 
 function msgEntry(msg: string): Record<string, unknown> | undefined {
@@ -256,7 +256,7 @@ interface Boundary {
  * above is allowed at fee 0.
  */
 async function affordabilityBoundary(sc: Scenario): Promise<Boundary> {
-    const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+    const reconciliation: Reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
     const preflight: Preflight = await import('../../../src/preflight.ts');
     const chain = sc.ctx.chain;
     const snipeValue = parseEther(chain.snipeAmount);
@@ -505,7 +505,7 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 held = await buyArmed(sc);
             },
             async assertComplete(sc) {
-                const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+                const reconciliation: Reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
                 const landed = await assertBuyLanded(sc, held);
                 const { tx } = held;
                 const estimate = BigInt(
@@ -585,7 +585,7 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 held = await buyArmed(sc, fireLegacyPair);
             },
             async assertComplete(sc) {
-                const reconciliation: Reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+                const reconciliation: Reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
                 const landed = await assertBuyLanded(sc, held);
                 const { tx } = held;
                 expect(tx.type).toBe(0);

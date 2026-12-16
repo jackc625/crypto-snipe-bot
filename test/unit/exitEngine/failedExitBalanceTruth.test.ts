@@ -188,7 +188,7 @@ vi.mock('../../../src/utils/txManager.ts', () => ({
 
 const reconcileInclusionMock = vi.fn();
 const buildReconcileConfigMock = vi.fn();
-vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', () => ({
+vi.mock('../../../src/submission/mev/reconciliation.ts', () => ({
     reconcileInclusion: reconcileInclusionMock,
     buildReconcileConfig: buildReconcileConfigMock,
 }));

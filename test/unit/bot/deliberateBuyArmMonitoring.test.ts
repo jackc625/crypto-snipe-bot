@@ -220,10 +220,8 @@ const reconcileInclusionMock = vi.fn(async (hash: string, nonce: number) => {
     reconcileCalls.push({ hash, nonce });
     return reconcileImpl(hash, nonce);
 });
-vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation.ts')>(
-        '../../../src/utils/mevStrategies/reconciliation.ts',
-    );
+vi.mock('../../../src/submission/mev/reconciliation.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/mev/reconciliation.ts')>('../../../src/submission/mev/reconciliation.ts');
     return { ...actual, reconcileInclusion: reconcileInclusionMock };
 });
 

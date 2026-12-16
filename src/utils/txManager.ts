@@ -9,14 +9,14 @@
 // zero live callers, so per D-ROLLBACK (no legacy fallback paths) it was a
 // re-introduction hazard and removed entirely.
 import type { TransactionRequest, JsonRpcProvider, Wallet } from 'ethers';
-import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } from './mevStrategies/types.ts';
-import { BuyGasAboveMaxError, EscalationUpgradedError } from './mevStrategies/types.ts';
+import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } from '../submission/mev/types.ts';
+import { BuyGasAboveMaxError, EscalationUpgradedError } from '../submission/mev/types.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { NonceLockError } from '../infra/concurrency/nonceAuthority.ts';
 import { isExitAbort } from '../submission/exitAbort.ts';
-import { FlashbotsMevStrategy } from './mevStrategies/flashbots.ts';
-import { BloxrouteMevStrategy } from './mevStrategies/bloxroute.ts';
-import { PassthroughMevStrategy } from './mevStrategies/passthrough.ts';
+import { FlashbotsMevStrategy } from '../submission/mev/flashbots.ts';
+import { BloxrouteMevStrategy } from '../submission/mev/bloxroute.ts';
+import { PassthroughMevStrategy } from '../submission/mev/passthrough.ts';
 import type { ChainConfig, ChainContext } from '../chain/index.ts';
 
 // ---------------------------------------------------------------------------
