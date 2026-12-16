@@ -34,6 +34,7 @@
     "check:pins": "node scripts/check-action-pins.ts",
     "check:cycles": "depcruise --config .dependency-cruiser.cjs src scripts",
     "check:sizes": "node scripts/check-sizes.ts",
+    "check:deps": "node scripts/check-deps.ts",
     "knip": "knip",
     "lint": "node scripts/lint-report.ts",
     "recordings:update": "node scripts/update-recordings.ts",
