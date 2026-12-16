@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-01-PLAN.md
-last_updated: "2026-12-16T05:10:31.205Z"
+stopped_at: Completed 27-02-PLAN.md
+last_updated: "2026-12-16T05:20:06.855Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 1fa1539d8aa95718c5987fd050be75f42d7239f8
+state_head: c594651a4d8af0735f19e7492d1373fb3999b357
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 136
+  completed_plans: 137
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 2 of 35
+Plan: 3 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -268,11 +268,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 26 P15 | 12 min | 2 tasks | 12 files |
 | Phase 26 P16 | 74min | 3 tasks | 3 files |
 | Phase 27 P01 | 9min | 3 tasks | 11 files |
+| Phase 27 P02 | 7min | 3 tasks | 6 files |
 
 ## Session
 
-**Last session:** 2026-12-16T05:10:30.009Z
-**Stopped at:** Completed 27-01-PLAN.md
+**Last session:** 2026-12-16T05:20:05.655Z
+**Stopped at:** Completed 27-02-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -376,6 +377,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 26]: 26-REVIEW IN-01 rest (singleton.test.ts's six 'as string' alias imports, harnessCapture's widened upsertExitState binding) is recorded for Phase 28 in 26 deferred-items.md under D-12; the action-pin and realpath-config gates were hardened (WR-01 any YAML uses form, WR-02 any root resolve key)
 - [Phase 27]: 27-01: OD-12 decided decompose (D-24), OD-63 typed-schema (D-25), poll-overlap card OD-80 skip-in-flight for four loops incl. WebSocket health check (D-26), all via set-ruling.ts
 - [Phase 27]: 27-01: closure-record phases live in lib.ts CLOSURE_RECORD_PHASES ['25','27']; set-triage.ts --phase 27 uses the Phase 25 contract (judgePhase25Fix unchanged), PROTOCOL.md section 12
+- [Phase 27]: 27-02: size counter counts a whitespace-only line inside a multi-line template as a code line (AC-11); reproduces SPEC 16 files / 29 functions
+- [Phase 27]: 27-02: AC-47/AC-48 invariant baseline is 7 files / 37 tests (boot, sameBlock, identity, wsOwner, AUD-ANTIRUG-026, AUD-API-023, wsReconnectBackfill), measured at f7d80539
+- [Phase 27]: 27-02: check-deps fails on any violation of any severity and on a known-violations baseline (summary.ignore > 0), NAC-4
 
 ### Blockers
 None
