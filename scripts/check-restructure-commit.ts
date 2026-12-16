@@ -2,8 +2,8 @@
 //
 // Phase 27 (STRUCT-03, STRUCT-06; SPEC AC-5 to AC-8, AC-18, AC-47, NAC-1, NAC-3; CONTEXT D-04, D-14) -
 // the mechanical judge every restructure commit must pass. It never trusts git's rename detection or a
-// line diff: files are compared as TypeScript token streams (whitespace and newlines ignored, comments
-// kept), so a prettier reflow is not a change and a reworded comment is.
+// line diff: files are compared as TypeScript token streams (whitespace, newlines and a list's trailing
+// comma ignored, comments kept), so a prettier reflow is not a change and a reworded comment is.
 //
 // A commit is judged by its subject type (RESEARCH A7):
 //   move(27-NN): ...                    the pure-move rule (AC-5, AC-7, NAC-1)
@@ -507,6 +507,7 @@ export function tokenize(sf: ts.SourceFile, spans: Span[] = [], exclude: Readonl
     const out: Tok[] = [];
     const byStart = new Map(spans.map((s) => [s.start, s]));
     const lineOf = (pos: number): number => sf.getLineAndCharacterOfPosition(pos).line + 1;
+    const trailing = trailingCommas(sf);
     let prevEnd = 0;
     let skipUntil = -1;
     for (const leaf of leaves(sf)) {
@@ -521,9 +522,31 @@ export function tokenize(sf: ts.SourceFile, spans: Span[] = [], exclude: Readonl
             skipUntil = span.end;
             continue;
         }
+        if (trailing.has(leaf)) continue;
         const raw = text.slice(start, leaf.end);
         out.push({ canon: raw, raw, line: lineOf(start), pos: start });
     }
+    return out;
+}
+
+/**
+ * A list's trailing comma (`a, b,` before the closing bracket): prettier adds it when a longer
+ * specifier wraps a list onto several lines and drops it when a shorter one joins them, and it never
+ * changes what the code means, so the stream leaves it out. Kept when it follows an elision
+ * (`[a, ,]`), where a comma is an array hole.
+ */
+function trailingCommas(sf: ts.SourceFile): Set<ts.Node> {
+    const out = new Set<ts.Node>();
+    const visit = (n: ts.Node): void => {
+        if (n.kind >= ts.SyntaxKind.FirstJSDocNode && n.kind <= ts.SyntaxKind.LastJSDocNode) return;
+        const kids = n.getChildren(sf);
+        const last = kids.length >= 2 ? kids[kids.length - 1] : undefined;
+        if (n.kind === ts.SyntaxKind.SyntaxList && last?.kind === ts.SyntaxKind.CommaToken && kids[kids.length - 2].kind !== ts.SyntaxKind.OmittedExpression) {
+            out.add(last);
+        }
+        for (const k of kids) visit(k);
+    };
+    visit(sf);
     return out;
 }
 
