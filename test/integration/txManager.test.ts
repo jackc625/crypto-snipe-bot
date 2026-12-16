@@ -66,7 +66,7 @@ function setupBaseMocks() {
             }),
         },
     }));
-    vi.doMock('../../src/config.ts', () => ({
+    vi.doMock('../../src/config/legacy.ts', () => ({
         CONFIG: { network: 'mainnet' },
     }));
     // Phase 21.1 (D-DELETE-LEGACY): the legacy sendTxWithRetry Flashbots branch

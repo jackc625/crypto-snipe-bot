@@ -51,7 +51,7 @@ vi.mock('../../src/infra/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../src/config.ts', () => ({
+vi.mock('../../src/config/legacy.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,

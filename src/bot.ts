@@ -1,7 +1,7 @@
 // SAFE-04 / D-07: must stay the FIRST statement; a direct start refuses here, before any stateful import runs (start via src/main.ts).
 import './guards/directEntry.ts';
 import { ethers, Contract, WebSocketProvider } from 'ethers';
-import { CONFIG } from './config.ts';
+import { CONFIG } from './config/legacy.ts';
 import {
     // Plan 18-CR-01b fix-along: `checkHoneypotForChain` was dropped from the
     // V2 + V3 parallel banks because the on-chain `simulateHoneypotRoundtrip`

@@ -455,7 +455,7 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         recorder = installRecorder(found.byPath, found.parserPath);
         const raised = new Map<unknown, ModuleLabel>();
         const config = await evaluateModule('config', raised, async () => {
-            const m = await import('../../../src/config.ts');
+            const m = await import('../../../src/config/legacy.ts');
             return { CONFIG: m.CONFIG };
         });
         const registry = await evaluateModule('registry', raised, async () => {

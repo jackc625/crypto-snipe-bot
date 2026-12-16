@@ -405,7 +405,7 @@ vi.mock('../../../src/telegramListener.ts', () => ({
     startTelegramListener: async () => ({ client: null, connected: false }),
 }));
 
-vi.mock('../../../src/config.ts', () => ({
+vi.mock('../../../src/config/legacy.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,

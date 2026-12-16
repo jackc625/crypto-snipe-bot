@@ -83,7 +83,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             },
         }));
 
-        vi.doMock('../../src/config.ts', () => ({
+        vi.doMock('../../src/config/legacy.ts', () => ({
             CONFIG: {
                 trailingStopPct: 15,
                 trailingMinPct: 5,
@@ -293,7 +293,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
+        vi.doMock('../../src/config/legacy.ts', () => ({
             CONFIG: {
                 trailingStopPct: 15,
                 trailingMinPct: 5,

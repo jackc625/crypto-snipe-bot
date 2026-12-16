@@ -57,7 +57,7 @@ async function run(): Promise<void> {
     // test/rails/probes/ is three levels below the repo root.
     await load('../../../src/config/load.ts', () => import('../../../src/config/load.ts'));
     const loaderLoadedEnv = loaded();
-    await load('../../../src/config.ts', () => import('../../../src/config.ts'));
+    await load('../../../src/config/legacy.ts', () => import('../../../src/config/legacy.ts'));
     const configLoadedEnv = loaded();
     const notifier = (await load('../../../src/infra/notifier.ts', () => import('../../../src/infra/notifier.ts'))) as {
         sendTelegramAlert(m: string): Promise<void>;

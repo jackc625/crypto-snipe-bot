@@ -73,7 +73,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 }));
 
 // Config WITH a partial tier so the poll tick triggers a partial sell (2x:50%).
-vi.mock('../../../src/config.ts', () => ({
+vi.mock('../../../src/config/legacy.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,

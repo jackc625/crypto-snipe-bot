@@ -60,7 +60,7 @@ vi.mock('ethers', () => {
 // Mock CONFIG so provider.ts can import it without env vars
 // ---------------------------------------------------------------------------
 
-vi.mock('../../src/config.ts', () => ({
+vi.mock('../../src/config/legacy.ts', () => ({
     CONFIG: {
         // A legacy network key, as src/config.ts validates CONFIG.network against its rpc table.
         network: 'mainnet',

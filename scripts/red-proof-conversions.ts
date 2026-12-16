@@ -547,7 +547,7 @@ const configRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
     group: 'antirug-config',
     project: 'unit',
     testFile: ANTIRUG_CONFIG_TEST,
-    file: 'src/config.ts',
+    file: 'src/config/legacy.ts',
     ...row,
 });
 const BASE_ANTIRUG_FIRST = "    { name: 'BASE_ANTIRUG_LIVE_EXECUTE',";
@@ -835,7 +835,7 @@ const dotenvRow = (name: string, file: string): MutantRow => ({
     messageIncludes: `${file} env-read-blocked: expected 1 to be +0`,
 });
 const DOTENV_GATE_MUTANTS: MutantRow[] = [
-    dotenvRow('dotenv-unguarded-config', 'src/config.ts'),
+    dotenvRow('dotenv-unguarded-config', 'src/config/legacy.ts'),
     dotenvRow('dotenv-unguarded-notifier', 'src/infra/notifier.ts'),
     dotenvRow('dotenv-unguarded-pause', 'scripts/pause.ts'),
     dotenvRow('dotenv-unguarded-resume', 'scripts/resume.ts'),

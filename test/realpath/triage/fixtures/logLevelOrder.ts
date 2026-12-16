@@ -47,7 +47,7 @@ async function main(): Promise<void> {
         setupError(`import of src/utils/logger failed: ${String((err as Error)?.message ?? err)}`);
     }
     try {
-        await import('../../../../src/config.ts');
+        await import('../../../../src/config/legacy.ts');
     } catch (err) {
         setupError(`import of src/config failed: ${String((err as Error)?.message ?? err)}`);
     }

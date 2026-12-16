@@ -191,7 +191,7 @@ vi.mock('../../../src/infra/db/index.ts', () => ({
 vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
-vi.mock('../../../src/config.ts', () => ({
+vi.mock('../../../src/config/legacy.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,
         trailingMinPct: 5,

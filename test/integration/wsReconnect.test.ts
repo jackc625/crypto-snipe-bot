@@ -35,7 +35,7 @@ describe('WebSocket provider cache lifecycle', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
+        vi.doMock('../../src/config/legacy.ts', () => ({
             CONFIG: {
                 network: 'mainnet',
                 rpc: { mainnet: 'https://eth-rpc.example.com' },

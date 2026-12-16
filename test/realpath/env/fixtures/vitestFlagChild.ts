@@ -52,7 +52,7 @@ void (async (): Promise<void> => {
     const added = Object.keys(process.env)
         .filter((k) => !before.has(k))
         .sort();
-    await import('../../../../src/config.ts');
+    await import('../../../../src/config/legacy.ts');
     process.stdout.write(`loaded-keys: ${added.join(',')}\n`);
     process.stdout.write(`${JSON.stringify({ dotenvLoaded: process.env[FAKE_ENV_KEY] === FAKE_ENV_VALUE })}\n`);
 })().catch((e: unknown) => {

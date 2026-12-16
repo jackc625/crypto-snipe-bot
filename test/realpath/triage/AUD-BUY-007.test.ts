@@ -92,7 +92,7 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
         { timeout: 60_000 },
         async (ctx) => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-            const { CONFIG } = await import('../../../src/config.ts');
+            const { CONFIG } = await import('../../../src/config/legacy.ts');
             // The ETH scenario's V2 router is the legacy CONFIG.routerAddress simulateSell uses.
             expect(getAddress(sc.dex.routerAddress)).toBe(getAddress(CONFIG.routerAddress));
             expect(getAddress(sc.weth)).toBe(getAddress(CONFIG.wethAddress));

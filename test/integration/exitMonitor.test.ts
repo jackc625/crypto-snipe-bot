@@ -201,7 +201,7 @@ describe('Exit trigger correctness', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
+        vi.doMock('../../src/config/legacy.ts', () => ({
             CONFIG: {
                 trailingStopPct: 10,
                 trailingMinPct: 3,
@@ -455,7 +455,7 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
+        vi.doMock('../../src/config/legacy.ts', () => ({
             CONFIG: {
                 trailingStopPct: 10,
                 trailingMinPct: 3,
@@ -563,7 +563,7 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
+        vi.doMock('../../src/config/legacy.ts', () => ({
             CONFIG: {
                 trailingStopPct: 10,
                 trailingMinPct: 3,
@@ -675,7 +675,7 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
+        vi.doMock('../../src/config/legacy.ts', () => ({
             CONFIG: {
                 trailingStopPct: 10,
                 trailingMinPct: 3,
