@@ -20,7 +20,7 @@ const recorded = vi.hoisted(() => ({
     warns: [] as Array<{ obj: unknown; msg: unknown }>,
 }));
 
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: (type: string, data: Record<string, unknown>) => {
         recorded.broadcasts.push({ type, data });
     },

@@ -30,7 +30,7 @@ vi.mock('../../../src/api/helpers/positions.ts', () => ({
     ]),
 }));
 
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(1), // Simulate 1 connected client
     addClient: vi.fn(),
@@ -111,7 +111,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 }));
 
 import { buildPositionsWithLivePrices } from '../../../src/api/helpers/positions.ts';
-import { broadcast, getClientCount } from '../../../src/api/ws/broadcaster.ts';
+import { broadcast, getClientCount } from '../../../src/infra/broadcast.ts';
 
 describe('WebSocket position broadcast (DASH-01-e)', () => {
     let serverHandle: { close: () => void } | null = null;

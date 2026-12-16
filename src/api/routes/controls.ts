@@ -19,7 +19,7 @@ import { sanitizeReason } from '../../utils/honeypot/sanitize.ts';
 // Phase 20 / Plan 20-05 / OPS-LIVE-09 — fire-and-forget WS event so dashboard
 // banner (Plan 20-06) flips within one round-trip; banner reconciles via
 // GET /pause on reconnect.
-import { broadcast } from '../ws/broadcaster.ts';
+import { broadcast } from '../../infra/broadcast.ts';
 
 const log = logger.child({ module: 'api:controls' });
 

@@ -132,7 +132,7 @@ async function main(): Promise<void> {
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a computed one).
     await import('../../../src/main.ts');
     const bot = await import('../../../src/bot.ts');
-    const broadcaster = await import('../../../src/api/ws/broadcaster.ts');
+    const broadcaster = await import('../../../src/infra/broadcast.ts');
     const exitManager = await import('../../../src/utils/exitManager.ts');
     const dbm = await import('../../../src/utils/db.ts');
     const providers = await import('../../../src/utils/provider.ts');

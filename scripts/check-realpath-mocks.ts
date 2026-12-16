@@ -163,7 +163,7 @@ const VI_EXPORTS = new Set(['vi', 'vitest']);
 const ALLOWED_MODULES: ReadonlyArray<readonly [label: string, specifier: string]> = [
     ['logger', './src/infra/logger.ts'],
     ['notifier', './src/utils/notifier.ts'],
-    ['broadcaster', './src/api/ws/broadcaster.ts'],
+    ['broadcaster', './src/infra/broadcast.ts'],
     ['relay HTTP (axios)', 'axios'],
     ['Telegram client (telegram)', 'telegram'],
     ['Telegram client (telegram/sessions/index.js)', 'telegram/sessions/index.js'],

@@ -49,7 +49,7 @@ vi.mock('../../src/utils/db.ts', () => ({
     forceWalCheckpoint: vi.fn(),
 }));
 
-vi.mock('../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../src/infra/broadcast.ts', () => ({
     broadcast: broadcastSpy,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),

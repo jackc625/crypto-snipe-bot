@@ -153,7 +153,7 @@ vi.doMock('../../../src/anti-rug/lpBaseline.ts', () => ({
 }));
 vi.doMock('../../../src/anti-rug/detector.ts', () => ({ registerAntiRugPosition: vi.fn(), startChainAntiRugListener: vi.fn() }));
 vi.doMock('../../../src/anti-rug/allowlist.ts', () => ({ verifyAllowlistAtStartup: vi.fn() }));
-vi.doMock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.doMock('../../../src/infra/broadcast.ts', () => ({
     broadcast: vi.fn(),
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),

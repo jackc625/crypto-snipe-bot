@@ -83,7 +83,7 @@ import { BuyGasAboveMaxError } from './utils/mevStrategies/types.ts';
 import { preflight, checkWalletBalance, checkEntryExitAffordability } from './preflight.ts';
 // Phase 20 / OPS-LIVE-02 — mid-run undercut broadcasts pause_state_change so the
 // dashboard banner (Plan 20-05/06) reacts within one WS round-trip.
-import { broadcast } from './api/ws/broadcaster.ts';
+import { broadcast } from './infra/broadcast.ts';
 import { logger } from './infra/logger.ts';
 import { getProvider, getWallet, type WsSubscriber } from './utils/provider.ts';
 import { chunkRanges, getLogsChunked } from './utils/logRange.ts';

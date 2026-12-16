@@ -218,7 +218,7 @@ vi.mock('../../src/utils/db.ts', () => ({
     claimOrCheckDbOwner: () => ({ owner: '0xwallet', claimed: false }),
 }));
 
-vi.mock('../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../src/infra/broadcast.ts', () => ({
     broadcast: broadcastSpy,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
@@ -597,7 +597,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         vi.doMock('../../src/telegramListener.ts', () => ({
             startTelegramListener: vi.fn().mockResolvedValue({ stop: vi.fn() }),
         }));
-        vi.doMock('../../src/api/ws/broadcaster.ts', () => ({
+        vi.doMock('../../src/infra/broadcast.ts', () => ({
             broadcast: vi.fn(),
             addClient: vi.fn(),
             getClientCount: vi.fn().mockReturnValue(0),

@@ -166,7 +166,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 const sendCtxAlertMock = vi.fn();
 vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock, sendTelegramAlert: vi.fn(), sendChainAlert: vi.fn() }));
 
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({ broadcast: vi.fn() }));
+vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 
 // txManager: mock createMevStrategy/sendTxWithRetry (boundary) but keep
 // escalatePrivateBuy REAL so the deliberate ladder behaves like production.

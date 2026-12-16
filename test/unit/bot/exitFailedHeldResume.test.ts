@@ -201,7 +201,7 @@ vi.mock('../../../src/chainRegistry.ts', async () => {
 });
 vi.mock('../../../src/riskManager.ts', () => ({ canSnipe: vi.fn(), recordSnipe: vi.fn() }));
 vi.mock('../../../src/api/server.ts', () => ({ startApiServer: vi.fn().mockReturnValue({ close: vi.fn() }) }));
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({ broadcast: vi.fn() }));
+vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 vi.mock('../../../src/telegramListener.ts', () => ({ startTelegramListener: vi.fn().mockResolvedValue({ client: null, connected: false }) }));
 vi.mock('../../../src/preflight.ts', () => ({ preflight: vi.fn(), checkWalletBalance: vi.fn(), checkEntryExitAffordability: vi.fn() }));
 vi.mock('../../../src/config.ts', () => ({

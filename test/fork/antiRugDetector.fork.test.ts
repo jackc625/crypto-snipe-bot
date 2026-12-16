@@ -84,7 +84,7 @@ vi.mock('../../src/utils/notifier.ts', () => ({
 }));
 
 const broadcastMock = vi.fn();
-vi.mock('../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../src/infra/broadcast.ts', () => ({
     broadcast: broadcastMock,
 }));
 

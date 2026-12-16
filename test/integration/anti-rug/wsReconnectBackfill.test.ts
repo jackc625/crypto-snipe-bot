@@ -217,7 +217,7 @@ beforeEach(() => {
         sendCtxAlert: sendCtxAlertMock,
     }));
 
-    vi.doMock('../../../src/api/ws/broadcaster.ts', () => ({
+    vi.doMock('../../../src/infra/broadcast.ts', () => ({
         broadcast: broadcastMock,
     }));
 

@@ -22,7 +22,7 @@ import { antiRugRoutes } from './routes/antiRug.ts';
 import { authMiddleware, sessions } from './middleware/auth.ts';
 import { errorMiddleware } from './middleware/errorHandler.ts';
 import { handleUpgrade } from './ws/handler.ts';
-import { broadcast, getClientCount } from './ws/broadcaster.ts';
+import { broadcast, getClientCount } from '../infra/broadcast.ts';
 import { buildPositionsWithLivePrices } from './helpers/positions.ts';
 import { logger } from '../infra/logger.ts';
 import { readEnvNumber } from '../utils/envNumber.ts';

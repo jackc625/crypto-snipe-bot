@@ -185,7 +185,7 @@ vi.mock('../../../src/preflight.ts', () => ({
 const sendCtxAlertMock = vi.fn();
 vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock, sendTelegramAlert: vi.fn() }));
 
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({ broadcast: vi.fn() }));
+vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 
 // The ONE spy: reconcileInclusion. Records every (hash, nonce) and returns a
 // controllable outcome. The strategy's internal reconcile uses it (must return

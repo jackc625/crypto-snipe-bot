@@ -138,7 +138,7 @@ vi.mock('../../../src/utils/notifier.ts', () => {
     };
 });
 
-vi.mock('../../../src/api/ws/broadcaster.ts', () => {
+vi.mock('../../../src/infra/broadcast.ts', () => {
     const KEY = Symbol.for('csb.realpath.harness');
     type BroadcastState = { seq: number; broadcasts: Array<{ seq: number; type: string; data: unknown }>; stoppingGraph: boolean };
     const state = (): BroadcastState => {

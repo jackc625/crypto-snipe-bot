@@ -215,7 +215,7 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         // The module instances the old graph's code calls.
         const oldLogger = (await import('../../src/infra/logger.ts')).logger;
         const oldNotifier = await import('../../src/utils/notifier.ts');
-        const oldBroadcaster = await import('../../src/api/ws/broadcaster.ts');
+        const oldBroadcaster = await import('../../src/infra/broadcast.ts');
         const token = '0x00000000000000000000000000000000000a0e06';
         const held = sc.node.hold('eth_blockNumber');
         const fromOld = { ran: false, dbError: '', dbOpenWhenCaught: true, retryRan: false };

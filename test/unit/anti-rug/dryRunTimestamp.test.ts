@@ -141,7 +141,7 @@ vi.mock('../../../src/utils/notifier.ts', () => ({
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: vi.fn(),
 }));
 vi.mock('../../../src/utils/provider.ts', () => ({

@@ -104,7 +104,7 @@ describe('AC-02 real-path mock-list gate', () => {
         expect(ALLOWED_MODULES.map(([, s]) => s)).toEqual([
             './src/infra/logger.ts',
             './src/utils/notifier.ts',
-            './src/api/ws/broadcaster.ts',
+            './src/infra/broadcast.ts',
             'axios',
             'telegram',
             'telegram/sessions/index.js',

@@ -5,7 +5,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import express from 'express';
 import { chainRoutes, maskUrl } from '../../../src/api/routes/chains.ts';
 import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures.ts';
-import { broadcast } from '../../../src/api/ws/broadcaster.ts';
+import { broadcast } from '../../../src/infra/broadcast.ts';
 import { _resetChainStopForTesting, isChainStopped, markChainStopped } from '../../../src/chainStop.ts';
 
 // Mock exitEngine to avoid importing config/db dependencies
@@ -45,7 +45,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 }));
 
 // Mock broadcaster for chain status broadcast tests (D-06)
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: vi.fn(),
     addClient: vi.fn(),
     getClientCount: vi.fn(() => 1),

@@ -9,7 +9,7 @@ import { Router, type Request, type Response } from 'express';
 import type { ChainContext } from '../../chainRegistry.ts';
 import { exitConfig } from '../../exitEngine.ts';
 import { getRiskLimits } from '../../riskManager.ts';
-import { broadcast } from '../ws/broadcaster.ts';
+import { broadcast } from '../../infra/broadcast.ts';
 import { logger } from '../../infra/logger.ts';
 import { isChainStopped, markChainStarted, markChainStopped } from '../../chainStop.ts';
 

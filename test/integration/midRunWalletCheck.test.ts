@@ -151,7 +151,7 @@ vi.doMock('../../src/telegramListener.ts', () => ({
     startTelegramListener: startTelegramListenerMock,
 }));
 
-vi.doMock('../../src/api/ws/broadcaster.ts', () => ({
+vi.doMock('../../src/infra/broadcast.ts', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
