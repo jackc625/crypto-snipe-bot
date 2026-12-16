@@ -575,7 +575,7 @@ async function takeoverReadout(w: TwoTokenWorld, d: Dispatch): Promise<TakeoverR
     const buyOutcome = preempted ? `NONCE_LOCK_PREEMPTED:${String(preempted.via ?? 'other')}` : tradeU.n > 0 ? 'landed' : 'unsettled';
     const intent = sc.graph.db.prepare('SELECT state, resolution_reason AS reason FROM buy_intents WHERE token = ? ORDER BY id DESC LIMIT 1').get(u.token) as
         { state: string; reason: string | null } | undefined;
-    const { canSnipe } = await import('../../../src/riskManager.ts');
+    const { canSnipe } = await import('../../../src/risk/riskManager.ts');
     const risk = canSnipe(sc.ctx.chain.name, sc.ctx.chain.snipeAmount, sc.ctx.chain.maxCapital);
     const alertsNamingBoth = taker
         ? recordedAlerts()
@@ -1456,7 +1456,7 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         // Not retried: the one deliberate public send at its nonce, nothing after it.
         expect(walletPublicSends(sc).filter((s) => s.tx.to?.toLowerCase() === b.dex.routerAddress.toLowerCase())).toHaveLength(1);
         // The forced reservation is released: the in-flight count is the open trades rows alone.
-        const { riskCountedInputs } = await import('../../../src/riskManager.ts');
+        const { riskCountedInputs } = await import('../../../src/risk/riskManager.ts');
         const openRows = (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy' AND status = 'pending'").get() as { n: number }).n;
         expect(riskCountedInputs('eth').openPositions).toBe(openRows);
         // The chain:token claim is released: B's claim is free again (a claim the step still held refuses

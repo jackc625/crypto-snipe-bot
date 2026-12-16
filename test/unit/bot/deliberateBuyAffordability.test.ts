@@ -149,7 +149,7 @@ vi.mock('../../../src/anti-rug/registry.ts', () => ({
     getRegisteredPositions: () => [],
     rebindAntiRugPosition: () => false,
 }));
-vi.mock('../../../src/riskManager.ts', () => ({
+vi.mock('../../../src/risk/riskManager.ts', () => ({
     canSnipe: vi.fn().mockReturnValue({ allowed: true }),
     recordSnipe: recordSnipeMock,
     // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy re-evaluates its guards inside its nonce

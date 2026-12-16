@@ -36,12 +36,12 @@ interface WeiRiskReaders {
     getTotalExposure?: { get: () => unknown };
 }
 
-export type RiskModule = typeof import('../../../../src/riskManager.ts');
+export type RiskModule = typeof import('../../../../src/risk/riskManager.ts');
 export type RiskCheckResult = ReturnType<RiskModule['canSnipe']>;
 
 /** The graph's own src/riskManager (see the file header). */
 export async function graphRisk(): Promise<RiskModule> {
-    return import('../../../../src/riskManager.ts');
+    return import('../../../../src/risk/riskManager.ts');
 }
 
 /** The real canSnipe, called exactly as src/bot.ts calls it for the scenario chain. */

@@ -382,7 +382,7 @@ vi.mock('../../../src/chain/index.ts', async () => {
 // canSnipe's stub answers from its arguments: a buy passes when its amount fits under the chain's cap, so
 // a caller that sends no amount or no cap is refused.
 const canSnipeStub = (_chain: string, amount: string, cap: string) => ({ allowed: Number(amount) <= Number(cap) });
-vi.mock('../../../src/riskManager.ts', () => ({
+vi.mock('../../../src/risk/riskManager.ts', () => ({
     canSnipe: (chain: string, amount: string, cap: string) => canSnipeStub(chain, amount, cap),
     recordSnipe: () => undefined,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;

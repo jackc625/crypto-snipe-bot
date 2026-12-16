@@ -427,10 +427,10 @@ async function raceTwoTokens(overrides: Record<string, string>): Promise<{ lande
     return { landed: minedWalletBuys(sc).length, bRefusedBy: refusal === undefined ? null : String(refusal.obj?.reason) };
 }
 
-type RiskModule = typeof import('../../src/riskManager.ts');
+type RiskModule = typeof import('../../src/risk/riskManager.ts');
 async function riskModule(): Promise<RiskModule> {
     // The graph's own module instance (the graph's src/bot imports it).
-    return import('../../src/riskManager.ts');
+    return import('../../src/risk/riskManager.ts');
 }
 
 describe('AC-30: concurrent events for different tokens never exceed a risk cap (AUD-BUY-010, D-13)', () => {

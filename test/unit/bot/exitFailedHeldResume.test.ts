@@ -199,7 +199,7 @@ vi.mock('../../../src/chain/index.ts', async () => {
     const actual = await vi.importActual<typeof import('../../../src/chain/index.ts')>('../../../src/chain/index.ts');
     return { ...actual, buildChainRegistry: vi.fn(), createChainContext: vi.fn(), getEnabledChains: vi.fn().mockReturnValue([]) };
 });
-vi.mock('../../../src/riskManager.ts', () => ({ canSnipe: vi.fn(), recordSnipe: vi.fn() }));
+vi.mock('../../../src/risk/riskManager.ts', () => ({ canSnipe: vi.fn(), recordSnipe: vi.fn() }));
 vi.mock('../../../src/api/server.ts', () => ({ startApiServer: vi.fn().mockReturnValue({ close: vi.fn() }) }));
 vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 vi.mock('../../../src/telegramListener.ts', () => ({ startTelegramListener: vi.fn().mockResolvedValue({ client: null, connected: false }) }));

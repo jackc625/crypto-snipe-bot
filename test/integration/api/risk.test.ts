@@ -8,7 +8,7 @@ import { riskRoutes } from '../../../src/api/routes/risk.ts';
 
 // Mock riskManager. Plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21): the cost-basis formulas (the P&L
 // series events, the daily loss) are the risk manager's; the route sums and shows them in ETH.
-vi.mock('../../../src/riskManager.ts', () => ({
+vi.mock('../../../src/risk/riskManager.ts', () => ({
     getPortfolioExposure: vi.fn(),
     // Plan 24-09 Task 2 (AUD-API-003, OD-25, D-20): the route asks the risk manager for the limits.
     // Plan 24-09 Task 12 (AUD-API-017, D-21): it also answers each requested chain's daily loss.
@@ -29,7 +29,7 @@ vi.mock('../../../src/infra/db/index.ts', () => ({
     getOpenPositionCount: { get: vi.fn() },
 }));
 
-import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../../src/riskManager.ts';
+import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../../src/risk/riskManager.ts';
 import { parseEther } from 'ethers';
 import { getOpenPositionCount } from '../../../src/infra/db/index.ts';
 

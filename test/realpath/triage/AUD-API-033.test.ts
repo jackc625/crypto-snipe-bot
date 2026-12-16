@@ -77,7 +77,7 @@ async function twoCurrencies(): Promise<{ get: (p: string) => Promise<Record<str
     partialSell(sc, pos.tradeId, 1);
     partialSell(sc, bsc, 2);
     // The risk manager's own sell events, one running series per currency (the expected answer).
-    const risk = await import('../../../src/riskManager.ts');
+    const risk = await import('../../../src/risk/riskManager.ts');
     const amounts = await import('../../../src/infra/amounts.ts');
     const expectedSeries: Record<string, Point[]> = {};
     const running: Record<string, number> = {};

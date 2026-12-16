@@ -1249,7 +1249,7 @@ function installBotMocks(): void {
     // canSnipe's stub answers from its arguments: a buy passes when its amount fits under the chain's cap, so
     // a caller that sends no amount or no cap is refused.
     const canSnipeStub = (_chain: string, amount: string, cap: string) => ({ allowed: Number(amount) <= Number(cap) });
-    vi.doMock('../../../src/riskManager.ts', () => ({
+    vi.doMock('../../../src/risk/riskManager.ts', () => ({
         canSnipe: canSnipeStub,
         recordSnipe: noop,
         // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
@@ -1283,7 +1283,7 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/utils/txManager.ts');
     vi.doUnmock('../../../src/preflight.ts');
     vi.doUnmock('../../../src/exitEngine.ts');
-    vi.doUnmock('../../../src/riskManager.ts');
+    vi.doUnmock('../../../src/risk/riskManager.ts');
     vi.doUnmock('../../../src/api/server.ts');
     vi.doUnmock('../../../src/telegramListener.ts');
 }

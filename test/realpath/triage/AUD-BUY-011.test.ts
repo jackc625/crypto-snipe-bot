@@ -197,7 +197,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
     it('queued-buy-signs-after-stop: a buy waiting for the nonce lock when Stop is pressed is dropped before it signs, and its claim and reservation are released', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
-        const risk = (await import('../../../src/riskManager.ts')) as typeof import('../../../src/riskManager.ts');
+        const risk = (await import('../../../src/risk/riskManager.ts')) as typeof import('../../../src/risk/riskManager.ts');
         const { dash, cookie } = await dashboardFor(sc);
         const q = await queuedBuy(sc);
 
@@ -291,7 +291,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
     it('a buy waiting for the nonce lock when the bot is paused is dropped before it signs (buy.skip.paused-at-sign)', async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
-        const risk = (await import('../../../src/riskManager.ts')) as typeof import('../../../src/riskManager.ts');
+        const risk = (await import('../../../src/risk/riskManager.ts')) as typeof import('../../../src/risk/riskManager.ts');
         const { dash, cookie } = await dashboardFor(sc);
         const q = await queuedBuy(sc);
 

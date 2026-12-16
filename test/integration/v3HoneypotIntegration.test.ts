@@ -141,7 +141,7 @@ vi.doMock('../../src/utils/txManager.ts', () => ({
     createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
 }));
 
-vi.doMock('../../src/riskManager.ts', () => ({
+vi.doMock('../../src/risk/riskManager.ts', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;

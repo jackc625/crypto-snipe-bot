@@ -650,7 +650,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         // canSnipe's stub answers from its arguments: a buy passes when its amount fits under the chain's cap, so
         // a caller that sends no amount or no cap is refused.
         const canSnipeStub = (_chain: string, amount: string, cap: string) => ({ allowed: Number(amount) <= Number(cap), reason: null, details: '' });
-        vi.doMock('../../src/riskManager.ts', () => ({
+        vi.doMock('../../src/risk/riskManager.ts', () => ({
             canSnipe: canSnipeStub,
             recordSnipe: vi.fn(),
             // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;

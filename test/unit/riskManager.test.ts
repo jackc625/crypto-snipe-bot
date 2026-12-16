@@ -78,8 +78,8 @@ vi.mock('../../src/infra/logger.ts', () => ({
     },
 }));
 
-let canSnipe: (typeof import('../../src/riskManager.ts'))['canSnipe'];
-let recordSnipe: (typeof import('../../src/riskManager.ts'))['recordSnipe'];
+let canSnipe: (typeof import('../../src/risk/riskManager.ts'))['canSnipe'];
+let recordSnipe: (typeof import('../../src/risk/riskManager.ts'))['recordSnipe'];
 
 beforeEach(async () => {
     // Reset mocks
@@ -97,7 +97,7 @@ beforeEach(async () => {
     process.env.SNIPE_COOLDOWN_MS = '60000';
     process.env.MAX_POSITION_SIZE = '0.1';
 
-    const mod = await import('../../src/riskManager.ts');
+    const mod = await import('../../src/risk/riskManager.ts');
     canSnipe = mod.canSnipe;
     recordSnipe = mod.recordSnipe;
 });
@@ -160,7 +160,7 @@ describe('getPortfolioExposure with partial sells (Phase 10)', () => {
             ),
         );
 
-        const { getPortfolioExposure } = await import('../../src/riskManager.ts');
+        const { getPortfolioExposure } = await import('../../src/risk/riskManager.ts');
         const result = getPortfolioExposure();
 
         expect(result.total).toBe(0.22);
@@ -178,7 +178,7 @@ describe('getPortfolioExposure with partial sells (Phase 10)', () => {
 
 describe('Phase 6 harm-prevention: RISK daily-loss gate blocks the snipe with structured pino warn', () => {
     let warnMock: ReturnType<typeof vi.fn>;
-    let canSnipeLocal: typeof import('../../src/riskManager.ts').canSnipe;
+    let canSnipeLocal: typeof import('../../src/risk/riskManager.ts').canSnipe;
 
     beforeEach(async () => {
         // The canonical logger mock at the top of this file creates a fresh `child()` per call
@@ -212,7 +212,7 @@ describe('Phase 6 harm-prevention: RISK daily-loss gate blocks the snipe with st
         process.env.MAX_POSITION_SIZE = '0.1';
 
         // Re-import canSnipe so the new logger mock takes effect.
-        const mod = await import('../../src/riskManager.ts');
+        const mod = await import('../../src/risk/riskManager.ts');
         canSnipeLocal = mod.canSnipe;
     });
 

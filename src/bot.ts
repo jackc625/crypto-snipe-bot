@@ -167,7 +167,7 @@ import {
     evaluateDeliberateBuyGuards,
     DELIBERATE_BUY_GUARDS,
     type RiskReservation,
-} from './riskManager.ts';
+} from './risk/riskManager.ts';
 import { isCircuitBreakerTripped, restoreCircuitBreakers } from './anti-rug/circuitBreaker.ts';
 import { recordDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS } from './anti-rug/dryRunOutcomes.ts';
 import * as readline from 'readline';

@@ -131,7 +131,7 @@ function removedRowLogged(sc: Scenario, rowId: number, from: number): boolean {
 /** Every money reader the risk checks and the dashboard use, read now. */
 async function moneyReaders(sc: Scenario): Promise<Record<string, unknown>> {
     const db = sc.graph.dbModule;
-    const risk = await import('../../../src/riskManager.ts');
+    const risk = await import('../../../src/risk/riskManager.ts');
     const exposure = risk.getPortfolioExposure();
     return {
         // Plan 24-09 Task 8 (AUD-DB-002, D-21): the risk readers read the stored wei (BigInt, as text here).

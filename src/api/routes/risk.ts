@@ -7,7 +7,7 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
 import type { ChainContext } from '../../chain/index.ts';
-import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../riskManager.ts';
+import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../risk/riskManager.ts';
 import { getOpenPositionCount } from '../../infra/db/index.ts';
 import { weiToEth } from '../../infra/amounts.ts';
 import { nativeCurrencyOf } from '../../chain/nativeCurrency.ts';

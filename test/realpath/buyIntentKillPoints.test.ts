@@ -762,7 +762,7 @@ describe('T-24-11016: a hard-killed buy whose position closed before its trades 
             ).toBe(false);
             expect(alertsWith('[CLOSED POSITION RECORDED]', r.fromAlert)).toHaveLength(1);
             // The loss of the stop-loss sale counts in the daily loss (the threat: it went missing there).
-            const risk = await import('../../src/riskManager.ts');
+            const risk = await import('../../src/risk/riskManager.ts');
             expect(risk.dailyRealizedLossWei('eth', 0)).toBeLessThan(0n);
             // No second buy, and nothing else sent by the restarted bot.
             const wallet = l.sc.wallet.address.toLowerCase();

@@ -84,7 +84,7 @@ vi.mock('../../../src/infra/db/index.ts', () => ({
     getPnL: () => [],
 }));
 
-vi.mock('../../../src/riskManager.ts', () => ({
+vi.mock('../../../src/risk/riskManager.ts', () => ({
     getPortfolioExposure: () => ({ total: 0, byChain: {} }),
 }));
 

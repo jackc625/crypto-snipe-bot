@@ -343,7 +343,7 @@ async function evaluateModule<T>(
     }
 }
 
-type RiskModule = typeof import('../../../src/riskManager.ts');
+type RiskModule = typeof import('../../../src/risk/riskManager.ts');
 type DbModule = typeof import('../../../src/infra/db/index.ts');
 
 interface Probe {
@@ -466,7 +466,7 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
             'risk',
             raised,
             async () => {
-                const m = await import('../../../src/riskManager.ts');
+                const m = await import('../../../src/risk/riskManager.ts');
                 const d = await import('../../../src/infra/db/index.ts');
                 dbm = d;
                 return { m, d };

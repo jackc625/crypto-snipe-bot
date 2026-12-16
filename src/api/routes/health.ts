@@ -13,7 +13,7 @@ import { join } from 'path';
 import { Router } from 'express';
 import type { ChainContext } from '../../chain/index.ts';
 import { getOpenPositionCount } from '../../infra/db/index.ts';
-import { getPortfolioExposure, nativeCurrencyOf, pnlEvents } from '../../riskManager.ts';
+import { getPortfolioExposure, nativeCurrencyOf, pnlEvents } from '../../risk/riskManager.ts';
 import { weiToEth } from '../../infra/amounts.ts';
 import { readAntiRugHealth } from '../../anti-rug/health.ts';
 import { asyncHandler } from '../middleware/errorHandler.ts';
