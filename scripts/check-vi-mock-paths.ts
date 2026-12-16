@@ -41,6 +41,13 @@
 // mock-list gate (scripts/check-realpath-mocks.ts) finds and resolves mocks exactly as this gate
 // does, and the two cannot drift apart. Importing this module runs no check: main() runs only
 // when the file is executed directly (import.meta.main).
+//
+// Phase 27 (plan 27-03): loadResolverOptions takes an optional root (the repository whose
+// tsconfig.json to read) and resolveSpecifier an optional ts.ModuleResolutionHost, so the
+// restructure-commit judge and the move codemod resolve exactly as this gate does, but against a
+// commit's git tree instead of the working tree. With no host the behavior is unchanged; with a
+// host, file existence comes only from the host and the createRequire step (which reads the real
+// file system) is skipped.
 
 import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
@@ -80,13 +87,13 @@ export interface ResolverOptions {
     bundler: ts.CompilerOptions;
 }
 
-export function loadResolverOptions(): ResolverOptions {
-    const configPath = path.join(REPO_ROOT, 'tsconfig.json');
+export function loadResolverOptions(root: string = REPO_ROOT): ResolverOptions {
+    const configPath = path.join(root, 'tsconfig.json');
     const read = ts.readConfigFile(configPath, ts.sys.readFile);
     if (read.error !== undefined) {
         throw new Error(`cannot read ${configPath}: ${ts.flattenDiagnosticMessageText(read.error.messageText, ' ')}`);
     }
-    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, REPO_ROOT);
+    const parsed = ts.parseJsonConfigFileContent(read.config, ts.sys, root);
     if (parsed.errors.length > 0) {
         const detail = parsed.errors.map((d) => ts.flattenDiagnosticMessageText(d.messageText, ' ')).join('; ');
         throw new Error(`invalid ${configPath}: ${detail}`);
@@ -106,11 +113,11 @@ function isRegularFile(candidate: string): boolean {
 }
 
 /** A resolver hit only counts when the file exists and would actually be loaded at run time. */
-function isRuntimeTarget(resolved: string): boolean {
-    if (!isRegularFile(resolved)) return false;
+function isRuntimeTarget(resolved: string, isFile: (candidate: string) => boolean = isRegularFile): boolean {
+    if (!isFile(resolved)) return false;
     for (const [declaration, runtime] of DECLARATION_TO_RUNTIME) {
         if (resolved.endsWith(declaration)) {
-            return isRegularFile(resolved.slice(0, -declaration.length) + runtime);
+            return isFile(resolved.slice(0, -declaration.length) + runtime);
         }
     }
     return true;
@@ -118,14 +125,18 @@ function isRuntimeTarget(resolved: string): boolean {
 
 /**
  * The file `specifier` loads from `containingFile` (absolute path as the resolver returned it), or
- * `node:<name>` for a Node built-in, or undefined when nothing real would be loaded.
+ * `node:<name>` for a Node built-in, or undefined when nothing real would be loaded. A `host`
+ * replaces the real file system (a git tree, plan 27-03); then only the TypeScript resolver runs.
  */
-export function resolveSpecifier(specifier: string, containingFile: string, options: ResolverOptions): string | undefined {
+export function resolveSpecifier(specifier: string, containingFile: string, options: ResolverOptions, host?: ts.ModuleResolutionHost): string | undefined {
     if (isBuiltin(specifier)) return specifier.startsWith('node:') ? specifier : `node:${specifier}`;
+    const isFile = host === undefined ? isRegularFile : (candidate: string): boolean => host.fileExists(candidate);
     for (const compilerOptions of [options.project, options.bundler]) {
-        const found = ts.resolveModuleName(specifier, containingFile, compilerOptions, ts.sys).resolvedModule;
-        if (found !== undefined && isRuntimeTarget(found.resolvedFileName)) return found.resolvedFileName;
+        const found = ts.resolveModuleName(specifier, containingFile, compilerOptions, host ?? ts.sys).resolvedModule;
+        if (found !== undefined && isRuntimeTarget(found.resolvedFileName, isFile)) return found.resolvedFileName;
     }
+    // createRequire reads the real file system, which a caller-supplied host stands in for.
+    if (host !== undefined) return undefined;
     try {
         const required = createRequire(containingFile).resolve(specifier);
         return isRuntimeTarget(required) ? required : undefined;
