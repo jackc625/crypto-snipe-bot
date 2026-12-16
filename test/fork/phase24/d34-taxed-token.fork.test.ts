@@ -32,7 +32,7 @@
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { ethers } from 'ethers';
-import { HONEYPOT_CHECKER_ABI } from '../../../src/utils/honeypot/abi.ts';
+import { HONEYPOT_CHECKER_ABI } from '../../../src/safety/honeypot/abi.ts';
 import { pinFork, recordForkResult, validateForkFixture } from './forkResults.ts';
 import {
     WETH,

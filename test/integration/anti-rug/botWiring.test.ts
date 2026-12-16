@@ -303,7 +303,7 @@ vi.mock('../../../src/utils/tokenSafety.ts', () => ({
     hasMaxWalletOrTxLimitsForChain: async () => false,
 }));
 
-vi.mock('../../../src/utils/honeypot/index.ts', () => ({
+vi.mock('../../../src/safety/honeypot/index.ts', () => ({
     simulateHoneypotRoundtrip: async () => ({
         verdict: 'safe',
         reason: 'roundtrip ok',
@@ -311,11 +311,11 @@ vi.mock('../../../src/utils/honeypot/index.ts', () => ({
     }),
 }));
 
-vi.mock('../../../src/utils/honeypot/bytecodeScan.ts', () => ({
+vi.mock('../../../src/safety/honeypot/bytecodeScan.ts', () => ({
     isMutableTokenForChain: async () => ({ isMutable: false, hits: [] }),
 }));
 
-vi.mock('../../../src/utils/honeypot/sanitize.ts', () => ({
+vi.mock('../../../src/safety/honeypot/sanitize.ts', () => ({
     sanitizeReason: vi.fn().mockReturnValue('sanitized'),
 }));
 

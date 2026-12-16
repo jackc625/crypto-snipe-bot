@@ -15,7 +15,7 @@ import { logger } from '../../infra/logger.ts';
 // Phase 20 / Plan 20-05 / OPS-LIVE-09 — re-uses the shared sanitizer (already
 // strips control chars + markdown specials + clamps to 120 chars, satisfying
 // the plan's "max 200 chars + strip control chars" T-20 mitigation contract).
-import { sanitizeReason } from '../../utils/honeypot/sanitize.ts';
+import { sanitizeReason } from '../../safety/honeypot/sanitize.ts';
 // Phase 20 / Plan 20-05 / OPS-LIVE-09 — fire-and-forget WS event so dashboard
 // banner (Plan 20-06) flips within one round-trip; banner reconciles via
 // GET /pause on reconnect.

@@ -24,15 +24,15 @@ import {
 // dispatch through simulateHoneypotRoundtrip in src/utils/honeypot/index.ts.
 // V2 path: 3-arg call (ctx, dex, token); V3 path: 4-arg call passing the
 // runtime feeTier through to simulateViaContractV3 (iter-2 Blocker #1).
-import { simulateHoneypotRoundtrip } from './utils/honeypot/index.ts';
+import { simulateHoneypotRoundtrip } from './safety/honeypot/index.ts';
 // HONEY-12 (plan 18-10): 9th gate on V2 parallel bank (6th on V3 parallel bank).
 // Detects mutable-tax / blacklist / pause / max-wallet setter selectors in the
 // token bytecode — closes the owner-flips-tax-mid-position attack vector that
 // the buy->sell roundtrip cannot catch.
-import { isMutableTokenForChain } from './utils/honeypot/bytecodeScan.ts';
+import { isMutableTokenForChain } from './safety/honeypot/bytecodeScan.ts';
 // Plan 18-CR-03 fix-along: defense-in-depth sanitizer applied at alert sites
 // for any reason/revert string that flows into Telegram markdown + dashboard WS.
-import { sanitizeReason } from './utils/honeypot/sanitize.ts';
+import { sanitizeReason } from './safety/honeypot/sanitize.ts';
 import { buildV2NewTokenAlert, buildV3NewTokenAlert } from './newTokenAlert.ts';
 import { escapeTelegramMarkdown } from './infra/telegramMarkdown.ts';
 import { redactText } from './infra/redact.ts';

@@ -634,17 +634,17 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             // from tokenSafety.ts; this mock entry was inert (false = allow).
             hasMaxWalletOrTxLimitsForChain: vi.fn().mockResolvedValue(false),
         }));
-        vi.doMock('../../src/utils/honeypot/index.ts', () => ({
+        vi.doMock('../../src/safety/honeypot/index.ts', () => ({
             simulateHoneypotRoundtrip: vi.fn().mockResolvedValue({
                 verdict: 'safe',
                 reason: '',
                 evidence: { buyTaxBps: 0, sellTaxBps: 0, method: 'exactInputSingle', dexType: 'v2' },
             }),
         }));
-        vi.doMock('../../src/utils/honeypot/bytecodeScan.ts', () => ({
+        vi.doMock('../../src/safety/honeypot/bytecodeScan.ts', () => ({
             isMutableTokenForChain: vi.fn().mockResolvedValue({ isMutable: false, hits: [] }),
         }));
-        vi.doMock('../../src/utils/honeypot/sanitize.ts', () => ({
+        vi.doMock('../../src/safety/honeypot/sanitize.ts', () => ({
             sanitizeReason: (r: string) => r,
         }));
         // canSnipe's stub answers from its arguments: a buy passes when its amount fits under the chain's cap, so

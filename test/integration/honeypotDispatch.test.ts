@@ -14,7 +14,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { ethers, Interface } from 'ethers';
-import { HONEYPOT_CHECKER_ABI } from '../../src/utils/honeypot/abi.ts';
+import { HONEYPOT_CHECKER_ABI } from '../../src/safety/honeypot/abi.ts';
 
 const iface = new Interface(HONEYPOT_CHECKER_ABI);
 
@@ -63,7 +63,7 @@ describe('Phase 18 plan 18-09 Task 1 — multi-amount aggregation (D-AGGREGATION
     });
 
     it('Test 11: 1% safe + 50% revert + 100% revert → overall unsafe with probeResults.length === 3', async () => {
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
+        const { simulateViaContractV2 } = await import('../../src/safety/honeypot/checkerContract.ts');
 
         const provider = {
             call: vi.fn().mockImplementation((tx: { value?: bigint }) => {
@@ -90,7 +90,7 @@ describe('Phase 18 plan 18-09 Task 1 — multi-amount aggregation (D-AGGREGATION
     });
 
     it('Test 12: 1% revert (advisory) + 50% safe + 100% safe → overall safe with probeResults[0].ok === false', async () => {
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
+        const { simulateViaContractV2 } = await import('../../src/safety/honeypot/checkerContract.ts');
 
         const provider = {
             call: vi.fn().mockImplementation((tx: { value?: bigint }) => {

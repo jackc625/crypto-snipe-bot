@@ -182,7 +182,7 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
         const amountTierThreshold = ethers.parseEther('30'); // 30 tokens
         const honeypotAddr = await deployMode4Honeypot(amountTierThreshold);
 
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
+        const { simulateViaContractV2 } = await import('../../src/safety/honeypot/checkerContract.ts');
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const result = await simulateViaContractV2(makeCtx() as any, v2Dex, honeypotAddr, checkerAddress);
@@ -205,7 +205,7 @@ describe('Phase 18 plan 18-09 Task 3 — multi-amount fork tests (mode-4 amountT
         const amountTierThreshold = ethers.parseEther('1000000'); // 1M tokens — well above any probe
         const honeypotAddr = await deployMode4Honeypot(amountTierThreshold);
 
-        const { simulateViaContractV2 } = await import('../../src/utils/honeypot/checkerContract.ts');
+        const { simulateViaContractV2 } = await import('../../src/safety/honeypot/checkerContract.ts');
 
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const result = await simulateViaContractV2(makeCtx() as any, v2Dex, honeypotAddr, checkerAddress);

@@ -112,11 +112,11 @@ vi.doMock('ethers', async () => {
     return { ...actual, Contract: MockContract };
 });
 
-vi.doMock('../../src/utils/honeypot/index.ts', () => ({
+vi.doMock('../../src/safety/honeypot/index.ts', () => ({
     simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock,
 }));
 
-vi.doMock('../../src/utils/honeypot/bytecodeScan.ts', () => ({
+vi.doMock('../../src/safety/honeypot/bytecodeScan.ts', () => ({
     isMutableTokenForChain: isMutableTokenForChainMock,
 }));
 

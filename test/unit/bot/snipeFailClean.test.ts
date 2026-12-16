@@ -62,9 +62,9 @@ vi.doMock('../../../src/utils/tokenSafety.ts', () => ({
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
 }));
 
-vi.doMock('../../../src/utils/honeypot/index.ts', () => ({ simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock }));
-vi.doMock('../../../src/utils/honeypot/bytecodeScan.ts', () => ({ isMutableTokenForChain: isMutableTokenForChainMock }));
-vi.doMock('../../../src/utils/honeypot/sanitize.ts', () => ({ sanitizeReason: (r: string) => r }));
+vi.doMock('../../../src/safety/honeypot/index.ts', () => ({ simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock }));
+vi.doMock('../../../src/safety/honeypot/bytecodeScan.ts', () => ({ isMutableTokenForChain: isMutableTokenForChainMock }));
+vi.doMock('../../../src/safety/honeypot/sanitize.ts', () => ({ sanitizeReason: (r: string) => r }));
 vi.doMock('../../../src/infra/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: sendCtxAlertMock }));
 
 vi.doMock('../../../src/infra/db/index.ts', () => ({

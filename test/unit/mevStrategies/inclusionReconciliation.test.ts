@@ -1213,17 +1213,17 @@ function installBotMocks(): void {
         checkTokenMetadataForChain: async () => true,
         hasMaxWalletOrTxLimitsForChain: async () => false,
     }));
-    vi.doMock('../../../src/utils/honeypot/index.ts', () => ({
+    vi.doMock('../../../src/safety/honeypot/index.ts', () => ({
         simulateHoneypotRoundtrip: async () => ({
             verdict: 'safe',
             reason: 'roundtrip ok',
             evidence: { buyTaxBps: 0, sellTaxBps: 0, method: 'test', dexType: 'v2' },
         }),
     }));
-    vi.doMock('../../../src/utils/honeypot/bytecodeScan.ts', () => ({
+    vi.doMock('../../../src/safety/honeypot/bytecodeScan.ts', () => ({
         isMutableTokenForChain: async () => ({ isMutable: false, hits: [] }),
     }));
-    vi.doMock('../../../src/utils/honeypot/sanitize.ts', () => ({ sanitizeReason: () => 'sanitized' }));
+    vi.doMock('../../../src/safety/honeypot/sanitize.ts', () => ({ sanitizeReason: () => 'sanitized' }));
     vi.doMock('../../../src/infra/notifier.ts', () => ({ sendTelegramAlert: resolved, sendCtxAlert: resolved }));
     vi.doMock('../../../src/infra/providers/index.ts', () => ({
         getProvider: noop,
@@ -1275,9 +1275,9 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/anti-rug/lpBaseline.ts');
     vi.doUnmock('../../../src/infra/db/index.ts');
     vi.doUnmock('../../../src/utils/tokenSafety.ts');
-    vi.doUnmock('../../../src/utils/honeypot/index.ts');
-    vi.doUnmock('../../../src/utils/honeypot/bytecodeScan.ts');
-    vi.doUnmock('../../../src/utils/honeypot/sanitize.ts');
+    vi.doUnmock('../../../src/safety/honeypot/index.ts');
+    vi.doUnmock('../../../src/safety/honeypot/bytecodeScan.ts');
+    vi.doUnmock('../../../src/safety/honeypot/sanitize.ts');
     vi.doUnmock('../../../src/infra/notifier.ts');
     vi.doUnmock('../../../src/infra/providers/index.ts');
     vi.doUnmock('../../../src/utils/txManager.ts');

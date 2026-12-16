@@ -7,7 +7,7 @@ import { logger } from '../infra/logger.ts';
 import { getProvider, getWsOwner, getWsProvider, type ChainWsOwner } from '../infra/providers/index.ts';
 import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, type ChainPrefix } from '../config/envNumber.ts';
 import { NATIVE_CURRENCY_BY_CHAIN } from './nativeCurrency.ts';
-import type { HoneypotCheckerConfig } from '../utils/honeypot/types.ts';
+import type { HoneypotCheckerConfig } from '../safety/honeypot/types.ts';
 import type { AllowlistEntry, AntiRugConfig } from '../anti-rug/types.ts';
 
 // Plan 18-06 Task 1: re-export so other modules can import HoneypotCheckerConfig

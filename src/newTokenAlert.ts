@@ -11,7 +11,7 @@
 //
 // Pure: no I/O, no logger, no config. Only a type is imported.
 
-import type { HoneypotResult } from './utils/honeypot/types.ts';
+import type { HoneypotResult } from './safety/honeypot/types.ts';
 
 const VERDICT_WORD: Record<HoneypotResult['verdict'], string> = {
     safe: 'passed',
