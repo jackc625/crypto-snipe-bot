@@ -70,7 +70,7 @@ function writeSettingsStage(settings: EnvProblems): void {
  * own future calls).
  */
 async function buildPreflightRegistry(): Promise<PreflightRegistry> {
-    const { buildChainRegistry } = await import('../src/chainRegistry.ts');
+    const { buildChainRegistry } = await import('../src/chain/index.ts');
     const { getProvider, getWallet } = await import('../src/infra/providers/index.ts');
     const registry = buildChainRegistry();
     const preflightRegistry: PreflightRegistry = new Map();

@@ -56,7 +56,7 @@ import { createMockProvider } from '../../helpers/mockProvider.ts';
 import { signThenBroadcast } from '../../helpers/passthroughWallet.ts';
 import * as ts from 'typescript';
 import { loadRepoModules } from '../../helpers/sourceGraph.ts';
-import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chainRegistry.ts';
+import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chain/index.ts';
 // TYPE-ONLY import: erased at runtime, so it does NOT eagerly evaluate
 // reconciliation.ts (whose top-level `logger.child(...)` would trip the hoisted
 // `vi.mock('../../../src/utils/logger')` factory before the logInfo let is

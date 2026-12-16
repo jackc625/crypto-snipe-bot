@@ -5,7 +5,7 @@
 import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions/index.js';
 import { NewMessage, NewMessageEvent } from 'telegram/events/index.js';
-import type { ChainContext } from './chainRegistry.ts';
+import type { ChainContext } from './chain/index.ts';
 import { handleAlphaDropForChain, type AlphaDropHandlers, type AlphaRoutingOutcome } from './alphaDrop.ts';
 import { isChainStopped } from './chainStop.ts';
 import { logger } from './infra/logger.ts';

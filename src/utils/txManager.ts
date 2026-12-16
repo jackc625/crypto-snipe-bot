@@ -17,7 +17,7 @@ import { isExitAbort } from './exitAbort.ts';
 import { FlashbotsMevStrategy } from './mevStrategies/flashbots.ts';
 import { BloxrouteMevStrategy } from './mevStrategies/bloxroute.ts';
 import { PassthroughMevStrategy } from './mevStrategies/passthrough.ts';
-import type { ChainConfig, ChainContext } from '../chainRegistry.ts';
+import type { ChainConfig, ChainContext } from '../chain/index.ts';
 
 // ---------------------------------------------------------------------------
 // MEV strategy factory

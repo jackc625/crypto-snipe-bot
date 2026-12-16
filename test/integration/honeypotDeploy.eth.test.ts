@@ -26,7 +26,7 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
             resolvedAddress = process.env.ETH_HONEYPOT_CHECKER_ADDRESS;
             return;
         }
-        const { CHAIN_TEMPLATES } = await import('../../src/chainRegistry.ts');
+        const { CHAIN_TEMPLATES } = await import('../../src/chain/index.ts');
         resolvedAddress = CHAIN_TEMPLATES.eth.defaultHoneypotCheckerAddress;
     });
 

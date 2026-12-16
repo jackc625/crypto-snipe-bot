@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { logger } from './logger.ts';
 import { broadcast } from './broadcast.ts';
-import type { ChainContext } from '../chainRegistry.ts';
+import type { ChainContext } from '../chain/index.ts';
 import { redactText } from './redact.ts';
 import { readEnvNumber } from '../config/envNumber.ts';
 

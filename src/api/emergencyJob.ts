@@ -26,7 +26,7 @@
 //   skipped                not attempted (its chain is not running in this process).
 // The job's status is finished only when no position is queued, waiting-for-wallet, blocked, selling or settling.
 
-import type { ChainContext } from '../chainRegistry.ts';
+import type { ChainContext } from '../chain/index.ts';
 import { executeFullSell, type FullSellReport } from '../exitEngine.ts';
 import { createExitBudget, dashboardSellBudgetMs, type ExitBudget } from '../utils/exitBudget.ts';
 import { clearAllTimersForToken } from '../infra/concurrency/exitManager.ts';

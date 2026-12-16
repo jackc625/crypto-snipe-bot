@@ -285,7 +285,7 @@ function bootChain() {
 // accepts only a string literal).
 function uninstallBootMocks(): void {
     vi.doUnmock('../../../src/preflight.ts');
-    vi.doUnmock('../../../src/chainRegistry.ts');
+    vi.doUnmock('../../../src/chain/index.ts');
     vi.doUnmock('../../../src/infra/db/index.ts');
     vi.doUnmock('../../../src/anti-rug/detector.ts');
     vi.doUnmock('../../../src/anti-rug/allowlist.ts');
@@ -308,8 +308,8 @@ function installBootMocks(): void {
         preflight: resolved,
         checkWalletBalance: async () => ({ chain: 'eth', check: 'wallet-balance', passed: true }),
     }));
-    vi.doMock('../../../src/chainRegistry.ts', async () => {
-        const actual = await vi.importActual<typeof import('../../../src/chainRegistry.ts')>('../../../src/chainRegistry.ts');
+    vi.doMock('../../../src/chain/index.ts', async () => {
+        const actual = await vi.importActual<typeof import('../../../src/chain/index.ts')>('../../../src/chain/index.ts');
         return {
             ...actual,
             buildChainRegistry: () => new Map([['eth', bootChain()]]),

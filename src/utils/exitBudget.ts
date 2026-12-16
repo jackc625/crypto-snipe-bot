@@ -10,7 +10,7 @@
 // returns without signing ({@link ExitAbort} 'budget-expired'), so a step not yet broadcast never runs later. A
 // takeover body counts like any other: an expired budget leaves its grant unsettled (24-05 passes the nonce on).
 
-import type { ChainContext } from '../chainRegistry.ts';
+import type { ChainContext } from '../chain/index.ts';
 import { readEnvNumber } from '../config/envNumber.ts';
 import { bundleTargetBlocks } from './mevStrategies/flashbots.ts';
 import { buildReconcileConfig, reconcileInclusionBoundMs } from './mevStrategies/reconciliation.ts';

@@ -61,7 +61,7 @@
 // (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import type { DexConfig } from '../../src/chainRegistry.ts';
+import type { DexConfig } from '../../src/chain/index.ts';
 import type { ChainWsOwner } from '../../src/infra/providers/index.ts';
 import { FakeWebSocket } from './harness/chain.ts';
 import { recordedAlerts, recordedLogs } from './harness/capture.ts';

@@ -185,7 +185,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
         bot = await import('../../src/bot.ts');
-        chainRegistry = await import('../../src/chainRegistry.ts');
+        chainRegistry = await import('../../src/chain/index.ts');
         exitManager = await import('../../src/infra/concurrency/exitManager.ts');
 
         const Database = (await import('better-sqlite3')).default;

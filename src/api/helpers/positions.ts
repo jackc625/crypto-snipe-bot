@@ -2,7 +2,7 @@
 // Shared helper to build position data with live on-chain prices via queryPrice().
 // Used by the positions API route and any other consumer needing enriched position data.
 
-import type { ChainContext } from '../../chainRegistry.ts';
+import type { ChainContext } from '../../chain/index.ts';
 import { getPnL, getExitState } from '../../infra/db/index.ts';
 import { queryPrice, exitConfig } from '../../exitEngine.ts';
 import type { ExitStateRow } from '../../exitEngine.ts';

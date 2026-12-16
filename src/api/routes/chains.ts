@@ -6,7 +6,7 @@
 // POST /:name/start -- re-adds chain to active set and resumes them (onRestart).
 
 import { Router, type Request, type Response } from 'express';
-import type { ChainContext } from '../../chainRegistry.ts';
+import type { ChainContext } from '../../chain/index.ts';
 import { exitConfig } from '../../exitEngine.ts';
 import { getRiskLimits } from '../../riskManager.ts';
 import { broadcast } from '../../infra/broadcast.ts';

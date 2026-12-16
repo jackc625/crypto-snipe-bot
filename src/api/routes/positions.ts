@@ -4,7 +4,7 @@
 
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import type { ChainContext } from '../../chainRegistry.ts';
+import type { ChainContext } from '../../chain/index.ts';
 import { buildPositionsWithLivePrices } from '../helpers/positions.ts';
 
 // Inline async handler to avoid dependency on errorHandler middleware timing (parallel plan execution)

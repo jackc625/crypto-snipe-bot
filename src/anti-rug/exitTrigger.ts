@@ -54,7 +54,7 @@
 //   - src/api/routes/controls.ts:51-111 — the force-sell handler precedent
 //     for the clearAllTimersForToken-then-executeFullSell sequence.
 
-import type { ChainContext, DexConfig } from '../chainRegistry.ts';
+import type { ChainContext, DexConfig } from '../chain/index.ts';
 import type { RugEvaluation, TriggerEvent } from './types.ts';
 import { executeFullSell, exitGiveUpMs } from '../exitEngine.ts';
 import { positionKey, positionLogFields, type PositionRef } from '../chain/positionRef.ts';

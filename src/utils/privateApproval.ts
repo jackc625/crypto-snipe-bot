@@ -29,7 +29,7 @@
 // on the next nonce in its own acquisition.
 
 import { Contract, Interface, isError, type TransactionRequest } from 'ethers';
-import type { ChainContext } from '../chainRegistry.ts';
+import type { ChainContext } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
 import { readEnvNumber } from '../config/envNumber.ts';
 import { currentNonceLockScope, withNonceLock } from '../infra/concurrency/nonceAuthority.ts';

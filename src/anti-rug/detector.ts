@@ -79,7 +79,7 @@
 
 import { Contract, WebSocketProvider } from 'ethers';
 import type { Log } from 'ethers';
-import type { ChainContext, DexConfig } from '../chainRegistry.ts';
+import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC, rugEventIdOf } from './events.ts';
 import { loadLpBaseline, type LpBaselineReading } from './lpBaseline.ts';
 import { asTradeId, positionKey, positionLabel, positionLogFields, type PositionRef } from '../chain/positionRef.ts';

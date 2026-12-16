@@ -148,7 +148,7 @@ import {
     getEnabledChains,
     isDexV2,
     isDexV3,
-} from './chainRegistry.ts';
+} from './chain/index.ts';
 // Phase 19 / Plan 19-05 — anti-rug wiring imports. snapshotLpBaseline writes
 // the V2/V3 LP baseline at buy success; registerAntiRugPosition hooks the
 // position into the per-chain WS dispatch; verifyAllowlistAtStartup is the

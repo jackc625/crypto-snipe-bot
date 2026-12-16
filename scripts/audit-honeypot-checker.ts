@@ -112,7 +112,7 @@ async function main() {
     // ----- 4. chainRegistry literal cross-check -----
     console.log('--- chainRegistry literal match ---');
     try {
-        const { buildChainRegistry } = await import('../src/chainRegistry.ts');
+        const { buildChainRegistry } = await import('../src/chain/index.ts');
         const reg = buildChainRegistry();
         const ethCfg = reg.get('eth');
         const regAddr = ethCfg?.honeypotChecker?.deployedAddress;

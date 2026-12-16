@@ -10,7 +10,7 @@
 // proves the gate executes the underlying router behavior, not a method-name probe.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ChainContext } from '../../../src/chainRegistry.ts';
+import type { ChainContext } from '../../../src/chain/index.ts';
 import { createMockChainConfig } from '../../fixtures/api.fixtures.ts';
 import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
 

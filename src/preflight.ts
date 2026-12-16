@@ -71,7 +71,7 @@ import { redactText } from './infra/redact.ts';
 // chainRegistry's runtime module body (which loads src/utils/provider.ts and
 // src/config.ts with it). `getEnabledChains` is inlined below to keep
 // preflight self-contained.
-import type { ChainConfig } from './chainRegistry.ts';
+import type { ChainConfig } from './chain/index.ts';
 
 /**
  * Each preflight check needs both the per-chain config AND access to the

@@ -21,7 +21,7 @@
 // run; once the detection is more than 24 hours old it writes { position, status: 'price-unavailable', reason }.
 // src/bot.ts runs it once at boot, after the resume, and then every DRY_RUN_OUTCOME_INTERVAL_MS.
 
-import type { ChainContext, DexConfig } from '../chainRegistry.ts';
+import type { ChainContext, DexConfig } from '../chain/index.ts';
 import type { RugEvaluation } from './types.ts';
 import { liveExitState, probePricePerToken } from '../exitEngine.ts';
 import { asTradeId, positionLogFields, type PositionRef } from '../chain/positionRef.ts';

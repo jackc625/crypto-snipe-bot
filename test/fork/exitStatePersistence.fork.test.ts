@@ -167,7 +167,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         exitEngine = await import('../../src/exitEngine.ts');
         dbMod = await import('../../src/infra/db/index.ts');
         exitManager = await import('../../src/infra/concurrency/exitManager.ts');
-        chainRegistry = await import('../../src/chainRegistry.ts');
+        chainRegistry = await import('../../src/chain/index.ts');
         bot = await import('../../src/bot.ts');
         detector = await import('../../src/anti-rug/detector.ts');
         registry = await import('../../src/anti-rug/registry.ts');

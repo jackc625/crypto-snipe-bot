@@ -49,7 +49,7 @@
 //   §"Bytecode Selector Scan (HONEY-12) — Verified Selector Table"
 
 import { AbiCoder } from 'ethers';
-import type { ChainContext } from '../../chainRegistry.ts';
+import type { ChainContext } from '../../chain/index.ts';
 
 /**
  * 19 4-byte function selectors (without `0x` prefix, lowercase) for

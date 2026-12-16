@@ -130,7 +130,7 @@ afterEach(() => {
 
 /** Build registry via a fresh dynamic import (post-env-set, post-vi.resetModules). */
 async function buildRegistry() {
-    const mod = await import('../../../src/chainRegistry.ts');
+    const mod = await import('../../../src/chain/index.ts');
     return mod.buildChainRegistry();
 }
 
@@ -143,7 +143,7 @@ async function buildRegistry() {
 async function expectRefused(envKey: string, envVal: string, message: string | RegExp = `${envKey} (set to ${envVal}) is not valid`) {
     process.env[envKey] = envVal;
     vi.resetModules();
-    const mod = await import('../../../src/chainRegistry.ts');
+    const mod = await import('../../../src/chain/index.ts');
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => {
         throw new Error('process.exit-called');
     }) as never);

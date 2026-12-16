@@ -15,7 +15,7 @@
 import axios from 'axios';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
-import type { ChainContext } from '../../chainRegistry.ts';
+import type { ChainContext } from '../../chain/index.ts';
 import type { LockRecord } from './lockShare.ts';
 
 /** A non-negative integer amount as the API wrote it (a decimal string or a safe integer), else null. */

@@ -227,7 +227,7 @@ async function main(): Promise<void> {
     const handler = kind === 'v2' ? bot.handleNewPairForChain : bot.handleNewV3PoolForChain;
     if (typeof handler !== 'function' || handler.name !== (kind === 'v2' ? 'handleNewPairForChain' : 'handleNewV3PoolForChain'))
         fail(3, 'the buy handler is not the real src/bot.ts export');
-    const reg = await import('../../../src/chainRegistry.ts');
+    const reg = await import('../../../src/chain/index.ts');
 
     let exitState: Record<string, unknown> = {};
     if (mode === 'drain') {

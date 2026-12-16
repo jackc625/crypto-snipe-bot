@@ -42,7 +42,7 @@
 //     isCircuitBreakerTripped, getRecentTriggers public surface
 
 import { Router, type Request, type Response } from 'express';
-import type { ChainContext } from '../../chainRegistry.ts';
+import type { ChainContext } from '../../chain/index.ts';
 import { resetCircuitBreaker, isCircuitBreakerTripped, getRecentTriggers, getCircuitBreakerTrip } from '../../anti-rug/circuitBreaker.ts';
 import { logger } from '../../infra/logger.ts';
 import { selectDryRunEvents, type DryRunEventRow } from '../../infra/db/index.ts';

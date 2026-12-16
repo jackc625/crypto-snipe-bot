@@ -10,7 +10,7 @@
 // Per D-UNKNOWN-POLICY this stub MUST return — never throw — so the
 // dispatch layer handles uniformly (one-shot skip, no retry).
 
-import type { ChainContext, DexConfig } from '../../chainRegistry.ts';
+import type { ChainContext, DexConfig } from '../../chain/index.ts';
 import type { HoneypotResult } from './types.ts';
 
 export async function simulateViaSimulator(_ctx: ChainContext, _dex: DexConfig, _token: string): Promise<HoneypotResult> {

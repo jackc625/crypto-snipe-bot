@@ -21,7 +21,7 @@
 // caller forgets to pass it, but in production the V3 handler ALWAYS
 // supplies the runtime feeTier.
 
-import type { ChainContext, DexConfig } from '../../chainRegistry.ts';
+import type { ChainContext, DexConfig } from '../../chain/index.ts';
 import type { HoneypotCheckerConfig, HoneypotResult } from './types.ts';
 import { simulateViaContractV2, simulateViaContractV3 } from './checkerContract.ts';
 import { simulateViaSimulator } from './simulator.ts';

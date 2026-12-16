@@ -4,7 +4,7 @@
 // Emergency sell triggers market sell for ALL open positions.
 
 import { Router, type Request, type Response } from 'express';
-import type { ChainContext, DexConfig } from '../../chainRegistry.ts';
+import type { ChainContext, DexConfig } from '../../chain/index.ts';
 import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../infra/db/index.ts';
 import { clearAllTimersForToken } from '../../infra/concurrency/exitManager.ts';
 import { executeFullSell, type FullSellReport } from '../../exitEngine.ts';

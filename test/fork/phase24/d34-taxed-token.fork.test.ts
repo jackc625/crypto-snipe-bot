@@ -219,7 +219,7 @@ describe('D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sel
         async (ctx) => {
             // The checker address the bot itself resolves for ETH (buildChainRegistry, as UFV-05 reads it: the
             // fork rails blank ETH_HONEYPOT_CHECKER_ADDRESS, so the template default resolves).
-            const { buildChainRegistry } = await import('../../../src/chainRegistry.ts');
+            const { buildChainRegistry } = await import('../../../src/chain/index.ts');
             const checker = buildChainRegistry().get('eth')?.honeypotChecker.deployedAddress ?? null;
             expect(checker, 'D-34 v3: the bot resolves an ETH HoneypotChecker address').toMatch(/^0x[0-9a-fA-F]{40}$/);
             // A missing pools file fails here by name (FORK_FIXTURE_INVALID <file> (file): missing).

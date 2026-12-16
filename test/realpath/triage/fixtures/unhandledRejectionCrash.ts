@@ -121,7 +121,7 @@ async function main(): Promise<void> {
 
     await import('../../../../src/main.ts');
     const bot = await import('../../../../src/bot.ts');
-    const reg = await import('../../../../src/chainRegistry.ts');
+    const reg = await import('../../../../src/chain/index.ts');
     const dbm = await import('../../../../src/infra/db/index.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
@@ -212,7 +212,7 @@ async function mainV2(mode: Mode): Promise<void> {
 
     await import('../../../../src/main.ts');
     const bot = await import('../../../../src/bot.ts');
-    const reg = await import('../../../../src/chainRegistry.ts');
+    const reg = await import('../../../../src/chain/index.ts');
     const dbm = await import('../../../../src/infra/db/index.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');

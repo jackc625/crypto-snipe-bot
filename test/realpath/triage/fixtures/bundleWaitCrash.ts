@@ -119,7 +119,7 @@ async function main(): Promise<void> {
 
     await import('../../../../src/main.ts');
     await import('../../../../src/bot.ts');
-    const reg = await import('../../../../src/chainRegistry.ts');
+    const reg = await import('../../../../src/chain/index.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
     const ctx = reg.createChainContext(cfg);

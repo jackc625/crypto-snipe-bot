@@ -65,7 +65,7 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
         await requireRealMainnetGate(provider);
         // Re-pin the shared node (see the header): never read at a block another file left behind.
         await pinFork(provider, IGNITION_DEPLOY_BLOCK, 'HONEY-03 HoneypotChecker deploy block');
-        const { buildChainRegistry } = await import('../../src/chainRegistry.ts');
+        const { buildChainRegistry } = await import('../../src/chain/index.ts');
         resolvedAddress = buildChainRegistry().get('eth')?.honeypotChecker.deployedAddress ?? null;
     });
 

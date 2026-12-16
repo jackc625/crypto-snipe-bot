@@ -23,7 +23,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
-import type { ChainContext } from '../../../src/chainRegistry.ts';
+import type { ChainContext } from '../../../src/chain/index.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world.ts';
 

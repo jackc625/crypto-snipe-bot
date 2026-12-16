@@ -39,7 +39,7 @@
 
 import type { JsonRpcProvider, TransactionReceipt, Wallet } from 'ethers';
 import { formatUnits, keccak256 } from 'ethers';
-import type { ChainContext } from '../chainRegistry.ts';
+import type { ChainContext } from '../chain/index.ts';
 import type { FeeLeg, StrategyChainConfig } from './mevStrategies/types.ts';
 import {
     buildReconcileConfig,

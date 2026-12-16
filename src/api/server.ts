@@ -10,7 +10,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
-import type { ChainContext } from '../chainRegistry.ts';
+import type { ChainContext } from '../chain/index.ts';
 import { healthDetailRoutes, healthRoutes } from './routes/health.ts';
 import { authRoutes } from './routes/auth.ts';
 import { positionRoutes } from './routes/positions.ts';

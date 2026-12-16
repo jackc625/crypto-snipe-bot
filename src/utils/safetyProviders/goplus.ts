@@ -8,7 +8,7 @@ import axios from 'axios';
 import { logger } from '../../infra/logger.ts';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
-import type { ChainContext } from '../../chainRegistry.ts';
+import type { ChainContext } from '../../chain/index.ts';
 import type { LockRecord } from './lockShare.ts';
 
 const log = logger.child({ module: 'safety-goplus' });

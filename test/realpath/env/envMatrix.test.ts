@@ -459,7 +459,7 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
             return { CONFIG: m.CONFIG };
         });
         const registry = await evaluateModule('registry', raised, async () => {
-            const m = await import('../../../src/chainRegistry.ts');
+            const m = await import('../../../src/chain/index.ts');
             return Object.fromEntries(m.buildChainRegistry());
         });
         const risk = await evaluateModule(

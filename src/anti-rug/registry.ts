@@ -18,7 +18,7 @@
 // "anti-rug NOT re-armed", like any failed re-registration; it is never silent.
 
 import type { Log } from 'ethers';
-import type { ChainContext, DexConfig } from '../chainRegistry.ts';
+import type { ChainContext, DexConfig } from '../chain/index.ts';
 import type { LpBaselineRow, RugEvaluation } from './types.ts';
 import { asTradeId, positionKey, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import { logger } from '../infra/logger.ts';

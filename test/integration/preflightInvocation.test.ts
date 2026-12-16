@@ -55,8 +55,8 @@ vi.doMock('../../src/preflight.ts', () => ({
     checkWalletBalance: checkWalletBalanceMock,
 }));
 
-vi.doMock('../../src/chainRegistry.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../src/chainRegistry.ts')>('../../src/chainRegistry.ts');
+vi.doMock('../../src/chain/index.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../src/chain/index.ts')>('../../src/chain/index.ts');
     return {
         ...actual,
         buildChainRegistry: buildChainRegistryMock,

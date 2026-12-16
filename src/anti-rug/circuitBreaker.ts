@@ -66,7 +66,7 @@
 //       §"src/anti-rug/circuitBreaker.ts" (lines 412-465)
 //   - src/utils/exitManager.ts:14-25 — per-chain Map-state analog
 
-import type { ChainContext } from '../chainRegistry.ts';
+import type { ChainContext } from '../chain/index.ts';
 import type { TriggerEvent } from './types.ts';
 import { logger } from '../infra/logger.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';

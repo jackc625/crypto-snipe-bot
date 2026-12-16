@@ -93,7 +93,7 @@ async function main(): Promise<void> {
     // computed one). Neither runMain nor startMultiChainBot is called: the bot stays off.
     await import('../../../../src/main.ts');
     const bot = await import('../../../../src/bot.ts');
-    const reg = await import('../../../../src/chainRegistry.ts');
+    const reg = await import('../../../../src/chain/index.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');

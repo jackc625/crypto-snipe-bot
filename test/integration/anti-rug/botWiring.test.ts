@@ -61,7 +61,7 @@
 
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { rmSync } from 'fs';
-import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chainRegistry.ts';
+import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chain/index.ts';
 
 // -----------------------------------------------------------------------------
 // Fixed values the stubs return. Plain values and plain functions (not vi.fn) wherever a test
@@ -369,8 +369,8 @@ vi.mock('../../../src/exitEngine.ts', () => ({
 const buildChainRegistryMock = vi.fn();
 const createChainContextMock = vi.fn();
 const getEnabledChainsMock = vi.fn().mockReturnValue([]);
-vi.mock('../../../src/chainRegistry.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/chainRegistry.ts')>('../../../src/chainRegistry.ts');
+vi.mock('../../../src/chain/index.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/chain/index.ts')>('../../../src/chain/index.ts');
     return {
         ...actual,
         buildChainRegistry: buildChainRegistryMock,

@@ -7,7 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import axios from 'axios';
 import { createRequire } from 'node:module';
-import type { ChainContext } from '../../../src/chainRegistry.ts';
+import type { ChainContext } from '../../../src/chain/index.ts';
 
 const recorded = vi.hoisted(() => ({
     broadcasts: [] as Array<{ type: string; data: Record<string, unknown> }>,

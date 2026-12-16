@@ -9,7 +9,7 @@ import { readEnvNumber } from './config/envNumber.ts';
 import { withTimeout } from './infra/withTimeout.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from './utils/minOut.ts';
 import { logger } from './infra/logger.ts';
-import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chainRegistry.ts';
+import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chain/index.ts';
 import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './infra/abis.ts';
 import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './utils/exitBudget.ts';
 import {

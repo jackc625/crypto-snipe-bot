@@ -28,7 +28,7 @@ vi.mock('../../../src/infra/broadcast.ts', () => ({
 }));
 
 import { sendCtxAlert, sendTelegramAlert } from '../../../src/infra/notifier.ts';
-import type { ChainContext } from '../../../src/chainRegistry.ts';
+import type { ChainContext } from '../../../src/chain/index.ts';
 
 const req = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports
