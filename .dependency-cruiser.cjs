@@ -172,7 +172,10 @@ const FRAGMENTS = {
         'src/infra/db/index.ts',
         ['connection', 'trades', 'pnl', 'exitState', 'buyIntents', 'exitAttempts', 'antiRug', 'controlState'].map((n) => `src/infra/db/${n}.ts`),
     ],
-    'env-number': ['src/config/envNumber.ts', ['envSpecs', 'chainEnvSpecs', 'envRules', 'envParse', 'crossKeyRules'].map((n) => `src/config/${n}.ts`)],
+    'env-number': [
+        'src/config/envNumber.ts',
+        ['envSpecs', 'chainEnvSpecs', 'envRules', 'envParse', 'crossKeyRules', 'envRead'].map((n) => `src/config/${n}.ts`),
+    ],
     'tx-settle': ['src/submission/txSettle.ts', ['src/submission/settleTakeover.ts']],
     provider: ['src/infra/providers/index.ts', ['src/infra/providers/wsOwner.ts']],
     'chain-registry': ['src/chain/index.ts', ['types', 'templates', 'allowlists', 'context', 'registry'].map((n) => `src/chain/${n}.ts`)],

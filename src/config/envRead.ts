@@ -1,0 +1,20 @@
+// src/config/envRead.ts
+//
+// Phase 27 plan 27-16 (QUAL-04, AC-26, AC-30; 27-RESEARCH.md Pattern 6): the config module's readers of
+// a setting's raw text. src/config/ is the only place in src/ that touches process.env
+// (test/unit/envBan.test.ts); every other module reads a setting through these readers or the numeric
+// ones (envParse.ts), from the config surface envNumber.ts, which re-exports them.
+//
+// Each reads process.env on every call, so a key read per call stays per call and a module that reads
+// a key when it loads still reads it then, through the same call (27-19 moves those reads into init,
+// AC-30). They import nothing and never load .env: inert on import (Phase 25 D-11).
+
+/** A setting's raw text, read from process.env (or `env`) on this call: undefined when it is unset. */
+export function readEnvText(key: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+    return env[key];
+}
+
+/** True while the process runs under Vitest: the test runner's VITEST flag, any non-empty value (the env loader's truthiness), read on this call. */
+export function isVitest(): boolean {
+    return !!process.env.VITEST;
+}

@@ -2,14 +2,16 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 import { logger } from '../logger.ts';
+import { isVitest, readEnvText } from '../../config/envNumber.ts';
 import { findRepoRoot } from '../repoRoot.ts';
 import { assertNotProdDbUnderVitest, openGuardedDb, refusal, resolveDbPath } from './dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, runLegacyDataUpgrade } from './dbSchema.ts';
 
-// Anchored to the repository root, never the directory the process started in (SAFE-05).
-const vitest = !!process.env.VITEST;
+// Anchored to the repository root, never the directory the process started in (SAFE-05). Both read at
+// load, through the config readers (plan 27-16, AC-26, AC-30; 27-19 moves them into init).
+const vitest = isVitest();
 const repoRoot = findRepoRoot(import.meta.filename);
-const DB_PATH = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest });
+const DB_PATH = resolveDbPath(readEnvText('DB_PATH'), repoRoot, { vitest });
 
 if (vitest) {
     // Src-layer tripwire (SAFE-02): under Vitest the live data folder can never be opened from
