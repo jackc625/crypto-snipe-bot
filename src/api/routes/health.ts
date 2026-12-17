@@ -8,8 +8,6 @@
 // cannot sell or is unprotected, so they are served only behind the session, at GET /api/health/detail
 // (healthDetailRoutes, mounted under the API's auth middleware by src/api/server.ts).
 
-import { readFileSync } from 'fs';
-import { join } from 'path';
 import { Router } from 'express';
 import type { ChainContext } from '../../chain/index.ts';
 import { getOpenPositionCount } from '../../infra/db/index.ts';
@@ -18,9 +16,12 @@ import { weiToEth } from '../../infra/amounts.ts';
 import { readAntiRugHealth } from '../../anti-rug/health.ts';
 import { asyncHandler } from '../middleware/errorHandler.ts';
 import { getStuckWallets } from '../../infra/concurrency/nonceAuthority.ts';
+import { packageVersion } from '../init.ts';
 
 const startTime = Date.now();
-const pkg = JSON.parse(readFileSync(join(import.meta.dirname, '../../../package.json'), 'utf-8'));
+// Plan 27-19 (AUD-API-011, D-08): the version is read once by the API init from the repository's
+// package.json, found by the repo-root resolver (src/api/init.ts packageVersion), no longer at load from a
+// path relative to this module's folder.
 
 /**
  * Create health route handler bound to the given chain contexts.
@@ -92,7 +93,7 @@ export function healthRoutes(contexts: ChainContext[], getTelegramStatus?: () =>
 
             res.status(statusCode).json({
                 status,
-                version: pkg.version,
+                version: packageVersion(),
                 uptime: Math.floor((Date.now() - startTime) / 1000),
                 chains,
                 // AUD-API-025 and AUD-API-027 (D-21): per native currency (were totalExposure and dailyPnL, ETH and

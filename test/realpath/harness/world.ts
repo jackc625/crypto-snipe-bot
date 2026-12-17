@@ -386,6 +386,9 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     const registry = await import('../../../src/anti-rug/registry.ts');
     const bot = await loadBotModules();
     const telegramListener = await import('../../../src/detection/telegramListener.ts');
+    // Plan 27-19 (D-08, D-14): the risk, exit and API inits, now that their modules are loaded (they read their
+    // settings and started the session sweep as they loaded before; nothing in between logs or reads a setting).
+    await initForTest();
     const db = dbModule.requireDb();
     // The capture and the SQL clock, one call, on every new connection (Pitfall 5). unixepoch()
     // with no argument reads the fake clock; an argument is a capture violation (capture.ts).

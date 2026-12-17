@@ -43,7 +43,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Contract, Wallet } from 'ethers';
 import { loadBotModules } from '../../../helpers/botModules.ts';
-import { initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
@@ -80,6 +80,7 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
     await initChildDb();
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
     const bot = await loadBotModules();
+    await initChildBotConfigs();
     const reg = await import('../../../../src/chain/index.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg || !cfg.enabled) fail(3, 'the real registry has no enabled eth chain');

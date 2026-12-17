@@ -16,3 +16,13 @@ export async function initChildDb(): Promise<void> {
     const { initDb } = await import('../../src/infra/db/index.ts');
     initDb({ path: process.env.DB_PATH, vitest: !!process.env.VITEST });
 }
+
+/**
+ * Plan 27-19 (D-08): the risk limits, the exit config and the API, each read once where the bot's modules read
+ * them as they loaded: called after the child loaded the bot's modules.
+ */
+export async function initChildBotConfigs(): Promise<void> {
+    (await import('../../src/risk/riskConfig.ts')).initRiskConfig();
+    (await import('../../src/exit/config.ts')).initExitConfig();
+    (await import('../../src/api/init.ts')).initApi();
+}

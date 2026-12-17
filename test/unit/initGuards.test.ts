@@ -12,6 +12,10 @@
 // Phase 27 plan 27-19 (AC-23, AC-24, AC-30; D-08): the config init (initConfig) loads .env once; the
 // loaded environment read before it throws NotInitializedError and loads nothing (the loader's once-only
 // mark stays unset and process.env is unchanged); a second initConfig throws AlreadyInitializedError.
+// The risk init (initRiskConfig), the exit init (initExitConfig, exitConfig a read-only stand-in, D-16) and
+// the API init (initApi: the package version through the repo-root resolver, AUD-API-011, and the session
+// sweep): loading the module reads no setting and starts nothing, a read before the init throws
+// NotInitializedError naming the module, the init reads today's values, and a second init refuses by name.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as fs from 'node:fs';
@@ -256,4 +260,169 @@ describe('logger (D-15)', () => {
         },
         3 * CHILD_TIMEOUT_MS,
     );
+});
+
+/** Runs `fn` with `vars` set in process.env (undefined deletes), then puts every one back. */
+async function withEnv(vars: Record<string, string | undefined>, fn: () => Promise<void>): Promise<void> {
+    const saved = new Map(Object.keys(vars).map((k) => [k, process.env[k]]));
+    for (const [k, v] of Object.entries(vars)) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+    }
+    try {
+        await fn();
+    } finally {
+        for (const [k, v] of saved) {
+            if (v === undefined) delete process.env[k];
+            else process.env[k] = v;
+        }
+    }
+}
+
+/** A fresh module registry with its logger initialized (every entry initializes the logger first), then `load`. */
+async function freshWithLogger<T>(load: () => Promise<T>): Promise<T> {
+    vi.resetModules();
+    const { initLogger } = await import('../../src/infra/logger.ts');
+    initLogger({ level: 'silent' });
+    return load();
+}
+
+describe('risk config (D-08)', () => {
+    it('loading the risk modules reads no limit; a read before initRiskConfig throws NotInitializedError and canSnipe refuses (AC-23)', async () => {
+        // A malformed limit would throw when read, so loading without a throw shows nothing was read.
+        await withEnv({ MAX_OPEN_POSITIONS: 'abc' }, async () => {
+            const risk = await freshWithLogger(() => import('../../src/risk/riskConfig.ts'));
+            const manager = await import('../../src/risk/riskManager.ts');
+            expect(risk.isRiskConfigInitialized()).toBe(false);
+            expectInitError(() => risk.riskConfig.maxOpenPositions, 'NotInitializedError', 'NOT_INITIALIZED', 'risk config');
+            expectInitError(() => ({ ...risk.riskConfig }), 'NotInitializedError', 'NOT_INITIALIZED', 'risk config');
+            // The gate fails closed: the read error refuses the snipe, it never reads a limit as unset.
+            const result = manager.canSnipe('eth', '0.01', '1.0');
+            expect(result.allowed).toBe(false);
+            expect(result.reason).toBe('risk_data_unreadable');
+            expect(result.details).toContain("risk config: maxPositionSize was read before risk config's init() ran");
+        });
+    });
+
+    it('initRiskConfig reads the five limits with the strict parser: a malformed value refuses naming the key, and valid ones read as today', async () => {
+        await withEnv({ MAX_OPEN_POSITIONS: 'abc' }, async () => {
+            const risk = await freshWithLogger(() => import('../../src/risk/riskConfig.ts'));
+            expect(() => risk.initRiskConfig()).toThrow('MAX_OPEN_POSITIONS (set to abc) is not valid');
+            expect(risk.isRiskConfigInitialized()).toBe(false);
+        });
+        await withEnv(
+            { MAX_OPEN_POSITIONS: '3', MAX_TOTAL_EXPOSURE: '0.5', DAILY_LOSS_PCT: '7', SNIPE_COOLDOWN_MS: '1500', MAX_POSITION_SIZE: undefined },
+            async () => {
+                const risk = await freshWithLogger(() => import('../../src/risk/riskConfig.ts'));
+                risk.initRiskConfig();
+                expect(risk.isRiskConfigInitialized()).toBe(true);
+                // Field order as loadRiskConfig built the object (the dashboard's risk limits spread it).
+                expect(Object.entries({ ...risk.riskConfig })).toEqual([
+                    ['maxOpenPositions', 3],
+                    ['maxTotalExposure', 0.5],
+                    ['dailyLossPct', 7],
+                    ['snipeCooldownMs', 1500],
+                    ['maxPositionSize', null],
+                ]);
+            },
+        );
+    });
+
+    it('a second initRiskConfig throws AlreadyInitializedError and keeps the first values (AC-24)', async () => {
+        await withEnv({ MAX_OPEN_POSITIONS: '4' }, async () => {
+            const risk = await freshWithLogger(() => import('../../src/risk/riskConfig.ts'));
+            risk.initRiskConfig();
+            process.env.MAX_OPEN_POSITIONS = '9';
+            expectInitError(() => risk.initRiskConfig(), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'risk config');
+            expect(risk.riskConfig.maxOpenPositions).toBe(4);
+        });
+    });
+});
+
+describe('exit config (D-08, D-16)', () => {
+    it('loading the exit config reads no setting; a field read before initExitConfig throws NotInitializedError (AC-23)', async () => {
+        // STOP_LOSS_PCT=0 refuses when read, so loading without a throw shows nothing was read.
+        await withEnv({ STOP_LOSS_PCT: '0' }, async () => {
+            const exit = await freshWithLogger(() => import('../../src/exit/config.ts'));
+            expect(exit.isExitConfigInitialized()).toBe(false);
+            expectInitError(() => exit.exitConfig.pollIntervalMs, 'NotInitializedError', 'NOT_INITIALIZED', 'exit config');
+            expectInitError(() => exit.exitConfig.partialSellTiers, 'NotInitializedError', 'NOT_INITIALIZED', 'exit config');
+            expect(() => exit.initExitConfig()).toThrow('STOP_LOSS_PCT (set to 0) is not valid');
+            expect(exit.isExitConfigInitialized()).toBe(false);
+        });
+    });
+
+    it('after initExitConfig every field equals buildExitConfig() for the same env, in the same order, and the stand-in cannot be assigned', async () => {
+        await withEnv({ TRAILING_STOP_PCT: '12', STOP_LOSS_PCT: '30', PARTIAL_SELL_TARGETS: '2x:50,5x:25' }, async () => {
+            const exit = await freshWithLogger(() => import('../../src/exit/config.ts'));
+            exit.initExitConfig();
+            expect(exit.isExitConfigInitialized()).toBe(true);
+            const today = exit.buildExitConfig();
+            expect(Object.keys(exit.exitConfig)).toEqual(Object.keys(today));
+            expect({ ...exit.exitConfig }).toEqual(today);
+            expect(exit.exitConfig.partialSellTiers).toEqual([
+                { multiple: 2, percent: 50 },
+                { multiple: 5, percent: 25 },
+            ]);
+            expect(() => {
+                (exit.exitConfig as { stopLossPct: number }).stopLossPct = 1;
+            }).toThrow(TypeError);
+            expect(exit.exitConfig.stopLossPct).toBe(30);
+        });
+    });
+
+    it('a second initExitConfig throws AlreadyInitializedError (AC-24)', async () => {
+        const exit = await freshWithLogger(() => import('../../src/exit/config.ts'));
+        exit.initExitConfig();
+        expectInitError(() => exit.initExitConfig(), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'exit config');
+    });
+});
+
+describe('api (D-08, AUD-API-011)', () => {
+    const PACKAGE_VERSION = (JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', '..', 'package.json'), 'utf8')) as { version: unknown })
+        .version;
+
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
+
+    it('loading the API modules starts no timer and reads no package version; the version read before initApi throws NotInitializedError (AC-23)', async () => {
+        const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+        const api = await freshWithLogger(() => import('../../src/api/init.ts'));
+        await import('../../src/api/middleware/auth.ts');
+        await import('../../src/api/routes/health.ts');
+        expect(setIntervalSpy).not.toHaveBeenCalled();
+        expect(api.isApiInitialized()).toBe(false);
+        expectInitError(() => api.packageVersion(), 'NotInitializedError', 'NOT_INITIALIZED', 'api');
+    });
+
+    it("initApi reads the repository package.json's version through the repo-root resolver and starts the hourly, unref'd session sweep", async () => {
+        vi.useFakeTimers({ now: 10_000_000_000, toFake: ['Date', 'setInterval', 'clearInterval'] });
+        const setIntervalSpy = vi.spyOn(globalThis, 'setInterval');
+        const api = await freshWithLogger(() => import('../../src/api/init.ts'));
+        const auth = await import('../../src/api/middleware/auth.ts');
+        api.initApi();
+        expect(api.isApiInitialized()).toBe(true);
+        expect(api.packageVersion()).toBe(PACKAGE_VERSION);
+        expect(setIntervalSpy).toHaveBeenCalledTimes(1);
+        expect(setIntervalSpy.mock.calls[0][1]).toBe(60 * 60 * 1000);
+        const handle = setIntervalSpy.mock.results[0].value as { hasRef(): boolean };
+        expect(handle.hasRef()).toBe(false);
+        // The sweep removes a session older than the TTL and keeps a fresh one.
+        auth.sessions.set('old', { createdAt: Date.now() - auth.SESSION_TTL_MS - 1 });
+        auth.sessions.set('new', { createdAt: Date.now() });
+        vi.advanceTimersByTime(60 * 60 * 1000);
+        expect([...auth.sessions.keys()]).toEqual(['new']);
+        auth.sessions.clear();
+        vi.clearAllTimers();
+    });
+
+    it('a second initApi throws AlreadyInitializedError (AC-24)', async () => {
+        vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+        const api = await freshWithLogger(() => import('../../src/api/init.ts'));
+        api.initApi();
+        expectInitError(() => api.initApi(), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'api');
+        vi.clearAllTimers();
+    });
 });

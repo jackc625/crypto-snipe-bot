@@ -234,6 +234,8 @@ describe('Exit trigger correctness', () => {
         vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
         vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
             const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            // Plan 27-19 (D-08, D-16): the real exit config is built by its init, here where it was built as it loaded.
+            actual.initExitConfig();
             return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
         });
         vi.doMock('../../src/infra/notifier.ts', () => ({
@@ -485,6 +487,8 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
         vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
             const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            // Plan 27-19 (D-08, D-16): the real exit config is built by its init, here where it was built as it loaded.
+            actual.initExitConfig();
             return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
         });
         vi.doMock('../../src/infra/notifier.ts', () => ({
@@ -590,6 +594,8 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
         vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
             const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            // Plan 27-19 (D-08, D-16): the real exit config is built by its init, here where it was built as it loaded.
+            actual.initExitConfig();
             return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
         });
         vi.doMock('../../src/infra/notifier.ts', () => ({
@@ -699,6 +705,8 @@ describe('Connection failure in exit monitor', () => {
         vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
         vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
             const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            // Plan 27-19 (D-08, D-16): the real exit config is built by its init, here where it was built as it loaded.
+            actual.initExitConfig();
             return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
         });
         vi.doMock('../../src/infra/notifier.ts', () => ({

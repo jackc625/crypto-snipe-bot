@@ -1,5 +1,9 @@
 import { parsePartialSellTargets, readEnvNumber, readEnvText, trailingRangeProblem, type PartialTier } from '../config/envNumber.ts';
+import { AlreadyInitializedError } from '../config/initErrors.ts';
+import { readOnlyStandIn } from '../config/initStandIn.ts';
 import { log } from './log.ts';
+
+const MODULE_NAME = 'exit config';
 
 // Plan 27-17 (AC-29, OD-63): the partial-sell parser moved into the config schema, which checks the
 // value at boot with it; re-exported here for the exit engine's readers.
@@ -48,10 +52,11 @@ function trailingMaxChecked(): number {
 }
 
 /**
- * Build ExitConfig. Called once at module load. Phase 27 plan 27-17 (AC-28, OD-63): the settings come
- * from the config readers (the keys the legacy CONFIG read, with the same parser and the same values,
- * read when this module loads as the legacy CONFIG read them when it loaded); the poll interval, the
- * urgency window and the volatility figures are the constants the legacy CONFIG held (D-04, D-17).
+ * Build ExitConfig. Called once, by the exit init (plan 27-19; it was at module load). Phase 27 plan 27-17
+ * (AC-28, OD-63): the settings come from the config readers (the keys the legacy CONFIG read, with the same
+ * parser and the same values, read at the point of the boot where this module used to load, as the legacy
+ * CONFIG read them when it loaded); the poll interval, the urgency window and the volatility figures are
+ * the constants the legacy CONFIG held (D-04, D-17).
  */
 export function buildExitConfig(): ExitConfig {
     const trailingStopPct = readEnvNumber('TRAILING_STOP_PCT');
@@ -77,4 +82,42 @@ export function buildExitConfig(): ExitConfig {
     };
 }
 
-export const exitConfig = buildExitConfig();
+let built: ExitConfig | null = null;
+
+/**
+ * Phase 27 plan 27-19 (STRUCT-04, AC-22, AC-24, AC-30; D-08, D-16): the exit init. Builds the exit config
+ * once (buildExitConfig: the same reads, the same refusal, the same 'Partial sell targets configured' line),
+ * at the point of the boot where this module used to load. A second call throws AlreadyInitializedError and
+ * builds nothing.
+ */
+export function initExitConfig(): void {
+    if (built !== null) throw new AlreadyInitializedError(MODULE_NAME);
+    built = buildExitConfig();
+}
+
+/** Whether initExitConfig has run in this module instance. */
+export function isExitConfigInitialized(): boolean {
+    return built !== null;
+}
+
+/**
+ * D-16: the exit config as its readers read it (`exitConfig.pollIntervalMs`), a read-only stand-in with the
+ * same fields, in buildExitConfig's order; a field read before initExitConfig throws NotInitializedError
+ * (AC-23).
+ */
+export const exitConfig = readOnlyStandIn<ExitConfig>(
+    MODULE_NAME,
+    {
+        trailingStopPct: true,
+        trailingMinPct: true,
+        trailingMaxPct: true,
+        stopLossPct: true,
+        partialSellTiers: true,
+        pollIntervalMs: true,
+        urgencyWindowMs: true,
+        volatilityBaselineCV: true,
+        volatilityMaxSamples: true,
+        volatilityMinSamples: true,
+    },
+    () => built,
+);

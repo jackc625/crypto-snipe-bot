@@ -62,7 +62,7 @@ import {
     type Mode,
 } from './loopbackChain.ts';
 import { loadBotModules } from '../../../helpers/botModules.ts';
-import { initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 const SITES = ['detector', 'dex-v3', 'dex-v2', 'boot'] as const;
 type Site = (typeof SITES)[number];
@@ -96,6 +96,7 @@ async function main(): Promise<void> {
     await import('../../../../src/app/main.ts');
     await initChildLogger();
     const bot = await loadBotModules();
+    await initChildBotConfigs();
     await initChildDb();
     const reg = await import('../../../../src/chain/index.ts');
     const registry = reg.buildChainRegistry();

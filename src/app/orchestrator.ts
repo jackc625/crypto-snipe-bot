@@ -8,6 +8,10 @@ import { sendCtxAlert } from '../infra/notifier.ts';
 import { getPauseState, setPauseState, forceWalCheckpoint, claimOrCheckDbOwner } from '../infra/db/index.ts';
 // Plan 27-18 (D-08): the boot entry opens the database through this module, the one it loads after the lock.
 export { initDb } from '../infra/db/index.ts';
+// Plan 27-19 (D-08): and calls the risk, exit and API inits through it, after the database.
+export { initRiskConfig } from '../risk/riskManager.ts';
+export { initExitConfig } from '../exit/exitEngine.ts';
+export { initApi } from '../api/init.ts';
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
 // floor formula lives in one place (D-BALANCE-FLOOR / W4 fix per Plan 20-02).

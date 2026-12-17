@@ -329,6 +329,12 @@ if (import.meta.main) {
                 // loaded before) and before the start, on the path bootDbPath probed: DB_PATH from the environment,
                 // and never the Vitest branch (runMain refused a set VITEST).
                 bot.initDb({ path: env.DB_PATH, vitest: !!env.VITEST });
+                // Plan 27-19 (D-08, AC-22): the risk limits, the exit config and the API (the session sweep and the
+                // package version), each read once here, where their modules read them as they loaded before (no
+                // module logs or reads a setting in between); before the start, so before the API server starts.
+                bot.initRiskConfig();
+                bot.initExitConfig();
+                bot.initApi();
                 return bot.startMultiChainBot(deliberateBuy ? { deliberateBuy } : {});
             },
         });

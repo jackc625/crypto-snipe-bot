@@ -57,7 +57,7 @@ import {
     START_HEAD,
 } from './loopbackChain.ts';
 import { loadBotModules } from '../../../helpers/botModules.ts';
-import { initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 const WINDOW_MS = 8_000;
 const SECOND_PUSH_AFTER_MS = 3_000;
@@ -124,6 +124,7 @@ async function main(): Promise<void> {
     await import('../../../../src/app/main.ts');
     await initChildLogger();
     const bot = await loadBotModules();
+    await initChildBotConfigs();
     await initChildDb();
     const reg = await import('../../../../src/chain/index.ts');
     const dbm = await import('../../../../src/infra/db/index.ts');
@@ -217,6 +218,7 @@ async function mainV2(mode: Mode): Promise<void> {
     await import('../../../../src/app/main.ts');
     await initChildLogger();
     const bot = await loadBotModules();
+    await initChildBotConfigs();
     await initChildDb();
     const reg = await import('../../../../src/chain/index.ts');
     const dbm = await import('../../../../src/infra/db/index.ts');

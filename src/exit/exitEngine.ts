@@ -17,7 +17,7 @@ export {
     ANTIRUG_PRIVATE_MIN_OUT,
 } from './sellPolicy.ts';
 export type { FullSellReason, FullSellReport } from './sellPolicy.ts';
-export { tierTargetKey, parsePartialSellTargets, buildExitConfig, exitConfig } from './config.ts';
+export { tierTargetKey, parsePartialSellTargets, buildExitConfig, exitConfig, initExitConfig } from './config.ts';
 export type { PartialTier, ExitConfig } from './config.ts';
 export { queryPrice, probeAmountFor, probePricePerToken } from './pricing.ts';
 export { privateSellSignedHook, fallbackSellSignedHook, ExitAttemptRecorder } from './attemptRecorder.ts';

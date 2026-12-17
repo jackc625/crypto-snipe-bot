@@ -9,7 +9,10 @@ import { knownCurrencyOf, nativeCurrencyOf } from '../chain/nativeCurrency.ts';
 
 export { nativeCurrencyOf };
 import { logger } from '../infra/logger.ts';
-import { loadRiskConfig } from './riskConfig.ts';
+// Plan 27-19 (D-08): the limits, read once in the risk init (riskConfig.ts); a read before it throws NotInitializedError.
+// The boot calls the init through this module, so riskConfig.ts stays a piece only the risk gate imports.
+import { riskConfig } from './riskConfig.ts';
+export { initRiskConfig } from './riskConfig.ts';
 
 // --- Types (Research Pattern 1: result object, not boolean) ---
 
@@ -18,8 +21,6 @@ export interface RiskCheckResult {
     reason?: string; // 'position_size' | 'daily_loss_limit' | 'max_positions' | 'cooldown' | 'exposure_cap' | 'max-capital' | 'risk_data_unreadable'
     details?: string; // Human-readable for Telegram alert
 }
-
-const riskConfig = loadRiskConfig();
 
 // --- Cooldown State (in-memory, ephemeral by design per D-09) ---
 

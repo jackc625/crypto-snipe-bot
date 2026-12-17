@@ -26,7 +26,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { computeAddress } from 'ethers';
 import { loadBotModules } from '../../../helpers/botModules.ts';
-import { initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 const OUTCOME_BOUND_MS = 60_000;
 
@@ -74,6 +74,7 @@ async function main(): Promise<void> {
     say(`BOOT_WALLET ${computeAddress(process.env.PRIVATE_KEY ?? '').toLowerCase()}`);
 
     const bot = await loadBotModules();
+    await initChildBotConfigs();
     try {
         await bot.startMultiChainBot();
         say('BOOT_RESOLVED');

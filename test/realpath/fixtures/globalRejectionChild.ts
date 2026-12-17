@@ -67,7 +67,7 @@
 import * as fs from 'fs';
 import { JsonRpcProvider, Network } from 'ethers';
 import { loadBotModules } from '../../helpers/botModules.ts';
-import { initChildDb, initChildLogger } from '../../rails/initChild.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../rails/initChild.ts';
 
 const MODES = [
     'one',
@@ -135,6 +135,7 @@ async function main(): Promise<void> {
     await import('../../../src/app/main.ts');
     await initChildLogger();
     const bot = await loadBotModules();
+    await initChildBotConfigs();
     await initChildDb();
     const broadcaster = await import('../../../src/infra/broadcast.ts');
     const exitManager = await import('../../../src/infra/concurrency/exitManager.ts');

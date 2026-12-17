@@ -56,7 +56,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import type { FetchGetUrlFunc } from 'ethers';
 import { loadBotModules } from '../../helpers/botModules.ts';
-import { initChildDb, initChildLogger } from '../../rails/initChild.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../rails/initChild.ts';
 
 const LIFETIME_MS = 150_000;
 const MODES = ['kill', 'end', 'drain'] as const;
@@ -224,6 +224,7 @@ async function main(): Promise<void> {
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
     if (mode === 'drain') await import('../../../src/app/main.ts');
     const bot = await loadBotModules();
+    await initChildBotConfigs();
     // The handler is the real src/bot.ts export, never a copy: the module this import resolved is
     // src/bot.ts in this repository, and the function is the one that file defines.
     const botFile = fileURLToPath(import.meta.resolve('../../../src/app/orchestrator.ts'));

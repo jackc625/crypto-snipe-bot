@@ -76,6 +76,33 @@ const INIT_MODULES: readonly InitModule[] = [
         initialized: 'isDbInitialized',
         run: (mod) => (mod.initDb as (o: { path: string | undefined; vitest: boolean }) => void)({ path: process.env.DB_PATH, vitest: !!process.env.VITEST }),
     },
+    {
+        // Plan 27-19 (D-08): the risk limits the risk gate read from process.env when it loaded.
+        name: 'risk config',
+        stateFile: srcFile('risk/riskConfig.ts'),
+        load: () => import('../../src/risk/riskConfig.ts'),
+        init: 'initRiskConfig',
+        initialized: 'isRiskConfigInitialized',
+        run: (mod) => (mod.initRiskConfig as () => void)(),
+    },
+    {
+        // Plan 27-19 (D-08, D-16): the exit config the exit module built from process.env when it loaded.
+        name: 'exit config',
+        stateFile: srcFile('exit/config.ts'),
+        load: () => import('../../src/exit/config.ts'),
+        init: 'initExitConfig',
+        initialized: 'isExitConfigInitialized',
+        run: (mod) => (mod.initExitConfig as () => void)(),
+    },
+    {
+        // Plan 27-19 (D-08): the API's package version and session sweep, which its modules set up when they loaded.
+        name: 'api',
+        stateFile: srcFile('api/init.ts'),
+        load: () => import('../../src/api/init.ts'),
+        init: 'initApi',
+        initialized: 'isApiInitialized',
+        run: (mod) => (mod.initApi as () => void)(),
+    },
 ];
 
 /** Test files (repository-relative, forward slashes) that drive init() themselves. */
