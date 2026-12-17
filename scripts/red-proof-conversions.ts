@@ -413,8 +413,15 @@ const MAIN_ENTRY_SUITE = 'SAFE-04 boot entry';
 const ENTRY_TEST_1 = `${MAIN_ENTRY_SUITE} > (1) starts the bot exactly once, only after the lock is held`;
 const ENTRY_TEST_4 = `${MAIN_ENTRY_SUITE} > (4) the boot entry imports nothing stateful and loads the bot only inside startBot`;
 const ENTRY_TEST_4_BASE = `${MAIN_ENTRY_SUITE} > (4) src/main.ts imports nothing stateful and loads the bot only inside startBot, after the lock`;
-const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and import.meta.main refuses`;
-const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
+// Plan 27-13 (D-20): the direct-entry guard is deleted and tests (5) and (6) are rewritten; the
+// titles before the rewrite stay as their rows' base titles.
+const ENTRY_TEST_5_BASE = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and import.meta.main refuses`;
+const ENTRY_TEST_6_BASE = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
+const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) importing any module but the boot entry starts nothing: only the entry reads import.meta.main, and no module calls the start at load`;
+const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) the Node floor, the boot entry first import, loads only Node built-ins; neither boot file calls console`;
+/** Plan 27-13 (D-20): the bot's Node floor, whose rows mutate (5) and (6). */
+const NODE_FLOOR_FILE = 'src/guards/nodeFloor.ts';
+const NODE_FLOOR_DECL = "export const BOT_NODE_FLOOR = '26.15.0';";
 // Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
 const MAIN_LOCK_IMPORT =
     "import {\n    acquireProcessLock,\n    defaultLockDir,\n    legacyPerUserLockDirs,\n    refuseIfDatabaseOpenElsewhere,\n    refuseIfLegacyPerUserLockHeld,\n} from './infra/processLock.ts';";
@@ -465,40 +472,30 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         expected: [ENTRY_TEST_1],
         messageIncludes: "to contain 'REFUSED PROCESS_LOCK_HELD'",
     }),
+    // Plan 27-13 (D-20): the guard rows bot-guard-not-first, bot-direct-start-does-not-refuse,
+    // guard-imports-config and guard-calls-console are retired with the guard and the bot module's
+    // direct-start block they mutated. The rewritten (5) and (6) get the rows below. Written, not run:
+    // the phase runs no mutation checks (27-CONTEXT D-02).
     entryRow({
-        name: 'bot-guard-not-first',
-        file: 'src/bot.ts',
-        // Plan 24-20: the ethers import no longer names EventLog (a Wave C change); same mutation on the new text.
-        edits: [
-            {
-                find: 'import \'./guards/directEntry.ts\';\nimport { ethers, Contract, WebSocketProvider } from "ethers";',
-                replace: 'import { ethers, Contract, WebSocketProvider } from "ethers";\nimport \'./guards/directEntry.ts\';',
-            },
-        ],
+        name: 'floor-reads-import-meta-main',
+        file: NODE_FLOOR_FILE,
+        edits: [{ find: NODE_FLOOR_DECL, replace: `${NODE_FLOOR_DECL}\nif (import.meta.main) process.exitCode = 0;` }],
         reach: 'worker',
         expected: [ENTRY_TEST_5],
-        messageIncludes: 'to be undefined',
+        messageIncludes: 'to deeply equal [',
     }),
     entryRow({
-        name: 'bot-direct-start-does-not-refuse',
-        file: 'src/bot.ts',
-        edits: [{ find: 'if (import.meta.main) {', replace: 'if (false as boolean) {' }],
-        reach: 'worker',
-        expected: [ENTRY_TEST_5],
-        messageIncludes: 'to have a length of 1 but got +0',
-    }),
-    entryRow({
-        name: 'guard-imports-config',
-        file: 'src/guards/directEntry.ts',
-        edits: [{ find: "import path from 'path';", replace: "import path from 'path';\nimport '../config/legacy.ts';" }],
+        name: 'floor-imports-config',
+        file: NODE_FLOOR_FILE,
+        edits: [{ find: "import fs from 'fs';", replace: "import fs from 'fs';\nimport '../config/legacy.ts';" }],
         reach: 'child',
         expected: [ENTRY_TEST_6],
         messageIncludes: 'to deeply equal [',
     }),
     entryRow({
-        name: 'guard-calls-console',
-        file: 'src/guards/directEntry.ts',
-        edits: [{ find: 'process.stderr.write(REFUSAL);', replace: 'console.error(REFUSAL);' }],
+        name: 'floor-calls-console',
+        file: NODE_FLOOR_FILE,
+        edits: [{ find: 'fs.writeSync(2, ', replace: 'console.error(' }],
         reach: 'worker',
         expected: [ENTRY_TEST_6],
         messageIncludes: 'expected 1 to be +0',
@@ -910,12 +907,12 @@ export const CONVERTED_TESTS: ConvertedTestRow[] = [
         currentTitle: ENTRY_TEST_4,
         mutants: ['main-imports-config', 'main-imports-db', 'main-imports-bot'],
     },
-    { testFile: MAIN_ENTRY_TEST, baseTitle: ENTRY_TEST_5, currentTitle: ENTRY_TEST_5, mutants: ['bot-guard-not-first', 'bot-direct-start-does-not-refuse'] },
+    { testFile: MAIN_ENTRY_TEST, baseTitle: ENTRY_TEST_5_BASE, currentTitle: ENTRY_TEST_5, mutants: ['floor-reads-import-meta-main'] },
     {
         testFile: MAIN_ENTRY_TEST,
-        baseTitle: ENTRY_TEST_6,
+        baseTitle: ENTRY_TEST_6_BASE,
         currentTitle: ENTRY_TEST_6,
-        mutants: ['guard-imports-config', 'guard-calls-console', 'main-calls-console'],
+        mutants: ['floor-imports-config', 'floor-calls-console', 'main-calls-console'],
     },
     // Plan 23-30.
     { testFile: API_ANTIRUG_TEST, baseTitle: API_MOUNT_BASE, currentTitle: API_MOUNT_TITLE, mutants: API_MOUNT_MUTANTS.map((m) => m.name) },
