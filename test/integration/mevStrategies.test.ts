@@ -23,9 +23,9 @@ vi.mock('../../src/infra/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../src/config/legacy.ts', () => ({
-    CONFIG: { network: 'mainnet' },
-}));
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 // Phase 21.3-01: the Flashbots submit closure now also performs a RAW eth_sendBundle
 // multi-builder fanout via ethers v6 FetchRequest (the library silently drops the

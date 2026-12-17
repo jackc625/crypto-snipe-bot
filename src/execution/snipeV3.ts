@@ -1,5 +1,5 @@
 import { ethers, Contract } from 'ethers';
-import { CONFIG } from '../config/legacy.ts';
+import { ROUTINE_SLIPPAGE_PERCENT } from '../config/envNumber.ts';
 import {
     // Plan 18-CR-01b fix-along: `checkHoneypotForChain` was dropped from the
     // V2 + V3 parallel banks because the on-chain `simulateHoneypotRoundtrip`
@@ -309,7 +309,7 @@ async function snipeNewV3Pool(
             sqrtPriceLimitX96: 0n,
         };
         const [expectedOut] = await quoter.quoteExactInputSingle.staticCall(quoteParams);
-        minOut = floorFromQuote(expectedOut, pctToBps(CONFIG.slippagePercent));
+        minOut = floorFromQuote(expectedOut, pctToBps(ROUTINE_SLIPPAGE_PERCENT));
     } catch (err) {
         await skipBuyNoFloor(ctx, targetToken, 'v3', err);
         return;

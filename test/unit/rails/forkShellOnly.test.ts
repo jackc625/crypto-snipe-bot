@@ -488,7 +488,7 @@ describe('scanner self-check', () => {
             expect(check('h.ts', "import { parse } from 'dotenv';\nparse('A=1');\n")).toEqual([]);
             const srcFile = path.join(dir, 'i.ts');
             const toSrc = path
-                .relative(dir, path.join(REPO_ROOT, 'src', 'config', 'legacy'))
+                .relative(dir, path.join(REPO_ROOT, 'src', 'config', 'requiredEnv'))
                 .split(path.sep)
                 .join('/');
             fs.writeFileSync(srcFile, `import '${toSrc}';\n`, 'utf8');

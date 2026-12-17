@@ -66,9 +66,9 @@ function setupBaseMocks() {
             }),
         },
     }));
-    vi.doMock('../../src/config/legacy.ts', () => ({
-        CONFIG: { network: 'mainnet' },
-    }));
+    // Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+    // validation from running; the validation module is mocked instead, so that still holds.
+    vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
     // Phase 21.1 (D-DELETE-LEGACY): the legacy sendTxWithRetry Flashbots branch
     // was deleted, so txManager no longer imports `../../src/utils/flashbots`
     // (the module itself was removed) — its getFlashbotsProvider mock is gone.

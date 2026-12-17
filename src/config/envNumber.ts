@@ -38,7 +38,7 @@ import { CROSS_KEY_RULES, type GlobalCrossKeyRule, EnvCrossKeyError, GLOBAL_CROS
 import { backfillCeilingProblem, trailingRangeProblem } from './schema/rules.ts';
 import { envRequiredMessage, ethRpcAliasConflictMessage } from './errors.ts';
 import { SCHEMA_ENTRIES, settingField } from './schema.ts';
-export { CHAIN_PREFIXES, enabledChainNames, isSecretSettingName, parsePartialSellTargets } from './schema/base.ts';
+export { CHAIN_PREFIXES, ROUTINE_SLIPPAGE_PERCENT, enabledChainNames, isSecretSettingName, parsePartialSellTargets } from './schema/base.ts';
 export type { EnvNumberSpec, ChainEnvNumberSpec, ChainPrefix, PartialTier } from './schema/base.ts';
 export { ENV_NUMBER_SPECS, REQUIRED_SETTINGS, invalidSettings, missingRequiredSettings } from './envSpecs.ts';
 export { trailingRangeProblem } from './schema/rules.ts';

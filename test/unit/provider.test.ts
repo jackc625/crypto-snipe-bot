@@ -3,7 +3,7 @@
 // on repeated calls for the same network key, and distinct instances for
 // different network keys. No real network calls — ethers and CONFIG are mocked.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 
 // ---------------------------------------------------------------------------
 // Mock ethers so no real JsonRpcProvider is created.
@@ -57,22 +57,36 @@ vi.mock('ethers', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Mock CONFIG so provider.ts can import it without env vars
+// The provider module's legacy settings (plan 27-17: read from the env when it loads)
 // ---------------------------------------------------------------------------
 
-vi.mock('../../src/config/legacy.ts', () => ({
-    CONFIG: {
-        // A legacy network key, as src/config.ts validates CONFIG.network against its rpc table.
-        network: 'mainnet',
-        rpc: {
-            eth: 'https://eth-rpc.example.com',
-            bsc: 'https://bsc-rpc.example.com',
-            sepolia: 'https://sepolia-rpc.example.com',
-            mainnet: 'https://eth-rpc.example.com',
-        },
-        walletPrivateKey: '0x' + '1'.repeat(64),
-    },
-}));
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. The provider module reads the legacy network
+// key, its RPC table and the wallet key from the env when it loads, so the values this suite's CONFIG mock
+// gave are set as that env before any import (restored after the file; sepolia now shares the eth URL,
+// which no case reads), and the boot's settings validation is mocked, as that mock kept it from running.
+const savedProviderEnv = vi.hoisted(() => {
+    const env: Record<string, string | undefined> = {
+        NETWORK: 'mainnet',
+        ETH_RPC_URL: 'https://eth-rpc.example.com',
+        ALCHEMY_URL: undefined,
+        BSC_RPC_URL: 'https://bsc-rpc.example.com',
+        PRIVATE_KEY: '0x' + '1'.repeat(64),
+    };
+    const saved = new Map<string, string | undefined>();
+    for (const [k, v] of Object.entries(env)) {
+        saved.set(k, process.env[k]);
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+    }
+    return saved;
+});
+afterAll(() => {
+    for (const [k, v] of savedProviderEnv) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+    }
+});
+vi.mock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -89,18 +103,20 @@ describe('INFRA-02: getProvider() singleton cache', () => {
         constructorCallCount = 0;
     });
 
+    // Plan 27-17 (OD-63): 'eth' was a key only this suite's CONFIG mock gave the legacy RPC table; its URL
+    // is now passed as the multi-chain path passes it (the cache is still keyed by the network name).
     it('two calls with the same network return the exact same instance (===)', async () => {
         const { getProvider } = await import('../../src/infra/providers/index.ts');
 
-        const first = getProvider('eth', undefined, 1);
-        const second = getProvider('eth', undefined, 1);
+        const first = getProvider('eth', 'https://eth-rpc.example.com', 1);
+        const second = getProvider('eth', 'https://eth-rpc.example.com', 1);
 
         expect(first).toBe(second);
         // Constructor called only once — second call hits the cache
         expect(constructorCallCount).toBe(1);
     });
 
-    it('two calls with no argument (uses CONFIG.network default) return the same instance', async () => {
+    it('two calls with no argument (uses the legacy NETWORK default) return the same instance', async () => {
         const { getProvider } = await import('../../src/infra/providers/index.ts');
 
         const first = getProvider();
@@ -113,7 +129,7 @@ describe('INFRA-02: getProvider() singleton cache', () => {
     it('calls with different networks return different instances', async () => {
         const { getProvider } = await import('../../src/infra/providers/index.ts');
 
-        const ethProvider = getProvider('eth', undefined, 1);
+        const ethProvider = getProvider('eth', 'https://eth-rpc.example.com', 1);
         const bscProvider = getProvider('bsc');
 
         expect(ethProvider).not.toBe(bscProvider);

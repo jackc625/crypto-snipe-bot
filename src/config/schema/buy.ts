@@ -29,7 +29,7 @@ export const BUY_NUMBERS = numberFields({
         description: 'multiplier on base fee when reserving worst-case deliberate-buy gas for the entry-affordability gate',
     },
     // src/bot.ts deliberate buy. Slippage is a percentage (any positive value up to 100 had a
-    // meaning); the default is the configured buy slippage CONFIG.slippagePercent, 5.
+    // meaning); the default is the routine buy slippage, ROUTINE_SLIPPAGE_PERCENT (5; the legacy CONFIG.slippagePercent).
     DELIBERATE_BUY_SLIPPAGE_PCT: {
         default: 5,
         min: 0,
@@ -37,7 +37,7 @@ export const BUY_NUMBERS = numberFields({
         integer: false,
         allowZero: false,
         unit: 'percent',
-        description: 'slippage (%) for the deliberate PUBLIC buy; reuses the configured buy slippage CONFIG.slippagePercent',
+        description: 'slippage (%) for the deliberate PUBLIC buy; the default is the routine buy slippage (5%)',
     },
     // At least one private attempt; 10 is far more than one deliberate buy's window can use.
     DELIBERATE_BUY_PRIVATE_ATTEMPTS: {

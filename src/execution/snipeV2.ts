@@ -1,5 +1,5 @@
 import { ethers, Contract } from 'ethers';
-import { CONFIG } from '../config/legacy.ts';
+import { ROUTINE_SLIPPAGE_PERCENT } from '../config/envNumber.ts';
 import {
     isLiquidityLockedForChain,
     simulateSwapForChain,
@@ -275,7 +275,7 @@ async function snipeNewPair(
     let minOut: bigint;
     try {
         const amountsOut = await dexRouter.getAmountsOut(amountIn, path);
-        minOut = floorFromQuote(amountsOut[1], pctToBps(CONFIG.slippagePercent));
+        minOut = floorFromQuote(amountsOut[1], pctToBps(ROUTINE_SLIPPAGE_PERCENT));
     } catch (err) {
         await skipBuyNoFloor(ctx, targetToken, 'v2', err);
         return;

@@ -2,7 +2,7 @@
 // Unit tests for exit engine pure functions (TEST-04 partial).
 // All .todo stubs from Phase 7 replaced with real test implementations.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import { createMockExitState, createMockTiers, priceSequences, createMockExitStateRow } from '../fixtures/exitEngine.fixtures.ts';
 
 // ---- Mock dependencies that exitEngine.ts imports at top level ----
@@ -51,20 +51,20 @@ vi.mock('../../src/infra/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../src/config/legacy.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '2x:50,5x:25',
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-    },
-}));
+// Plan 27-17 (OD-63): the partial-sell targets the legacy CONFIG mock gave ('2x:50,5x:25') are the env the
+// exit config reads when it loads, set before any import and restored after the file.
+const savedPartialSellTargets = vi.hoisted(() => {
+    const saved = process.env.PARTIAL_SELL_TARGETS;
+    process.env.PARTIAL_SELL_TARGETS = '2x:50,5x:25';
+    return saved;
+});
+afterAll(() => {
+    if (savedPartialSellTargets === undefined) delete process.env.PARTIAL_SELL_TARGETS;
+    else process.env.PARTIAL_SELL_TARGETS = savedPartialSellTargets;
+});
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).

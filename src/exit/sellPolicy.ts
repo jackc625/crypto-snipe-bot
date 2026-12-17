@@ -1,5 +1,4 @@
-import { CONFIG } from '../config/legacy.ts';
-import { readEnvNumber } from '../config/envNumber.ts';
+import { ROUTINE_SLIPPAGE_PERCENT, readEnvNumber } from '../config/envNumber.ts';
 import type { NonceLockErrorCode, NonceLockOptions, NonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 
 // ---------------------------------------------------------------------------
@@ -100,11 +99,11 @@ export function emergencySlippagePct(): number {
  */
 export function fallbackSlippagePct(reason: FullSellReason): number {
     // IN-02 (21.2-13): simplified from the opaque
-    // `parsePositiveNumberEnv(undefined, CONFIG.slippagePercent || 5)` — with a
+    // `parsePositiveNumberEnv(undefined, slippagePercent || 5)` — with a
     // `undefined` raw that parse ALWAYS returned the fallback, so it read as if it
     // parsed an env var when it did not. This is just the configured exit slippage
-    // (defaulting to 5%) written plainly.
-    const routine = CONFIG.slippagePercent || 5;
+    // (defaulting to 5%) written plainly. Plan 27-17: the constant 5 (ROUTINE_SLIPPAGE_PERCENT).
+    const routine = ROUTINE_SLIPPAGE_PERCENT;
     // Plan 24-18 Task 6 (D-48): Emergency Sell All's public fallback uses the anti-rug setting too. Plan 24-27
     // (AUD-EXIT-045): as set, the same percent as its private floor, without the anti-rug 10% minimum.
     if (reason === 'operator-emergency') return emergencySlippagePct();

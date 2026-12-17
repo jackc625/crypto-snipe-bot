@@ -59,7 +59,7 @@ export interface EnvRuleKey {
  *   choice             one of `allowed`, compared exactly, lowercased, or trimmed and lowercased, as the reader compares.
  * A text setting with no format is free text: any non-blank value is used as it is.
  */
-export type EnvTextFormat = 'httpUrl' | 'wsUrl' | 'privateKey' | 'address' | 'addressList' | 'chainList' | 'positiveInteger' | 'partialSellTargets' | 'choice';
+type EnvTextFormat = 'httpUrl' | 'wsUrl' | 'privateKey' | 'address' | 'addressList' | 'chainList' | 'positiveInteger' | 'partialSellTargets' | 'choice';
 
 /**
  * Plan 27-15 (D-05): a setting read as text (a secret, a URL, a list, a flag or a choice), as the
@@ -110,6 +110,13 @@ export type ChainPrefix = (typeof CHAIN_PREFIXES)[number];
 export function isSecretSettingName(name: string): boolean {
     return /(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE|SESSION|HASH|AUTH|MNEMONIC)(?:_|$)/.test(name) || /_URL$/.test(name);
 }
+
+/**
+ * Plan 27-17 (AC-28, OD-63): the routine buy and exit slippage percent. It was the legacy CONFIG's
+ * slippagePercent, a constant 5 and not a setting (no env key reads it); the readers that used it
+ * (the V2 and V3 buys' minimum out, the routine sell floor and the routine public fallback) read it here.
+ */
+export const ROUTINE_SLIPPAGE_PERCENT = 5;
 
 // ---------------------------------------------------------------------------
 // Partial-sell targets (moved here from src/exit/config.ts in plan 27-17, so the schema checks the

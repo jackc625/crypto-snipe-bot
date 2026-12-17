@@ -74,7 +74,9 @@ vi.mock('../../../src/infra/db/index.ts', () => ({
 vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
-vi.mock('../../../src/config/legacy.ts', () => ({ CONFIG: { slippagePercent: 5 } }));
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
 vi.mock('../../../src/submission/receiptDecoder.ts', () => ({ decodeReceipt: vi.fn() }));
 vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));

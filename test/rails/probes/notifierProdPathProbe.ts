@@ -57,7 +57,8 @@ async function run(): Promise<void> {
     // test/rails/probes/ is three levels below the repo root.
     await load('../../../src/config/load.ts', () => import('../../../src/config/load.ts'));
     const loaderLoadedEnv = loaded();
-    await load('../../../src/config/legacy.ts', () => import('../../../src/config/legacy.ts'));
+    // Plan 27-17 (OD-63): the settings validation module, the config module the boot loads (the legacy CONFIG module is gone).
+    await load('../../../src/config/requiredEnv.ts', () => import('../../../src/config/requiredEnv.ts'));
     const configLoadedEnv = loaded();
     const notifier = (await load('../../../src/infra/notifier.ts', () => import('../../../src/infra/notifier.ts'))) as {
         sendTelegramAlert(m: string): Promise<void>;

@@ -109,8 +109,9 @@ const SELL_GAS_LIMIT = 300_000n;
 //   'sell' / 'antirug-sell' → MEV_SELL_MAX_PRIORITY_FEE_GWEI (default 25)
 // The default (no leg) is 'buy' (plan 24-12, AUD-TX-010: the strategies pass each send's leg).
 async function loadReconcileConfig(leg?: 'buy' | 'sell' | 'antirug-sell') {
-    const { CONFIG } = await import('../../../src/config/legacy.ts');
-    expect(CONFIG).toBeDefined(); // config imported cleanly (var registered, no exit)
+    // Plan 27-17 (OD-63): the boot's settings validation (the legacy CONFIG module is gone).
+    const { validateEnvVars } = await import('../../../src/config/requiredEnv.ts');
+    expect(validateEnvVars).toBeDefined(); // config imported cleanly (var registered, no exit)
     expect(mockExit).not.toHaveBeenCalled();
     const { buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
     const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain.ts');

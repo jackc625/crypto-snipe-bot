@@ -35,13 +35,9 @@ describe('WebSocket provider cache lifecycle', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config/legacy.ts', () => ({
-            CONFIG: {
-                network: 'mainnet',
-                rpc: { mainnet: 'https://eth-rpc.example.com' },
-                walletPrivateKey: '0x' + '1'.repeat(64),
-            },
-        }));
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+        // validation from running; the validation module is mocked instead, so that still holds.
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
         vi.doMock('ethers', async () => {
             const actual = await vi.importActual<typeof import('ethers')>('ethers');
             return {

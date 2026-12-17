@@ -8,6 +8,29 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // Describe 1: Sell lock mutex
 // ---------------------------------------------------------------------------
 
+/** Plan 27-17 (OD-63): the exit settings this suite's legacy CONFIG mock gave, as the env the exit config reads. */
+const EXIT_SUITE_ENV: Readonly<Record<string, string>> = {
+    TRAILING_STOP_PCT: '10',
+    TRAILING_MIN_PCT: '3',
+    TRAILING_MAX_PCT: '25',
+    STOP_LOSS_PCT: '30',
+    PARTIAL_SELL_TARGETS: '',
+};
+const savedExitEnv = new Map<string, string | undefined>();
+function setExitSuiteEnv(): void {
+    for (const [k, v] of Object.entries(EXIT_SUITE_ENV)) {
+        if (!savedExitEnv.has(k)) savedExitEnv.set(k, process.env[k]);
+        process.env[k] = v;
+    }
+}
+afterEach(() => {
+    for (const [k, v] of savedExitEnv) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+    }
+    savedExitEnv.clear();
+});
+
 describe('Sell lock mutex (exitManager)', () => {
     beforeEach(() => {
         vi.resetModules();
@@ -201,20 +224,16 @@ describe('Exit trigger correctness', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config/legacy.ts', () => ({
-            CONFIG: {
-                trailingStopPct: 10,
-                trailingMinPct: 3,
-                trailingMaxPct: 25,
-                stopLossPercent: 30,
-                partialSellTargets: '',
-                exitPollIntervalMs: 5000,
-                urgencyWindowMs: 1800000,
-                volatilityBaselineCV: 0.05,
-                volatilityMaxSamples: 20,
-                volatilityMinSamples: 5,
-            },
-        }));
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. The exit settings its mock gave (trailing
+        // 10/3/25, stop loss 30) are set as the env the exit config reads when it loads (restored after each
+        // test), its volatility figures (0.05/20/5) on the loaded exitConfig, and the boot's settings validation
+        // is mocked, as that mock kept it from running.
+        setExitSuiteEnv();
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
+        vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
+            const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
+        });
         vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
@@ -455,20 +474,16 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config/legacy.ts', () => ({
-            CONFIG: {
-                trailingStopPct: 10,
-                trailingMinPct: 3,
-                trailingMaxPct: 25,
-                stopLossPercent: 30,
-                partialSellTargets: '',
-                exitPollIntervalMs: 5000,
-                urgencyWindowMs: 1800000,
-                volatilityBaselineCV: 0.05,
-                volatilityMaxSamples: 20,
-                volatilityMinSamples: 5,
-            },
-        }));
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. The exit settings its mock gave (trailing
+        // 10/3/25, stop loss 30) are set as the env the exit config reads when it loads (restored after each
+        // test), its volatility figures (0.05/20/5) on the loaded exitConfig, and the boot's settings validation
+        // is mocked, as that mock kept it from running.
+        setExitSuiteEnv();
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
+        vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
+            const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
+        });
         vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
@@ -563,20 +578,16 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config/legacy.ts', () => ({
-            CONFIG: {
-                trailingStopPct: 10,
-                trailingMinPct: 3,
-                trailingMaxPct: 25,
-                stopLossPercent: 30,
-                partialSellTargets: '',
-                exitPollIntervalMs: 5000,
-                urgencyWindowMs: 1800000,
-                volatilityBaselineCV: 0.05,
-                volatilityMaxSamples: 20,
-                volatilityMinSamples: 5,
-            },
-        }));
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. The exit settings its mock gave (trailing
+        // 10/3/25, stop loss 30) are set as the env the exit config reads when it loads (restored after each
+        // test), its volatility figures (0.05/20/5) on the loaded exitConfig, and the boot's settings validation
+        // is mocked, as that mock kept it from running.
+        setExitSuiteEnv();
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
+        vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
+            const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
+        });
         vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
@@ -675,20 +686,16 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config/legacy.ts', () => ({
-            CONFIG: {
-                trailingStopPct: 10,
-                trailingMinPct: 3,
-                trailingMaxPct: 25,
-                stopLossPercent: 30,
-                partialSellTargets: '',
-                exitPollIntervalMs: 5000,
-                urgencyWindowMs: 1800000,
-                volatilityBaselineCV: 0.05,
-                volatilityMaxSamples: 20,
-                volatilityMinSamples: 5,
-            },
-        }));
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. The exit settings its mock gave (trailing
+        // 10/3/25, stop loss 30) are set as the env the exit config reads when it loads (restored after each
+        // test), its volatility figures (0.05/20/5) on the loaded exitConfig, and the boot's settings validation
+        // is mocked, as that mock kept it from running.
+        setExitSuiteEnv();
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
+        vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
+            const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
+        });
         vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));

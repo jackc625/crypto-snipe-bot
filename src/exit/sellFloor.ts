@@ -1,6 +1,5 @@
 import { Contract } from 'ethers';
-import { CONFIG } from '../config/legacy.ts';
-import { readEnvNumber } from '../config/envNumber.ts';
+import { ROUTINE_SLIPPAGE_PERCENT, readEnvNumber } from '../config/envNumber.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ROUTER_ABI, V3_QUOTER_V2_ABI } from '../infra/abis.ts';
@@ -95,9 +94,9 @@ export async function sellQuoteForFloor(ctx: ChainContext, position: SellQuotePo
     }
 }
 
-/** The routine exit slippage percent (today's value, src/config.ts slippagePercent, 5 when unset). */
+/** The routine exit slippage percent: 5 (ROUTINE_SLIPPAGE_PERCENT, the legacy CONFIG.slippagePercent; plan 27-17). */
 function routineExitSlippagePct(): number {
-    return CONFIG.slippagePercent || 5;
+    return ROUTINE_SLIPPAGE_PERCENT;
 }
 
 export type RoutineFloor = { ok: true; quote: bigint; floor: bigint; slippageBps: number } | { ok: false; cause: string };

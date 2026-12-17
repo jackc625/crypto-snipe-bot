@@ -207,21 +207,9 @@ vi.mock('../../../src/detection/telegramListener.ts', () => ({ startTelegramList
 vi.mock('../../../src/ops/preflight/index.ts', () => ({ preflight: vi.fn(), checkWalletBalance: vi.fn(), checkEntryExitAffordability: vi.fn() }));
 // Plan 27-12 (D-29): the execution-side affordability gate imports the check from its own module, so it is stubbed there too.
 vi.mock('../../../src/risk/affordability.ts', () => ({ checkEntryExitAffordability: vi.fn() }));
-vi.mock('../../../src/config/legacy.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '',
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-        slippagePercent: 5,
-    },
-}));
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 // Mock the ethers Contract so balanceOf is controllable (the balance-truth guard).
 vi.mock('ethers', async () => {

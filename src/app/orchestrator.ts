@@ -1,5 +1,6 @@
 import 'ethers';
-import '../config/legacy.ts';
+// Phase 27 plan 27-17 (OD-63): the boot's settings validation, first, as the legacy CONFIG module ran it.
+import '../config/requiredEnv.ts';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
 import { sendTelegramAlert } from '../infra/notifier.ts';

@@ -72,15 +72,6 @@
     },
     "empty": {
       "changes": {
-        "config": {
-          "value": {
-            "CONFIG": {
-              "rpc": {
-                "bsc": "https://bsc-dataseed.binance.org/"
-              }
-            }
-          }
-        },
         "registry": {
           "code": 1,
           "kind": "exit",
@@ -134,15 +125,6 @@
     },
     "unset": {
       "changes": {
-        "config": {
-          "value": {
-            "CONFIG": {
-              "rpc": {
-                "bsc": "https://bsc-dataseed.binance.org/"
-              }
-            }
-          }
-        },
         "registry": {
           "code": 1,
           "kind": "exit",

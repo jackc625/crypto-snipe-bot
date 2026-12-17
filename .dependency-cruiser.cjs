@@ -187,7 +187,6 @@ const FRAGMENTS = {
     ],
     'nonce-authority': ['src/infra/concurrency/nonceAuthority.ts', ['src/infra/concurrency/nonceLockTypes.ts', 'src/infra/concurrency/nonceLockQueue.ts']],
     'db-schema': ['src/infra/db/dbSchema.ts', ['src/infra/db/legacyDataUpgrade.ts']],
-    'config-legacy': ['src/config/legacy.ts', ['src/config/requiredEnv.ts']],
     bloxroute: ['src/submission/mev/bloxroute.ts', ['src/submission/mev/bloxrouteCancel.ts']],
     flashbots: ['src/submission/mev/flashbots.ts', ['src/submission/mev/flashbotsBundle.ts']],
     'bytecode-scan': ['src/safety/honeypot/bytecodeScan.ts', ['src/safety/honeypot/proxyProof.ts']],

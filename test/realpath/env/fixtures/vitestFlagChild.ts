@@ -52,7 +52,8 @@ void (async (): Promise<void> => {
     const added = Object.keys(process.env)
         .filter((k) => !before.has(k))
         .sort();
-    await import('../../../../src/config/legacy.ts');
+    // Plan 27-17 (OD-63): the config module the boot loads is the settings validation (the legacy CONFIG module is gone).
+    await import('../../../../src/config/requiredEnv.ts');
     process.stdout.write(`loaded-keys: ${added.join(',')}\n`);
     process.stdout.write(`${JSON.stringify({ dotenvLoaded: process.env[FAKE_ENV_KEY] === FAKE_ENV_VALUE })}\n`);
 })().catch((e: unknown) => {

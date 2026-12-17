@@ -12,7 +12,12 @@ import { invalidSettings, missingRequiredSettings, settingsEnv } from './envNumb
 // only; a refusal is one fatal line listing every problem in the builders' words (D-06), then exit 1,
 // as the presence check does. The process environment goes to the schema as it is (settingsEnv).
 
-function validateEnvVars(): void {
+/**
+ * The boot's settings validation: the presence check, then the whole config schema. Runs once when this
+ * module loads (the orchestrator and the provider module import it); exported for its tests and for the
+ * env snapshot, which finds the module by this name.
+ */
+export function validateEnvVars(): void {
     const missing = missingRequiredSettings();
     if (missing.length > 0) {
         logger.fatal({ missing }, 'Missing required environment variables');

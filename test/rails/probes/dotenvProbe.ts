@@ -29,7 +29,8 @@ const core = createRequire(import.meta.filename)('../core.cjs') as {
 // test/rails/probes/ is three levels below the repo root.
 const TARGETS: Record<string, () => Promise<unknown>> = {
     loader: () => import('../../../src/config/load.ts'),
-    config: () => import('../../../src/config/legacy.ts'),
+    // Plan 27-17 (OD-63): the config module the boot loads first is the settings validation (the legacy CONFIG module is gone).
+    config: () => import('../../../src/config/requiredEnv.ts'),
     notifier: () => import('../../../src/infra/notifier.ts'),
 };
 

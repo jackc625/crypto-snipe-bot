@@ -20,7 +20,7 @@
 // resolves within the cycle). If the partial were still awaited inline, durationMs
 // would be huge and overruns:true (the RED). Decoupled, the cycle stays fast.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
 
 const upsertExitStateRun = vi.fn();
 const getExitStateGet = vi.fn();
@@ -73,21 +73,20 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 }));
 
 // Config WITH a partial tier so the poll tick triggers a partial sell (2x:50%).
-vi.mock('../../../src/config/legacy.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '2x:50', // sell 50% at 2x
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-        slippagePercent: 5,
-    },
-}));
+// Plan 27-17 (OD-63): the partial-sell targets the legacy CONFIG mock gave ('2x:50', sell 50% at 2x) are
+// the env the exit config reads when it loads, set before any import and restored after the file.
+const savedPartialSellTargets = vi.hoisted(() => {
+    const saved = process.env.PARTIAL_SELL_TARGETS;
+    process.env.PARTIAL_SELL_TARGETS = '2x:50';
+    return saved;
+});
+afterAll(() => {
+    if (savedPartialSellTargets === undefined) delete process.env.PARTIAL_SELL_TARGETS;
+    else process.env.PARTIAL_SELL_TARGETS = savedPartialSellTargets;
+});
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).

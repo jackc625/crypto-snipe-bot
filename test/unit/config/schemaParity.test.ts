@@ -183,7 +183,8 @@ describe('the tracer key RPC_TIMEOUT_MS through the schema (27-15 Task 1)', () =
 describe('every ENV_NUMBER_SPECS key on the schema, with today’s spec and today’s parse (27-15 Task 2, NAC-7)', () => {
     it('ENV_NUMBER_SPECS holds today’s keys, in today’s order, each with today’s spec values', () => {
         expect(Object.keys(ENV_NUMBER_SPECS)).toEqual(TODAY.envNumberSpecs.map((e) => e.key));
-        for (const { key, spec } of TODAY.envNumberSpecs) expect(ENV_NUMBER_SPECS[key], key).toEqual(spec);
+        // Plan 27-17 (OD-63): one description no longer names the removed legacy CONFIG; every other spec value as today.
+        for (const { key, spec } of TODAY.envNumberSpecs) expect(ENV_NUMBER_SPECS[key], key).toEqual({ ...spec, ...(OD63_DESCRIPTION_CHANGES[key] ?? {}) });
     });
 
     it.each(TODAY.envNumberSpecs.map((e) => [e.key, e.spec] as const))(
@@ -291,6 +292,10 @@ const REQUIRED_PRESENT: NodeJS.ProcessEnv = {
     DASHBOARD_API_KEY: 'fixture-dashboard-key-0123456789',
     // The three Telegram listener keys above make TELEGRAM_ALLOW_MODE required (a case's own value wins).
     TELEGRAM_ALLOW_MODE: 'either',
+};
+/** Plan 27-17 (OD-63): the numeric spec descriptions that named the removed legacy CONFIG (description only; NAC-7: no default or range). */
+const OD63_DESCRIPTION_CHANGES: Readonly<Record<string, { description: string }>> = {
+    DELIBERATE_BUY_SLIPPAGE_PCT: { description: 'slippage (%) for the deliberate PUBLIC buy; the default is the routine buy slippage (5%)' },
 };
 const afterOd63 = <T extends { name: string; required: boolean; description: string }>(e: T): T => ({ ...e, ...(OD63_TEXT_CHANGES[e.name] ?? {}) });
 

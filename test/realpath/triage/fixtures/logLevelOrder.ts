@@ -47,7 +47,8 @@ async function main(): Promise<void> {
         setupError(`import of src/utils/logger failed: ${String((err as Error)?.message ?? err)}`);
     }
     try {
-        await import('../../../../src/config/legacy.ts');
+        // Plan 27-17 (OD-63): the settings validation, the config module the boot loads (the legacy CONFIG module is gone).
+        await import('../../../../src/config/requiredEnv.ts');
     } catch (err) {
         setupError(`import of src/config failed: ${String((err as Error)?.message ?? err)}`);
     }

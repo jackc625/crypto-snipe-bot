@@ -461,7 +461,8 @@ describe('Phase 19 plan 19-02 Task 2 — config.ts + .env.example', () => {
         vi.resetModules();
         const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
         try {
-            await import('../../../src/config/legacy.ts');
+            // Plan 27-17 (OD-63): the boot's settings validation (the legacy CONFIG module that loaded it is gone).
+            await import('../../../src/config/requiredEnv.ts');
             const { logger } = await import('../../../src/infra/logger.ts');
             const fatal = vi.mocked(logger.fatal);
             const missing = fatal.mock.calls

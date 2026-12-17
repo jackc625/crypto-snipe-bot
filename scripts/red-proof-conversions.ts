@@ -434,7 +434,8 @@ const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): Mutan
 const CLI_ENTRY_MUTANTS: MutantRow[] = [
     ...(
         [
-            ['config', '../config/legacy'],
+            // Plan 27-17 (OD-63): the config module the boot loads is the settings validation (the legacy CONFIG module is gone).
+            ['config', '../config/requiredEnv'],
             ['db', '../infra/db/index'],
             ['bot', './orchestrator'],
         ] as const
@@ -487,7 +488,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     entryRow({
         name: 'floor-imports-config',
         file: NODE_FLOOR_FILE,
-        edits: [{ find: "import fs from 'fs';", replace: "import fs from 'fs';\nimport '../config/legacy.ts';" }],
+        edits: [{ find: "import fs from 'fs';", replace: "import fs from 'fs';\nimport '../config/requiredEnv.ts';" }],
         reach: 'child',
         expected: [ENTRY_TEST_6],
         messageIncludes: 'to deeply equal [',
@@ -832,7 +833,7 @@ const dotenvRow = (name: string, file: string): MutantRow => ({
     messageIncludes: `${file} env-read-blocked: expected 1 to be +0`,
 });
 const DOTENV_GATE_MUTANTS: MutantRow[] = [
-    dotenvRow('dotenv-unguarded-config', 'src/config/legacy.ts'),
+    dotenvRow('dotenv-unguarded-config', 'src/config/requiredEnv.ts'),
     dotenvRow('dotenv-unguarded-notifier', 'src/infra/notifier.ts'),
     dotenvRow('dotenv-unguarded-pause', 'scripts/pause.ts'),
     dotenvRow('dotenv-unguarded-resume', 'scripts/resume.ts'),

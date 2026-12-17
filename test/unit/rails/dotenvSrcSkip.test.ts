@@ -114,7 +114,8 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
     it('in src/, only the env loader names dotenv; the config module and the notifier do not (plan 25-15)', () => {
         const mods = loadRepoModules(['src']);
         const loader = moduleExporting(mods, 'loadEnvOnce');
-        const config = moduleExporting(mods, 'CONFIG');
+        // Plan 27-17 (OD-63): the config module the boot loads is the settings validation (the legacy CONFIG module is gone).
+        const config = moduleExporting(mods, 'validateEnvVars');
         const notifier = moduleExporting(mods, 'sendTelegramAlert');
         const namesDotenv = (specs: string[]): boolean => specs.some((s) => s === 'dotenv' || s.startsWith('dotenv/'));
         expect([...mods.values()].filter((m) => namesDotenv(m.specifiers)).map((m) => m.file)).toEqual([loader.file]);

@@ -5,6 +5,13 @@
 // buildChainRegistry) and the risk gate (exports canSnipe; Amendment A-1, the five risk limits that
 // Phase 24's CAP-06 changes). src/ is not changed.
 //
+// Phase 27 plan 27-17 (OD-63, AC-28, AC-32): the legacy CONFIG module is gone. The config module is now
+// the boot's settings validation (exports validateEnvVars: the presence check, then the whole config
+// schema), which records no value of its own ({}); a key that only the legacy CONFIG read (NETWORK,
+// STOP_LOSS_PCT, TRAILING_STOP_PCT, TRAILING_MIN_PCT, TRAILING_MAX_PCT, PARTIAL_SELL_TARGETS) is read by
+// none of the three modules any more and so left the list with its file. The schema's own parse reads
+// every key through zod, outside the three modules, so it adds none.
+//
 // The modules are found by the symbols they export in a directory walk of src/
 // (test/helpers/sourceGraph.ts), never by a file name (the AC-37 gate, test/unit/sourceTextGate.test.ts).
 //
@@ -164,7 +171,7 @@ const comparable = (p: string): string => {
 function discover(): Discovered {
     const mods = loadRepoModules(['src']);
     const found: Record<ModuleLabel, ReturnType<typeof moduleGroupExporting>> = {
-        config: moduleGroupExporting(mods, 'CONFIG'),
+        config: moduleGroupExporting(mods, 'validateEnvVars'),
         registry: moduleGroupExporting(mods, 'buildChainRegistry'),
         risk: moduleGroupExporting(mods, 'canSnipe'),
     };
@@ -432,8 +439,8 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         recorder = installRecorder(found.byPath, found.parserPaths);
         const raised = new Map<unknown, ModuleLabel>();
         const config = await evaluateModule('config', raised, async () => {
-            const m = await import('../../../src/config/legacy.ts');
-            return { CONFIG: m.CONFIG };
+            await import('../../../src/config/requiredEnv.ts');
+            return {};
         });
         const registry = await evaluateModule('registry', raised, async () => {
             const m = await import('../../../src/chain/index.ts');

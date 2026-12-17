@@ -40,9 +40,12 @@
 // counted as reconnected, so the failure alerts could never fire. ctx.wsProvider is now a getter
 // for the owner's current provider (src/chainRegistry.ts createChainContext).
 import { ethers, FetchRequest, JsonRpcProvider, Network, WebSocketProvider, Wallet } from 'ethers';
-import { CONFIG } from '../../config/legacy.ts';
+// Phase 27 plan 27-17 (AC-28, OD-63): the boot's settings validation runs when this module loads, as
+// it did through the legacy CONFIG module this import replaces (every module that reached that module
+// reaches this one or the orchestrator, which imports it too).
+import '../../config/requiredEnv.ts';
 import { boundedGetUrl } from '../boundedRequest.ts';
-import { readEnvNumber } from '../../config/envNumber.ts';
+import { readEnvNumber, readEnvText, readTextAssumedSet, resolveEthRpcUrl } from '../../config/envNumber.ts';
 import { ChainWsOwner } from './wsOwner.ts';
 export { wsReconnectDelayMs, ChainWsOwner } from './wsOwner.ts';
 export type { WsLifecycleEvent, WsSubscriber } from './wsOwner.ts';
@@ -64,8 +67,24 @@ export function getWsOwner(network: string, wsUrl: string, chainId?: number): Ch
 }
 
 /**
- * Chain IDs of the keys of the legacy single-chain `rpc` table in src/config.ts, which
- * CONFIG.network is validated against at load. A legacy no-argument getProvider() call has no chain
+ * Phase 27 plan 27-17 (AC-28, OD-63): the legacy CONFIG's provider fields, read through the config
+ * readers when this module loads (the legacy CONFIG read them when it loaded, as this module's
+ * import): the legacy network key (NETWORK, default sepolia, lowercased; the boot's schema validation
+ * refuses any other than sepolia, mainnet and bsc, the check the legacy module made), its RPC URL table
+ * (eth through the one resolver, ETH_RPC_URL or its alias ALCHEMY_URL) and the wallet key (an earlier
+ * check, the boot's presence check, required it).
+ */
+const legacyNetwork = (readEnvText('NETWORK') || 'sepolia').toLowerCase();
+const legacyRpc: Readonly<Record<string, string | undefined>> = {
+    sepolia: resolveEthRpcUrl(),
+    mainnet: resolveEthRpcUrl(),
+    bsc: readEnvText('BSC_RPC_URL') || 'https://bsc-dataseed.binance.org/',
+};
+const walletPrivateKey = readTextAssumedSet('PRIVATE_KEY');
+
+/**
+ * Chain IDs of the keys of the legacy single-chain `rpc` table (legacyRpc above), which the legacy
+ * network key is validated against at boot. A legacy no-argument getProvider() call has no chain
  * registry entry, so its chain ID comes from here; a key missing from this map throws naming it. No
  * production caller uses the legacy form any more (pair discovery and the old token-safety helpers
  * were deleted in 25-14; bot.ts, chainRegistry.ts and scripts/preflight.ts pass all three
@@ -90,13 +109,13 @@ export function buildHttpProvider(url: string, chainId: number): JsonRpcProvider
  * Get or create a cached HTTP JsonRpcProvider for the given network.
  * When called with an explicit rpcUrl (multi-chain path), uses that URL directly.
  * When called without rpcUrl (the legacy path; no production caller since 25-14), falls back to
- * CONFIG.rpc lookup.
+ * the legacy RPC table (legacyRpc).
  * `chainId` is the chain registry entry's chain ID; without it (the legacy no-argument callers) the
  * chain ID of a legacy network key is used, and any other key throws, so no provider is ever built
  * without a static network. A cached provider is returned only for the chain ID it was built with.
  */
 export function getProvider(network?: string, rpcUrl?: string, chainId?: number): JsonRpcProvider {
-    const key = network || CONFIG.network;
+    const key = network || legacyNetwork;
     let provider = httpProviders.get(key);
     if (provider) {
         const builtWith = httpChainIds.get(key);
@@ -105,7 +124,7 @@ export function getProvider(network?: string, rpcUrl?: string, chainId?: number)
         }
         return provider;
     }
-    const url = rpcUrl || CONFIG.rpc[key as keyof typeof CONFIG.rpc];
+    const url = rpcUrl || (Object.prototype.hasOwnProperty.call(legacyRpc, key) ? legacyRpc[key] : undefined);
     if (!url) {
         throw new Error(`No RPC URL configured for network: ${key}`);
     }
@@ -137,5 +156,5 @@ export function getWsProvider(network: string, wsUrl: string | null, chainId?: n
  * When called with rpcUrl (multi-chain path), passes it through to getProvider, with the chain ID.
  */
 export function getWallet(network?: string, rpcUrl?: string, chainId?: number): Wallet {
-    return new ethers.Wallet(CONFIG.walletPrivateKey, getProvider(network, rpcUrl, chainId));
+    return new ethers.Wallet(walletPrivateKey, getProvider(network, rpcUrl, chainId));
 }
