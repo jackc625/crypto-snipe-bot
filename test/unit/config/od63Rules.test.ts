@@ -307,3 +307,20 @@ describe('AC-29: every setting is validated against its schema entry (OD-63, AUD
         expect(problems).toEqual([]);
     });
 });
+
+// ---------------------------------------------------------------------------------------------
+// F-27-17-01 (recorded in 27-17-SUMMARY.md, not fixed here): ENABLED_CHAINS whitespace-only
+// ---------------------------------------------------------------------------------------------
+
+describe('F-27-17-01: a whitespace-only ENABLED_CHAINS is no chain to the registry, the default eth to the schema (recorded, not fixed)', () => {
+    // D-19 / AC-29 say whitespace-only means the default (eth). The chain registry's parse, which
+    // enabledChainNames shares, takes `'   ' || 'eth'` as '   ' and so enables no chain. Changing it
+    // would turn eth trading on for a setup that trades nothing today, which is neither a refusal
+    // nor the RPC alias rule (NAC-7), so 27-17 records it. This case proves today's behavior and
+    // fails once the registry's parse follows D-19.
+    it('the registry parse gives no chain; the schema field reads the default', () => {
+        expect(config.enabledChainNames({ ENABLED_CHAINS: '   ' })).toEqual([]);
+        expect(config.enabledChainNames({ ENABLED_CHAINS: '' })).toEqual(['eth']);
+        expect(settingField('ENABLED_CHAINS')!.safeParse('   ')).toEqual({ success: true, data: undefined });
+    });
+});
