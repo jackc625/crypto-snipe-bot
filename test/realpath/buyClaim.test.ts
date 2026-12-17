@@ -177,7 +177,7 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
         const from = recordedLogs().length;
         // The graph's own module instance (the graph loaded src/telegramListener, which imports it).
-        const { handleAlphaDropForChain } = await import('../../src/alphaDrop.ts');
+        const { handleAlphaDropForChain } = await import('../../src/detection/alphaDrop.ts');
         // The real bot's handlers on the graph, as src/bot.ts passes them to the listener (plan 25-18).
         const drop = handleAlphaDropForChain(sc.ctx, sc.token, botAlphaDropHandlers(sc.graph));
         const settled = settledFlag(drop);

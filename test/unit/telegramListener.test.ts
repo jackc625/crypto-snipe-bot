@@ -30,7 +30,7 @@ vi.mock('telegram/events/index.js', () => ({
 }));
 
 // Mock alphaDrop
-vi.mock('../../src/alphaDrop.ts', () => ({
+vi.mock('../../src/detection/alphaDrop.ts', () => ({
     handleAlphaDropForChain: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -49,7 +49,7 @@ vi.mock('../../src/infra/logger.ts', () => ({
 
 // Import after mocks are set up (no resetModules needed since env vars are read at call time)
 import { startTelegramListener } from '../../src/telegramListener.ts';
-import { handleAlphaDropForChain, type AlphaDropHandlers } from '../../src/alphaDrop.ts';
+import { handleAlphaDropForChain, type AlphaDropHandlers } from '../../src/detection/alphaDrop.ts';
 
 // Plan 25-18 (CLEAN-03): the bot's alpha-drop handlers are a required listener option. alphaDrop is
 // mocked here, so these fakes are never called; the routing test checks the listener hands this

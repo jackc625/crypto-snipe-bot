@@ -164,7 +164,7 @@ describe('AC-61: preflight names every missing, invalid and stale setting (R10)'
                 f === 'src/infra/providers/index.ts' ||
                 f.startsWith('node_modules/telegram/') ||
                 f === 'src/telegramListener.ts' ||
-                f === 'src/alphaDrop.ts' ||
+                f === 'src/detection/alphaDrop.ts' ||
                 f === 'src/infra/logger.ts' ||
                 f === 'src/infra/notifier.ts' ||
                 f === 'src/ops/preflight/index.ts' ||
