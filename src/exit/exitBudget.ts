@@ -11,7 +11,7 @@
 // takeover body counts like any other: an expired budget leaves its grant unsettled (24-05 passes the nonce on).
 
 import type { ChainContext } from '../chain/index.ts';
-import { readEnvNumber } from '../config/envNumber.ts';
+import { readEnvNumber, settingsEnv } from '../config/envNumber.ts';
 import { bundleTargetBlocks } from '../submission/mev/flashbots.ts';
 import { buildReconcileConfig, reconcileInclusionBoundMs } from '../submission/mev/reconciliation.ts';
 import type { NonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
@@ -119,7 +119,7 @@ export function createExitBudget(ms: number): ExitBudget {
  */
 export function dashboardSellBudgetMs(ctx: ChainContext, attempts = 1): number {
     const rpc = readEnvNumber('RPC_TIMEOUT_MS');
-    const confirm = reconcileInclusionBoundMs(buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain).confirmWindowMs);
+    const confirm = reconcileInclusionBoundMs(buildReconcileConfig(settingsEnv(), ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain).confirmWindowMs);
     const attempt = bundleTargetBlocks() * ctx.chain.blockTimeMs + rpc + confirm;
     const missConfirmation = confirm + rpc;
     return attempts * attempt + missConfirmation + publicTxWaitMs();
@@ -142,7 +142,7 @@ export function dashboardSellBudgetMs(ctx: ChainContext, attempts = 1): number {
  */
 export function exitLadderBudgetMs(ctx: ChainContext, attempts: number): number {
     const rpc = readEnvNumber('RPC_TIMEOUT_MS');
-    const confirm = reconcileInclusionBoundMs(buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain).confirmWindowMs);
+    const confirm = reconcileInclusionBoundMs(buildReconcileConfig(settingsEnv(), ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain).confirmWindowMs);
     const attempt = bundleTargetBlocks() * ctx.chain.blockTimeMs + rpc + confirm;
     const takeover = confirm + attempt;
     const cancels = ctx.chain.mevStrategy === 'bloxroute' ? (attempts + 1) * 2 * publicTxWaitMs() : 0;

@@ -1,6 +1,6 @@
 import { Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
-import { readEnvNumber } from '../config/envNumber.ts';
+import { readEnvNumber, settingsEnv } from '../config/envNumber.ts';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
 import { unrefDelay } from '../infra/withTimeout.ts';
@@ -772,7 +772,7 @@ async function fullSellLocked(
             async (missed) => {
                 let recon: ReconcileOutcome | null = null;
                 if (missed.lastSignedHash && missed.lastNonce != null) {
-                    const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
+                    const rcfg = buildReconcileConfig(settingsEnv(), ctx.chain.gas.maxGasLimit, attempts, 'sell', ctx.chain);
                     // Plan 24-31 (AUD-EXIT-050, 24-REVIEW.md CR-22, D-625; replaces D-466): no second confirm window
                     // under the lock. The escalation already ran the window on this attempt. When the last attempt is
                     // a Flashbots bundle, wait only until the head is past its last target block (after it the bundle
