@@ -63,8 +63,8 @@ function failure(fn: () => unknown): Error & { code?: string } {
 // directory walk of src/ (test/helpers/sourceGraph.ts), and check what a real load does where a
 // load can show it: a railed child loads the module and test/integration/fixtures/
 // loadedModulesProbe.ts records which repo modules came with it. What only a start of the program
-// could show (the guard placement in the bot module and its direct-start block, and that the boot
-// files write no console output) stays a check of the parsed module, still found by symbol.
+// could show (which modules read import.meta.main or start the bot at load, and that the boot files
+// write no console output) stays a check of the parsed modules, still found by symbol (27-13, D-20).
 const PROBE = 'test/integration/fixtures/loadedModulesProbe.ts';
 
 interface LoadRecord {
@@ -279,40 +279,53 @@ describe('SAFE-04 boot entry', () => {
         CHILD_TEST_TIMEOUT_MS,
     );
 
-    // A direct start is the one thing this cannot run (it would start the program), so the bot
-    // module, found by the symbol it exports, is checked as parsed.
+    // Phase 27 plan 27-13 (D-20, STRUCT-04, NAC-6): the direct-entry guard is deleted, because the bot
+    // module is no longer a program and the boot entry is the only one. (5) was "src/bot.ts: the first
+    // statement is the direct-entry guard and import.meta.main refuses" and (6) was "directEntry.ts
+    // imports only fs and path; neither boot file calls console". Starting a program is the one thing
+    // this cannot run, so (5) checks every src module as parsed, each found by what it does.
     it(
-        '(5) src/bot.ts: the first statement is the direct-entry guard and import.meta.main refuses',
+        '(5) importing any module but the boot entry starts nothing: only the entry reads import.meta.main, and no module calls the start at load',
         () => {
             const mods = src();
-            const bot = moduleExporting(mods, 'startMultiChainBot');
-            const guard = moduleExporting(mods, 'refuseIfDirectEntry');
             const entry = moduleExporting(mods, 'runMain');
-            const sf = bot.sf;
+            const bot = moduleExporting(mods, 'startMultiChainBot');
 
-            // The first statement is a side-effect-only import of the guard module.
-            const first = sf.statements[0];
-            expect(ts.isImportDeclaration(first), first.getText(sf)).toBe(true);
-            const decl = first as ts.ImportDeclaration;
-            expect(decl.importClause, first.getText(sf)).toBeUndefined();
-            expect(resolveSpecifier(bot.file, (decl.moduleSpecifier as ts.StringLiteral).text), first.getText(sf)).toBe(guard.file);
+            // import.meta.main is true only for the file the process was started from. The boot entry
+            // is the only module that reads it, so starting any other module runs its module scope only.
+            const readers = [...mods.values()]
+                .filter((m) => {
+                    let reads = false;
+                    walk(m.sf, (n) => {
+                        if (ts.isPropertyAccessExpression(n) && n.name.text === 'main' && ts.isMetaProperty(n.expression) && n.expression.name.text === 'meta')
+                            reads = true;
+                    });
+                    return reads;
+                })
+                .map((m) => m.file);
+            expect(readers).toEqual([entry.file]);
 
-            // One import.meta.main block: it ends the process with 1, names the boot entry to use, and
-            // never starts the bot.
-            const blocks = sf.statements.filter((s): s is ts.IfStatement => ts.isIfStatement(s) && s.expression.getText(sf) === 'import.meta.main');
-            expect(blocks).toHaveLength(1);
-            const calls: string[] = [];
-            const strings: string[] = [];
-            walk(blocks[0].thenStatement, (n) => {
-                if (ts.isCallExpression(n)) calls.push(n.getText(sf));
-                if (ts.isStringLiteralLike(n)) strings.push(n.text);
-            });
-            expect(calls).toContain('process.exit(1)');
-            expect(calls.filter((c) => /\bstartMultiChainBot\s*\(/.test(c))).toEqual([]);
-            expect(
-                strings.some((s) => s.includes(entry.file)),
-                JSON.stringify(strings),
-            ).toBe(true);
+            // No module's own top level (outside its functions and classes) calls the bot's start or the
+            // boot entry's runMain, so an import alone never starts the bot. The entry's call is under
+            // its import.meta.main block, read above.
+            const startNames = new Set(['startMultiChainBot', 'runMain']);
+            const loadTimeStarts: string[] = [];
+            for (const m of mods.values()) {
+                if (m.file === entry.file) continue;
+                const visit = (n: ts.Node): void => {
+                    if (ts.isFunctionLike(n) || ts.isClassLike(n)) return;
+                    if (ts.isCallExpression(n)) {
+                        const callee = n.expression;
+                        const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : '';
+                        if (startNames.has(name)) loadTimeStarts.push(`${m.file}: ${n.getText(m.sf)}`);
+                    }
+                    ts.forEachChild(n, visit);
+                };
+                for (const s of m.sf.statements) visit(s);
+            }
+            expect(loadTimeStarts).toEqual([]);
+            // The bot's start is a function of the bot module, never of the entry: the entry only loads it.
+            expect(bot.file).not.toBe(entry.file);
         },
         // The walk builds one program over src/ once per file run (whichever of (4)-(6) runs first):
         // 0.5 to 0.6 s alone; an explicit limit because the unit default is 5 s.
@@ -320,22 +333,23 @@ describe('SAFE-04 boot entry', () => {
     );
 
     it(
-        '(6) directEntry.ts imports only fs and path; neither boot file calls console',
+        '(6) the Node floor, the boot entry first import, loads only Node built-ins; neither boot file calls console',
         () => {
             const mods = src();
-            const guard = moduleExporting(mods, 'refuseIfDirectEntry');
             const entry = moduleExporting(mods, 'runMain');
+            const nodeFloor = moduleExporting(mods, 'BOT_NODE_FLOOR');
 
-            // A real load of the guard brings in no other repo module ...
-            const run = loadedWith(guard.file);
+            // The floor runs before the env loader and the lock (test (4)), so it must not bring in
+            // anything stateful: a real load of it brings in no other repo module ...
+            const run = loadedWith(nodeFloor.file);
             expect(run.status, run.output).toBe(0);
-            expect(run.loaded.map((m) => m.file)).toEqual([guard.file]);
+            expect(run.loaded.map((m) => m.file)).toEqual([nodeFloor.file]);
             // ... and it names only Node built-ins, which a record of repo modules cannot show.
-            expect(guard.specifiers.filter((s) => !isBuiltin(s))).toEqual([]);
+            expect(nodeFloor.specifiers.filter((s) => !isBuiltin(s))).toEqual([]);
 
-            // Writing to the console would need the program to run its refusal path, so the two boot
+            // Writing to the console would need the program to run its refusal paths, so the two boot
             // files, found by symbol, are checked as parsed.
-            expect(consoleCallCount(guard.sf)).toBe(0);
+            expect(consoleCallCount(nodeFloor.sf)).toBe(0);
             expect(consoleCallCount(entry.sf)).toBe(0);
         },
         CHILD_TEST_TIMEOUT_MS,

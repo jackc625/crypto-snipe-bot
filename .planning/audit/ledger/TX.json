@@ -140,18 +140,5 @@
       "AUD-TX-010",
       "AUD-TX-031"
     ]
-  },
-  {
-    "path": "src/guards/directEntry.ts",
-    "audited_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-    "findings": "none",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-        "findings": "none",
-        "note": "Reviewed in full. Imports only fs and path, reads no env var, and exits 1 only when the process entry file is the bot file (canonical comparison, case-folded on win32, realpath so a link or a different casing cannot defeat it). Depends on require.main, which ESM removes (AUD-REAUDIT-002). Exact path comparison with an extension taken from __filename covers ts-node and the compiled dist build."
-      }
-    ]
   }
 ]

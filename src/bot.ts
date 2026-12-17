@@ -1,5 +1,3 @@
-// SAFE-04 / D-07: must stay the FIRST statement; a direct start refuses here, before any stateful import runs (start via src/main.ts).
-import './guards/directEntry.ts';
 import { Contract } from 'ethers';
 import './config/legacy.ts';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
@@ -1587,15 +1585,4 @@ function initMultiChainShutdownHandler(shutdown: BootShutdown, apiServer?: { clo
     // D-SIGINT-TWO-STAGE) are on the same object since its creation (createBootShutdown, AUD-BUY-050).
     shutdown.resources.apiServer = apiServer;
     shutdown.resources.telegramHandle = telegramHandle;
-}
-
-// ---------------------------------------------------------------------------
-// Entry point -- use multi-chain bot
-// ---------------------------------------------------------------------------
-
-if (import.meta.main) {
-    process.stderr.write(
-        "Refusing to start: start the bot with Node 26's node.exe on src/main.ts (docs/operations/going-live.md section 8; not npm start), which takes the single-instance process lock first (SAFE-04).\n",
-    );
-    process.exit(1);
 }
