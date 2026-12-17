@@ -134,33 +134,41 @@ describe('AC-28: ETH_RPC_URL is required when eth is enabled, with ALCHEMY_URL a
         }
     });
 
-    it('invariant: outside the config module nothing reads ALCHEMY_URL; the chain registry and the scripts take the eth RPC URL from resolveEthRpcUrl', () => {
-        const mods = loadRepoModules(['src', 'scripts']);
-        const inConfig = (file: string): boolean => file.startsWith('src/config/');
-        const aliasReads: string[] = [];
-        const resolverCallers = new Set<string>();
-        for (const m of mods.values()) {
-            const visit = (node: ts.Node): void => {
-                if (ts.isCallExpression(node)) {
-                    const callee = node.expression.getText(m.sf);
-                    if (callee === 'resolveEthRpcUrl' || callee.endsWith('.resolveEthRpcUrl')) resolverCallers.add(m.file);
-                    if (!inConfig(m.file) && node.arguments.some((a) => ts.isStringLiteralLike(a) && a.text === 'ALCHEMY_URL')) {
-                        const { line } = m.sf.getLineAndCharacterOfPosition(node.getStart(m.sf));
-                        aliasReads.push(`${m.file}:${line + 1}`);
+    // The src/ and scripts/ walk: measured 1.5 s alone (2026-12-17); under a parallel run it exceeded the 5 s
+    // default, so it gets the walk's usual 60 s (as envExampleReadSync's SLOW cases).
+    it(
+        'invariant: outside the config module nothing reads ALCHEMY_URL; the chain registry and the scripts take the eth RPC URL from resolveEthRpcUrl',
+        { timeout: 60_000 },
+        () => {
+            const mods = loadRepoModules(['src', 'scripts']);
+            const inConfig = (file: string): boolean => file.startsWith('src/config/');
+            const aliasReads: string[] = [];
+            const resolverCallers = new Set<string>();
+            for (const m of mods.values()) {
+                const visit = (node: ts.Node): void => {
+                    if (ts.isCallExpression(node)) {
+                        const callee = node.expression.getText(m.sf);
+                        if (callee === 'resolveEthRpcUrl' || callee.endsWith('.resolveEthRpcUrl')) resolverCallers.add(m.file);
+                        if (!inConfig(m.file) && node.arguments.some((a) => ts.isStringLiteralLike(a) && a.text === 'ALCHEMY_URL')) {
+                            const { line } = m.sf.getLineAndCharacterOfPosition(node.getStart(m.sf));
+                            aliasReads.push(`${m.file}:${line + 1}`);
+                        }
                     }
-                }
-                ts.forEachChild(node, visit);
-            };
-            visit(m.sf);
-        }
-        expect(aliasReads, 'a read of ALCHEMY_URL outside the config module').toEqual([]);
-        const registry = moduleGroupExporting(mods, 'buildChainRegistry');
-        expect(
-            registry.members.some((m) => resolverCallers.has(m.file)),
-            'the chain registry resolves the eth RPC URL through resolveEthRpcUrl',
-        ).toBe(true);
-        expect([...resolverCallers].filter((f) => f.startsWith('scripts/')).length, 'scripts that read the eth RPC URL use the resolver').toBeGreaterThan(0);
-    });
+                    ts.forEachChild(node, visit);
+                };
+                visit(m.sf);
+            }
+            expect(aliasReads, 'a read of ALCHEMY_URL outside the config module').toEqual([]);
+            const registry = moduleGroupExporting(mods, 'buildChainRegistry');
+            expect(
+                registry.members.some((m) => resolverCallers.has(m.file)),
+                'the chain registry resolves the eth RPC URL through resolveEthRpcUrl',
+            ).toBe(true);
+            expect([...resolverCallers].filter((f) => f.startsWith('scripts/')).length, 'scripts that read the eth RPC URL use the resolver').toBeGreaterThan(
+                0,
+            );
+        },
+    );
 });
 
 // ---------------------------------------------------------------------------------------------
