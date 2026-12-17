@@ -204,10 +204,10 @@ const V3_ARM =
 
 export const WIRING_MUTANTS: WiringMutantRow[] = [
     // armPositionMonitoring, the helper the V2 snipe, the V3 snipe and the deliberate buy share.
-    { name: 'v2-arm-order', file: 'src/bot.ts', edits: swapStatements(V2_SNAPSHOT, V2_REGISTER), expected: ['22', '25'] },
+    { name: 'v2-arm-order', file: 'src/execution/armPosition.ts', edits: swapStatements(V2_SNAPSHOT, V2_REGISTER), expected: ['22', '25'] },
     {
         name: 'v2-exit-monitor-last',
-        file: 'src/bot.ts',
+        file: 'src/execution/armPosition.ts',
         edits: [
             { find: V2_EXIT_MONITOR, replace: '' },
             { find: V2_REGISTER, replace: `${V2_REGISTER}\n        ${V2_EXIT_MONITOR}` },
