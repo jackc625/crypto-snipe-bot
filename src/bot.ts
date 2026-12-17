@@ -6727,6 +6727,18 @@ interface BootShutdown {
 let bootShutdown: BootShutdown | null = null;
 
 /**
+ * The current boot's shutdown state machine: the same object as bootShutdown.machine, set at the same
+ * moment by createBootShutdown. isShuttingDown and beginControlledShutdown read it here, so the buy
+ * code's "is the process shutting down" check needs only the machine, not the boot's resources
+ * (27-PLACEMENT.md section 3, R2).
+ */
+let shutdownMachine: TwoStageShutdown | null = null;
+
+function setShutdownMachine(machine: TwoStageShutdown): void {
+    shutdownMachine = machine;
+}
+
+/**
  * Work the cleanup waits for before the database closes (registerShutdownDrain). A drain returns the
  * promise of its work, or null when it has nothing in flight (the cleanup then does not wait for it).
  * Its optional onDeadline runs once if the drains are still running at their deadline.
@@ -6760,7 +6772,7 @@ const SHUTDOWN_DRAIN_SHARE = 0.75;
 
 /** True once this boot's shutdown began, by a signal or by beginControlledShutdown (one state). */
 export function isShuttingDown(): boolean {
-    return bootShutdown?.machine.isShuttingDown() ?? false;
+    return shutdownMachine?.isShuttingDown() ?? false;
 }
 
 /**
@@ -6768,8 +6780,8 @@ export function isShuttingDown(): boolean {
  * runs nothing) when a shutdown already began, or when no boot created the shutdown object.
  */
 export function beginControlledShutdown(reason: string, pending: Promise<unknown>[] = []): boolean {
-    if (!bootShutdown) return false;
-    return bootShutdown.machine.beginControlledShutdown(reason, pending);
+    if (!shutdownMachine) return false;
+    return shutdownMachine.beginControlledShutdown(reason, pending);
 }
 
 /**
@@ -6989,6 +7001,7 @@ function createBootShutdown(): BootShutdown {
         cleanup: (b) => runShutdownCleanup(resources, graceMs, b),
     });
     bootShutdown = { machine, resources, graceMs };
+    setShutdownMachine(machine);
     installUnhandledRejectionHandler();
     machine.install();
     return bootShutdown;
