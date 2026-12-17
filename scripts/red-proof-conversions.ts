@@ -404,7 +404,7 @@ const CLI_LOCK_MUTANTS: MutantRow[] = [
         "import { sendTelegramAlert } from '../../infra/notifier.ts';",
         "import '../../infra/processLock.ts';",
     ),
-    lockImportMutant('lock-import-main', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/main.ts';"),
+    lockImportMutant('lock-import-main', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/app/main.ts';"),
 ];
 
 // cli-entry: the boot entry, the bot module's guard placement and the guard itself.
@@ -424,7 +424,7 @@ const NODE_FLOOR_FILE = 'src/app/nodeFloor.ts';
 const NODE_FLOOR_DECL = "export const BOT_NODE_FLOOR = '26.15.0';";
 // Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
 const MAIN_LOCK_IMPORT =
-    "import {\n    acquireProcessLock,\n    defaultLockDir,\n    legacyPerUserLockDirs,\n    refuseIfDatabaseOpenElsewhere,\n    refuseIfLegacyPerUserLockHeld,\n} from './infra/processLock.ts';";
+    "import {\n    acquireProcessLock,\n    defaultLockDir,\n    legacyPerUserLockDirs,\n    refuseIfDatabaseOpenElsewhere,\n    refuseIfLegacyPerUserLockHeld,\n} from '../infra/processLock.ts';";
 const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): MutantRow => ({
     group: 'cli-entry',
     project: 'unit',
@@ -434,9 +434,9 @@ const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): Mutan
 const CLI_ENTRY_MUTANTS: MutantRow[] = [
     ...(
         [
-            ['config', './config/legacy'],
-            ['db', './infra/db/index'],
-            ['bot', './bot'],
+            ['config', '../config/legacy'],
+            ['db', '../infra/db/index'],
+            ['bot', '../bot'],
         ] as const
     ).map(([short, spec]) =>
         entryRow({
