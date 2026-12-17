@@ -18,7 +18,7 @@ import { executeDeliberateBuy } from './deliberateExecute.ts';
 // The deliberate buy inside the main bot (Phase 24 plan 24-13, AUD-BUY-001, OD-26, D-24)
 //
 // The operator stops the bot, then starts it with a one-shot instruction on the command line
-// (`node.exe src/main.ts --deliberate-buy --chain eth --token <0x…> --amount <eth>` with Node 26, parsed by src/main.ts,
+// (`node.exe src/app/main.ts --deliberate-buy --chain eth --token <0x…> --amount <eth>` with Node 26, parsed by src/main.ts,
 // or scripts/deliberate-buy.ts, a thin launcher of that command). It is never written to .env, config or
 // the database, so a later plain start can never buy. startMultiChainBot takes its locks, boots,
 // reconciles the buy intents, resumes and arms every open position and starts everything else, and

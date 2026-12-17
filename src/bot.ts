@@ -108,7 +108,7 @@ export function assertNoPassthroughChains(registry: Map<string, ChainConfig>): v
 
 /** What startMultiChainBot runs once the bot is fully started (plan 24-13, D-24). */
 export interface StartMultiChainBotOptions {
-    /** The operator's one-shot deliberate-buy instruction (src/main.ts --deliberate-buy). */
+    /** The operator's one-shot deliberate-buy instruction (src/app/main.ts --deliberate-buy). */
     deliberateBuy?: DeliberateBuyInstruction;
     /** Where the deliberate-buy step talks to the operator (default stdout/stdin). */
     deliberateIo?: DeliberateBuyIo;
@@ -316,7 +316,7 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
  * Plan 24-25 Task 3 (AUD-BUY-043, CR-01, D-01): a boot step from the reconciliation on threw. During a
  * shutdown it is logged only (the boot stops at its next step anyway). Otherwise it is logged (op
  * boot.failed-after-resume-began), alerted once (the positions on the enabled chains are now
- * UNMONITORED; restart with Node 26's node.exe on src/main.ts) and starts the controlled shutdown, which waits for that alert
+ * UNMONITORED; restart with Node 26's node.exe on src/app/main.ts) and starts the controlled shutdown, which waits for that alert
  * before it closes the database and exits 1, as the process backstops do.
  */
 function failBootAfterResumeBegan(contexts: ChainContext[], err: unknown): void {
@@ -331,7 +331,7 @@ function failBootAfterResumeBegan(contexts: ChainContext[], err: unknown): void 
         'The boot failed after it began resuming positions: alerting and starting the controlled shutdown',
     );
     const alert = sendTelegramAlert(
-        `*BOT STOPPED* during its start (${alertErrorText(err)}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/main.ts (going-live.md section 8; not npm start).`,
+        `*BOT STOPPED* during its start (${alertErrorText(err)}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/app/main.ts (going-live.md section 8; not npm start).`,
     ).catch((e: unknown) => log.warn({ err: e, op: 'boot.failed-after-resume-began.alert-failed' }, 'The shutdown alert could not be sent'));
     beginControlledShutdown('boot-failed', [alert]);
 }
@@ -1486,7 +1486,7 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
  * The process-level backstop (D-01): one module-level function, so an install is an identity check
  * (installed again only when it is not in the listener list, for example after a test teardown
  * removed it). An escaped rejection is logged (op process.unhandled-rejection), alerted once (the
- * positions on the enabled chains are now UNMONITORED; restart with Node 26's node.exe on src/main.ts) and starts the
+ * positions on the enabled chains are now UNMONITORED; restart with Node 26's node.exe on src/app/main.ts) and starts the
  * controlled shutdown, which waits for that alert before it closes the database. During a shutdown
  * (a signal's or a controlled one) a rejection is only logged
  * (op process.unhandled-rejection.during-shutdown). An uncaughtException has its own listener,
@@ -1507,7 +1507,7 @@ function onUnhandledRejection(reason: unknown): void {
     const what = alertErrorText(reason);
     log.error({ op: 'process.unhandled-rejection', err: reason, chains }, 'Unhandled rejection: alerting and starting the controlled shutdown');
     const alert = sendTelegramAlert(
-        `*BOT STOPPED* after an unhandled error (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/main.ts (going-live.md section 8; not npm start).`,
+        `*BOT STOPPED* after an unhandled error (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/app/main.ts (going-live.md section 8; not npm start).`,
     ).catch((e: unknown) => log.warn({ err: e, op: 'process.unhandled-rejection.alert-failed' }, 'The shutdown alert could not be sent'));
     beginControlledShutdown('unhandled-rejection', [alert]);
 }
@@ -1517,7 +1517,7 @@ function onUnhandledRejection(reason: unknown): void {
  * throw out of a timer or event-handler callback (AUD-ANTIRUG-026 was one). Node says it is not safe
  * to resume normal operation after one, so the bot never does: it logs (op process.uncaught-exception,
  * with the origin Node reports), sends the same alert once (the positions on the enabled chains are
- * now UNMONITORED; restart with Node 26's node.exe on src/main.ts) and starts the same one-time controlled shutdown, which
+ * now UNMONITORED; restart with Node 26's node.exe on src/app/main.ts) and starts the same one-time controlled shutdown, which
  * waits for that alert (bounded inside the grace window) before it closes the database and exits 1;
  * the shutdown's own grace timer still force-exits if the cleanup cannot finish. It shares the one
  * shutdown state with the signals and the rejection handler: during any shutdown an uncaught
@@ -1543,7 +1543,7 @@ function onUncaughtException(err: unknown, origin: string): void {
     const what = alertErrorText(err);
     log.error({ op: 'process.uncaught-exception', err, origin, chains }, 'Uncaught exception: alerting and starting the controlled shutdown');
     const alert = sendTelegramAlert(
-        `*BOT STOPPED* after an uncaught exception (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/main.ts (going-live.md section 8; not npm start).`,
+        `*BOT STOPPED* after an uncaught exception (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/app/main.ts (going-live.md section 8; not npm start).`,
     ).catch((e: unknown) => log.warn({ err: e, op: 'process.uncaught-exception.alert-failed' }, 'The shutdown alert could not be sent'));
     if (!beginControlledShutdown('uncaught-exception', [alert])) {
         log.fatal({ op: 'process.uncaught-exception.no-shutdown' }, 'Uncaught exception with no shutdown object: exiting now');
