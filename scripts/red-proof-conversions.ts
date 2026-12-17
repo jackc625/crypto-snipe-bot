@@ -680,7 +680,7 @@ const sigintRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
     group: 'sigint',
     project: 'unit',
     testFile: SIGINT_TEST,
-    file: 'src/bot.ts',
+    file: 'src/app/shutdown.ts',
     reach: 'vite',
     ...row,
 });
