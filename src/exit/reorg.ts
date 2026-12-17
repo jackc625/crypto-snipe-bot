@@ -12,6 +12,7 @@ import { alertNoWait } from './log.ts';
 import { armResumeExitMonitor, armStartExitMonitor } from './monitorArm.ts';
 import { SELL_REORG_WATCH_MAX_MS } from './sellPolicy.ts';
 import { type ExitStateRow, serializeExitState, deserializeExitState } from './strategyMath.ts';
+import { delay } from '../infra/timers.ts';
 
 type ReorgedSellState = 'landed' | 'can-land' | 'cannot-land';
 
@@ -46,7 +47,7 @@ export async function settleReorgedSell(
         const state = await reorgedSellState(ctx, outcome, info, deadlineSec);
         if (state !== 'can-land') return state;
         if (Date.now() >= end) return 'cannot-land';
-        await new Promise<void>((resolve) => setTimeout(resolve, ctx.chain.blockTimeMs ?? 12_000));
+        await delay('exit.reorg-watch', ctx.chain.blockTimeMs ?? 12_000);
     }
 }
 

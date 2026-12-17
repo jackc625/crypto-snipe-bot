@@ -12,6 +12,7 @@ import { liveExitStates } from './liveState.ts';
 import { probeQuoteNull, probeQuoteOk } from './sellFloor.ts';
 import { readProbeDecimals, usableBaseline } from './positionMemory.ts';
 import { legacyTiersSuspended, rebaselineLegacyState, pollExitStrategy } from './pollStrategy.ts';
+import { clear as clearTimer, every, type TimerHandle } from '../infra/timers.ts';
 
 /**
  * Plan 24-17 Task 4 (AUD-EXIT-005, OD-38, D-33): one poll cycle at a time per position. A tick that
@@ -166,9 +167,10 @@ export async function startExitMonitor(
 
     // Create the unified poll interval (D-04: 5s, D-21: single loop); plan 24-17 Task 4 (AUD-EXIT-005):
     // one cycle at a time (pollTick).
-    const interval: ReturnType<typeof setInterval> = setInterval(
-        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearInterval(interval)),
+    const interval: TimerHandle = every(
+        'exit.poll',
         exitConfig.pollIntervalMs,
+        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearTimer(interval)),
     );
 
     // Register in timer registry for cleanup on shutdown/external sell
@@ -273,9 +275,10 @@ export async function resumeExitMonitor(
 
     // Start poll loop (same as startExitMonitor but using loaded/created state); plan 24-17 Task 4
     // (AUD-EXIT-005): one cycle at a time (pollTick).
-    const interval: ReturnType<typeof setInterval> = setInterval(
-        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearInterval(interval)),
+    const interval: TimerHandle = every(
+        'exit.poll',
         exitConfig.pollIntervalMs,
+        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearTimer(interval)),
     );
 
     liveExitStates.set(positionKey(ref), state);

@@ -13,6 +13,7 @@ import { scanForWalletNonce } from '../submission/walletNonceScan.ts';
 import { positionLabel, positionLogFields } from '../chain/positionRef.ts';
 import { alertNoWait } from './log.ts';
 import { attemptRef, type ExitAttemptDecision, receiptSoldToken, recordAttemptFromChain } from './attemptRecord.ts';
+import { once } from '../infra/timers.ts';
 
 /** Attempts whose re-check loop is running, and the head when each was first seen with its nonce used and no receipt. */
 const watchedExitAttempts = new Set<number>();
@@ -253,25 +254,29 @@ export function watchExitAttempt(ctx: ChainContext, id: number): void {
     if (watchedExitAttempts.has(id)) return;
     watchedExitAttempts.add(id);
     const tick = (): void => {
-        const t = setTimeout(() => {
-            void (async () => {
-                const row = selectUnresolvedExitAttempts().find((r) => r.id === id);
-                if (!row) {
-                    watchedExitAttempts.delete(id);
-                    return void forgetExitAttemptState(id);
-                }
-                const d = await decideExitAttempt(ctx, row);
-                if (d.kind === 'resolved') {
-                    watchedExitAttempts.delete(id);
-                    return void forgetExitAttemptState(id);
-                }
-                tick();
-            })().catch((err: unknown) => {
-                ctx.log.error({ err, attemptId: id, op: 'exit.attempt.watch-failed' }, 'Exit attempt re-check failed: retried at the next block');
-                tick();
-            });
-        }, ctx.chain.blockTimeMs ?? 12_000);
-        if (t.unref) t.unref();
+        once(
+            'exit.attempt-watch',
+            ctx.chain.blockTimeMs ?? 12_000,
+            () => {
+                void (async () => {
+                    const row = selectUnresolvedExitAttempts().find((r) => r.id === id);
+                    if (!row) {
+                        watchedExitAttempts.delete(id);
+                        return void forgetExitAttemptState(id);
+                    }
+                    const d = await decideExitAttempt(ctx, row);
+                    if (d.kind === 'resolved') {
+                        watchedExitAttempts.delete(id);
+                        return void forgetExitAttemptState(id);
+                    }
+                    tick();
+                })().catch((err: unknown) => {
+                    ctx.log.error({ err, attemptId: id, op: 'exit.attempt.watch-failed' }, 'Exit attempt re-check failed: retried at the next block');
+                    tick();
+                });
+            },
+            { unref: true },
+        );
     };
     tick();
 }

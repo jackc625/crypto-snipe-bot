@@ -2,7 +2,7 @@ import { Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
-import { unrefDelay } from '../infra/withTimeout.ts';
+import { delay } from '../infra/timers.ts';
 import { tryAcquireSellLock, releaseSellLock, type SellLockRelease } from '../infra/concurrency/exitManager.ts';
 import { withNonceLock, createNonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 import { currentTakeover } from '../submission/txSettle.ts';
@@ -102,7 +102,7 @@ export async function executePartialSell(
     let partialClosePending = false;
     let closeSaved: ExitStateRow | undefined;
     const onPartialFinality: FinalityHandler = async (outcome, info) => {
-        await Promise.race([partialRowReady, unrefDelay(120_000)]);
+        await Promise.race([partialRowReady, delay('exit.partial-sell-row-wait', 120_000, { unref: true })]);
         if (outcome.kind === 'final') {
             if (!partialClosePending || ref.kind !== 'trade') return;
             partialClosePending = false;
