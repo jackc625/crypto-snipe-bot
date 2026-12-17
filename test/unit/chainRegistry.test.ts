@@ -3,6 +3,7 @@
 // Tests ChainConfig construction from env vars and DexConfig discriminated union.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---- Mock dependencies ----
 
@@ -65,6 +66,7 @@ beforeEach(async () => {
     vi.resetModules();
 
     const mod = await import('../../src/chain/index.ts');
+    await initForTest();
     buildChainRegistry = mod.buildChainRegistry;
     getEnabledChains = mod.getEnabledChains;
     isDexV2 = mod.isDexV2;
@@ -184,6 +186,7 @@ describe('ChainConfig.honeypotChecker (plan 18-06)', () => {
         process.env.ETH_HONEYPOT_CHECKER_ADDRESS = '0x1234567890123456789012345678901234567890';
         vi.resetModules();
         const mod = await import('../../src/chain/index.ts');
+        await initForTest();
         const registry = mod.buildChainRegistry();
         expect(registry.get('eth')!.honeypotChecker.deployedAddress).toBe('0x1234567890123456789012345678901234567890');
         // Other chains remain null (per-prefix isolation).
@@ -206,6 +209,7 @@ describe('ChainConfig.honeypotChecker (plan 18-06)', () => {
         process.env.ETH_MAX_SELL_TAX_BPS = '750';
         vi.resetModules();
         const mod = await import('../../src/chain/index.ts');
+        await initForTest();
         const registry = mod.buildChainRegistry();
         expect(registry.get('eth')!.honeypotChecker.maxBuyTaxBps).toBe(500);
         expect(registry.get('eth')!.honeypotChecker.maxSellTaxBps).toBe(750);
@@ -231,6 +235,7 @@ describe('ChainConfig.honeypotChecker (plan 18-06)', () => {
         process.env[key] = value;
         vi.resetModules();
         const mod = await import('../../src/chain/index.ts');
+        await initForTest();
         const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => {
             throw new Error('process.exit-called');
         }) as never);

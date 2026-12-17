@@ -24,6 +24,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks — ONLY the strategy/IO edge of sendTxWithRetry and the heavy bot.ts
@@ -95,6 +96,7 @@ beforeEach(async () => {
     vi.resetModules();
     mod = await loadBotModules();
     nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
+    await initForTest();
     nonceMod._resetNonceChainsForTesting();
     sendTxWithRetryMock.mockClear();
     buySubmitImpl = async () => '0xbuyhash';

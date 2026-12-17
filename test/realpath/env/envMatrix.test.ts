@@ -80,6 +80,7 @@ import { RECORDINGS_DIR, compareRecording, normalizeForRecording } from '../harn
 import { REPO_ROOT, loadRepoModules, moduleGroupExporting } from '../../helpers/sourceGraph.ts';
 import { SCHEMA_ENTRIES } from '../../../src/config/schema.ts';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 const ENV_TEST_FILE = path.join(REPO_ROOT, 'test', '.env.test');
 const BASELINE_REL = 'env/_baseline.json';
@@ -452,6 +453,7 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
             async () => {
                 const m = await import('../../../src/risk/riskManager.ts');
                 const d = await import('../../../src/infra/db/index.ts');
+                await initForTest();
                 dbm = d;
                 return { m, d };
             },

@@ -33,6 +33,7 @@
 // tryAcquireSellLock succeeds.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Module mocks — ONLY the external boundaries. We do NOT mock nonceAuthority
@@ -302,6 +303,7 @@ beforeEach(async () => {
     mod = await import('../../../src/exit/exitEngine.ts');
     nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
+    await initForTest();
     nonceMod._resetNonceChainsForTesting();
     exitMgr._resetSellLocksForTesting();
 

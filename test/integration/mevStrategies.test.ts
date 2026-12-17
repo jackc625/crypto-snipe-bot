@@ -67,6 +67,7 @@ vi.mock('ethers', async () => {
 import { createMockTxRequest } from '../fixtures/txManager.fixtures.ts';
 import { createMockProvider } from '../helpers/mockProvider.ts';
 import { signThenBroadcast } from '../helpers/passthroughWallet.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // FlashbotsMevStrategy
@@ -97,6 +98,7 @@ describe('FlashbotsMevStrategy', () => {
         }));
 
         const { FlashbotsMevStrategy } = await import('../../src/submission/mev/flashbots.ts');
+        await initForTest();
         // Phase 24 plan 24-05 (AUD-TX-009): the strategy waits with its own poll until its target
         // block (head + 1) exists; the chain has mined it by the next head read.
         const provider = createMockProvider({ getBlockNumber: vi.fn().mockResolvedValueOnce(18000000).mockResolvedValue(18000001) });
@@ -148,6 +150,7 @@ describe('FlashbotsMevStrategy', () => {
         }));
 
         const { FlashbotsMevStrategy } = await import('../../src/submission/mev/flashbots.ts');
+        await initForTest();
         // Phase 24 plan 24-05 (AUD-TX-009): the target block (100000) is mined by the next head read.
         const provider = createMockProvider({ getBlockNumber: vi.fn().mockResolvedValueOnce(99999).mockResolvedValue(100000) });
         const wallet = { address: '0x1234' } as any;
@@ -172,6 +175,7 @@ describe('FlashbotsMevStrategy', () => {
         }));
 
         const { FlashbotsMevStrategy } = await import('../../src/submission/mev/flashbots.ts');
+        await initForTest();
 
         const strategy = new FlashbotsMevStrategy(
             {
@@ -204,6 +208,7 @@ describe('FlashbotsMevStrategy', () => {
         }));
 
         const { FlashbotsMevStrategy } = await import('../../src/submission/mev/flashbots.ts');
+        await initForTest();
         // Phase 24 plan 24-05 (AUD-TX-009): the strategy waits with its own poll until its target
         // block (head + 1) exists; the chain has mined it by the next head read.
         const provider = createMockProvider({ getBlockNumber: vi.fn().mockResolvedValueOnce(18000000).mockResolvedValue(18000001) });
@@ -242,6 +247,7 @@ describe('FlashbotsMevStrategy', () => {
         }));
 
         const { FlashbotsMevStrategy } = await import('../../src/submission/mev/flashbots.ts');
+        await initForTest();
         // Phase 24 plan 24-05 (AUD-TX-009): the strategy waits with its own poll until its target
         // block (head + 1) exists; the chain has mined it by the next head read.
         const provider = createMockProvider({ getBlockNumber: vi.fn().mockResolvedValueOnce(18000000).mockResolvedValue(18000001) });
@@ -280,6 +286,7 @@ describe('BloxrouteMevStrategy', () => {
         }));
 
         const { BloxrouteMevStrategy } = await import('../../src/submission/mev/bloxroute.ts');
+        await initForTest();
         const { keccak256 } = await import('ethers');
         // Phase 21.1: bloXroute now ALWAYS reconciles against chain state (relay ACK
         // is not inclusion proof). createMockProvider defaults getTransactionReceipt
@@ -335,6 +342,7 @@ describe('BloxrouteMevStrategy', () => {
         }));
 
         const { BloxrouteMevStrategy } = await import('../../src/submission/mev/bloxroute.ts');
+        await initForTest();
 
         const strategy = new BloxrouteMevStrategy(
             {
@@ -367,6 +375,7 @@ describe('BloxrouteMevStrategy', () => {
         }));
 
         const { BloxrouteMevStrategy } = await import('../../src/submission/mev/bloxroute.ts');
+        await initForTest();
         const { keccak256 } = await import('ethers');
         const provider = createMockProvider();
         const SIGNED_RAW = '0xfeedface1234';
@@ -407,6 +416,7 @@ describe('PassthroughMevStrategy', () => {
         }));
 
         const { PassthroughMevStrategy } = await import('../../src/submission/mev/passthrough.ts');
+        await initForTest();
         const provider = createMockProvider();
 
         const txResponse = {
@@ -438,6 +448,7 @@ describe('PassthroughMevStrategy', () => {
         }));
 
         const { PassthroughMevStrategy } = await import('../../src/submission/mev/passthrough.ts');
+        await initForTest();
 
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
         expect(await strategy.healthCheck()).toBe(true);
@@ -455,6 +466,7 @@ describe('PassthroughMevStrategy', () => {
         }));
 
         const { PassthroughMevStrategy } = await import('../../src/submission/mev/passthrough.ts');
+        await initForTest();
         // createMockProvider defaults getTransactionReceipt → {status:1} (landed).
         const provider = createMockProvider();
 
@@ -486,6 +498,7 @@ describe('PassthroughMevStrategy', () => {
         }));
 
         const { PassthroughMevStrategy } = await import('../../src/submission/mev/passthrough.ts');
+        await initForTest();
         const provider = createMockProvider();
 
         const wallet = signThenBroadcast({

@@ -19,6 +19,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Mock infrastructure
@@ -380,6 +381,7 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
         });
 
         const bot = await loadBotModules();
+        await initForTest();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewV3PoolForChain>[0];
 
         await bot.handleNewV3PoolForChain(ctx, v3Dex, WETH_ADDR, TARGET_TOKEN, FEE_TIER, POOL_ADDR, BLOCK_NUMBER);
@@ -410,6 +412,7 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
         });
 
         const bot = await loadBotModules();
+        await initForTest();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewV3PoolForChain>[0];
 
         await bot.handleNewV3PoolForChain(ctx, v3Dex, WETH_ADDR, TARGET_TOKEN, FEE_TIER, POOL_ADDR, BLOCK_NUMBER);
@@ -442,6 +445,7 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
         });
 
         const bot = await loadBotModules();
+        await initForTest();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewV3PoolForChain>[0];
 
         await bot.handleNewV3PoolForChain(ctx, v3Dex, WETH_ADDR, TARGET_TOKEN, FEE_TIER, POOL_ADDR, BLOCK_NUMBER);

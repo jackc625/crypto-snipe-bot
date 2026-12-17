@@ -31,6 +31,7 @@
 // convention in nonceAuthority.ts / circuitBreaker.ts / detector.ts).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Module mocks. The worker only needs config + logger + the per-position lock
@@ -193,6 +194,7 @@ beforeEach(async () => {
     mod = await import('../../../src/exit/exitEngine.ts');
     nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
+    await initForTest();
     nonceMod._resetNonceChainsForTesting();
     // Clear any per-position lock state from a prior test.
     if (typeof (exitMgr as { _resetSellLocksForTesting?: () => void })._resetSellLocksForTesting === 'function') {

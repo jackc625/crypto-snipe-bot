@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // ---------------------------------------------------------------------------
 
 import { createMockProvider } from '../helpers/mockProvider.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Provider cache lifecycle (getWsProvider; removeWsProvider, which no bot path called since plan
@@ -76,6 +77,7 @@ describe('WebSocket provider cache lifecycle', () => {
         });
 
         const mod = await import('../../src/infra/providers/index.ts');
+        await initForTest();
         return { mod, mockWsInstances };
     }
 
@@ -111,6 +113,7 @@ describe('WebSocket reconnect exponential backoff (the real src/utils/provider.t
     // 25-REVIEW PRE-D4: these cases used to re-implement the backoff and assert on their own copy, so
     // no src change could fail them. They now call the reconnect loop's own delay function.
     async function delayFn(): Promise<(attempt: number, random?: () => number) => number> {
+        await initForTest();
         return (await import('../../src/infra/providers/index.ts')).wsReconnectDelayMs;
     }
 

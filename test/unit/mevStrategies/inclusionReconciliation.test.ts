@@ -64,6 +64,7 @@ import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chain/
 // a lazy `await import(...)` INSIDE each test, mirroring flashbotsBundleHash.test.ts.
 import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/submission/mev/reconciliation.ts';
 import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Flashbots mock harness (copied from flashbotsBundleHash.test.ts so the GREEN
@@ -305,6 +306,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         // deterministic signed-tx hash against chain state and returns the REAL hash
         // so the position is recorded + monitored (harm-prevention #1).
         const { FlashbotsMevStrategy } = await import('../../../src/submission/mev/flashbots.ts');
+        await initForTest();
         waitResolution = 1; // relay reports "not included"
         const provider = makeLandedProvider(); // receipt status 1, nonce 42→43
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
@@ -328,6 +330,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         // nativeConfirmed:false so the helper short-circuits to the receipt probe;
         // the receipt (status 1) yields the real hash — no throw, no resubmit.
         const { FlashbotsMevStrategy } = await import('../../../src/submission/mev/flashbots.ts');
+        await initForTest();
         waitResolution = 2; // AccountNonceTooHigh
         const provider = makeLandedProvider();
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
@@ -352,6 +355,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         const postSpy = vi.spyOn(axios.default, 'post').mockRejectedValue(new Error('timeout after relay accept'));
 
         const { BloxrouteMevStrategy } = await import('../../../src/submission/mev/bloxroute.ts');
+        await initForTest();
         const provider = makeLandedProvider(); // receipt status 1, nonce 42→43, call→'0x'
         const wallet = {
             address: '0xWallet000000000000000000000000000000W01',
@@ -378,6 +382,7 @@ describe('STOP-THE-LINE-02 — inclusion reconciliation (false-negative harm #1)
         // the wrapper now defers to chain-state reconciliation — getTransactionReceipt
         // (status 1) returns the real tx.hash, no throw, no double-spend.
         const { PassthroughMevStrategy } = await import('../../../src/submission/mev/passthrough.ts');
+        await initForTest();
         const provider = makeLandedProvider(); // receipt status 1, nonce 42→43, call→'0x'
         const sendTxMock = vi.fn().mockResolvedValue({
             hash: STUB_MINED_HASH,
@@ -413,6 +418,7 @@ describe('STOP-THE-LINE-02 — nonce-safe retry (double-spend harm #2)', () => {
         // the wrapper must reconcile the SAME submitted tx, never fire a SECOND real
         // buy. This is the double-spend the old baseNonce+attempt loop permitted.
         const { FlashbotsMevStrategy } = await import('../../../src/submission/mev/flashbots.ts');
+        await initForTest();
         waitResolution = 1;
         const provider = makeLandedProvider(); // receipt status 1 on first probe
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
@@ -430,6 +436,7 @@ describe('STOP-THE-LINE-02 — nonce-safe retry (double-spend harm #2)', () => {
         // replacement tx at the SAME nonce), never baseNonce+attempt (which would be
         // 43 and risk a second real buy). attempt-1 then lands (receipt status 1).
         const { FlashbotsMevStrategy } = await import('../../../src/submission/mev/flashbots.ts');
+        await initForTest();
         waitResolution = 1; // relay never reports inclusion → forces reconcile each attempt
 
         // getTransactionCount stays 42 across BOTH attempts (nonce never advances),
@@ -464,6 +471,7 @@ describe('STOP-THE-LINE-02 — nonce-safe retry (double-spend harm #2)', () => {
         // helper STOPS and reconciles the PRIOR hash WITHOUT submitting again; the
         // receipt now reads status 1 → returns the real hash. submit fires exactly once.
         const { submitWithReconciliation } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
         const wallet = makeWallet();
 
         // getTransactionCount sequence:
@@ -509,6 +517,7 @@ describe('STOP-THE-LINE-02 — mined-but-reverted (false-success harm #4)', () =
         // (mined-but-reverted = genuine failure). The helper THROWS and does NOT
         // resubmit the same nonce (a reverted tx is NOT a successful buy).
         const { submitWithReconciliation } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
         const wallet = makeWallet();
         const provider = createMockProvider({
             getTransactionCount: vi.fn().mockResolvedValue(42),
@@ -540,6 +549,7 @@ describe('STOP-THE-LINE-02 — mined-but-reverted (false-success harm #4)', () =
         // reverted failure → sendTransaction THROWS and does NOT resubmit the same
         // nonce (a reverted tx is NOT a successful buy — false-success harm #4).
         const { FlashbotsMevStrategy } = await import('../../../src/submission/mev/flashbots.ts');
+        await initForTest();
         waitResolution = 1; // relay "not included" → reconcile by receipt
         const provider = createMockProvider({
             getTransactionCount: vi.fn().mockResolvedValue(42),
@@ -564,6 +574,7 @@ describe('STOP-THE-LINE-02 — mined-but-reverted (false-success harm #4)', () =
 describe('STOP-THE-LINE-02 — fee escalation affordability (stranded-exit harm #5)', () => {
     it('stranded-exit: fee ceiling clamps so walletBalance - buyMaxCost - reservedSellGas >= 0; attempt-0 unaffordable → fails cleanly, no submit (helper-logic, plan 21.1-02)', async () => {
         const { submitWithReconciliation, computeAffordablePriorityFee } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
 
         // Part A — the clamp itself (computeAffordablePriorityFee, pure): with a
         // generous balance the escalated fee is clamped to min(ceiling, bound) and
@@ -674,6 +685,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
 
     it('CR-01 flashbots: submitted maxPriorityFeePerGas <= ceiling even when market rate is 10x the ceiling', async () => {
         const { FlashbotsMevStrategy } = await import('../../../src/submission/mev/flashbots.ts');
+        await initForTest();
         waitResolution = 0; // natively included — we only care about the SUBMITTED fee
         const provider = highMarketLandedProvider();
         const strategy = new FlashbotsMevStrategy({ authKey: AUTH_KEY }, STRATEGY_CHAIN.eth);
@@ -698,6 +710,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
 
     it('CR-01 passthrough: submitted maxPriorityFeePerGas <= ceiling even when market rate is 10x the ceiling', async () => {
         const { PassthroughMevStrategy } = await import('../../../src/submission/mev/passthrough.ts');
+        await initForTest();
         const provider = highMarketLandedProvider();
         const sendTxMock = vi.fn().mockResolvedValue({
             hash: STUB_MINED_HASH,
@@ -733,6 +746,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
         });
 
         const { BloxrouteMevStrategy } = await import('../../../src/submission/mev/bloxroute.ts');
+        await initForTest();
         const provider = highMarketLandedProvider(); // gasPrice 70 gwei market rate
         const wallet = { address: '0xWallet000000000000000000000000000000W01', signTransaction } as unknown as Wallet;
         const strategy = new BloxrouteMevStrategy({ authHeader: 'test-header' }, nonBinding(STRATEGY_CHAIN.bsc));
@@ -763,6 +777,7 @@ describe('CR-01 — affordability/ceiling clamp is the final authority on the su
         // we can assert the submitted AttemptContext fee never exceeds the clamp AND
         // the terminal outcome is the ceiling-hit alert+throw.
         const { submitWithReconciliation } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
         const wallet = makeWallet();
         // Receipt always null + nonce never advances → genuinely not-landed every attempt.
         const provider = createMockProvider({
@@ -824,6 +839,7 @@ describe('STOP-THE-LINE-02 (SC4) — sell leg inherits reconciliation', () => {
         // captured amount_out is real (SC4). Proven via passthrough (the fork/exit
         // strategy): tx.wait(3) times out while the receipt says status 1.
         const { PassthroughMevStrategy } = await import('../../../src/submission/mev/passthrough.ts');
+        await initForTest();
         const sellShapedTx: TransactionRequest = {
             to: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
             data: '0x18cbafe5', // swapExactTokensForETH-shaped (no value; its selector, valid hex for the signed Transaction)
@@ -914,6 +930,7 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
         installBotMocks();
         bot = await loadBotModules();
         nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
+        await initForTest();
     });
 
     afterAll(() => {
@@ -1321,6 +1338,7 @@ describe('STOP-THE-LINE-03 — V2 safety bank fires no real buy (V2-unsafe-real-
 
             // (1) The tokenSafety module does not export the removed function.
             const tokenSafety = (await import('../../../src/safety/tokenSafety.ts')) as Record<string, unknown>;
+            await initForTest();
             expect(
                 Object.keys(tokenSafety).filter((k) => k === FN),
                 'tokenSafety exports',

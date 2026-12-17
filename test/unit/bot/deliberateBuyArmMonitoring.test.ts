@@ -34,6 +34,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../../helpers/strategyChain.ts';
 import { loadBotModules } from '../../helpers/botModules.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // Plan 24-12 (AUD-TX-002, OD-54, D-04, D-05): the passthrough strategy no longer reads tx.wait(3); it settles
 // the send through the bounded settle helper (src/utils/txSettle.ts), which returns only once the nonce is
@@ -388,6 +389,7 @@ const SAVED_ENV: Record<string, string | undefined> = {
 // vi.resetModules(), so this adds no shared state.
 beforeAll(async () => {
     await loadBotModules();
+    await initForTest();
 }, 30_000);
 
 afterEach(() => {
@@ -459,6 +461,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         latestNonceValue = SUBMITTED_NONCE;
 
         const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);
@@ -507,6 +510,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         balanceOfImpl = () => POST_BUY_BALANCE;
 
         const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
         // Make the broadcast wait RESOLVE so the private leg lands (landed:true).
         (ctx.wallet as unknown as { sendTransaction: ReturnType<typeof vi.fn> }).sendTransaction = vi.fn().mockResolvedValue({
@@ -546,6 +550,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         balanceOfImpl = () => POST_BUY_BALANCE;
 
         const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);
@@ -574,6 +579,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         latestNonceValue = SUBMITTED_NONCE;
 
         const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);
@@ -593,6 +599,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         balanceOfImpl = () => 0n;
 
         const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);
@@ -619,6 +626,7 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         };
 
         const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);

@@ -43,6 +43,7 @@ vi.mock('../../../src/infra/notifier.ts', async () => {
 // primitive directly.
 import { makeExitWatchdog } from '../../../src/app/exitWatchdog.ts';
 import type { ExitWorkItem } from '../../../src/exit/exitEngine.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 function buildItem(overrides: Partial<ExitWorkItem> = {}): ExitWorkItem {
     const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
@@ -215,6 +216,7 @@ describe('Watchdog — bot stays alive after an abort (Test 2)', () => {
         exitMod = await import('../../../src/exit/exitEngine.ts');
         nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
         exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
+        await initForTest();
         nonceMod._resetNonceChainsForTesting();
         (exitMgr as unknown as { _resetSellLocksForTesting?: () => void })._resetSellLocksForTesting?.();
     });

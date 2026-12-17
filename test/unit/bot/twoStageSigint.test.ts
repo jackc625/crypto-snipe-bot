@@ -41,6 +41,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { createTwoStageShutdown } from '../../../src/infra/twoStageShutdown.ts';
 import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
@@ -143,6 +144,7 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
         vi.resetModules();
         installBootMocks();
         bootedBot = await loadBotModules();
+        await initForTest();
     });
 
     afterAll(() => {

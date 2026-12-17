@@ -25,6 +25,7 @@
 // test's bounded wait times out (the RED proof).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks — the exitEngine.executeFullSell boundary (we control whether it hangs),
@@ -100,6 +101,7 @@ beforeEach(async () => {
     vi.resetModules();
     process.env.WATCHDOG_BUDGET_MS = '60000'; // the smallest budget the parser accepts is 50000
     mod = await import('../../../src/anti-rug/exitTrigger.ts');
+    await initForTest();
     executeFullSellMock.mockReset();
     isCircuitBreakerTrippedMock.mockReset().mockReturnValue(false);
     incrementCircuitBreakerMock.mockReset();

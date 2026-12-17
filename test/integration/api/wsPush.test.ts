@@ -112,6 +112,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 
 import { buildPositionsWithLivePrices } from '../../../src/api/helpers/positions.ts';
 import { broadcast, getClientCount } from '../../../src/infra/broadcast.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 describe('WebSocket position broadcast (DASH-01-e)', () => {
     let serverHandle: { close: () => void } | null = null;
@@ -150,6 +151,7 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         process.env.DASHBOARD_HOST = '127.0.0.1';
 
         const { startApiServer } = await import('../../../src/api/server.ts');
+        await initForTest();
 
         const mockContext = {
             chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },
@@ -179,6 +181,7 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         process.env.DASHBOARD_HOST = '127.0.0.1';
 
         const { startApiServer } = await import('../../../src/api/server.ts');
+        await initForTest();
 
         const mockContext = {
             chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },
@@ -217,6 +220,7 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         process.env.DASHBOARD_HOST = '127.0.0.1';
 
         const { startApiServer } = await import('../../../src/api/server.ts');
+        await initForTest();
 
         const mockContext = {
             chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },

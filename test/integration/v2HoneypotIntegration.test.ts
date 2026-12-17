@@ -14,6 +14,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Mock infrastructure — captured fns referenced inside vi.doMock blocks below.
@@ -364,6 +365,7 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
         });
 
         const bot = await loadBotModules();
+        await initForTest();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewPairForChain>[0];
 
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);
@@ -391,6 +393,7 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
         });
 
         const bot = await loadBotModules();
+        await initForTest();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewPairForChain>[0];
 
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);
@@ -420,6 +423,7 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
         });
 
         const bot = await loadBotModules();
+        await initForTest();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewPairForChain>[0];
 
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);

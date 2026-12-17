@@ -22,6 +22,7 @@ import * as os from 'node:os';
 import express from 'express';
 import { CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
 import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Tests 1-4 run the bot's REAL pause statements: getPauseState, setPauseState and
@@ -335,6 +336,7 @@ describe('POST /api/controls/pause + /resume + GET /pause (OPS-LIVE-09 endpoint 
 
         // Import the production controlRoutes factory AFTER mocks are wired.
         const { controlRoutes } = await import('../../src/api/routes/controls.ts');
+        await initForTest();
 
         app = express();
         app.use(express.json());
@@ -680,6 +682,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         });
 
         const bot = await loadBotModules();
+        await initForTest();
 
         // 1. Boot the multi-chain bot with the seeded pause flag.
         await bot.startMultiChainBot();

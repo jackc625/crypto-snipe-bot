@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
 import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 const CHILD_TIMEOUT = 90_000;
 
@@ -76,6 +77,7 @@ describe('npm run db:init (D-08)', () => {
         process.env.DB_PATH = path.join(refDir, 'ref.db');
         vi.resetModules();
         const mod = await import('../../src/infra/db/index.ts');
+        await initForTest();
         const refSql = schemaSql(mod.db);
         mod.closeDb();
 

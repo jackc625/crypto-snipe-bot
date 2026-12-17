@@ -30,6 +30,7 @@
 // withNonceLock anywhere.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Import-graph mocks — ONLY exitEngine's side-effecty leaves (SQLite db, logger,
@@ -110,6 +111,7 @@ beforeEach(async () => {
     vi.resetModules();
     mod = await import('../../../src/exit/exitEngine.ts');
     nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
+    await initForTest();
     nonceMod._resetNonceChainsForTesting();
     escalatePrivateSellMock.mockClear();
     sellSubmitImpl = async () => ({ landed: true, txHash: '0xsellhash' });

@@ -43,6 +43,7 @@ import * as path from 'path';
 import { ethers } from 'ethers';
 import * as ts from 'typescript';
 import { loadRepoModules } from '../../helpers/sourceGraph.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
@@ -133,6 +134,7 @@ afterEach(() => {
 /** Build registry via a fresh dynamic import (post-env-set, post-vi.resetModules). */
 async function buildRegistry() {
     const mod = await import('../../../src/chain/index.ts');
+    await initForTest();
     return mod.buildChainRegistry();
 }
 
@@ -146,6 +148,7 @@ async function expectRefused(envKey: string, envVal: string, message: string | R
     process.env[envKey] = envVal;
     vi.resetModules();
     const mod = await import('../../../src/chain/index.ts');
+    await initForTest();
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => {
         throw new Error('process.exit-called');
     }) as never);
@@ -464,6 +467,7 @@ describe('Phase 19 plan 19-02 Task 2 — config.ts + .env.example', () => {
             // Plan 27-17 (OD-63): the boot's settings validation (the legacy CONFIG module that loaded it is gone).
             await import('../../../src/config/requiredEnv.ts');
             const { logger } = await import('../../../src/infra/logger.ts');
+            await initForTest();
             const fatal = vi.mocked(logger.fatal);
             const missing = fatal.mock.calls
                 .filter((call) => call[1] === 'Missing required environment variables')

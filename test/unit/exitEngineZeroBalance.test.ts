@@ -12,6 +12,7 @@
 // balanceOf return value independently.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { initForTest } from '../rails/initSetup.ts';
 
 describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
     beforeEach(() => {
@@ -128,6 +129,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         });
 
         const { executeFullSell } = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
 
         return {
             executeFullSell,
@@ -332,6 +334,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         });
 
         const { executeFullSell } = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
 
         await executeFullSell(mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'non-zero test');
 

@@ -3,6 +3,7 @@
 // exit trigger correctness at price thresholds (TEST-04),
 // and connection failure resilience (D-20 category 4).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Describe 1: Sell lock mutex
@@ -54,6 +55,7 @@ describe('Sell lock mutex (exitManager)', () => {
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             closeDb: vi.fn(),
         }));
+        await initForTest();
         return await import('../../src/infra/concurrency/exitManager.ts');
     }
 
@@ -248,6 +250,7 @@ describe('Exit trigger correctness', () => {
             clearAllTimers: vi.fn(),
         }));
 
+        await initForTest();
         return await import('../../src/exit/exitEngine.ts');
     }
 
@@ -499,6 +502,7 @@ describe('Connection failure in exit monitor', () => {
         }));
 
         const engine = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // Create a mock context with a provider that throws ECONNRESET
         const mockCtx = {
@@ -603,6 +607,7 @@ describe('Connection failure in exit monitor', () => {
         }));
 
         const engine = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // Simulate the poll loop logic that pollExitStrategy uses:
         // 1. queryPrice returns null for 5 cycles (provider disconnected)
@@ -711,6 +716,7 @@ describe('Connection failure in exit monitor', () => {
         }));
 
         const engine = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // Simulate exit state tracking through connection failures:
         // The VolatilityTracker and ExitStateData should remain intact
@@ -777,6 +783,7 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             closeDb: vi.fn(),
         }));
+        await initForTest();
         return await import('../../src/infra/concurrency/exitManager.ts');
     }
 

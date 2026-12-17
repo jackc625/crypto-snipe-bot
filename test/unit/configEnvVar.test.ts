@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // NOTE: resolves to the mocked logger object (see vi.mock at lines 8-23 below).
 import { logger } from '../../src/infra/logger.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---- Mock dependencies ----
 
@@ -90,12 +91,14 @@ describe('STOP_LOSS_PCT env var', () => {
     it('uses STOP_LOSS_PCT value when set', async () => {
         setEnv('STOP_LOSS_PCT', '15');
         const { buildExitConfig } = await import('../../src/exit/config.ts');
+        await initForTest();
         expect(buildExitConfig().stopLossPct).toBe(15);
     });
 
     it('defaults to 25 when STOP_LOSS_PCT not set', async () => {
         delete process.env.STOP_LOSS_PCT;
         const { buildExitConfig } = await import('../../src/exit/config.ts');
+        await initForTest();
         expect(buildExitConfig().stopLossPct).toBe(25);
     });
 
@@ -134,6 +137,7 @@ describe('STOP_LOSS_PCT env var', () => {
     it('an empty STOP_LOSS_PCT means the default 25 (D-19)', async () => {
         setEnv('STOP_LOSS_PCT', '');
         const { buildExitConfig } = await import('../../src/exit/config.ts');
+        await initForTest();
         expect(buildExitConfig().stopLossPct).toBe(25);
     });
 });
@@ -144,6 +148,7 @@ describe('FLASHBOTS_AUTH_KEY conditionality', () => {
         delete process.env.FLASHBOTS_AUTH_KEY;
         // validateEnvVars should NOT call process.exit
         const { validateEnvVars } = await import('../../src/config/requiredEnv.ts');
+        await initForTest();
         expect(validateEnvVars).toBeDefined();
         expect(mockExit).not.toHaveBeenCalled();
     });
@@ -153,6 +158,7 @@ describe('FLASHBOTS_AUTH_KEY conditionality', () => {
         setEnv('ENABLED_CHAINS', 'bsc');
         // validateEnvVars should NOT exit -- chainRegistry handles conditional validation
         const { validateEnvVars } = await import('../../src/config/requiredEnv.ts');
+        await initForTest();
         expect(validateEnvVars).toBeDefined();
         expect(mockExit).not.toHaveBeenCalled();
     });
@@ -163,6 +169,7 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
         setEnv('STOP_LOSS_PCT', '10');
         // Plan 27-17 (OD-63): the legacy CONFIG module is gone; the exit config reads STOP_LOSS_PCT itself.
         const { buildExitConfig } = await import('../../src/exit/config.ts');
+        await initForTest();
         // Verify the config value is correctly set from env
         expect(buildExitConfig().stopLossPct).toBe(10);
         // This proves the chain: env var -> the config reader -> exitConfig
@@ -188,6 +195,7 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
             updateExitState: { run: vi.fn() },
         }));
         const { buildExitConfig } = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
         const exitConfig = buildExitConfig();
         expect(exitConfig.stopLossPct).toBe(18);
     });
@@ -218,6 +226,7 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
     it('does not exit and does not log fatal when DASHBOARD_API_KEY is set to a non-empty string', async () => {
         setEnv('DASHBOARD_API_KEY', 'any-valid-key-value');
         const { validateEnvVars } = await import('../../src/config/requiredEnv.ts');
+        await initForTest();
         expect(validateEnvVars).toBeDefined();
         expect(mockExit).not.toHaveBeenCalled();
         expect(mockFatal).not.toHaveBeenCalled();

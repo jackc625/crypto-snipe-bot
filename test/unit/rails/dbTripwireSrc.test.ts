@@ -14,6 +14,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import Database from 'better-sqlite3';
+import { initForTest } from '../../rails/initSetup.ts';
 
 const req = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -60,6 +61,7 @@ beforeAll(async () => {
 
     // Src-layer liveness on the fake root (needs no protected-root registration).
     const { assertNotProdDbUnderVitest } = await import('../../../src/infra/db/dbPath.ts');
+    await initForTest();
     expect(codeOf(() => assertNotProdDbUnderVitest(path.join(fakeData, 'bot.db'), fake))).toBe('RAIL_DB_TRIPWIRE_SRC');
     expect(codeOf(() => assertNotProdDbUnderVitest(path.join(fake, 'elsewhere', 'bot.db'), fake))).toBe('NO-THROW');
 
@@ -116,6 +118,7 @@ describe('unset or empty DB_PATH under Vitest', () => {
         requireLive();
         vi.resetModules();
         const mod = await import('../../../src/infra/db/index.ts');
+        await initForTest();
         try {
             const p = mod.getDbFilePath();
             const tmp = fs.realpathSync.native(os.tmpdir()).toLowerCase();
@@ -142,6 +145,7 @@ describe('unset or empty DB_PATH under Vitest', () => {
 describe('a data folder that is a link', () => {
     it('refuses a target reached through a junction or symlink at <repo>/data (review WR-05)', async () => {
         const { assertNotProdDbUnderVitest } = await import('../../../src/infra/db/dbPath.ts');
+        await initForTest();
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-dbtrip-link-'));
         const repo = path.join(root, 'repo');
         const linked = path.join(root, 'elsewhere');
@@ -163,6 +167,7 @@ describe('a data folder that is a link', () => {
 describe('path anchoring', () => {
     it('a relative DB_PATH resolves against the repo root, not the working directory', async () => {
         const { resolveDbPath } = await import('../../../src/infra/db/dbPath.ts');
+        await initForTest();
         expect(resolveDbPath('./data/bot.db', REPO, { vitest: false })).toBe(path.join(REPO, 'data', 'bot.db'));
     });
 });

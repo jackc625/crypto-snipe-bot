@@ -11,6 +11,7 @@ import { STRATEGY_CHAIN } from '../helpers/strategyChain.ts';
 import { createMockTxRequest } from '../fixtures/txManager.fixtures.ts';
 import { createMockChainConfig, createMockChainContext } from '../fixtures/api.fixtures.ts';
 import { createMockProvider } from '../helpers/mockProvider.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // Phase 21.3-01: the Flashbots submit closure now also performs a RAW eth_sendBundle
 // multi-builder fanout via ethers v6 FetchRequest (the library silently drops the
@@ -127,6 +128,7 @@ describe('sendTxWithRetry (multi-chain path)', () => {
                 sendTransaction = mockStrategy.sendTransaction;
             },
         }));
+        await initForTest();
         return await import('../../src/submission/txManager.ts');
     }
 
@@ -219,6 +221,7 @@ describe('createMevStrategy', () => {
         vi.doUnmock('../../src/submission/mev/flashbots.ts');
         vi.doUnmock('../../src/submission/mev/bloxroute.ts');
         vi.doUnmock('../../src/submission/mev/passthrough.ts');
+        await initForTest();
         return await import('../../src/submission/txManager.ts');
     }
 
@@ -288,6 +291,7 @@ describe('FlashbotsMevStrategy nonce and retry behavior', () => {
         vi.doUnmock('../../src/submission/mev/bloxroute.ts');
         vi.doUnmock('../../src/submission/mev/passthrough.ts');
         const mod = await import('../../src/submission/mev/flashbots.ts');
+        await initForTest();
         return mod.FlashbotsMevStrategy;
     }
 
