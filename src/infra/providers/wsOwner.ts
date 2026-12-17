@@ -3,6 +3,7 @@ import { ethers, WebSocketProvider, type WebSocketLike } from 'ethers';
 import type WsWebSocket from 'ws';
 import { readEnvNumber } from '../../config/envNumber.ts';
 import { logger } from '../logger.ts';
+import { clear, every, once } from '../timers.ts';
 
 const wsLog = logger.child({ module: 'wsOwner' });
 
@@ -272,7 +273,7 @@ export class ChainWsOwner {
 
     #armFirstOpenDeadline(provider: WebSocketProvider, ws: WsWebSocket, gen: number): void {
         const timeoutMs = readEnvNumber('RPC_TIMEOUT_MS');
-        const timer = setTimeout(() => {
+        const timer = once('ws.first-open-deadline', timeoutMs, () => {
             if (gen !== this.#generation || this.#up || this.#destroyed || provider !== this.#current) return;
             wsLog.warn(
                 { chain: this.network, generation: gen, timeoutMs, initial: true, op: 'ws.connect.timeout' },
@@ -280,9 +281,9 @@ export class ChainWsOwner {
             );
             this.#generation += 1;
             this.#onDown(gen, false);
-        }, timeoutMs);
-        ws.once('open', () => clearTimeout(timer));
-        ws.once('close', () => clearTimeout(timer));
+        });
+        ws.once('open', () => clear(timer));
+        ws.once('close', () => clear(timer));
     }
 
     /** Run `fn` in the owner's queue, after every change queued before it (subscription changes of a subscriber). */
@@ -604,17 +605,17 @@ export class ChainWsOwner {
             const settle = (o: OpenOutcome): void => {
                 if (done) return;
                 done = true;
-                clearTimeout(timer);
+                clear(timer);
                 this.#openWaiters.delete(onDestroy);
                 resolve(o);
             };
             const onDestroy = (): void => settle('destroyed');
             this.#openWaiters.add(onDestroy);
-            const timer = setTimeout(() => {
+            const timer = once('ws.open-deadline', readEnvNumber('RPC_TIMEOUT_MS'), () => {
                 // The opening deadline: invalidate the attempt's generation at once.
                 if (gen === this.#generation) this.#generation += 1;
                 settle('timeout');
-            }, readEnvNumber('RPC_TIMEOUT_MS'));
+            });
             this.#watch(provider, ws, gen, settle);
         });
     }
@@ -746,17 +747,17 @@ export class ChainWsOwner {
 
     #sleepFor(ms: number): Promise<void> {
         return new Promise<void>((resolve) => {
-            const timer = setTimeout(() => {
+            const timer = once('ws.reconnect-delay', ms, () => {
                 this.#sleep = null;
                 resolve();
-            }, ms);
+            });
             this.#sleep = { timer, resolve };
         });
     }
 
     #cancelSleep(): void {
         if (!this.#sleep) return;
-        clearTimeout(this.#sleep.timer);
+        clear(this.#sleep.timer);
         const { resolve } = this.#sleep;
         this.#sleep = null;
         resolve();
@@ -785,7 +786,7 @@ export class ChainWsOwner {
         });
         // A throw out of a timer callback is an uncaughtException (AUD-ANTIRUG-026, D-62): the tick
         // pings only an OPEN socket (ws's ping() throws while CONNECTING) and catches its own body.
-        this.#heartbeat = setInterval(() => {
+        this.#heartbeat = every('ws.heartbeat', WS_HEARTBEAT_INTERVAL_MS, () => {
             try {
                 if (gen !== this.#generation) return;
                 if (!alive) {
@@ -811,21 +812,21 @@ export class ChainWsOwner {
                     'WebSocket heartbeat tick failed (caught; the timer keeps running)',
                 );
             }
-        }, WS_HEARTBEAT_INTERVAL_MS);
+        });
 
         if (this.#readHead && this.#blockTimeMs !== null) {
             const staleMs = Math.max(3 * this.#blockTimeMs, WS_HEALTH_MIN_STALE_MS);
-            this.#health = setInterval(() => void this.#checkStale(raw, gen, staleMs), staleMs);
+            this.#health = every('ws.stale-check', staleMs, () => void this.#checkStale(raw, gen, staleMs));
         }
     }
 
     #stopHealth(): void {
         if (this.#heartbeat) {
-            clearInterval(this.#heartbeat);
+            clear(this.#heartbeat);
             this.#heartbeat = null;
         }
         if (this.#health) {
-            clearInterval(this.#health);
+            clear(this.#health);
             this.#health = null;
         }
     }

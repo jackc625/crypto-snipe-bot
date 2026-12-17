@@ -1,6 +1,7 @@
 import { logger } from '../logger.ts';
 import { EPOCH } from '../epoch.ts';
 import { registerSingleton } from '../singleton.ts';
+import { clear, type TimerHandle } from '../timers.ts';
 import type { NonceLockTicket } from './nonceAuthority.ts';
 
 const log = logger.child({ module: 'exitManager' });
@@ -294,20 +295,15 @@ export function _resetSellLocksForTesting(): void {
 // a dashboard sell, the anti-rug exit) still clears every position of it.
 
 const DEFAULT_POSITION = 'token';
-const exitMonitors = new Map<string, Map<string, ReturnType<typeof setInterval>>>();
+const exitMonitors = new Map<string, Map<string, TimerHandle>>();
 
-export function registerExitMonitor(
-    chainName: string,
-    tokenAddress: string,
-    interval: ReturnType<typeof setInterval>,
-    position: string = DEFAULT_POSITION,
-): void {
+export function registerExitMonitor(chainName: string, tokenAddress: string, interval: TimerHandle, position: string = DEFAULT_POSITION): void {
     const key = `${chainName}:${tokenAddress.toLowerCase()}`;
     // Clear this position's previous interval (safety: prevents leak).
     let positions = exitMonitors.get(key);
     if (!positions) exitMonitors.set(key, (positions = new Map()));
     const previous = positions.get(position);
-    if (previous) clearInterval(previous);
+    if (previous) clear(previous);
     positions.set(position, interval);
 }
 
@@ -319,7 +315,7 @@ export function rebindExitMonitor(chainName: string, fromPosition: string, toPos
         if (!interval) continue;
         positions.delete(fromPosition);
         const previous = positions.get(toPosition);
-        if (previous && previous !== interval) clearInterval(previous);
+        if (previous && previous !== interval) clear(previous);
         positions.set(toPosition, interval);
         return true;
     }
@@ -332,7 +328,7 @@ export function clearExitMonitor(chainName: string, tokenAddress: string, positi
     const positions = exitMonitors.get(key);
     const interval = positions?.get(position);
     if (!positions || !interval) return;
-    clearInterval(interval);
+    clear(interval);
     positions.delete(position);
     if (positions.size === 0) exitMonitors.delete(key);
 }
@@ -340,7 +336,7 @@ export function clearExitMonitor(chainName: string, tokenAddress: string, positi
 function clearExitMonitorsForKey(key: string): void {
     const positions = exitMonitors.get(key);
     if (!positions) return;
-    for (const interval of positions.values()) clearInterval(interval);
+    for (const interval of positions.values()) clear(interval);
     exitMonitors.delete(key);
 }
 

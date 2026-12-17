@@ -62,6 +62,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { EPOCH } from '../epoch.ts';
 import { registerSingleton } from '../singleton.ts';
 import { readEnvNumber } from '../../config/envNumber.ts';
+import { clear, once } from '../timers.ts';
 import {
     type NonceLockLane,
     NonceLockError,
@@ -243,8 +244,7 @@ function holdForRun(lock: WalletLock, key: string, holder: Holder): void {
     const remainingMs = startedAt + boundMs - Date.now();
     if (remainingMs <= 0) return;
     const h: RunHold = { run, timer: null, detachAbort: null };
-    const timer = setTimeout(() => endRunHold(key, run, 'bound'), remainingMs);
-    if (typeof timer.unref === 'function') timer.unref();
+    const timer = once('nonce.lock.run-hold-bound', remainingMs, () => endRunHold(key, run, 'bound'), { unref: true });
     h.timer = timer;
     const signal = holder.signal;
     if (signal) {
@@ -275,7 +275,7 @@ function endRunHold(key: string, run: TicketState, cause: 'finished' | 'aborted'
     const i = lock.runHolds.findIndex((h) => h.run === run);
     if (i < 0) return;
     const [h] = lock.runHolds.splice(i, 1);
-    if (h.timer !== null) clearTimeout(h.timer);
+    if (h.timer !== null) clear(h.timer);
     h.timer = null;
     h.detachAbort?.();
     h.detachAbort = null;
@@ -553,7 +553,7 @@ export function ticketLockWait(ticket: NonceLockTicket): { holderOp: string | nu
 export function _resetNonceChainsForTesting(): void {
     for (const lock of locks.values()) {
         for (const h of lock.runHolds) {
-            if (h.timer !== null) clearTimeout(h.timer);
+            if (h.timer !== null) clear(h.timer);
             h.detachAbort?.();
         }
     }

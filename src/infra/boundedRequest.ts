@@ -7,6 +7,7 @@
 // and the env parser (no src/config.ts), so it changes no load order.
 import { FetchRequest, makeError, type FetchGetUrlFunc } from 'ethers';
 import { readEnvNumber } from '../config/envNumber.ts';
+import { clear, once, type TimerHandle } from './timers.ts';
 
 /** The wall-clock bound of one RPC or relay request, in ms (RPC_TIMEOUT_MS, default 15000). */
 export function rpcTimeoutMs(): number {
@@ -20,11 +21,11 @@ export function rpcTimeoutMs(): number {
  */
 export function withinRpcTimeout<T>(p: Promise<T>, what: string): Promise<T> {
     const ms = rpcTimeoutMs();
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: TimerHandle | undefined;
     const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`${what} not answered within ${ms} ms (RPC_TIMEOUT_MS)`)), ms);
+        timer = once('rpc.answer-timeout', ms, () => reject(new Error(`${what} not answered within ${ms} ms (RPC_TIMEOUT_MS)`)));
     });
-    return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+    return Promise.race([p, timeout]).finally(() => clear(timer));
 }
 
 /**
@@ -37,14 +38,18 @@ export function boundedGetUrl(timeoutMs: number): FetchGetUrlFunc {
     return (req, signal) => {
         // A fresh request reads the registered transport; `req.getUrlFunc` would be this wrapper.
         const transport = new FetchRequest(req.url).getUrlFunc;
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        let timer: TimerHandle | undefined;
         const timeout = new Promise<never>((_, reject) => {
-            timer = setTimeout(() => {
-                reject(makeError(`request timeout after ${timeoutMs} ms (RPC_TIMEOUT_MS)`, 'TIMEOUT', { operation: 'request', reason: 'timeout' }));
-            }, timeoutMs);
-            if (timer.unref) timer.unref();
+            timer = once(
+                'rpc.transport-timeout',
+                timeoutMs,
+                () => {
+                    reject(makeError(`request timeout after ${timeoutMs} ms (RPC_TIMEOUT_MS)`, 'TIMEOUT', { operation: 'request', reason: 'timeout' }));
+                },
+                { unref: true },
+            );
         });
-        return Promise.race([transport(req, signal), timeout]).finally(() => clearTimeout(timer));
+        return Promise.race([transport(req, signal), timeout]).finally(() => clear(timer));
     };
 }
 

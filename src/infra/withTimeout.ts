@@ -20,6 +20,8 @@
 // lib's own anti-pattern at bundle.wait(), and callers guard with
 // `e instanceof Error ? e.message : String(e)`).
 
+import { clear, delay, once, type TimerHandle } from './timers.ts';
+
 /**
  * Bound a promise-returning operation by a wall-clock timeout.
  *
@@ -37,22 +39,26 @@
  *              instant the caller gives up, so it never signs later.
  */
 export async function withTimeout<T>(op: () => Promise<T>, ms: number, label: string, opts: { abort?: AbortController } = {}): Promise<T> {
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: TimerHandle;
     const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => {
-            const err = new Error(`RPC timeout after ${ms}ms: ${label}`);
-            opts.abort?.abort(err);
-            reject(err);
-        }, ms);
-        // Never let the timeout timer keep the Node process alive (T-21.2-TIMER-LEAK).
-        // `unref` exists on Node's Timeout but is absent on some shims, so guard it.
-        if (timer.unref) timer.unref();
+        // Never let the timeout timer keep the Node process alive (T-21.2-TIMER-LEAK): the registry
+        // unrefs it (guarded: `unref` exists on Node's Timeout but is absent on some shims).
+        timer = once(
+            'rpc.call-timeout',
+            ms,
+            () => {
+                const err = new Error(`RPC timeout after ${ms}ms: ${label}`);
+                opts.abort?.abort(err);
+                reject(err);
+            },
+            { unref: true },
+        );
     });
     try {
         return await Promise.race([op(), timeout]);
     } finally {
         // Clear whichever branch won so the timer never leaks (proven by Test 4).
-        clearTimeout(timer!);
+        clear(timer!);
     }
 }
 
@@ -65,8 +71,5 @@ export async function withTimeout<T>(op: () => Promise<T>, ms: number, label: st
  * txSettle's settle polls had it as a private sleep.
  */
 export function unrefDelay(ms: number): Promise<void> {
-    return new Promise<void>((r) => {
-        const t = setTimeout(r, ms);
-        if (typeof t.unref === 'function') t.unref();
-    });
+    return delay('infra.unref-delay', ms, { unref: true });
 }

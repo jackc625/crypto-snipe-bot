@@ -1,4 +1,5 @@
 import { readEnvNumber } from '../../config/envNumber.ts';
+import type { TimerHandle } from '../timers.ts';
 
 /** Which queue a waiter joins. The priority queue is served first; each queue in arrival order. */
 export type NonceLockLane = 'priority' | 'routine';
@@ -192,7 +193,7 @@ export interface Holder {
  */
 export interface RunHold {
     readonly run: TicketState;
-    timer: ReturnType<typeof setTimeout> | null;
+    timer: TimerHandle | null;
     detachAbort: (() => void) | null;
 }
 
@@ -225,7 +226,7 @@ export interface Waiter {
     lane: NonceLockLane;
     op: string;
     state: 'queued' | 'granted' | 'rejected';
-    timer: ReturnType<typeof setTimeout> | null;
+    timer: TimerHandle | null;
     detachAbort: (() => void) | null;
     /** Arms (or re-arms) the wait timer at the bound of the waiter's current lane, from now. */
     armTimer: () => void;

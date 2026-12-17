@@ -1,5 +1,6 @@
 import { readEnvNumber } from '../../config/envNumber.ts';
 import { logger } from '../logger.ts';
+import { clear, once } from '../timers.ts';
 import { sendTelegramAlert } from '../notifier.ts';
 import {
     type NonceLockLane,
@@ -155,7 +156,7 @@ export function enqueue(
     // holds it (unqueue) and finishes in one step.
     const end = (err: NonceLockError): void => {
         w.state = 'rejected';
-        if (w.timer !== null) clearTimeout(w.timer);
+        if (w.timer !== null) clear(w.timer);
         w.timer = null;
         w.detachAbort?.();
         w.detachAbort = null;
@@ -163,36 +164,40 @@ export function enqueue(
         w.reject(err);
     };
     w.armTimer = () => {
-        if (w.timer !== null) clearTimeout(w.timer);
+        if (w.timer !== null) clear(w.timer);
         const boundKey = WAIT_BOUND_KEY[w.lane];
         const boundMs = readEnvNumber(boundKey);
-        const timer = setTimeout(() => {
-            if (w.state !== 'queued') return;
-            const heldBy = lock.holder?.op ?? null;
-            const message = `withNonceLock wait timeout: ${w.op} waited ${boundMs} ms for wallet ${key}, held by ${heldBy ?? 'nobody'}; it did not run and will not run later`;
-            const stuck = stuckWallets.get(key);
-            log.error(
-                {
-                    op: 'nonce.lock.wait-timeout',
-                    ...idsOf(key),
-                    heldBy,
-                    requestedBy: w.op,
-                    lane: w.lane,
-                    boundMs,
-                    boundKey,
-                    ...(stuck ? { stuckNonce: stuck.nonce, stuckHash: stuck.hash } : {}),
-                },
-                message,
-            );
-            alertSafely(
-                `*[NONCE LOCK] Wait timeout:* ${w.op} waited ${boundMs} ms for wallet \`${key}\`, held by ${heldBy ?? 'nobody'}; ` +
-                    `it was dropped and will not run. Remediation: a hold this long means the holder is stuck; check RPC/relay ` +
-                    `health and the holder's logs (op ${heldBy ?? 'unknown'}). The bound is ${boundKey}.${stuckNote(key)}`,
-            );
-            unqueue(lock, w);
-            end(new NonceLockError('NONCE_LOCK_WAIT_TIMEOUT', message, { ...idsOf(key), heldBy, requestedBy: w.op }));
-        }, boundMs);
-        if (typeof timer.unref === 'function') timer.unref();
+        const timer = once(
+            'nonce.lock.wait-bound',
+            boundMs,
+            () => {
+                if (w.state !== 'queued') return;
+                const heldBy = lock.holder?.op ?? null;
+                const message = `withNonceLock wait timeout: ${w.op} waited ${boundMs} ms for wallet ${key}, held by ${heldBy ?? 'nobody'}; it did not run and will not run later`;
+                const stuck = stuckWallets.get(key);
+                log.error(
+                    {
+                        op: 'nonce.lock.wait-timeout',
+                        ...idsOf(key),
+                        heldBy,
+                        requestedBy: w.op,
+                        lane: w.lane,
+                        boundMs,
+                        boundKey,
+                        ...(stuck ? { stuckNonce: stuck.nonce, stuckHash: stuck.hash } : {}),
+                    },
+                    message,
+                );
+                alertSafely(
+                    `*[NONCE LOCK] Wait timeout:* ${w.op} waited ${boundMs} ms for wallet \`${key}\`, held by ${heldBy ?? 'nobody'}; ` +
+                        `it was dropped and will not run. Remediation: a hold this long means the holder is stuck; check RPC/relay ` +
+                        `health and the holder's logs (op ${heldBy ?? 'unknown'}). The bound is ${boundKey}.${stuckNote(key)}`,
+                );
+                unqueue(lock, w);
+                end(new NonceLockError('NONCE_LOCK_WAIT_TIMEOUT', message, { ...idsOf(key), heldBy, requestedBy: w.op }));
+            },
+            { unref: true },
+        );
         w.timer = timer;
     };
     // A lender waiting to hold its lock again has no wait timer (D-57: it is a started holder, not a
@@ -229,7 +234,7 @@ export function enqueue(
  */
 export function grantTo(lock: WalletLock, key: string, next: Waiter, grant: GrantState | null): void {
     next.state = 'granted';
-    if (next.timer !== null) clearTimeout(next.timer);
+    if (next.timer !== null) clear(next.timer);
     next.timer = null;
     next.detachAbort?.();
     next.detachAbort = null;
