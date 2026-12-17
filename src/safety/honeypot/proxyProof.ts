@@ -1,3 +1,5 @@
+import { ADDRESS_MASK, UNKNOWN, WORD_MOD, foldBinary, type AbstractWord } from './proxyProof.steps.ts';
+
 /** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1), the implementation slot of an upgradeable proxy. */
 export const EIP1967_IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
 
@@ -10,15 +12,9 @@ export function bareHex(code: string): string {
 /** Opcodes after which the next byte is reached only by a jump: STOP, JUMP, RETURN, REVERT, INVALID, SELFDESTRUCT. */
 export const TERMINATORS = new Set([0x00, 0x56, 0xf3, 0xfd, 0xfe, 0xff]);
 
-/** A value on the abstract stack of delegatesOnlyToImplementationSlot: a known word, sload(EIP-1967 implementation slot), or anything else. */
-type AbstractWord = { k: 'const'; v: bigint } | { k: 'impl' } | { k: 'unknown' };
-
-const WORD_MOD = 1n << 256n;
-const ADDRESS_MASK = (1n << 160n) - 1n;
 const IMPLEMENTATION_SLOT_WORD = BigInt(EIP1967_IMPLEMENTATION_SLOT);
 /** Abstract steps one proof may take; a code that needs more is not proven (fail closed). */
 const PROOF_STEP_BUDGET = 200_000;
-const UNKNOWN: AbstractWord = { k: 'unknown' };
 
 /**
  * Stack effect [pops, pushes] of every opcode the proof models with an unknown result (the others are
@@ -98,53 +94,6 @@ function jumpDestinations(hex: string): Set<number> {
         i += op >= 0x60 && op <= 0x7f ? 2 + (op - 0x5f) * 2 : 2;
     }
     return out;
-}
-
-/** base ** exponent mod 2^256 (EXP), by square and multiply. */
-function modPow(base: bigint, exponent: bigint): bigint {
-    let result = 1n;
-    let b = base % WORD_MOD;
-    for (let e = exponent; e > 0n; e >>= 1n) {
-        if (e & 1n) result = (result * b) % WORD_MOD;
-        b = (b * b) % WORD_MOD;
-    }
-    return result;
-}
-
-/** Fold a two-operand arithmetic or bitwise opcode over known words (top of stack first). */
-function foldBinary(op: number, a: bigint, b: bigint): bigint | null {
-    switch (op) {
-        case 0x01:
-            return (a + b) % WORD_MOD;
-        case 0x02:
-            return (a * b) % WORD_MOD;
-        case 0x03:
-            return (((a - b) % WORD_MOD) + WORD_MOD) % WORD_MOD;
-        case 0x04:
-            return b === 0n ? 0n : a / b;
-        case 0x06:
-            return b === 0n ? 0n : a % b;
-        case 0x0a:
-            return modPow(a, b);
-        case 0x10:
-            return a < b ? 1n : 0n;
-        case 0x11:
-            return a > b ? 1n : 0n;
-        case 0x14:
-            return a === b ? 1n : 0n;
-        case 0x16:
-            return a & b;
-        case 0x17:
-            return a | b;
-        case 0x18:
-            return a ^ b;
-        case 0x1b:
-            return a >= 256n ? 0n : (b << a) % WORD_MOD; // SHL: shift (top), value
-        case 0x1c:
-            return a >= 256n ? 0n : b >> a; // SHR: shift (top), value
-        default:
-            return null;
-    }
 }
 
 /**
