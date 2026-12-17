@@ -124,12 +124,14 @@ describe('railed child processes (D-03)', () => {
 });
 
 describe('vitest.config.ts rails wiring', () => {
-    it('unit and integration load setup.cjs; fork loads setup-fork.cjs', () => {
+    it('unit and integration load setup.cjs first; fork loads setup-fork.cjs first; each then loads the init setup (D-09)', () => {
         const projects = (vitestConfig as { test?: { projects?: Array<{ test?: { name?: string; setupFiles?: string[] } }> } }).test?.projects ?? [];
         const byName = new Map(projects.map((p) => [p.test?.name, p.test?.setupFiles]));
-        expect(byName.get('unit')).toEqual(['test/rails/setup.cjs']);
-        expect(byName.get('integration')).toEqual(['test/rails/setup.cjs']);
-        expect(byName.get('fork')).toEqual(['test/rails/setup-fork.cjs']);
+        // The rails setup is always the first entry: it scrubs the environment and installs the denies
+        // before any other setup or test module loads. Plan 27-18 (D-09) lists the shared init setup after it.
+        expect(byName.get('unit')).toEqual(['test/rails/setup.cjs', 'test/rails/initSetup.ts']);
+        expect(byName.get('integration')).toEqual(['test/rails/setup.cjs', 'test/rails/initSetup.ts']);
+        expect(byName.get('fork')).toEqual(['test/rails/setup-fork.cjs', 'test/rails/initSetup.ts']);
     });
 });
 
