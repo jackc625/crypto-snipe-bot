@@ -292,11 +292,22 @@ function srcParserGroup(): string[] {
     return parserGroupCache;
 }
 
-/** The scrub-coverage key set: the literal reads of src/ and scripts/, plus the parser's settings (D-64). */
+/**
+ * Phase 27 plan 27-16 (QUAL-04, AC-26): src/ reads its text and rule settings through the config
+ * readers, no longer as literal process.env reads, so their keys come from the schema parts too: every
+ * key the parser group's parts pass to the text and rule field builders.
+ */
+function schemaTextAndRuleKeys(group: string[]): string[] {
+    const sources = group.map((m) => ts.createSourceFile(m, fs.readFileSync(m, 'utf8'), ts.ScriptTarget.Latest, true));
+    return [...schemaPartKeys(sources, 'the text settings', 'stringFields'), ...schemaPartKeys(sources, 'the rule settings', 'ruleFields')];
+}
+
+/** The scrub-coverage key set: the literal reads of src/ and scripts/, plus the parser's settings (D-64) and the schema's text and rule settings (27-16). */
 function scrubCoverageKeys(): Set<string> {
     const srcFiles = collectSourceFiles(path.join(REPO, 'src'));
     const keys = literalEnvKeys([...srcFiles, ...collectSourceFiles(path.join(REPO, 'scripts'))]);
     for (const k of parserTableKeys(srcFiles, srcParserGroup()).keys) keys.add(k);
+    for (const k of schemaTextAndRuleKeys(srcParserGroup())) keys.add(k);
     return keys;
 }
 
