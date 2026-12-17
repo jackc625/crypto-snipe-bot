@@ -51,6 +51,8 @@ const CROSS_ENV_KEYS = [
     'TELEGRAM_BOT_TOKEN',
     'TELEGRAM_CHAT_ID',
     'ETH_RPC_URL',
+    // Plan 27-17 (AC-28, OD-63): ETH_RPC_URL's alias; cleared too, so "ETH_RPC_URL missing" means neither is set.
+    'ALCHEMY_URL',
     'BSC_RPC_URL',
     'BASE_RPC_URL',
     'ARB_RPC_URL',
