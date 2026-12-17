@@ -5,7 +5,7 @@ slug: "domain-restructure-runtime-seams"
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
 status: draft
 nyquist_compliant: false
-wave_0_complete: false
+wave_0_complete: true
 created: "2026-12-15"
 ---
 
@@ -53,32 +53,32 @@ Task-level map (filled at planning, 2026-12-15; gate plans 27-09, 27-22 and 27-3
 
 | Task ID | Plan | Wave | Requirements | Type | Automated Command (after the Node PATH export) | Status |
 |---------|------|------|--------------|------|------------------------------------------------|--------|
-| 27-01-T1 | 27-01 | 1 | STRUCT-06, QUAL-04, QUAL-05 | tracer | `node .planning/audit/tools/check.ts --stage triage && node -e "const c=require('./.planning/audit/decisions/OD-12.json'); if(c.status!=='decided'\|\|…` | ⬜ pending |
-| 27-01-T2 | 27-01 | 1 | STRUCT-06, QUAL-04, QUAL-05 | auto | `node .planning/audit/tools/check.ts --stage triage && node -e "for (const [f,o] of [['OD-80','skip-in-flight'],['OD-63','typed-schema']]) { const c…` | ⬜ pending |
-| 27-01-T3 | 27-01 | 1 | STRUCT-06, QUAL-04, QUAL-05 | auto | `node .planning/audit/tools/check.ts --self-test && node .planning/audit/tools/check.ts --stage triage` | ⬜ pending |
-| 27-02-T1 | 27-02 | 1 | STRUCT-02, STRUCT-05, STRUCT-06 | tracer | `F="$TEMP/27-02-sizes"; { node scripts/check-sizes.ts --files --root "$F" > "$TEMP/27-02-edge-files.txt"; test $? -eq 1; } && grep -q "f401.ts" "$TE…` | ⬜ pending |
-| 27-02-T2 | 27-02 | 1 | STRUCT-02, STRUCT-05, STRUCT-06 | auto | `out=$(npm run check:deps 2>&1) && grep -qE "check-deps: 1[0-9][0-9] modules, [0-9]+ dependencies cruised, 0 violations" <<<"$out"` | ⬜ pending |
-| 27-02-T3 | 27-02 | 1 | STRUCT-02, STRUCT-05, STRUCT-06 | auto | `bash -n .planning/phases/27-domain-restructure-runtime-seams/gate/wave-gate.sh && node -e "const b=require('./.planning/phases/27-domain-restructur…` | ⬜ pending |
-| 27-03-T1 | 27-03 | 2 | STRUCT-03, STRUCT-06 | tracer | `f="$TEMP/27-03-demo.txt"; for c in 1 2 3 8b; do grep -qE "^FAIL .*demo-$c[ \"]" "$f" \|\| { echo "demo-$c not rejected"; exit 1; }; done; grep -qE "^…` | ⬜ pending |
-| 27-03-T2 | 27-03 | 2 | STRUCT-03, STRUCT-06 | auto | `f="$TEMP/27-03-demo.txt"; for c in 4 5 6 7a; do grep -qE "^FAIL .*demo-$c[ \"]" "$f" \|\| { echo "demo-$c not rejected"; exit 1; }; done; grep -qE "^…` | ⬜ pending |
-| 27-03-T3 | 27-03 | 2 | STRUCT-03, STRUCT-06 | auto | `out=$(node scripts/move-module.ts src/utils/logger.ts src/infra/logger.ts --dry-run) && test -z "$(git status --porcelain -- src test scripts .plan…` | ⬜ pending |
-| 27-04-T1 | 27-04 | 3 | STRUCT-01, STRUCT-05 | tracer | `P=.planning/phases/27-domain-restructure-runtime-seams/27-PLACEMENT.md; test -f "$P" && files=$(git ls-files 'src/*.ts') && missing=$(while read -r…` | ⬜ pending |
-| 27-04-T2 | 27-04 | 3 | STRUCT-01, STRUCT-05 | checkpoint:decision | `operator checkpoint (manual)` | ⬜ pending |
-| 27-04-T3 | 27-04 | 3 | STRUCT-01, STRUCT-05 | auto | `grep -q "Approved by the operator on" .planning/phases/27-domain-restructure-runtime-seams/27-PLACEMENT.md && grep -q "^- \*\*D-27 " .planning/phas…` | ⬜ pending |
-| 27-05-T1 | 27-05 | 4 | STRUCT-01, STRUCT-03 | tracer | `test ! -e src/utils/logger.ts && test -f src/infra/logger.ts && node scripts/check-restructure-commit.ts --plan 27-05 && npm run typecheck && npm r…` | ⬜ pending |
-| 27-05-T2 | 27-05 | 4 | STRUCT-01, STRUCT-03 | auto | `for f in src/utils/notifier.ts src/api/ws/broadcaster.ts src/utils/abis.ts src/utils/withTimeout.ts src/utils/boundedRequest.ts src/utils/amounts.t…` | ⬜ pending |
-| 27-05-T3 | 27-05 | 4 | STRUCT-01, STRUCT-03 | auto | `for f in src/utils/nonceAuthority.ts src/utils/exitManager.ts src/utils/db.ts src/utils/dbPath.ts src/utils/dbSchema.ts src/utils/dbUpgrade.ts src/…` | ⬜ pending |
-| 27-06-T1 | 27-06 | 5 | STRUCT-01, STRUCT-03 | tracer | `test ! -e src/env && test ! -e src/utils/envNumber.ts && test ! -e src/config.ts && node scripts/check-restructure-commit.ts --plan 27-06 && npm ru…` | ⬜ pending |
-| 27-06-T2 | 27-06 | 5 | STRUCT-01, STRUCT-03 | auto | `for f in src/chainRegistry.ts src/chainStop.ts src/riskManager.ts src/utils/honeypot src/utils/safetyProviders src/utils/tokenSafety.ts src/utils/n…` | ⬜ pending |
-| 27-06-T3 | 27-06 | 5 | STRUCT-01, STRUCT-03 | auto | `for f in src/utils/txManager.ts src/utils/txSettle.ts src/utils/privateApproval.ts src/utils/receiptDecoder.ts src/utils/walletNonceScan.ts src/uti…` | ⬜ pending |
-| 27-07-T1 | 27-07 | 6 | STRUCT-02, STRUCT-03 | tracer | `node scripts/check-restructure-commit.ts --plan 27-07 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ⬜ pending |
-| 27-07-T2 | 27-07 | 6 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-07 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ⬜ pending |
-| 27-07-T3 | 27-07 | 6 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-07 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ⬜ pending |
-| 27-08-T1 | 27-08 | 7 | STRUCT-02, STRUCT-03 | tracer | `node scripts/check-restructure-commit.ts --plan 27-08 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ⬜ pending |
-| 27-08-T2 | 27-08 | 7 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-08 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ⬜ pending |
-| 27-08-T3 | 27-08 | 7 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-08 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ⬜ pending |
-| 27-09-T1 | 27-09 | 8 | STRUCT-01, STRUCT-03 | tracer | `grep -x 'GATE_FAIL=0' "$TEMP/27-W1.log" && node -e "const r=require('./.planning/phases/27-domain-restructure-runtime-seams/W1-GATE-RESULT.json'); …` | ⬜ pending |
-| 27-09-T2 | 27-09 | 8 | STRUCT-01, STRUCT-03 | auto | `grep -q "wave_0_complete: true" .planning/phases/27-domain-restructure-runtime-seams/27-VALIDATION.md && grep -qE "^\\| 27-09-T1 .*✅ green" .plannin…` | ⬜ pending |
+| 27-01-T1 | 27-01 | 1 | STRUCT-06, QUAL-04, QUAL-05 | tracer | `node .planning/audit/tools/check.ts --stage triage && node -e "const c=require('./.planning/audit/decisions/OD-12.json'); if(c.status!=='decided'\|\|…` | ✅ green |
+| 27-01-T2 | 27-01 | 1 | STRUCT-06, QUAL-04, QUAL-05 | auto | `node .planning/audit/tools/check.ts --stage triage && node -e "for (const [f,o] of [['OD-80','skip-in-flight'],['OD-63','typed-schema']]) { const c…` | ✅ green |
+| 27-01-T3 | 27-01 | 1 | STRUCT-06, QUAL-04, QUAL-05 | auto | `node .planning/audit/tools/check.ts --self-test && node .planning/audit/tools/check.ts --stage triage` | ✅ green |
+| 27-02-T1 | 27-02 | 1 | STRUCT-02, STRUCT-05, STRUCT-06 | tracer | `F="$TEMP/27-02-sizes"; { node scripts/check-sizes.ts --files --root "$F" > "$TEMP/27-02-edge-files.txt"; test $? -eq 1; } && grep -q "f401.ts" "$TE…` | ✅ green |
+| 27-02-T2 | 27-02 | 1 | STRUCT-02, STRUCT-05, STRUCT-06 | auto | `out=$(npm run check:deps 2>&1) && grep -qE "check-deps: 1[0-9][0-9] modules, [0-9]+ dependencies cruised, 0 violations" <<<"$out"` | ✅ green |
+| 27-02-T3 | 27-02 | 1 | STRUCT-02, STRUCT-05, STRUCT-06 | auto | `bash -n .planning/phases/27-domain-restructure-runtime-seams/gate/wave-gate.sh && node -e "const b=require('./.planning/phases/27-domain-restructur…` | ✅ green |
+| 27-03-T1 | 27-03 | 2 | STRUCT-03, STRUCT-06 | tracer | `f="$TEMP/27-03-demo.txt"; for c in 1 2 3 8b; do grep -qE "^FAIL .*demo-$c[ \"]" "$f" \|\| { echo "demo-$c not rejected"; exit 1; }; done; grep -qE "^…` | ✅ green |
+| 27-03-T2 | 27-03 | 2 | STRUCT-03, STRUCT-06 | auto | `f="$TEMP/27-03-demo.txt"; for c in 4 5 6 7a; do grep -qE "^FAIL .*demo-$c[ \"]" "$f" \|\| { echo "demo-$c not rejected"; exit 1; }; done; grep -qE "^…` | ✅ green |
+| 27-03-T3 | 27-03 | 2 | STRUCT-03, STRUCT-06 | auto | `out=$(node scripts/move-module.ts src/utils/logger.ts src/infra/logger.ts --dry-run) && test -z "$(git status --porcelain -- src test scripts .plan…` | ✅ green |
+| 27-04-T1 | 27-04 | 3 | STRUCT-01, STRUCT-05 | tracer | `P=.planning/phases/27-domain-restructure-runtime-seams/27-PLACEMENT.md; test -f "$P" && files=$(git ls-files 'src/*.ts') && missing=$(while read -r…` | ✅ green |
+| 27-04-T2 | 27-04 | 3 | STRUCT-01, STRUCT-05 | checkpoint:decision | `operator checkpoint (manual)` | ✅ green |
+| 27-04-T3 | 27-04 | 3 | STRUCT-01, STRUCT-05 | auto | `grep -q "Approved by the operator on" .planning/phases/27-domain-restructure-runtime-seams/27-PLACEMENT.md && grep -q "^- \*\*D-27 " .planning/phas…` | ✅ green |
+| 27-05-T1 | 27-05 | 4 | STRUCT-01, STRUCT-03 | tracer | `test ! -e src/utils/logger.ts && test -f src/infra/logger.ts && node scripts/check-restructure-commit.ts --plan 27-05 && npm run typecheck && npm r…` | ✅ green |
+| 27-05-T2 | 27-05 | 4 | STRUCT-01, STRUCT-03 | auto | `for f in src/utils/notifier.ts src/api/ws/broadcaster.ts src/utils/abis.ts src/utils/withTimeout.ts src/utils/boundedRequest.ts src/utils/amounts.t…` | ✅ green |
+| 27-05-T3 | 27-05 | 4 | STRUCT-01, STRUCT-03 | auto | `for f in src/utils/nonceAuthority.ts src/utils/exitManager.ts src/utils/db.ts src/utils/dbPath.ts src/utils/dbSchema.ts src/utils/dbUpgrade.ts src/…` | ✅ green |
+| 27-06-T1 | 27-06 | 5 | STRUCT-01, STRUCT-03 | tracer | `test ! -e src/env && test ! -e src/utils/envNumber.ts && test ! -e src/config.ts && node scripts/check-restructure-commit.ts --plan 27-06 && npm ru…` | ✅ green |
+| 27-06-T2 | 27-06 | 5 | STRUCT-01, STRUCT-03 | auto | `for f in src/chainRegistry.ts src/chainStop.ts src/riskManager.ts src/utils/honeypot src/utils/safetyProviders src/utils/tokenSafety.ts src/utils/n…` | ✅ green |
+| 27-06-T3 | 27-06 | 5 | STRUCT-01, STRUCT-03 | auto | `for f in src/utils/txManager.ts src/utils/txSettle.ts src/utils/privateApproval.ts src/utils/receiptDecoder.ts src/utils/walletNonceScan.ts src/uti…` | ✅ green |
+| 27-07-T1 | 27-07 | 6 | STRUCT-02, STRUCT-03 | tracer | `node scripts/check-restructure-commit.ts --plan 27-07 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ✅ green |
+| 27-07-T2 | 27-07 | 6 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-07 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ✅ green |
+| 27-07-T3 | 27-07 | 6 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-07 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ✅ green |
+| 27-08-T1 | 27-08 | 7 | STRUCT-02, STRUCT-03 | tracer | `node scripts/check-restructure-commit.ts --plan 27-08 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ✅ green |
+| 27-08-T2 | 27-08 | 7 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-08 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ✅ green |
+| 27-08-T3 | 27-08 | 7 | STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-08 && npm run typecheck && npm run check:vi-mock && node node_modules/vitest/vitest.mjs run --pr…` | ✅ green |
+| 27-09-T1 | 27-09 | 8 | STRUCT-01, STRUCT-03 | tracer | `grep -x 'GATE_FAIL=0' "$TEMP/27-W1.log" && node -e "const r=require('./.planning/phases/27-domain-restructure-runtime-seams/W1-GATE-RESULT.json'); …` | ✅ green |
+| 27-09-T2 | 27-09 | 8 | STRUCT-01, STRUCT-03 | auto | `grep -q "wave_0_complete: true" .planning/phases/27-domain-restructure-runtime-seams/27-VALIDATION.md && grep -qE "^\\| 27-09-T1 .*✅ green" .plannin…` | ✅ green |
 | 27-10-T1 | 27-10 | 9 | STRUCT-01, STRUCT-02, STRUCT-03 | tracer | `test ! -e src/exitEngine.ts && test -f src/exit/index.ts && node scripts/check-restructure-commit.ts --plan 27-10 && npm run typecheck && npm run c…` | ⬜ pending |
 | 27-10-T2 | 27-10 | 9 | STRUCT-01, STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-10 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ⬜ pending |
 | 27-10-T3 | 27-10 | 9 | STRUCT-01, STRUCT-02, STRUCT-03 | auto | `node scripts/check-restructure-commit.ts --plan 27-10 && npm run typecheck && npm run check:vi-mock && npm run check:census && node node_modules/vi…` | ⬜ pending |
@@ -161,13 +161,13 @@ Requirement-level map, from RESEARCH:
 | Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-----------|-------------------|-------------|--------|
 | STRUCT-01 | 13 domains only, no `utils/` (AC-1/2) | unit (AST/dir walk) | `… --project unit test/unit/domainLayout.test.ts` | ❌ W0 | ⬜ pending |
-| STRUCT-02 | ≤400 code lines per file (AC-11/12) | gate script | `node scripts/check-sizes.ts --files` | ❌ W0 | ⬜ pending |
-| STRUCT-03 | pure move / split, D-04 await count (AC-5–8) | gate script per commit | `node scripts/check-restructure-commit.ts --rev HEAD` | ❌ W0 | ⬜ pending |
+| STRUCT-02 | ≤400 code lines per file (AC-11/12) | gate script | `node scripts/check-sizes.ts --files` | ✅ | ⬜ pending |
+| STRUCT-03 | pure move / split, D-04 await count (AC-5–8) | gate script per commit | `node scripts/check-restructure-commit.ts --rev HEAD` | ✅ | ⬜ pending |
 | STRUCT-03 | mock specifiers resolve (AC-4) | gate | `npm run check:vi-mock` | ✅ | ⬜ pending |
 | STRUCT-04 | no import side effects (AC-21; D-15, D-21 exceptions) | integration (railed child per module) | `… --project integration test/integration/importSideEffects.test.ts` | ❌ W0 | ⬜ pending |
 | STRUCT-04 | named errors before init and on a second init (AC-23/24; incl. `initLogger`) | unit | `… --project unit test/unit/initGuards.test.ts` | ❌ W0 | ⬜ pending |
 | STRUCT-04 | NAC-6 lock first, `app/main.ts` entry (D-20) | unit (child) | `… --project unit test/unit/mainEntry.test.ts` | ✅ (tests 4–6 rewritten) | ⬜ pending |
-| STRUCT-05 | dependency-cruiser rules + zero-module refusal (AC-44/45; D-19, D-23) | gate script | `node scripts/check-deps.ts` | ❌ W0 | ⬜ pending |
+| STRUCT-05 | dependency-cruiser rules + zero-module refusal (AC-44/45; D-19, D-23) | gate script | `node scripts/check-deps.ts` | ✅ | ⬜ pending |
 | STRUCT-06 | ≤120 code lines per function (AC-13) | gate script | `node scripts/check-sizes.ts --functions` | ❌ W0 | ⬜ pending |
 | STRUCT-06 | AC-16 branch coverage per money-path function: uncovered ids in its span ⊆ the approved unreachable list (27-23 AC16 lines) | one-time measurement per function, the 27-24 verify (exits 1 otherwise) | `… --project realpath <pins> --coverage --coverage.include=<file> --coverage.reporter=json …` plus the AC16 comparison | ✅ tool | ⬜ pending |
 | QUAL-04 | env ban (AC-26), schema sync (AC-27), alias (AC-28), blanks (AC-29) | unit | `… --project unit test/unit/envBan.test.ts test/unit/envExampleSpecs.test.ts test/unit/envExampleReadSync.test.ts` | partial | ⬜ pending |
