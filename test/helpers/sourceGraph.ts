@@ -174,7 +174,7 @@ export interface ModuleGroup {
  * each other). The grouping is conservative: a module any other walked module imports is never
  * folded in, and neither is a module nothing imports. A file that was not split is a group of one.
  */
-export function moduleGroup(mods: Map<string, RepoModule>, entryFile: string): ModuleGroup {
+function moduleGroup(mods: Map<string, RepoModule>, entryFile: string): ModuleGroup {
     const entry = mods.get(entryFile);
     if (!entry) throw new Error(`sourceGraph: ${entryFile} is not a walked module`);
     const importers = new Map<string, Set<string>>();
