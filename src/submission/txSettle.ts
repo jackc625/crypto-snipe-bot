@@ -54,7 +54,7 @@ import {
 } from './mev/reconciliation.ts';
 import { clearWalletStuck, currentNonceLockScope, markWalletStuck, type NonceLockScope } from '../infra/concurrency/nonceAuthority.ts';
 import { rpcTimeoutMs } from '../infra/boundedRequest.ts';
-import { withTimeout } from '../infra/withTimeout.ts';
+import { withTimeout, unrefDelay } from '../infra/withTimeout.ts';
 import { sendChainAlert, sendCtxAlert } from '../infra/notifier.ts';
 import { logger } from '../infra/logger.ts';
 import {
@@ -115,13 +115,6 @@ function nodeErrorText(err: unknown): string {
     const e = err as { info?: { error?: { message?: unknown } }; error?: { message?: unknown }; shortMessage?: unknown; message?: unknown } | null;
     const text = e?.info?.error?.message ?? e?.error?.message ?? e?.shortMessage ?? e?.message;
     return typeof text === 'string' && text !== '' ? text : String(err);
-}
-
-function sleep(ms: number): Promise<void> {
-    return new Promise((r) => {
-        const t = setTimeout(r, ms);
-        if (typeof t.unref === 'function') t.unref();
-    });
 }
 
 /** One bounded RPC read; a failure is logged and read as `undefined` (the settle keeps the lock and tries again). */
@@ -629,7 +622,7 @@ export async function settleUnderLock(
                 }
             }
             if (undecided) {
-                await sleep(pollMs);
+                await unrefDelay(pollMs);
                 continue;
             }
             // Plan 24-31 (AUD-TX-054, CR-23; D-04): a nonce seen consumed stays decided through a failed nonce read (a
@@ -798,9 +791,9 @@ export async function settleUnderLock(
                         if (yieldWait === w) yieldWait = null;
                     });
                 }
-                await Promise.race([sleep(pollMs), yieldWait, ...(upgradeWait !== null ? [upgradeWait.promise] : [])]);
+                await Promise.race([unrefDelay(pollMs), yieldWait, ...(upgradeWait !== null ? [upgradeWait.promise] : [])]);
             } else {
-                await sleep(pollMs);
+                await unrefDelay(pollMs);
             }
         }
     } finally {

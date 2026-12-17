@@ -61,7 +61,8 @@ export async function withTimeout<T>(op: () => Promise<T>, ms: number, label: st
  * alive. `unref` is guarded as above (absent on some shims).
  *
  * Phase 27 plan 27-14 (AC-3): the one copy of this delay. The exit finality handlers (fullSell,
- * partialSell) and the MEV takeover receipt polls (flashbots, bloxroute) each wrote it inline.
+ * partialSell) and the MEV takeover receipt polls (flashbots, bloxroute) each wrote it inline, and
+ * txSettle's settle polls had it as a private sleep.
  */
 export function unrefDelay(ms: number): Promise<void> {
     return new Promise<void>((r) => {
