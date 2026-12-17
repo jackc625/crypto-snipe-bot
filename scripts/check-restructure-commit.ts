@@ -65,7 +65,9 @@
 // dynamic import(), plus at most one import declaration whose only binding is initForTest, from a
 // specifier that resolves to test/rails/initSetup.ts. With those removed, the file must be token-
 // identical to its parent version, comments included. Any other change fails, naming the first
-// differing line.
+// differing line. One pinned exception (CONTEXT D-38): commit 040589e on test/realpath/ordering/
+// boot.test.ts passes while the two versions have the same code tokens once comments are removed,
+// printing `PASS invariant (pinned exception D-38, comment-only) 040589e <path>`; nothing else is exempt.
 //
 // Usage (Node 26 or newer, .nvmrc):
 //   node scripts/check-restructure-commit.ts [--repo <dir>] --rev <sha>
@@ -1364,7 +1366,33 @@ function firstDifferingLine(before: string, after: string): number {
     return 0;
 }
 
-function judgeInvariant(c: CommitCtx, type: string, baseline: ReadonlySet<string>): string[] {
+// D-38 (operator, 2026-12-17; 27-CONTEXT.md "Mid-execution rulings"): the one pinned exception to the
+// invariant-file rule. Commit 040589e (plan 27-20) rewrote a stale comment in boot.test.ts outside a
+// move commit. The rule accepts exactly this commit on exactly this file, and only while the file at
+// the commit and at its parent are the same code once comments are removed (codeTokens below). Any
+// other commit or file, or any code difference in this one, still fails. Not a list: no other entry.
+const D38_SHA = '040589e785ddf4f9ef43315e69e8e20da694af37';
+const D38_PATH = 'test/realpath/ordering/boot.test.ts';
+const D38_NOTE = 'pinned exception D-38, comment-only';
+
+/**
+ * A file's code tokens from the parsed AST: the source text of every leaf token, comments (JSDoc
+ * included) and whitespace left out. Two files with equal streams differ only in comments and layout.
+ */
+function codeTokens(sf: ts.SourceFile): string[] {
+    return leaves(sf)
+        .filter((leaf) => leaf.kind !== ts.SyntaxKind.EndOfFileToken)
+        .map((leaf) => sf.text.slice(leaf.getStart(sf), leaf.end));
+}
+
+/** True when the two texts parse to the same code token stream (they differ only in comments or layout). */
+export function sameCodeIgnoringComments(rel: string, before: string, after: string): boolean {
+    const b = codeTokens(parseCode(rel, before));
+    const a = codeTokens(parseCode(rel, after));
+    return b.length === a.length && b.every((t, i) => t === a[i]);
+}
+
+function judgeInvariant(c: CommitCtx, type: string, baseline: ReadonlySet<string>, notes: string[]): string[] {
     const out: string[] = [];
     for (const ch of c.changes) {
         if (!baseline.has(ch.path) || type === 'move') continue;
@@ -1373,6 +1401,16 @@ function judgeInvariant(c: CommitCtx, type: string, baseline: ReadonlySet<string
         } else if (type === 'test') {
             const why = initOnlyReason(c, ch.path);
             if (why !== undefined) out.push(`${ch.path}: invariant test file ${why} (AC-47, D-14)`);
+        } else if (c.info.sha === D38_SHA && ch.path === D38_PATH) {
+            const before = c.before.text(ch.path);
+            const after = c.after.text(ch.path);
+            if (sameCodeIgnoringComments(ch.path, before, after)) {
+                notes.push(`PASS invariant (${D38_NOTE}) ${c.info.sha.slice(0, 7)} ${ch.path}`);
+            } else {
+                out.push(
+                    `${ch.path}: invariant test file changed outside a move commit with a code change, first at line ${firstDifferingLine(before, after)} (AC-47; D-38 covers comments only)`,
+                );
+            }
         } else {
             const line = firstDifferingLine(c.before.text(ch.path), c.after.text(ch.path));
             out.push(`${ch.path}: invariant test file changed outside a move commit, first at line ${line} (AC-47)`);
@@ -1424,7 +1462,7 @@ function judgeCommit(run: RunCtx, info: CommitInfo): Verdict {
     if (hasTrailer && (type === 'move' || type === 'split')) {
         verdict.reasons.push('a Break-up trailer belongs on a refactor( commit of its own, never in a move or split (D-04)');
     }
-    if (touchesInvariant) verdict.reasons.push(...judgeInvariant(ctx(), type, run.baseline));
+    if (touchesInvariant) verdict.reasons.push(...judgeInvariant(ctx(), type, run.baseline, verdict.notes));
     return verdict;
 }
 
