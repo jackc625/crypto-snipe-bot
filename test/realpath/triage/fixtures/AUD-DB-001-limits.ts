@@ -27,6 +27,9 @@
 //   variable, a missing-setting refusal, another code, a later log line, an exit on the valid run) is
 //   rethrown, and a reload that completes after an exit was called fails too, so an exit can never
 //   read as the limit being enforced unless it is the validation refusing this variable.
+// - bootRefusal (plan 27-21, OD-63): the same recognition for a fresh boot (AUD-TX-019's cross-key
+//   rule, whose one refusal names both keys): the boot's refusal text, null when it booted, and any
+//   other failure or exit rethrown.
 // - limitPair: the same database and the same in-memory state, once under a valid limit and once
 //   with the variable set to `abc`. canSnipe stops at the first rule that fails, so the valid run
 //   names the rule that decided it (its own reason and details), and an abc run that is allowed
@@ -87,20 +90,54 @@ function isRefusalOf(e: unknown, variable: string, env: Record<string, string | 
 }
 
 /**
- * Plan 27-19 (OD-63): the settings validation's refusal of `variable` (see the file header), as the
- * refusal's error text, or null when `e` is anything else. `logsFrom` is the log count before the reload.
+ * Plan 27-19 (OD-63): the settings validation's refusal naming every one of `variables` (see the file
+ * header), as the refusal's error text, or null when `e` is anything else. `logsFrom` is the log count
+ * before the load. Plan 27-21 takes a list (AUD-TX-019's cross-key refusal names two keys).
  */
-function validationRefusalOf(e: unknown, variable: string, env: Record<string, string | undefined>, logsFrom: number): string | null {
+function validationRefusalOf(e: unknown, variables: readonly string[], logsFrom: number): string | null {
     if (!(e instanceof ExitDuringReload) || e.code !== 1) return null;
-    if (process.env[variable] !== env[variable]) return null;
     const lines = recordedLogs().slice(logsFrom);
     const fatal = lines.filter((l) => l.level === 'fatal');
     if (fatal.length !== 1 || lines.at(-1) !== fatal[0]) return null;
     if (fatal[0].msg !== 'Invalid environment variables') return null;
     const invalid = fatal[0].obj?.invalid;
     if (!Array.isArray(invalid) || invalid.length === 0) return null;
-    if (!invalid.every((m) => typeof m === 'string' && namesVariable(m, variable))) return null;
+    if (!invalid.every((m) => typeof m === 'string' && variables.every((v) => namesVariable(m, v)))) return null;
     return (invalid as string[]).join('; ');
+}
+
+/** process.exit replaced by a function that throws ExitDuringReload; `exits` lists every code it was called with. */
+function throwOnExit(): { exits: unknown[]; restore: () => void } {
+    const exits: unknown[] = [];
+    const spy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => {
+        exits.push(code);
+        throw new ExitDuringReload(code);
+    }) as never);
+    return { exits, restore: () => spy.mockRestore() };
+}
+
+/**
+ * Plan 27-21 (OD-63): a fresh boot (`load`, e.g. createScenario with overrides) under the settings
+ * validation. Returns null when it booted with no exit, or the validation's refusal text when the
+ * boot ended in that refusal naming every one of `variables` (the file header's rules: code 1, the
+ * one fatal 'Invalid environment variables' line is the last log line, every `invalid` entry names
+ * each variable). Any other failure or exit is rethrown, and a boot that completes after an exit fails.
+ */
+export async function bootRefusal(load: () => Promise<unknown>, variables: readonly string[]): Promise<string | null> {
+    // createScenario starts a new log list, so a boot that replaced it is read from its start.
+    const before = recordedLogs();
+    const exit = throwOnExit();
+    try {
+        await load();
+    } catch (e) {
+        exit.restore();
+        const refused = validationRefusalOf(e, variables, recordedLogs() === before ? before.length : 0);
+        if (refused === null) throw e;
+        return refused;
+    }
+    exit.restore();
+    if (exit.exits.length > 0) throw new Error(`bootRefusal: the boot completed after process.exit(${exit.exits.map(String).join(', ')}) was called`);
+    return null;
 }
 
 /** See the file header. `refusable` names the one variable whose refusal counts as a load result. */
@@ -111,23 +148,20 @@ export async function reloadAndCheck(
     refusable?: string,
 ): Promise<LoadOutcome> {
     const logsFrom = recordedLogs().length;
-    const exits: unknown[] = [];
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => {
-        exits.push(code);
-        throw new ExitDuringReload(code);
-    }) as never);
+    const { exits, restore } = throwOnExit();
     try {
         await restartGraph(sc, { env });
     } catch (e) {
-        exitSpy.mockRestore();
-        // Read before the leaked connection closes: its close logs a line of its own.
-        const refused = refusable === undefined ? null : validationRefusalOf(e, refusable, env, logsFrom);
+        restore();
+        // Read before the leaked connection closes: its close logs a line of its own. A refusal of the
+        // new value can only come after restartGraph applied it (a stop step fails before).
+        const refused = refusable === undefined || process.env[refusable] !== env[refusable] ? null : validationRefusalOf(e, [refusable], logsFrom);
         await closeLeakedConnection();
         if (refused !== null) return { loaded: false, error: refused };
         if (refusable === undefined || !isRefusalOf(e, refusable, env)) throw e;
         return { loaded: false, error: e instanceof Error ? e.message : String(e) };
     }
-    exitSpy.mockRestore();
+    restore();
     // An exit that something caught, after which the load went on, is never a load result.
     if (exits.length > 0) throw new Error(`reloadAndCheck: the reload completed after process.exit(${exits.map(String).join(', ')}) was called`);
     await prepare?.();
