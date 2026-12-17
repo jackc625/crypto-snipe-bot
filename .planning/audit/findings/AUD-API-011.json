@@ -26,7 +26,7 @@
     }
   ],
   "sibling_sites_checked": "grep over the API snapshot for __dirname, readFileSync and process.cwd(): health.ts:15 (this finding); server.ts:165 serves dashboard/dist from process.cwd() (cwd-relative: started from another folder the SPA answers 404 'Dashboard not built', fail-soft, recorded here as hygiene); no other file reads.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -41,5 +41,11 @@
     "claude (22-22 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the API init reads the package version once from the repository package.json found by the repo-root resolver (findRepoRoot), no longer at load from a path relative to the health route's folder; the dashboard dist path (server.ts, cwd-relative, fail-soft, recorded here as hygiene) is unchanged",
+    "fix_commit": "cac291cf24eec4d8ba0db1314425390b1fa69b45"
+  }
 }
