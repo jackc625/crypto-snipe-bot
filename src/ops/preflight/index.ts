@@ -42,7 +42,6 @@
 // bypass env-var from appearing in this file.
 
 import { sendTelegramAlert } from '../../infra/notifier.ts';
-import { createMevStrategy } from '../../submission/txManager.ts';
 // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54): no static import of ./utils/db. Loading that module
 // opens the database read-write, sets the WAL pragmas and (before AUD-DB-006's fix) rewrote
 // user_version and migrated, so the operator's read-only `npm run preflight` wrote the live
@@ -56,12 +55,14 @@ import { type PreflightChain, type PreflightRegistry, errorText, type PreflightR
 import { checkWalletBalance } from '../../risk/walletFloor.ts';
 import { getEnabledChains, log, REMEDIATION_DOC } from './common.ts';
 import { checkRpcChainId, checkRpcBlockAge } from './checks/rpc.ts';
+import { checkMevHealth } from './checks/mev.ts';
 
 export type { PreflightChain, PreflightRegistry, PreflightResult } from '../../risk/checkResult.ts';
 export { checkWalletBalance } from '../../risk/walletFloor.ts';
 export { computeWorstCasePublicExitGas, checkEntryExitAffordability } from '../../risk/affordability.ts';
 export type { WorstCasePublicExitGasInputs } from '../../risk/affordability.ts';
 export { checkRpcChainId, checkRpcBlockAge } from './checks/rpc.ts';
+export { checkMevHealth } from './checks/mev.ts';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -76,41 +77,6 @@ const ANTIRUG_DOC = 'docs/operations/anti-rug-rollout.md';
 // goal is "refuses to start in any unsafe state," a default admin key IS an
 // unsafe startup state.
 const DASHBOARD_API_KEY_PLACEHOLDER = 'your-secret-dashboard-api-key-here';
-
-// ---------------------------------------------------------------------------
-// MEV health — short-circuit passthrough; otherwise delegate to strategy
-// ---------------------------------------------------------------------------
-
-export async function checkMevHealth(chain: PreflightChain): Promise<PreflightResult> {
-    if (chain.mevStrategy === 'passthrough') {
-        return {
-            chain: chain.name,
-            check: 'mev-health',
-            passed: true,
-            reason: 'passthrough',
-            details: { strategy: 'passthrough' },
-        };
-    }
-    try {
-        const strategy = createMevStrategy(chain);
-        const healthy = await strategy.healthCheck();
-        return {
-            chain: chain.name,
-            check: 'mev-health',
-            passed: healthy,
-            reason: healthy ? undefined : `MEV health check failed for strategy ${chain.mevStrategy}`,
-            details: { strategy: chain.mevStrategy },
-        };
-    } catch (err) {
-        return {
-            chain: chain.name,
-            check: 'mev-health',
-            passed: false,
-            reason: `MEV health check threw: ${errorText(err)}`,
-            details: { strategy: chain.mevStrategy, err: errorText(err) },
-        };
-    }
-}
 
 // ---------------------------------------------------------------------------
 // HoneypotChecker code-at-address — D-LIST-VERIFY pattern
