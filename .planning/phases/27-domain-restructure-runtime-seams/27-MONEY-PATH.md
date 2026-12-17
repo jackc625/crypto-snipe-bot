@@ -1,6 +1,6 @@
 # Phase 27: the money-path list (AC-15, OD-12)
 
-**Status:** awaiting operator approval (27-23 Task 3, the AC-15 checkpoint). No money-path break-up starts before it.
+**Status:** approved by the operator on 2026-12-17 (D-39 in 27-CONTEXT.md; the AC-15 checkpoint, 27-23 Task 3). The approved list is the one committed in `451051af`, unchanged: all four gray-zone functions (`controlRoutes`, `dispatchAntiRugExit`, `scheduleConfirmBlocksGate`, `delegatesOnlyToImplementationSlot`) count as money-path, and all 31 not-reachable ids are accepted with their reasons. The AC16 lines below are the approved list that 27-24's AC-16 check compares against.
 
 Written by plan 27-23 at commit `2404abd2` (the lock-token refactor). Code paths and line numbers are those of that commit.
 
