@@ -104,7 +104,7 @@ One line per money-path and gray function: the function as check-sizes names it,
 
 ```
 AC16 fullSellLocked src/exit/fullSell.ts 318-1353 unreachable=585:12,1120:200,1174:65,1175:70,1286:121,1302:56 pins=test/realpath/characterization/fullSellLocked.test.ts,test/realpath/triage/AUD-API-022.test.ts,test/realpath/triage/AUD-API-032.test.ts,test/realpath/triage/AUD-TX-051.test.ts,test/realpath/triage/AUD-EXIT-042.test.ts
-AC16 settleUnderLock src/submission/txSettle.ts 147-873 unreachable=154:45,173:33,509:129
+AC16 settleUnderLock src/submission/txSettle.ts 147-873 unreachable=154:45,173:33,509:129 pins=test/realpath/characterization/settleUnderLock.test.ts,test/realpath/txSettle.test.ts,test/realpath/triage/AUD-TX-041.test.ts,test/realpath/triage/AUD-TX-047.test.ts,test/realpath/triage/AUD-TX-048.test.ts,test/realpath/triage/AUD-TX-054.test.ts,test/realpath/triage/AUD-TX-049.test.ts
 AC16 submitWithReconciliation src/submission/mev/reconciliation.ts 106-737 unreachable=none
 AC16 deliberateBuyBody src/execution/deliberateBuy.ts 37-656 unreachable=95:116,408:134
 AC16 executePartialSell src/exit/partialSell.ts 55-559 unreachable=447:208
