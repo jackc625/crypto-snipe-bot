@@ -108,6 +108,20 @@ export { markWalletStuck, clearWalletStuck, getStuckWallets } from './nonceLockQ
 
 registerSingleton('nonceAuthority', import.meta.filename, EPOCH);
 
+declare const nonceHeldBrand: unique symbol;
+
+/**
+ * Proof that the caller holds a wallet's nonce lock on a chain (Phase 27 plan 27-23, CONTEXT D-03, NAC-5):
+ * withNonceLock hands one to its op. A helper extracted from a money-path function that must run under
+ * its caller's nonce lock takes it as a parameter, so a call from outside the lock does not compile. It
+ * is one plain value at run time (no check reads it); `key` is the lock's chain:wallet key. Only
+ * withNonceLock makes one; a token is never stored or used after its op ends (review checks both).
+ */
+export interface NonceLockHeld {
+    readonly [nonceHeldBrand]: true;
+    readonly key: string;
+}
+
 /** A new exit-run ticket (see {@link NonceLockTicket}). */
 export function createNonceLockTicket(): NonceLockTicket {
     const t: TicketState = {
@@ -410,7 +424,8 @@ async function stepAsideFor(key: string, holder: Holder): Promise<void> {
  *
  * @param chain the chain the op signs on (its ChainContext's chain.name; any case — keyed lowercase)
  * @param walletAddress the signing wallet's address (any case — keyed lowercase)
- * @param op the signing operation to run under the chain's wallet lock
+ * @param op the signing operation to run under the chain's wallet lock; it receives the
+ *        {@link NonceLockHeld} token, which an op that calls no lock-bound helper may ignore
  * @param opts the lane to wait in, the op's dotted name and the caller's abort signal
  * @returns the op's resolution; rejects with the op's error
  * @throws NonceLockError `NONCE_LOCK_REENTRANT` when the caller already holds
@@ -421,7 +436,7 @@ async function stepAsideFor(key: string, holder: Holder): Promise<void> {
  *         caller's signal aborted before the op started (logged
  *         nonce.lock.wait-aborted). In both of the last two the op never runs.
  */
-export async function withNonceLock<T>(chain: string, walletAddress: string, op: () => Promise<T>, opts: NonceLockOptions = {}): Promise<T> {
+export async function withNonceLock<T>(chain: string, walletAddress: string, op: (held: NonceLockHeld) => Promise<T>, opts: NonceLockOptions = {}): Promise<T> {
     const key = lockKey(chain, walletAddress);
     // A promoted ticket (AUD-EXIT-014) always waits in the priority lane under the anti-rug op name.
     const promoted = opts.ticket?.promoted === true;
@@ -462,15 +477,18 @@ export async function withNonceLock<T>(chain: string, walletAddress: string, op:
     const store = new Map(held.getStore() ?? []);
     store.set(key, holder);
     const atBody = opts.atBody;
+    // D-03: the op's proof that it holds this lock (the one place a NonceLockHeld is made).
+    const token = { key } as NonceLockHeld;
     try {
         return await held.run(
             store,
             atBody === undefined
                 ? op
-                : async () => {
+                : async (h: NonceLockHeld) => {
                       atBody(opName);
-                      return op();
+                      return op(h);
                   },
+            token,
         );
     } finally {
         // A continuation created inside op that runs after this point must not

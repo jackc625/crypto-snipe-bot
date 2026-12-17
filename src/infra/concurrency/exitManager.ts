@@ -30,8 +30,25 @@ registerSingleton('exitManager', import.meta.filename, EPOCH);
 // the in-flight exit made no anti-rug-settings attempt and the position is still held, sells the
 // remainder with a full anti-rug sell.
 
+declare const sellHeldBrand: unique symbol;
+
+/**
+ * Proof that the caller holds a token's sell lock (Phase 27 plan 27-23, CONTEXT D-03, NAC-5):
+ * tryAcquireSellLock returns one, and the hand-off gives the waiting anti-rug dispatch its own
+ * ({@link SellLockHandoff.held}). A helper extracted from a money-path function that must run under
+ * its caller's sell lock takes it as a parameter, so a call from outside the lock does not compile. It
+ * is one plain value at run time (no check reads it); `key` is the lock's chain:token key. Only this
+ * module makes one; a token is never stored or used after its lock is released (review checks both).
+ */
+export interface SellLockHeld {
+    readonly [sellHeldBrand]: true;
+    readonly key: string;
+}
+
 /** What the waiting anti-rug dispatch learns when the in-flight exit hands it the sell lock. */
 export interface SellLockHandoff {
+    /** D-03: the dispatch's proof that it now holds the sell lock (made when the lock passed to it). */
+    held: SellLockHeld;
     /** True when the in-flight exit made an attempt with anti-rug settings after the upgrade. */
     antiRugAttempted: boolean;
     /**
@@ -67,11 +84,15 @@ function sellLockKey(chainName: string, tokenAddress: string): string {
     return `${chainName}:${tokenAddress.toLowerCase()}`;
 }
 
-export function tryAcquireSellLock(chainName: string, tokenAddress: string, opts: { ticket?: NonceLockTicket; holder?: string } = {}): boolean {
+/**
+ * Take the token's sell lock. Returns the caller's {@link SellLockHeld} token, or null when another
+ * exit holds the lock (callers test it with `if (!tryAcquireSellLock(...))` or keep the token).
+ */
+export function tryAcquireSellLock(chainName: string, tokenAddress: string, opts: { ticket?: NonceLockTicket; holder?: string } = {}): SellLockHeld | null {
     const key = sellLockKey(chainName, tokenAddress);
-    if (sellingTokens.has(key)) return false;
+    if (sellingTokens.has(key)) return null;
     sellingTokens.set(key, { ticket: opts.ticket ?? null, antiRugAttempted: false, upgrade: null, holder: opts.holder ?? 'exit' });
-    return true;
+    return { key } as SellLockHeld;
 }
 
 /** Plan 24-18 Task 4 (AUD-EXIT-008, D-47): the exit holding the token's sell lock (its reason), or null when free. */
@@ -104,7 +125,7 @@ export function releaseSellLock(chainName: string, tokenAddress: string): SellLo
         );
         return 'upgrade-cancelled';
     }
-    const handoff: SellLockHandoff = { antiRugAttempted: entry.antiRugAttempted, run: entry.ticket };
+    const handoff: SellLockHandoff = { held: { key } as SellLockHeld, antiRugAttempted: entry.antiRugAttempted, run: entry.ticket };
     // The dispatch owns the lock now (no ticket: an upgrade cannot reach it, and a second anti-rug
     // dispatch arriving now is refused as before).
     sellingTokens.set(key, { ticket: null, antiRugAttempted: false, upgrade: null, holder: 'anti-rug' });

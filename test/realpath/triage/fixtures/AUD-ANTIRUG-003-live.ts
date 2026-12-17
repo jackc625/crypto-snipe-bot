@@ -81,7 +81,7 @@ export function exitFiredSince(from: number, tradeId: number): ExitFired[] {
 
 /** See the file header. Synchronous: the acquire and the release run with nothing in between. */
 export function noExitInFlight(sc: Scenario): boolean {
-    const free = sc.graph.exitManager.tryAcquireSellLock(sc.ctx.chain.name, sc.token);
+    const free = sc.graph.exitManager.tryAcquireSellLock(sc.ctx.chain.name, sc.token) !== null;
     if (free) sc.graph.exitManager.releaseSellLock(sc.ctx.chain.name, sc.token);
     return free;
 }

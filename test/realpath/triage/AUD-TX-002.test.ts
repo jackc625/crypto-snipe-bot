@@ -348,7 +348,7 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         // The exit's private sell lands and the exit ends; the token's sell lock is released with it (was:
         // the never-settling wait pinned the sell lock, so another exit of the token was refused).
         await driveChain(sc, { mode: 'land', until: () => exitSettled, what: 'the exit completing' });
-        const lockFree = sc.graph.exitManager.tryAcquireSellLock(sc.chain, sc.token);
+        const lockFree = sc.graph.exitManager.tryAcquireSellLock(sc.chain, sc.token) !== null;
         if (lockFree) sc.graph.exitManager.releaseSellLock(sc.chain, sc.token);
         expect(lockFree).toBe(true);
         expect(buyRow(sc)?.status).toBe('sold');

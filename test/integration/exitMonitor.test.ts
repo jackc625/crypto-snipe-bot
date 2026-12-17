@@ -63,7 +63,7 @@ describe('Sell lock mutex (exitManager)', () => {
         const em = await importExitManager();
         em.clearAllTimers();
 
-        expect(em.tryAcquireSellLock('eth', '0xToken')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xToken') !== null).toBe(true);
 
         em.releaseSellLock('eth', '0xToken');
     });
@@ -72,8 +72,8 @@ describe('Sell lock mutex (exitManager)', () => {
         const em = await importExitManager();
         em.clearAllTimers();
 
-        expect(em.tryAcquireSellLock('eth', '0xToken')).toBe(true);
-        expect(em.tryAcquireSellLock('eth', '0xToken')).toBe(false);
+        expect(em.tryAcquireSellLock('eth', '0xToken') !== null).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xToken') !== null).toBe(false);
 
         em.releaseSellLock('eth', '0xToken');
     });
@@ -84,7 +84,7 @@ describe('Sell lock mutex (exitManager)', () => {
 
         em.tryAcquireSellLock('eth', '0xToken');
         em.releaseSellLock('eth', '0xToken');
-        expect(em.tryAcquireSellLock('eth', '0xToken')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xToken') !== null).toBe(true);
 
         em.releaseSellLock('eth', '0xToken');
     });
@@ -93,8 +93,8 @@ describe('Sell lock mutex (exitManager)', () => {
         const em = await importExitManager();
         em.clearAllTimers();
 
-        expect(em.tryAcquireSellLock('eth', '0xToken')).toBe(true);
-        expect(em.tryAcquireSellLock('bsc', '0xToken')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xToken') !== null).toBe(true);
+        expect(em.tryAcquireSellLock('bsc', '0xToken') !== null).toBe(true);
 
         em.releaseSellLock('eth', '0xToken');
         em.releaseSellLock('bsc', '0xToken');
@@ -104,8 +104,8 @@ describe('Sell lock mutex (exitManager)', () => {
         const em = await importExitManager();
         em.clearAllTimers();
 
-        expect(em.tryAcquireSellLock('eth', '0xTokenA')).toBe(true);
-        expect(em.tryAcquireSellLock('eth', '0xTokenB')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xTokenA') !== null).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xTokenB') !== null).toBe(true);
 
         em.releaseSellLock('eth', '0xTokenA');
         em.releaseSellLock('eth', '0xTokenB');
@@ -151,18 +151,18 @@ describe('Sell lock mutex (exitManager)', () => {
         em.clearAllTimers();
 
         // Thread A acquires lock
-        const threadAResult = em.tryAcquireSellLock('eth', '0xToken');
+        const threadAResult = em.tryAcquireSellLock('eth', '0xToken') !== null;
         expect(threadAResult).toBe(true);
 
         // Thread B tries to acquire -- rejected
-        const threadBResult = em.tryAcquireSellLock('eth', '0xToken');
+        const threadBResult = em.tryAcquireSellLock('eth', '0xToken') !== null;
         expect(threadBResult).toBe(false);
 
         // Thread A completes sell and releases lock
         em.releaseSellLock('eth', '0xToken');
 
         // Thread B retries -- succeeds
-        const threadBRetry = em.tryAcquireSellLock('eth', '0xToken');
+        const threadBRetry = em.tryAcquireSellLock('eth', '0xToken') !== null;
         expect(threadBRetry).toBe(true);
 
         em.releaseSellLock('eth', '0xToken');
@@ -800,10 +800,10 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
         em.clearAllTimers();
 
         // Thread A acquires
-        expect(em.tryAcquireSellLock('eth', '0xRaceToken')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xRaceToken') !== null).toBe(true);
 
         // Thread B blocked — observable effect: returns false
-        expect(em.tryAcquireSellLock('eth', '0xRaceToken')).toBe(false);
+        expect(em.tryAcquireSellLock('eth', '0xRaceToken') !== null).toBe(false);
 
         // Cleanup
         em.releaseSellLock('eth', '0xRaceToken');
@@ -817,7 +817,7 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
         em.releaseSellLock('eth', '0xRaceToken2');
 
         // Observable effect: post-release, the next acquire succeeds
-        expect(em.tryAcquireSellLock('eth', '0xRaceToken2')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xRaceToken2') !== null).toBe(true);
 
         em.releaseSellLock('eth', '0xRaceToken2');
     });

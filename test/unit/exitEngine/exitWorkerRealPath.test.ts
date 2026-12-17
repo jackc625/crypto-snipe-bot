@@ -371,7 +371,7 @@ describe('Phase 21.2 / CR-01 — worker exit path does NOT re-entrant-deadlock (
         // executeFullSell never reaches its finally → this lock stays held → the
         // direct anti-rug exit (exitTrigger → tryAcquireSellLock) is permanently
         // blocked for this token.
-        expect(exitMgr.tryAcquireSellLock('eth', TOKEN)).toBe(true);
+        expect(exitMgr.tryAcquireSellLock('eth', TOKEN) !== null).toBe(true);
         exitMgr.releaseSellLock('eth', TOKEN);
     });
 });

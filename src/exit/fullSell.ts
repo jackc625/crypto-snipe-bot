@@ -12,6 +12,7 @@ import {
     markAntiRugAttempt,
     sellLockHolder,
     type SellLockHandoff,
+    type SellLockHeld,
     type SellLockRelease,
 } from '../infra/concurrency/exitManager.ts';
 import { withNonceLock, createNonceLockTicket, type NonceLockErrorCode, type NonceLockOptions } from '../infra/concurrency/nonceAuthority.ts';
@@ -163,7 +164,8 @@ export async function executeFullSell(
     const lockOpts: NonceLockOptions = { signal: opts.signal, ticket, ...(atBody === undefined ? {} : { atBody }) };
     // An anti-rug exit's own run cannot be upgraded (no ticket on its sell-lock entry), so a second
     // anti-rug dispatch of the token while it runs is refused as before (AUD-ANTIRUG-003's claim).
-    if (!tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket: reason === 'anti-rug' ? undefined : ticket, holder: reason })) {
+    const sellLock = tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket: reason === 'anti-rug' ? undefined : ticket, holder: reason });
+    if (!sellLock) {
         // AUD-EXIT-014 (OD-45, D-03; AC-40): an anti-rug exit is no longer refused while a routine
         // exit of the same token holds the sell lock. It upgrades that exit (anti-rug settings,
         // priority lane, a partial sell yields) and reports the POSITION's result: the in-flight exit
@@ -224,7 +226,7 @@ export async function executeFullSell(
             if (report) Object.assign(report, { sold: false, reason: 'routine retries paused' });
             return false;
         }
-        const done = await fullSellLocked(ctx, dex, tokenAddress, feeTier, reason, ref, reasonDetail, lockOpts, report, budget);
+        const done = await fullSellLocked(ctx, dex, tokenAddress, feeTier, reason, ref, reasonDetail, lockOpts, sellLock, report, budget);
         if (report && done) Object.assign(report, { sold: true, reason: null });
         else if (report && report.sold === null) Object.assign(report, { sold: false, reason: report.reason ?? 'not sold (see the log)' });
         return done;
@@ -303,13 +305,16 @@ async function antiRugHandoffBody(
     );
     const run = createNonceLockTicket();
     try {
-        return await fullSellLocked(ctx, dex, tokenAddress, feeTier, 'anti-rug', ref, reasonDetail, { signal: lockOpts.signal, ticket: run });
+        return await fullSellLocked(ctx, dex, tokenAddress, feeTier, 'anti-rug', ref, reasonDetail, { signal: lockOpts.signal, ticket: run }, h.held);
     } finally {
         run.finish();
     }
 }
 
-/** The body of {@link executeFullSell}, run with the token's sell lock held. */
+/**
+ * The body of {@link executeFullSell}, run with the token's sell lock held: `sellLock` is the proof (D-03),
+ * which its lock-bound helpers take in turn.
+ */
 async function fullSellLocked(
     ctx: ChainContext,
     dex: DexConfig,
@@ -319,6 +324,7 @@ async function fullSellLocked(
     ref: PositionRef,
     reasonDetail: string,
     lockOpts: NonceLockOptions,
+    sellLock: SellLockHeld,
     report?: FullSellReport,
     budget?: ExitBudget,
 ): Promise<boolean> {
