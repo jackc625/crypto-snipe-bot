@@ -172,6 +172,7 @@ import { startTelegramListener, type TelegramListenerHandle } from './detection/
 import { log } from './infra/botLog.ts';
 import { errText, alertErrorText, escalate, contain } from './infra/escalate.ts';
 import { setShutdownMachine, isShuttingDown, beginControlledShutdown } from './infra/shutdownState.ts';
+import type { MintSocketProvider } from './infra/providers/socketTypes.ts';
 
 export { makeExitWatchdog } from './utils/exitWatchdog.ts';
 export type { ExitWatchdogOptions } from './utils/exitWatchdog.ts';
@@ -243,13 +244,6 @@ let v3MintTopic: string | null = null;
 function mintTopic(): string {
     if (v3MintTopic === null) v3MintTopic = new ethers.Interface(V3_POOL_ABI).getEvent('Mint')!.topicHash;
     return v3MintTopic;
-}
-
-/** The socket internals of a WebSocketProvider the acknowledged Mint subscription uses. */
-interface MintSocketProvider {
-    send(method: string, params: unknown[]): Promise<unknown>;
-    _register(filterId: unknown, subscriber: { _handleMessage(message: unknown): void }): void;
-    readonly destroyed: boolean;
 }
 
 /**
