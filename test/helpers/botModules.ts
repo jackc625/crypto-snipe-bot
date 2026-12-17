@@ -43,6 +43,7 @@ const BOT_MODULES = [
     '../../src/execution/snipeV2.ts',
     '../../src/execution/snipeV3.ts',
     '../../src/detection/httpPolling.ts',
+    '../../src/detection/dexListener.ts',
 ]; // restructure-composition-list
 
 // prettier-ignore
@@ -71,7 +72,8 @@ export type BotModules = & typeof import('../../src/bot.ts')
     & typeof import('../../src/execution/deliberateConfirm.ts')
     & typeof import('../../src/execution/snipeV2.ts')
     & typeof import('../../src/execution/snipeV3.ts')
-    & typeof import('../../src/detection/httpPolling.ts');
+    & typeof import('../../src/detection/httpPolling.ts')
+    & typeof import('../../src/detection/dexListener.ts');
 
 export async function loadBotModules(): Promise<BotModules> {
     const view: Record<string, unknown> = {};
