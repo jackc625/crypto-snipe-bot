@@ -33,7 +33,7 @@ import { isMutableTokenForChain } from './safety/honeypot/bytecodeScan.ts';
 // Plan 18-CR-03 fix-along: defense-in-depth sanitizer applied at alert sites
 // for any reason/revert string that flows into Telegram markdown + dashboard WS.
 import { sanitizeReason } from './safety/honeypot/sanitize.ts';
-import { buildV2NewTokenAlert, buildV3NewTokenAlert } from './newTokenAlert.ts';
+import { buildV2NewTokenAlert, buildV3NewTokenAlert } from './execution/newTokenAlert.ts';
 import { escapeTelegramMarkdown } from './infra/telegramMarkdown.ts';
 import { redactText } from './infra/redact.ts';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
