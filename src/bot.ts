@@ -61,11 +61,6 @@ import './app/resumeExit.ts';
 import './app/resumeAntiRug.ts';
 import { type StartMultiChainBotOptions, bootFromResume } from './app/boot.ts';
 
-export { makeExitWatchdog } from './app/exitWatchdog.ts';
-export type { ExitWatchdogOptions } from './app/exitWatchdog.ts';
-export { createTwoStageShutdown } from './infra/twoStageShutdown.ts';
-export type { ShutdownBegin, TwoStageShutdown, TwoStageShutdownOptions } from './infra/twoStageShutdown.ts';
-
 /**
  * Plan 24-27 Task 1 (AUD-EXIT-044, 24-REVIEW.md IN-11; ruling D-258, enforcing D-28's deferred note): refuse
  * the boot when an enabled chain's MEV strategy is passthrough (Base and Arbitrum in src/chainRegistry.ts;
