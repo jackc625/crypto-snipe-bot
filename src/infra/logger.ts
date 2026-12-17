@@ -11,7 +11,7 @@
 // AlreadyInitializedError. LOG_LEVEL comes from the caller (each entry passes today's source, D-03 hold-back
 // unchanged; OD-10 stays Phase 29).
 import pino from 'pino';
-import { AlreadyInitializedError, NotInitializedError } from './initErrors.ts';
+import { AlreadyInitializedError, NotInitializedError } from '../config/initErrors.ts';
 
 let destination: pino.DestinationStream | null = null;
 

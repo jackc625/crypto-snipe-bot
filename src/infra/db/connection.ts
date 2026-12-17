@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 import { logger } from '../logger.ts';
-import { AlreadyInitializedError, NotInitializedError } from '../initErrors.ts';
+import { AlreadyInitializedError, NotInitializedError } from '../../config/initErrors.ts';
 import { findRepoRoot } from '../repoRoot.ts';
 import { assertNotProdDbUnderVitest, openGuardedDb, refusal, resolveDbPath } from './dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, runLegacyDataUpgrade } from './dbSchema.ts';
