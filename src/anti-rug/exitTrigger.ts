@@ -63,8 +63,7 @@ import { sendCtxAlert } from '../infra/notifier.ts';
 import { broadcast } from '../infra/broadcast.ts';
 import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker.ts';
 import { withTimeout } from '../infra/withTimeout.ts';
-import { recordDryRunDetection } from './dryRunOutcomes.ts';
-import { formatReasonDetail, log } from './exitTrigger.steps.ts';
+import { dispatchDryRun, formatReasonDetail, log } from './exitTrigger.steps.ts';
 
 /**
  * WR-02 (21.2-13): wall-clock budget that bounds the DIRECT anti-rug
@@ -201,56 +200,7 @@ export async function dispatchAntiRugExit(
     // GATE 1 — Dry-run (D-LIVE-PER-CHAIN + D-DRY-TELEMETRY)
     // -------------------------------------------------------------------
     if (!liveExecute) {
-        log.info(
-            {
-                chain,
-                ...ids,
-                token: tokenAddress,
-                feeTier,
-                verdict: evaluation.verdict,
-                signals: 'signals' in evaluation ? evaluation.signals : undefined,
-                op: 'antirug.dry-run.would-have-sold',
-            },
-            '[DRY-RUN] Anti-rug exit would have fired — liveExecute disabled',
-        );
-
-        // [DRY-RUN] Telegram alert per D-DRY-TELEMETRY phrasing.
-        const reasonDetail = formatReasonDetail(evaluation);
-        // Plan 24-17 Task 4 (AUD-EXIT-021, D-33): not awaited (contained by its catch).
-        void sendCtxAlert(ctx, `*[DRY-RUN] Anti-rug would-have-sold:* \`${tokenAddress}\`\nChain: ${ctx.chain.displayName}\nSignals: ${reasonDetail}`).catch(
-            (err: unknown) => {
-                log.warn({ err, chain, op: 'antirug.dry-run.alert-failed' }, 'Dry-run alert failed');
-            },
-        );
-
-        // Dashboard push per UI-SPEC §"Realtime Push Contract".
-        // CR-06: send `undefined` (omit field) for the unknown-verdict
-        // path instead of literal `null`. Frontend type allows both, but
-        // omitting is cleaner — `useWebSocket` normalises either to
-        // undefined before storing on Position.
-        broadcast('antirug_state_update', {
-            ...ids,
-            chain,
-            state: 'would-have-sold',
-            lastEventTs: Date.now(),
-            lastSignals: 'signals' in evaluation ? evaluation.signals : undefined,
-        });
-
-        // Plan 24-19 Task 10 (AUD-DASH-003, OD-67, D-45): the detection is recorded on the server (one row per
-        // rug event, with its signals, verdict and the probe price now), so the dashboard's dry-run review survives
-        // restarts and closed tabs, and the outcome job later measures what happened. Never throws.
-        await recordDryRunDetection(ctx, {
-            dex,
-            tokenAddress,
-            feeTier,
-            position,
-            pool: opts.pool ?? null,
-            block: opts.eventBlock ?? null,
-            rugEventId: opts.rugEventId ?? null,
-            evaluation,
-        });
-
-        return 'dry-run';
+        return await dispatchDryRun({ ctx, dex, tokenAddress, feeTier, position, evaluation, opts, ids, chain });
     }
 
     // -------------------------------------------------------------------
