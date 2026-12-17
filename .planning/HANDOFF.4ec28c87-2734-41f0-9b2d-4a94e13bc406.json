@@ -1,0 +1,50 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-17T22:01:14.776Z",
+  "session_id": "4ec28c87-2734-41f0-9b2d-4a94e13bc406",
+  "role": null,
+  "role_id": null,
+  "phase": "27",
+  "phase_name": "Domain Restructure & Runtime Seams",
+  "phase_dir": ".planning/phases/27-domain-restructure-runtime-seams",
+  "plan": 25,
+  "task": 0,
+  "total_tasks": 35,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": "27-01..27-09", "name": "tools, placement (D-27..D-36), infra/foundation moves and splits, W1 gate", "status": "done", "commit": "7c34d47c"},
+    {"id": "27-10..27-14", "name": "exit engine, detector, preflight, bot.ts dissolved; entry src/app/main.ts; layout lock + dependency rules; W2 gate", "status": "done", "commit": "1c5801e8"},
+    {"id": "27-15..27-22", "name": "zod schema, config accessors, OD-63 behavior, explicit init, timer registry, loop guards, AUD-API-012; W3 gate (D-38)", "status": "done", "commit": "0fa1361f"},
+    {"id": "27-23", "name": "lock tokens (D-03) + money-path list approved (D-39)", "status": "done", "commit": "556095e2"},
+    {"id": "27-24", "name": "real-path characterization pins for all 23 money-path functions (6 slices + close-out); D-40", "status": "done", "commit": "4fb29711"}
+  ],
+  "remaining_tasks": [
+    {"id": "27-25", "name": "break up the six non-money functions over 120 lines", "status": "not_started"},
+    {"id": "27-26", "name": "ChainWsOwner + the four gray-zone (money-path) functions", "status": "not_started"},
+    {"id": "27-27", "name": "settleUnderLock + submitWithReconciliation break-ups", "status": "not_started"},
+    {"id": "27-28", "name": "MEV strategies send/settle break-ups", "status": "not_started"},
+    {"id": "27-29", "name": "fullSellLocked break-up", "status": "not_started"},
+    {"id": "27-30", "name": "partial sell + public-fallback sells; exit modules under 400", "status": "not_started"},
+    {"id": "27-31", "name": "exit-attempt decision, attempt recorder, poll decision", "status": "not_started"},
+    {"id": "27-32", "name": "buy-side break-ups + deliberate buy public leg module", "status": "not_started"},
+    {"id": "27-33", "name": "size limits blocking in CI + W4 gate", "status": "not_started"},
+    {"id": "27-34", "name": "operator findings batch (checkpoint) + fixes + gate re-run", "status": "not_started"},
+    {"id": "27-35", "name": "operator fork run (checkpoint) + close", "status": "not_started"}
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Rule on the 27-34 findings batch (4 possible-capital hypotheses, F27-TX-001, F27-BUY-001, F27-API-001, F-27-17-01, shutdown no-sell-drain, and the rest in deferred-items.md)", "context": "D-13: findings go to the operator in one batch after the W4 gate, before the fork run", "blocking": false},
+    {"action": "Before any live start: run the read-only npm run preflight (OD-63 refuses malformed values at boot)", "context": "27-17 behavior change; bot is OFF for v7.0", "blocking": false}
+  ],
+  "decisions": [
+    {"decision": "Placement approved with all recommended sub-rulings (D-27..D-36)", "rationale": "operator 'Approve all (Recommended)'", "phase": "27"},
+    {"decision": "D-37 test helper grouping; D-38 pinned comment-only invariant exception", "rationale": "operator rulings at the 27-07 halt and the W3 gate stop", "phase": "27"},
+    {"decision": "D-39 money-path list; D-40 87 unreachable points accepted", "rationale": "operator approvals after the AC-16 cost was explained", "phase": "27"},
+    {"decision": "Untested possible-capital hypotheses are recorded for the 27-34 batch", "rationale": "operator 'Record it, keep going (Recommended)'", "phase": "27"},
+    {"decision": "27-24 ran as 6 slices + close-out", "rationale": "operator chose 'Yes, 6 runs'", "phase": "27"}
+  ],
+  "uncommitted_files": [],
+  "next_action": "In a fresh session run /gsd-execute-phase 27; it resumes at 27-25. Read .planning/phases/27-domain-restructure-runtime-seams/.continue-here.md first (blocking constraints) and rebuild the scratchpad root-pin guard as it describes.",
+  "context_notes": "Operator asked to stop for the day at a clean point and not to let the session auto-compact. Sequential executors on the main tree (use_worktrees false). Executor prompt shape and lessons are in .continue-here.md <context>. State tokens + minutes before each spawn; keep reports short and plain; one AskUserQuestion per operator decision."
+}
