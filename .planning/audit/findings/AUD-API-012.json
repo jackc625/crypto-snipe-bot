@@ -38,7 +38,7 @@
     }
   ],
   "sibling_sites_checked": "All timers in src/api: server.ts:186 (this finding; cleared in close() at :218), auth.ts:22 (session cleanup, unref, synchronous, correct). The per-position exit poll with the same pattern is AUD-EXIT-005 (RC-21, EXIT slice, card EXIT-04). The dashboard Chain Controls page opens an extra socket per visit (DASH slice).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -55,5 +55,11 @@
     "claude (22-22 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the dashboard broadcast skips a tick while the previous one still builds (D-33 rule, OD-80), values a position at the exit poll's in-memory per-token probe price x held amount while it is at most two exit-poll intervals old (D-22, no read of its own), and bounds every other quote by RPC_TIMEOUT_MS (a timeout is the failed-quote value); GET /api/positions still quotes every position as before",
+    "fix_commit": "6a94a8a95246f4a4b1b9fb721fffc61f147445df"
+  }
 }
