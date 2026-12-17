@@ -58,6 +58,7 @@ import {
     until,
     START_HEAD,
 } from './loopbackChain.ts';
+import { loadBotModules } from '../../../helpers/botModules.ts';
 
 const TARGET = START_HEAD + 1;
 const MINE_AFTER_MS = 2_000;
@@ -118,7 +119,7 @@ async function main(): Promise<void> {
     process.env.DB_PATH = ':memory:';
 
     await import('../../../../src/main.ts');
-    await import('../../../../src/bot.ts');
+    await loadBotModules();
     const reg = await import('../../../../src/chain/index.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');

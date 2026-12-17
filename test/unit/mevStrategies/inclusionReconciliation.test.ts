@@ -63,6 +63,7 @@ import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chain/
 // initialized — a TDZ ReferenceError). The runtime functions are pulled in via
 // a lazy `await import(...)` INSIDE each test, mirroring flashbotsBundleHash.test.ts.
 import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/submission/mev/reconciliation.ts';
+import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
 
 // -----------------------------------------------------------------------------
 // Flashbots mock harness (copied from flashbotsBundleHash.test.ts so the GREEN
@@ -911,7 +912,7 @@ describe('D-RECORD-REAL-HASH — buy row records the real hash', () => {
     beforeAll(async () => {
         vi.resetModules();
         installBotMocks();
-        bot = await import('../../../src/bot.ts');
+        bot = await loadBotModules();
         nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     });
 
@@ -1023,7 +1024,7 @@ const TRADE_ID = 41;
 
 const insertTradeRunSpy = vi.fn();
 const sendTxWithRetrySpy = vi.fn();
-let bot: typeof import('../../../src/bot.ts');
+let bot: BotModules;
 let nonceAuthority: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 
 /** One real event-loop turn: every microtask queued before it has run when it resolves. */

@@ -84,6 +84,7 @@ process.env.MAX_TOTAL_EXPOSURE = '1000';
 import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate.ts';
 import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence.ts';
 import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
+import { loadBotModules } from '../helpers/botModules.ts';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
@@ -168,7 +169,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         dbMod = await import('../../src/infra/db/index.ts');
         exitManager = await import('../../src/infra/concurrency/exitManager.ts');
         chainRegistry = await import('../../src/chain/index.ts');
-        bot = await import('../../src/bot.ts');
+        bot = await loadBotModules();
         detector = await import('../../src/anti-rug/detector.ts');
         registry = await import('../../src/anti-rug/registry.ts');
 

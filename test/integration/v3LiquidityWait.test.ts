@@ -3,6 +3,7 @@
 // EXCLUDES V3-03 (V3 sell-sim) — addressed in HONEY-08 fresh implementation per Pitfall #19.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { loadBotModules } from '../helpers/botModules.ts';
 
 // Capture the logger.info mock so we can assert on the structured payload + message.
 const loggerInfoMock = vi.fn();
@@ -128,7 +129,7 @@ describe('Phase 5 harm-prevention: V3-02 liquidity wait drops snipe on Mint time
         { timeout: 45_000 },
         async () => {
             // Re-import bot.ts AFTER mocks are registered (option (a) — waitForLiquidity must be export-marked at src/bot.ts:86).
-            const bot = await import('../../src/bot.ts');
+            const bot = await loadBotModules();
 
             // Construct a minimal mock ChainContext for the function under test.
             // The real type from src/types is loose enough at module boundary for an `as any` cast

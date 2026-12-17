@@ -61,6 +61,7 @@ import {
     until,
     type Mode,
 } from './loopbackChain.ts';
+import { loadBotModules } from '../../../helpers/botModules.ts';
 
 const SITES = ['detector', 'dex-v3', 'dex-v2', 'boot'] as const;
 type Site = (typeof SITES)[number];
@@ -92,7 +93,7 @@ async function main(): Promise<void> {
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a
     // computed one). Neither runMain nor startMultiChainBot is called: the bot stays off.
     await import('../../../../src/main.ts');
-    const bot = await import('../../../../src/bot.ts');
+    const bot = await loadBotModules();
     const reg = await import('../../../../src/chain/index.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');

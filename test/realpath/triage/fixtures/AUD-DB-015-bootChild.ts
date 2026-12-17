@@ -25,6 +25,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { computeAddress } from 'ethers';
+import { loadBotModules } from '../../../helpers/botModules.ts';
 
 const OUTCOME_BOUND_MS = 60_000;
 
@@ -69,7 +70,7 @@ async function main(): Promise<void> {
     say(`OWNER_SET ${set.owner} ${String(set.claimed)}`);
     say(`BOOT_WALLET ${computeAddress(process.env.PRIVATE_KEY ?? '').toLowerCase()}`);
 
-    const bot = await import('../../../../src/bot.ts');
+    const bot = await loadBotModules();
     try {
         await bot.startMultiChainBot();
         say('BOOT_RESOLVED');

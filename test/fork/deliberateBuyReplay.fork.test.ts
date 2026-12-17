@@ -86,6 +86,7 @@ process.env.MAX_TOTAL_EXPOSURE = '1000';
 
 import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate.ts';
 import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
+import { loadBotModules } from '../helpers/botModules.ts';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
@@ -148,7 +149,7 @@ describe('Phase 21.3 plan 21.3-04 — deliberate buy -> register -> monitor fork
         // account #0 key, NEVER the funded prod wallet key.
         wallet = new ethers.Wallet(FORK_ONLY_TEST_KEY, provider);
 
-        bot = await import('../../src/bot.ts');
+        bot = await loadBotModules();
         chainRegistry = await import('../../src/chain/index.ts');
         exitManager = await import('../../src/infra/concurrency/exitManager.ts');
         detector = await import('../../src/anti-rug/detector.ts');

@@ -57,6 +57,7 @@ import {
     type FakeLog,
 } from './chain.ts';
 import { createTimeline, installDbCapture, type Timeline } from './capture.ts';
+import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Fixed clock (D-05)
@@ -216,7 +217,7 @@ export async function stepFor(virtualMs: number, stepMs = 10): Promise<void> {
 // Whole-graph reset
 // ---------------------------------------------------------------------------------------------
 
-type BotModule = typeof import('../../../src/bot.ts');
+type BotModule = BotModules;
 type ChainRegistryModule = typeof import('../../../src/chain/index.ts');
 type DbModule = typeof import('../../../src/infra/db/index.ts');
 type ExitEngineModule = typeof import('../../../src/exit/exitEngine.ts');
@@ -378,7 +379,7 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     // The exit engine and the detector already evaluated the registry (their import), so this returns the cached module and
     // changes no evaluation order.
     const registry = await import('../../../src/anti-rug/registry.ts');
-    const bot = await import('../../../src/bot.ts');
+    const bot = await loadBotModules();
     const telegramListener = await import('../../../src/detection/telegramListener.ts');
     const db = dbModule.db;
     // The capture and the SQL clock, one call, on every new connection (Pitfall 5). unixepoch()

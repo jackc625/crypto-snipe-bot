@@ -62,6 +62,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { rmSync } from 'fs';
 import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chain/index.ts';
+import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
 
 // -----------------------------------------------------------------------------
 // Fixed values the stubs return. Plain values and plain functions (not vi.fn) wherever a test
@@ -538,9 +539,9 @@ beforeEach(() => {
 // The first import of src/bot pays the cold module-graph compile, so it runs in a hook
 // (hookTimeout 10 s) rather than in the first test body (testTimeout 15 s). Measured on this
 // file alone: well under 1 s; the full-run figures are in the 23-18 summary.
-let bot: typeof import('../../../src/bot.ts');
+let bot: BotModules;
 beforeAll(async () => {
-    bot = await import('../../../src/bot.ts');
+    bot = await loadBotModules();
 });
 
 // -----------------------------------------------------------------------------
@@ -708,7 +709,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
 
     describe('resumeAntiRugMonitoring runtime behavior (Tests 27-31)', () => {
         it('Test 27: queries trades JOIN lp_baseline and re-registers each row via registerAntiRugPosition', async () => {
-            const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+            const { resumeAntiRugMonitoring } = await loadBotModules();
 
             const ethCtx = buildChainCtx('eth');
             const rows = [
@@ -749,7 +750,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
         });
 
         it('Test 28: calls verifyAllowlistAtStartup once per chain BEFORE the re-register loop', async () => {
-            const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+            const { resumeAntiRugMonitoring } = await loadBotModules();
 
             const ethCtx = buildChainCtx('eth');
             const bscCtx = buildChainCtx('bsc');
@@ -767,7 +768,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
         });
 
         it('Test 29: calls startChainAntiRugListener per chain after re-registering positions', async () => {
-            const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+            const { resumeAntiRugMonitoring } = await loadBotModules();
 
             const ethCtx = buildChainCtx('eth');
             const bscCtx = buildChainCtx('bsc');
@@ -782,7 +783,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
         });
 
         it('Test 30: does NOT crash when trades JOIN lp_baseline returns zero rows', async () => {
-            const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+            const { resumeAntiRugMonitoring } = await loadBotModules();
 
             const ethCtx = buildChainCtx('eth');
             allMock.mockReturnValue([]); // no open positions
@@ -797,7 +798,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
         });
 
         it('Test 31: pre-Phase-19 trades (no lp_baseline) are excluded by INNER JOIN', async () => {
-            const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+            const { resumeAntiRugMonitoring } = await loadBotModules();
 
             const ethCtx = buildChainCtx('eth');
             // The statement's result as resumeAntiRugMonitoring receives it: one row, which

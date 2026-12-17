@@ -21,6 +21,7 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import express from 'express';
 import { CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
+import { loadBotModules } from '../helpers/botModules.ts';
 
 // ---------------------------------------------------------------------------
 // Tests 1-4 run the bot's REAL pause statements: getPauseState, setPauseState and
@@ -678,7 +679,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             return { ...actual, Contract: MockContract };
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
 
         // 1. Boot the multi-chain bot with the seeded pause flag.
         await bot.startMultiChainBot();

@@ -40,6 +40,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
 import { createTwoStageShutdown } from '../../../src/bot.ts';
+import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
 
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
@@ -141,7 +142,7 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
     beforeAll(async () => {
         vi.resetModules();
         installBootMocks();
-        bootedBot = await import('../../../src/bot.ts');
+        bootedBot = await loadBotModules();
     });
 
     afterAll(() => {
@@ -249,7 +250,7 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
 
 const apiServerCloseSpy = vi.fn();
 const bootLogs: Array<{ level: string; msg: unknown }> = [];
-let bootedBot: typeof import('../../../src/bot.ts');
+let bootedBot: BotModules;
 
 function bootChain() {
     return {

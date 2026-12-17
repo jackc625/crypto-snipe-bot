@@ -26,6 +26,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../../helpers/strategyChain.ts';
 import { ethers } from 'ethers';
+import { loadBotModules } from '../../helpers/botModules.ts';
 
 // -----------------------------------------------------------------------------
 // External-boundary mocks ONLY.
@@ -435,7 +436,7 @@ describe('Phase 21.3-06 — deliberate-buy affordability (CR-01 + HI-01) [REAL-P
             // Sanity: this same balance comfortably covers the snipe-priced floor.
             expect(balanceWei).toBeGreaterThan(deliberateFloorWei(SNIPE_VALUE_WEI));
 
-            const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+            const { executeDeliberateBuy } = await loadBotModules();
             const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
             const result = await executeDeliberateBuy(ctx, TOKEN, DELIBERATE_AMOUNT_WEI, V2_DEX as never);
@@ -455,7 +456,7 @@ describe('Phase 21.3-06 — deliberate-buy affordability (CR-01 + HI-01) [REAL-P
         tokenBalance = 0n;
         latestNonceValue = SUBMITTED_NONCE;
 
-        const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+        const { executeDeliberateBuy } = await loadBotModules();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, SNIPE_VALUE_WEI, V2_DEX as never);
@@ -471,7 +472,7 @@ describe('Phase 21.3-06 — deliberate-buy affordability (CR-01 + HI-01) [REAL-P
         tokenBalance = 0n;
         latestNonceValue = SUBMITTED_NONCE;
 
-        const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+        const { executeDeliberateBuy } = await loadBotModules();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, DELIBERATE_AMOUNT_WEI, V2_DEX as never);
@@ -514,7 +515,7 @@ describe('Phase 21.3-06 — deliberate-buy affordability (CR-01 + HI-01) [REAL-P
             return blockReads <= 1 ? BASE_FEE_WEI : BASE_FEE_WEI * 50n;
         };
 
-        const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+        const { executeDeliberateBuy } = await loadBotModules();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, DELIBERATE_AMOUNT_WEI, V2_DEX as never);
@@ -536,7 +537,7 @@ describe('Phase 21.3-06 — deliberate-buy affordability (CR-01 + HI-01) [REAL-P
         latestNonceValue = SUBMITTED_NONCE;
         // Fee stays calm across both reads (default getFeeDataImpl).
 
-        const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+        const { executeDeliberateBuy } = await loadBotModules();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, DELIBERATE_AMOUNT_WEI, V2_DEX as never);

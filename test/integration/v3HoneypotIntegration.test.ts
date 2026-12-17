@@ -18,6 +18,7 @@
 // path since V3 has no pair address.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { loadBotModules } from '../helpers/botModules.ts';
 
 // ---------------------------------------------------------------------------
 // Mock infrastructure
@@ -378,7 +379,7 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
             },
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewV3PoolForChain>[0];
 
         await bot.handleNewV3PoolForChain(ctx, v3Dex, WETH_ADDR, TARGET_TOKEN, FEE_TIER, POOL_ADDR, BLOCK_NUMBER);
@@ -408,7 +409,7 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
             },
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewV3PoolForChain>[0];
 
         await bot.handleNewV3PoolForChain(ctx, v3Dex, WETH_ADDR, TARGET_TOKEN, FEE_TIER, POOL_ADDR, BLOCK_NUMBER);
@@ -440,7 +441,7 @@ describe('Phase 18 plan 18-10 — bot.ts V3 honeypot gate wiring (HONEY-08 + HON
             hits: ['2e5bb6ff'],
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewV3PoolForChain>[0];
 
         await bot.handleNewV3PoolForChain(ctx, v3Dex, WETH_ADDR, TARGET_TOKEN, FEE_TIER, POOL_ADDR, BLOCK_NUMBER);

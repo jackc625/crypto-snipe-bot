@@ -55,6 +55,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import type { FetchGetUrlFunc } from 'ethers';
+import { loadBotModules } from '../../helpers/botModules.ts';
 
 const LIFETIME_MS = 150_000;
 const MODES = ['kill', 'end', 'drain'] as const;
@@ -219,7 +220,7 @@ async function main(): Promise<void> {
     const db = await import('../../../src/infra/db/index.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
     if (mode === 'drain') await import('../../../src/main.ts');
-    const bot = await import('../../../src/bot.ts');
+    const bot = await loadBotModules();
     // The handler is the real src/bot.ts export, never a copy: the module this import resolved is
     // src/bot.ts in this repository, and the function is the one that file defines.
     const botFile = fileURLToPath(import.meta.resolve('../../../src/bot.ts'));

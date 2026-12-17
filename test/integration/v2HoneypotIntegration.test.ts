@@ -13,6 +13,7 @@
 // importing bot.ts (matches test/integration/v3LiquidityWait.test.ts pattern).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { loadBotModules } from '../helpers/botModules.ts';
 
 // ---------------------------------------------------------------------------
 // Mock infrastructure — captured fns referenced inside vi.doMock blocks below.
@@ -362,7 +363,7 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
             },
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewPairForChain>[0];
 
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);
@@ -389,7 +390,7 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
             },
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewPairForChain>[0];
 
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);
@@ -418,7 +419,7 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
             hits: ['2e5bb6ff'],
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewPairForChain>[0];
 
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);

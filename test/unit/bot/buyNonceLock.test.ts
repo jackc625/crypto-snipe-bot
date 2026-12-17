@@ -23,6 +23,7 @@
 // strategy edge, not at the lock).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks — ONLY the strategy/IO edge of sendTxWithRetry and the heavy bot.ts
@@ -55,7 +56,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn(), sendTelegramAlert: vi.fn() }));
 vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 
-let mod: typeof import('../../../src/bot.ts');
+let mod: BotModules;
 let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 
 const WALLET = '0x1111111111111111111111111111111111111111';
@@ -92,7 +93,7 @@ function intentFor(token: string): Parameters<typeof mod.submitBuyTx>[3] {
 
 beforeEach(async () => {
     vi.resetModules();
-    mod = await import('../../../src/bot.ts');
+    mod = await loadBotModules();
     nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     nonceMod._resetNonceChainsForTesting();
     sendTxWithRetryMock.mockClear();

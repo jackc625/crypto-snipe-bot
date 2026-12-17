@@ -17,6 +17,7 @@
 // payload carries NO FLASHBOTS_AUTH_KEY / signed raw tx (T-21.3-03-06).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { loadBotModules } from '../../helpers/botModules.ts';
 
 // ---- Module-scope mock instances ----
 const sendTxWithRetryMock = vi.fn();
@@ -304,7 +305,7 @@ describe('Phase 21.3 — snipe fail-clean (STOP-THE-LINE-05-D) [REAL-PATH]', () 
     // which runs against testTimeout, not hookTimeout. Measured on Node 22: 1.2 s alone, 2.6 s under the full parallel npm test (wave 6 gate),
     // when several workers compile the same module graph at once. The explicit limit is headroom.
     it('a snipe ceiling-hit throws -> ZERO ETH spent, NO trades row inserted (insertTrade.run never called)', { timeout: 20_000 }, async () => {
-        const bot = await import('../../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -320,7 +321,7 @@ describe('Phase 21.3 — snipe fail-clean (STOP-THE-LINE-05-D) [REAL-PATH]', () 
     });
 
     it('emits a structured op:buy.snipe.fail-clean alert (token, chain, attempts, statsRef, reason, remediation) on the throw — no secret leak', async () => {
-        const bot = await import('../../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';

@@ -56,6 +56,7 @@ import {
     type Mode,
     START_HEAD,
 } from './loopbackChain.ts';
+import { loadBotModules } from '../../../helpers/botModules.ts';
 
 const WINDOW_MS = 8_000;
 const SECOND_PUSH_AFTER_MS = 3_000;
@@ -120,7 +121,7 @@ async function main(): Promise<void> {
     process.env.ETH_MIN_LIQUIDITY = '0.5';
 
     await import('../../../../src/main.ts');
-    const bot = await import('../../../../src/bot.ts');
+    const bot = await loadBotModules();
     const reg = await import('../../../../src/chain/index.ts');
     const dbm = await import('../../../../src/infra/db/index.ts');
     const registry = reg.buildChainRegistry();
@@ -211,7 +212,7 @@ async function mainV2(mode: Mode): Promise<void> {
     process.env.DB_PATH = ':memory:';
 
     await import('../../../../src/main.ts');
-    const bot = await import('../../../../src/bot.ts');
+    const bot = await loadBotModules();
     const reg = await import('../../../../src/chain/index.ts');
     const dbm = await import('../../../../src/infra/db/index.ts');
     const registry = reg.buildChainRegistry();

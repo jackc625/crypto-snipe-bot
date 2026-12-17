@@ -35,6 +35,7 @@
 // statements the production code now calls.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { loadBotModules } from '../../helpers/botModules.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks — declared via vi.hoisted so the hoisted vi.mock factories can capture
@@ -294,7 +295,7 @@ beforeEach(() => {
 
 describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-THE-LINE-04-D / S-1)', () => {
     it('Test A (re-monitor): an exit_failed_held row (trades.status=failed) with balanceOf>0 is RE-ENTERED into exit monitoring on restart', async () => {
-        const { resumeMultiChainMonitoring } = await import('../../../src/bot.ts');
+        const { resumeMultiChainMonitoring } = await loadBotModules();
         const ctx = buildChainCtx('eth');
 
         // The unified restart-resume scan returns the failed-held row with the
@@ -320,7 +321,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
     });
 
     it('Test B (re-register anti-rug): the same exit_failed_held position has its anti-rug RE-REGISTERED on restart', async () => {
-        const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+        const { resumeAntiRugMonitoring } = await loadBotModules();
         const ctx = buildChainCtx('eth');
 
         // getResumeAntiRugTrades (trades INNER JOIN lp_baseline, unioned with the
@@ -354,7 +355,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
     });
 
     it('Test C (no resurrection): an exit_failed_held row whose balanceOf is ~0 (genuinely closed) is NOT re-monitored', async () => {
-        const { resumeMultiChainMonitoring } = await import('../../../src/bot.ts');
+        const { resumeMultiChainMonitoring } = await loadBotModules();
         const ctx = buildChainCtx('eth');
 
         getResumeExitMonitorAllMock.mockReturnValue([
@@ -387,7 +388,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
     });
 
     it('Test D (no regression — exit monitor): a normal status=pending buy with NO exit_state resumes exactly as before', async () => {
-        const { resumeMultiChainMonitoring } = await import('../../../src/bot.ts');
+        const { resumeMultiChainMonitoring } = await loadBotModules();
         const ctx = buildChainCtx('eth');
 
         // A healthy open buy: is_failed_held=0 (no exit_state / not failed-held).
@@ -406,7 +407,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
     });
 
     it('Test D (no regression — anti-rug): a normal status=pending buy is re-registered exactly as before, and a closed/sold one is not in the scan', async () => {
-        const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+        const { resumeAntiRugMonitoring } = await loadBotModules();
         const ctx = buildChainCtx('eth');
 
         // Only the open pending position is returned by the scan (a sold/closed
@@ -435,7 +436,7 @@ describe('Phase 21.2-11 — restart-resume for exit_failed_held positions (STOP-
     });
 
     it('logs op:exit.failed-held.resumed for each resumed failed-held position (D-ALERTS)', async () => {
-        const { resumeMultiChainMonitoring } = await import('../../../src/bot.ts');
+        const { resumeMultiChainMonitoring } = await loadBotModules();
         const ctx = buildChainCtx('eth');
 
         getResumeExitMonitorAllMock.mockReturnValue([

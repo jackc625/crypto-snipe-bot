@@ -21,6 +21,7 @@
 // returning { paused: 0 | 1 } per scenario.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { loadBotModules } from '../helpers/botModules.ts';
 
 // ---- Module-scope mock instances ----
 const sendTxWithRetryMock = vi.fn();
@@ -424,7 +425,7 @@ describe('killswitch CP1 (V2 path)', () => {
 
     it('paused=1 → pino info { op: killswitch.cp1 } + sendTxWithRetry NEVER called + insertTrade NEVER called', async () => {
         getPauseStateGetMock.mockReturnValue({ paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' });
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -457,7 +458,7 @@ describe('killswitch CP2 (V2 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' };
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -487,7 +488,7 @@ describe('killswitch CP3 (V2 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'post-submit' };
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -508,7 +509,7 @@ describe('killswitch V2 happy path (no pause)', () => {
     });
 
     it('paused=0 throughout → no killswitch.* log fires; normal buy flow executes', async () => {
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -538,7 +539,7 @@ describe('killswitch CP1 (V3 path)', () => {
 
     it('paused=1 → pino info { op: killswitch.cp1, feeTier } + sendTxWithRetry NEVER called', async () => {
         getPauseStateGetMock.mockReturnValue({ paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' });
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const targetToken = '0xTokenV3000000000000000000000000000000001';
@@ -581,7 +582,7 @@ describe('killswitch CP2 (V3 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' };
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const feeTier = 3000;
@@ -626,7 +627,7 @@ describe('killswitch CP3 (V3 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'post-submit' };
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const feeTier = 3000;
@@ -661,7 +662,7 @@ describe('killswitch V3 happy path (no pause)', () => {
     });
 
     it('paused=0 throughout → no killswitch.* log fires on V3 path', async () => {
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const feeTier = 3000;
