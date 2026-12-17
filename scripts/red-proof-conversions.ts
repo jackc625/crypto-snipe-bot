@@ -218,7 +218,7 @@ export const WIRING_MUTANTS: WiringMutantRow[] = [
     // recordAndArmDeliberateBuy: the deliberate buy no longer arms the position.
     {
         name: 'deliberate-not-armed',
-        file: 'src/bot.ts',
+        file: 'src/execution/deliberateRecord.ts',
         edits: [
             {
                 find: '    await armPositionMonitoring(\n        ctx, dex, targetToken, pairAddress, tradeId, originalTokenAmount, ethers.formatEther(amountInWei), null, record.baseline !== null,\n    );',
@@ -237,14 +237,14 @@ export const WIRING_MUTANTS: WiringMutantRow[] = [
     },
     {
         name: 'v3-fee-tier-dropped',
-        file: 'src/bot.ts',
+        file: 'src/execution/snipeV3.ts',
         edits: [{ find: V3_ARM, replace: V3_ARM.replace('snipeAmount, feeTier,', 'snipeAmount, null,') }],
         expected: ['24'],
     },
     // startMultiChainBot: the anti-rug resume runs before the exit-engine resume.
     {
         name: 'boot-resume-order',
-        file: 'src/bot.ts',
+        file: 'src/app/boot.ts',
         edits: swapStatements('await resumeMultiChainMonitoring(contexts);', 'await resumeAntiRugMonitoring(contexts);'),
         expected: ['26'],
     },
@@ -765,7 +765,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     }),
     inclusionRow({
         name: 'buy-submit-outside-lock',
-        file: 'src/bot.ts',
+        file: 'src/execution/submitBuy.ts',
         // Plan 24-20: Wave C (24-18, AUD-BUY-011) added the stop/pause re-check inside the lock.
         // Plan 24-26 (slice 3): 24-25 deleted the intent-less branch this row edited (AUD-BUY-053, WR-08,
         // f762231e), and AUD-TX-037 put the chain first in every lock call. The row now edits the buy submit
