@@ -16,20 +16,7 @@ import axios from 'axios';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
 import type { ChainContext } from '../../chain/index.ts';
-import type { LockRecord } from './lockShare.ts';
-
-/** A non-negative integer amount as the API wrote it (a decimal string or a safe integer), else null. */
-function baseUnits(v: unknown): bigint | null {
-    if (typeof v === 'string' && /^\d+$/.test(v.trim())) return BigInt(v.trim());
-    if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
-    return null;
-}
-
-/** Unix seconds as the API wrote them (a number or a decimal string), else null. */
-function unixSeconds(v: unknown): number | null {
-    const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN;
-    return Number.isFinite(n) ? n : null;
-}
+import { baseUnits, unixSeconds, type LockRecord } from './lockShare.ts';
 
 /**
  * The Mudra locks reported for `pairAddress`, normalized. An API failure or no locks returns [] and logs why.

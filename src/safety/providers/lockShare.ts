@@ -41,6 +41,22 @@ export interface LockRecord {
     unlockTs: number | null;
 }
 
+// Phase 27 plan 27-14 (AC-3): the one copy of the two API-value readers the Mudra and Unicrypt
+// adapters (mudra.ts, unicrypt.ts) use to fill a LockRecord.
+
+/** A non-negative integer amount as the API wrote it (a decimal string or a safe integer), else null. */
+export function baseUnits(v: unknown): bigint | null {
+    if (typeof v === 'string' && /^\d+$/.test(v.trim())) return BigInt(v.trim());
+    if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
+    return null;
+}
+
+/** Unix seconds as the API wrote them (a number or a decimal string), else null. */
+export function unixSeconds(v: unknown): number | null {
+    const n = typeof v === 'number' ? v : typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : NaN;
+    return Number.isFinite(n) ? n : null;
+}
+
 export interface LockedShareInput {
     locks: readonly LockRecord[];
     /** Each locker's on-chain LP balance (lowercase address -> base units). */
