@@ -35,6 +35,7 @@
 
 import Database from 'better-sqlite3';
 import { describe, it, expect, beforeEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Helpers: replicate the production migration steps against an in-memory DB so
@@ -250,6 +251,7 @@ describe('Phase 21.2 — Schema v6→v7 exit_failed_held + exit_failure_count mi
     describe('production module integration', () => {
         it('production src/utils/db.ts exports the exit_failed_held statements', async () => {
             const dbModule = await import('../../../src/infra/db/index.ts');
+            await initForTest();
             expect(dbModule.markExitFailedHeld).toBeDefined();
             expect(dbModule.getExitState).toBeDefined();
         });
@@ -264,12 +266,14 @@ describe('Phase 21.2 — Schema v6→v7 exit_failed_held + exit_failure_count mi
         // Task 4 (D-259) schema 18 (each chain's saved dashboard Stop).
         it('production user_version pragma reports 18 after module load', async () => {
             const dbModule = await import('../../../src/infra/db/index.ts');
+            await initForTest();
             const version = dbModule.db.pragma('user_version', { simple: true }) as number;
             expect(version).toBe(18);
         });
 
         it('production exit_state table has exit_failure_count + exit_status columns after module load', async () => {
             const dbModule = await import('../../../src/infra/db/index.ts');
+            await initForTest();
             const cols = (dbModule.db.prepare("PRAGMA table_info('exit_state')").all() as Array<{ name: string }>).map((c) => c.name);
             expect(cols).toContain('exit_failure_count');
             expect(cols).toContain('exit_status');

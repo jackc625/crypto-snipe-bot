@@ -28,6 +28,7 @@
 
 import Database from 'better-sqlite3';
 import { describe, it, expect, beforeEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Helpers: replicate the production migration steps against an in-memory DB
@@ -216,6 +217,7 @@ describe('Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_
     describe('production module integration', () => {
         it('production src/utils/db.ts exports the 5 new prepared statements', async () => {
             const dbModule = await import('../../../src/infra/db/index.ts');
+            await initForTest();
             expect(dbModule.getPauseState).toBeDefined();
             expect(dbModule.setPauseState).toBeDefined();
             expect(dbModule.clearPauseState).toBeDefined();
@@ -233,6 +235,7 @@ describe('Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_
             // in-memory v5-seeded DB). This mirrors the floor-assert precedent in
             // lpBaselineMigration.test.ts ('reports >= 5 after module load').
             const dbModule = await import('../../../src/infra/db/index.ts');
+            await initForTest();
             const version = dbModule.db.pragma('user_version', { simple: true }) as number;
             expect(version).toBeGreaterThanOrEqual(6);
         });

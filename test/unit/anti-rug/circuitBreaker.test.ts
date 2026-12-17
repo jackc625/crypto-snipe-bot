@@ -30,6 +30,7 @@
 //            2h does NOT trip.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks
@@ -123,6 +124,7 @@ beforeEach(() => {
 afterEach(async () => {
     vi.useRealTimers();
     const mod = await import('../../../src/anti-rug/circuitBreaker.ts');
+    await initForTest();
     if (typeof (mod as { _resetForTesting?: () => void })._resetForTesting === 'function') {
         (mod as unknown as { _resetForTesting: () => void })._resetForTesting();
     }
@@ -135,6 +137,7 @@ afterEach(async () => {
 describe('Phase 19 — Circuit breaker', () => {
     it('Test 14: incrementCircuitBreaker drops timestamps older than window before counting', async () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker.ts');
+        await initForTest();
 
         const ctx = buildCtx({ triggers: 3, windowHours: 1 });
 
@@ -158,6 +161,7 @@ describe('Phase 19 — Circuit breaker', () => {
 
     it('Test 14b: recentTriggerEvents ring buffer bounded at circuitBreakerTriggers entries (Warning 11)', async () => {
         const { incrementCircuitBreaker, getRecentTriggers } = await import('../../../src/anti-rug/circuitBreaker.ts');
+        await initForTest();
 
         const ctx = buildCtx({ triggers: 3, windowHours: 1 });
 
@@ -182,6 +186,7 @@ describe('Phase 19 — Circuit breaker', () => {
 
     it('Test 15: when threshold reached, mark tripped + broadcast cb_tripped + sendCtxAlert HALTED', async () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker.ts');
+        await initForTest();
 
         const ctx = buildCtx({ triggers: 3, windowHours: 1 });
 
@@ -216,6 +221,7 @@ describe('Phase 19 — Circuit breaker', () => {
 
     it('Test 16: when history.length < threshold, do NOT trip + do NOT broadcast cb_tripped', async () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker.ts');
+        await initForTest();
 
         const ctx = buildCtx({ triggers: 3, windowHours: 1 });
 
@@ -230,6 +236,7 @@ describe('Phase 19 — Circuit breaker', () => {
 
     it('Test 17: isCircuitBreakerTripped returns true after trip, false after reset', async () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped, resetCircuitBreaker } = await import('../../../src/anti-rug/circuitBreaker.ts');
+        await initForTest();
 
         const ctx = buildCtx({ triggers: 2, windowHours: 1 });
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -244,6 +251,7 @@ describe('Phase 19 — Circuit breaker', () => {
 
     it("Test 18: resetCircuitBreaker clears history + tripped + broadcasts cb_reset + logs op='antirug.cb-reset'", async () => {
         const { incrementCircuitBreaker, resetCircuitBreaker, getRecentTriggers } = await import('../../../src/anti-rug/circuitBreaker.ts');
+        await initForTest();
 
         const ctx = buildCtx({ triggers: 2, windowHours: 1 });
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
@@ -264,6 +272,7 @@ describe('Phase 19 — Circuit breaker', () => {
 
     it('Test 19: per-chain isolation — tripping ETH does not affect BSC', async () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker.ts');
+        await initForTest();
 
         const ethCtx = buildCtx({ chain: 'eth', triggers: 2, windowHours: 1 });
         const bscCtx = buildCtx({ chain: 'bsc', triggers: 2, windowHours: 1 });
@@ -282,6 +291,7 @@ describe('Phase 19 — Circuit breaker', () => {
 
     it('Test 20: rolling-window — 3 in 1h trips; 3 spread over 2h does NOT trip', async () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker.ts');
+        await initForTest();
 
         const ctx = buildCtx({ triggers: 3, windowHours: 1 });
 
