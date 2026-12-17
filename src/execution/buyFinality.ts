@@ -7,6 +7,7 @@ import { stopMonitoringReorgedBuy } from '../exit/exitEngine.ts';
 import type { ChainContext } from '../chain/index.ts';
 import { FloorRefused } from '../submission/minOut.ts';
 import { sleepMs } from './buyState.ts';
+import { once } from '../infra/timers.ts';
 
 // ---------------------------------------------------------------------------
 // Buy finality repair (Phase 24 plan 24-05, AUD-TX-012, OD-54, D-04; review L129@0b6e6a0)
@@ -93,8 +94,7 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
         const tradeId = await Promise.race([
             bound,
             new Promise<null>((resolve) => {
-                const t = setTimeout(() => resolve(null), 120_000);
-                if (t.unref) t.unref();
+                once('buy.finality-row-wait', 120_000, () => resolve(null), { unref: true });
             }),
         ]);
         if (tradeId === null) {

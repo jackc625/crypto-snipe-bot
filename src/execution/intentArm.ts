@@ -34,6 +34,7 @@ import {
     factoryPool,
 } from './intentCommon.ts';
 import { startClosedRecordWriter } from './closedRecords.ts';
+import { once } from '../infra/timers.ts';
 
 // ---------------------------------------------------------------------------
 // The outcome of a buy after any error once it was signed (Phase 24 plan 24-10 Task 4, AUD-BUY-002,
@@ -341,8 +342,7 @@ export function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, trade
                 'Arming the landed buy failed; retried at the next block',
             );
             if (isShuttingDown()) return;
-            const t = setTimeout(() => void run(), ctx.chain.blockTimeMs ?? 12_000);
-            if (t.unref) t.unref();
+            once('buy.arm-retry', ctx.chain.blockTimeMs ?? 12_000, () => void run(), { unref: true });
         });
     // The returned promise settles once the first attempt did (armed, or its retry scheduled).
     return run();

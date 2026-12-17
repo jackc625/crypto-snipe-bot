@@ -8,6 +8,7 @@ import type { RiskReservation } from '../risk/riskManager.ts';
 import { log } from '../infra/botLog.ts';
 import { errText } from '../infra/escalate.ts';
 import { isShuttingDown } from '../infra/shutdownState.ts';
+import { delay } from '../infra/timers.ts';
 
 // ---------------------------------------------------------------------------
 // In-flight buys and their shutdown drain (D-12, plan 24-10 Task 3(c), AUD-DB-004)
@@ -226,7 +227,7 @@ export async function reportBuyPreempted(ctx: ChainContext, token: string, kind:
 }
 
 export function sleepMs(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+    return delay('buy.block-wait', ms);
 }
 
 /**

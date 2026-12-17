@@ -18,6 +18,7 @@ import { isShuttingDown } from '../infra/shutdownState.ts';
 import { type IntentDecision, alertOnce, receivedInReceipt, aboveDust } from './intentCommon.ts';
 import { reconcileClosedBeforeRowIntents } from './closedRecords.ts';
 import { recordLandedIntent } from './intentArm.ts';
+import { once } from '../infra/timers.ts';
 
 /** Intents left open by the boot pass, re-checked by startBuyIntentWatchers. */
 const intentsToWatch: Array<{ ctx: ChainContext; id: number }> = [];
@@ -254,20 +255,24 @@ export function watchIntent(ctx: ChainContext, id: number): void {
     if (watchedIntents.has(id)) return;
     watchedIntents.add(id);
     const tick = (): void => {
-        const t = setTimeout(() => {
-            void (async () => {
-                if (isShuttingDown()) return void watchedIntents.delete(id);
-                const row = getBuyIntent.get(id);
-                if (!row || !(UNRESOLVED_INTENT_STATES as readonly string[]).includes(row.state)) return void watchedIntents.delete(id);
-                const d = await decideIntent(ctx, row, true);
-                if (d.kind === 'resolved' || d.kind === 'recovered') return void watchedIntents.delete(id);
-                tick();
-            })().catch((err: unknown) => {
-                escalate(ctx, 'buy.intent.watch-failed', err, `BUY INTENT RE-CHECK FAILED for intent ${id}: retried at the next block`, { intentId: id });
-                tick();
-            });
-        }, ctx.chain.blockTimeMs ?? 12_000);
-        if (t.unref) t.unref();
+        once(
+            'buy.intent-watch',
+            ctx.chain.blockTimeMs ?? 12_000,
+            () => {
+                void (async () => {
+                    if (isShuttingDown()) return void watchedIntents.delete(id);
+                    const row = getBuyIntent.get(id);
+                    if (!row || !(UNRESOLVED_INTENT_STATES as readonly string[]).includes(row.state)) return void watchedIntents.delete(id);
+                    const d = await decideIntent(ctx, row, true);
+                    if (d.kind === 'resolved' || d.kind === 'recovered') return void watchedIntents.delete(id);
+                    tick();
+                })().catch((err: unknown) => {
+                    escalate(ctx, 'buy.intent.watch-failed', err, `BUY INTENT RE-CHECK FAILED for intent ${id}: retried at the next block`, { intentId: id });
+                    tick();
+                });
+            },
+            { unref: true },
+        );
     };
     tick();
 }

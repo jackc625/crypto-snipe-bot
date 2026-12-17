@@ -7,6 +7,7 @@ import { log } from '../infra/botLog.ts';
 import { errText } from '../infra/escalate.ts';
 import { isShuttingDown } from '../infra/shutdownState.ts';
 import { alertOnce, receivedInReceipt, closedBuyRow, sentInReceipt } from './intentCommon.ts';
+import { once } from '../infra/timers.ts';
 
 /** Closed-before-row intents whose closed-record writer is running (one per intent). */
 const closedWriters = new Set<number>();
@@ -55,8 +56,7 @@ export function startClosedRecordWriter(ctx: ChainContext, row: BuyIntentRow, so
                 `*[CLOSED POSITION NOT RECORDED YET]* \`${row.token}\` on ${ctx.chain.name}: the position closed, but its trades rows cannot be written yet (${errText(err)}); retried each block.`,
             );
             if (isShuttingDown()) return void closedWriters.delete(row.id);
-            const t = setTimeout(tick, ctx.chain.blockTimeMs ?? 12_000);
-            if (t.unref) t.unref();
+            once('buy.closed-record-retry', ctx.chain.blockTimeMs ?? 12_000, tick, { unref: true });
         });
     };
     tick();
