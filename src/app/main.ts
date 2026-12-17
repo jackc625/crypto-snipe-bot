@@ -44,6 +44,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parseArgs } from 'node:util';
 import { computeAddress, getAddress, parseEther } from 'ethers';
+import { loadedEnv } from '../config/loadEnv.ts';
 import {
     acquireProcessLock,
     defaultLockDir,
@@ -304,7 +305,7 @@ function refusalText(err: unknown): string {
 if (import.meta.main) {
     try {
         // The .env values are already in process.env (the env loader import), under whatever the shell set.
-        const env = process.env;
+        const env = loadedEnv();
         // Plan 24-13 (D-24): the command line is checked before the lock is taken (a refused command
         // starts nothing); the deliberate-buy instruction goes to the bot after the lock.
         const { deliberateBuy } = parseMainArgs(process.argv.slice(2), env);

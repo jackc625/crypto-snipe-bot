@@ -95,3 +95,14 @@ export function loadEnvOnce(opts: { holdBack?: readonly string[] } = {}): void {
             `(${entries.length} in the file, ${shellSet} already set by the shell, ${heldBack} held back)\n`,
     );
 }
+
+/**
+ * Phase 27 plan 27-16 (QUAL-04, AC-26): the environment this loader filled, for the boot entry. The
+ * entry reads its start settings (ENABLED_CHAINS, DB_PATH, PRIVATE_KEY, VITEST) from it before the
+ * single-instance lock, when it may load no repo module but the Node floor, this loader and the lock
+ * (NAC-6, test/unit/mainEntry.test.ts), so it cannot use the config readers (envNumber.ts). The live
+ * object, read per call, never a copy. 27-19 replaces the loaders with the config init.
+ */
+export function loadedEnv(): NodeJS.ProcessEnv {
+    return process.env;
+}
