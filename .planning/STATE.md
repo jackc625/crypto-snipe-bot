@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-13-PLAN.md
-last_updated: "2026-12-17T05:29:37.914Z"
+stopped_at: Completed 27-14-PLAN.md
+last_updated: "2026-12-17T06:23:11.422Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 89f61d90f5170c4b32f5db92c47de7ef810ea2b7
+state_head: fd854fe820040ea6e41a4b0cf895688ffea817dd
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 148
+  completed_plans: 149
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 14 of 35
+Plan: 15 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -280,11 +280,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P11 | 34min | 3 tasks | 63 files |
 | Phase 27 P12 | 54min | 3 tasks | 61 files |
 | Phase 27 P13 | 38 min | 3 tasks | 57 files |
+| Phase 27 P14 | 49 min | 3 tasks | 19 files |
 
 ## Session
 
-**Last session:** 2026-12-17T05:29:36.815Z
-**Stopped at:** Completed 27-13-PLAN.md
+**Last session:** 2026-12-17T06:23:10.291Z
+**Stopped at:** Completed 27-14-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -421,6 +422,11 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-13: the import smoke keeps the bot graph (entry src/app/orchestrator.ts), not removed as the plan said
 - [Phase 27]: 27-13: red-proof bot-guard-not-first retired with the guard (D-20); manifest at 16 failing rows, all pre-existing; --self-proof mechanism rows targeted the deleted guard (follow-up for HYG-03)
 - [Phase 27]: 27-13: the start command is Node 26 node.exe on src/app/main.ts; README run commands follow AC-20 too
+- [Phase 27]: 27-14: R-FRAGMENT is a dependency-cruiser rule (6.4), one fragment-<file> rule per split; the only cross-domain piece import admitted is risk -> submission/mev/gasMath.ts, the approved 6.1 risk-row cell and 5.1 declared exception
+- [Phase 27]: 27-14: R-SIGN's import half = only the signer set imports its private pieces (fragments and .steps modules); census and dependency rules read one list, scripts/signing-census-signers.json (9 files, 15 locked sites)
+- [Phase 27]: 27-14: steps fence is two rules (steps-fence, steps-fence-other-importers) because dependency-cruiser's safe-regex refuses the one-regex form; meaning unchanged (D-36)
+- [Phase 27]: 27-14: AC-3 found 6 duplicate function bodies (27-14-F1..F6); each removed in its own refactor commit into the lowest shared domain (unrefDelay in infra/withTimeout.ts, refusal in dbPath.ts, lock parsers in lockShare.ts, takeoverBidOrThrow in submission/mev/takeoverBid.ts)
+- [Phase 27]: 27-14: W2 gate GATE_FAIL=0 on the first run at 1c5801e8: 2712/2712, 158 recordings equal, census 17/15/17, manifest 16
 
 ### Blockers
 None
