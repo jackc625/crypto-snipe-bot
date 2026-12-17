@@ -6,31 +6,93 @@
 //
 // "Today" is literal text here, or test/unit/config/fixtures/envSpecs.today.json: the spec tables,
 // the rule keys, the REQUIRED_ENV_VARS list and the rule and cross-key outcomes, written from the
-// code before this plan changed it, so a value that moves in the schema fails here (NAC-7).
+// code before this plan changed it, so a value that moves in the schema fails here (NAC-7). The
+// numeric oracle (todayParse below) is a frozen copy of the pre-27-15 parser and its refusal text.
 
 import { describe, expect, it } from 'vitest';
-import { ENV_SCHEMA } from '../../../src/config/schema.ts';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { settingField } from '../../../src/config/schema.ts';
 import { numberField } from '../../../src/config/schema/fields.ts';
-import { EnvNumberError, readEnvNumber, type EnvNumberSpec } from '../../../src/config/envNumber.ts';
+import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber, readOptionalEnvNumber, type EnvNumberSpec } from '../../../src/config/envNumber.ts';
 
 type Outcome = { value: number | null } | { refused: string[] };
 
+interface TodayFixture {
+    chainPrefixes: string[];
+    envNumberSpecs: Array<{ key: string; spec: EnvNumberSpec }>;
+}
+
+const TODAY = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'envSpecs.today.json'), 'utf8')) as TodayFixture;
+
 /** The schema field's result for one raw value: the parsed value, or every issue message. */
 function viaSchema(key: string, raw: string | undefined): Outcome {
-    const field = (ENV_SCHEMA.shape as Record<string, (typeof ENV_SCHEMA.shape)[keyof typeof ENV_SCHEMA.shape] | undefined>)[key];
+    const field = settingField(key);
     if (field === undefined) throw new Error(`${key} is not a field of ENV_SCHEMA`);
     const r = field.safeParse(raw);
     return r.success ? { value: r.data as number | null } : { refused: r.error.issues.map((i) => i.message) };
 }
 
-/** readEnvNumber's result for the same raw value: the value, or the EnvNumberError message. */
-function viaReader(key: string, raw: string | undefined): Outcome {
+/** An env reader's result for the same raw value: the value, or the EnvNumberError message. */
+function viaReader(key: string, raw: string | undefined, read: (env: NodeJS.ProcessEnv) => number | null = (env) => readEnvNumber(key, env)): Outcome {
     try {
-        return { value: readEnvNumber(key, raw === undefined ? {} : { [key]: raw }) };
+        return { value: read(raw === undefined ? {} : { [key]: raw }) };
     } catch (err) {
         if (err instanceof EnvNumberError) return { refused: [err.message] };
         throw err;
     }
+}
+
+/** Today's parse of one value: the pre-27-15 parseValue and EnvNumberError text, frozen here as the oracle. */
+function todayParse(key: string, raw: string | undefined, spec: EnvNumberSpec, def: number | null): Outcome {
+    if (raw === undefined || raw.trim() === '') return { value: def };
+    const kind = spec.integer ? 'integer' : 'number';
+    const zero = !spec.allowZero && spec.min <= 0 && spec.max >= 0 ? ', not 0' : '';
+    const decimals = spec.maxDecimals !== undefined && !spec.integer ? `, at most ${spec.maxDecimals} decimals` : '';
+    const shown = def !== null ? String(def) : (spec.unsetText ?? 'none');
+    const refused: Outcome = {
+        refused: [
+            `${key} (set to ${raw}) is not valid: expected ${kind} from ${spec.min} to ${spec.max}${zero}${decimals} (${spec.unit}); leave it empty to use the default ${shown}`,
+        ],
+    };
+    const t = raw.trim();
+    if (!(spec.integer ? /^-?\d+$/ : /^-?\d+(\.\d+)?$/).test(t)) return refused;
+    if (spec.maxDecimals !== undefined && (t.split('.')[1] ?? '').length > spec.maxDecimals) return refused;
+    const n = Number(t);
+    if (!Number.isFinite(n)) return refused;
+    if (spec.integer && !Number.isSafeInteger(n)) return refused;
+    if (!spec.allowZero && n === 0) return refused;
+    if (n < spec.min || n > spec.max) return refused;
+    return { value: n };
+}
+
+/** `x` moved one step (1 for an integer spec, else one unit of its last allowed decimal, 3 when unlimited), as exact text. */
+function stepped(x: number, spec: EnvNumberSpec, dir: 1 | -1): string {
+    if (spec.integer) return String(x + dir);
+    const d = spec.maxDecimals ?? 3;
+    const scale = 10n ** BigInt(d);
+    const [whole, frac = ''] = String(x).split('.');
+    const v = BigInt(whole) * scale + BigInt(frac.padEnd(d, '0')) + BigInt(dir);
+    const abs = v < 0n ? -v : v;
+    return `${v < 0n ? '-' : ''}${abs / scale}.${(abs % scale).toString().padStart(d, '0')}`;
+}
+
+/** The raw values every numeric key is read with: blank forms, both limits, one step outside each, and malformed text. */
+function casesFor(spec: EnvNumberSpec): Array<[string, string | undefined]> {
+    const cases: Array<[string, string | undefined]> = [
+        ['unset', undefined],
+        ['empty', ''],
+        ['whitespace', ' \t '],
+        ['min', String(spec.min)],
+        ['max', String(spec.max)],
+        ['min - step', stepped(spec.min, spec, -1)],
+        ['max + step', stepped(spec.max, spec, 1)],
+        ['non-number', 'abc'],
+        ['number with a unit', `${spec.max}x`],
+    ];
+    if (spec.integer) cases.push(['decimal on an integer spec', '1.5']);
+    if (!spec.integer && spec.maxDecimals !== undefined) cases.push(['past maxDecimals', `1.${'0'.repeat(spec.maxDecimals)}1`]);
+    return cases;
 }
 
 describe('the tracer key RPC_TIMEOUT_MS through the schema (27-15 Task 1)', () => {
@@ -60,6 +122,25 @@ describe('the tracer key RPC_TIMEOUT_MS through the schema (27-15 Task 1)', () =
     it.each(cases)('raw %j: readEnvNumber, reading through the schema, gives the same', (raw, want) => {
         expect(viaReader('RPC_TIMEOUT_MS', raw)).toEqual(want);
     });
+});
+
+describe('every ENV_NUMBER_SPECS key on the schema, with today’s spec and today’s parse (27-15 Task 2, NAC-7)', () => {
+    it('ENV_NUMBER_SPECS holds today’s keys, in today’s order, each with today’s spec values', () => {
+        expect(Object.keys(ENV_NUMBER_SPECS)).toEqual(TODAY.envNumberSpecs.map((e) => e.key));
+        for (const { key, spec } of TODAY.envNumberSpecs) expect(ENV_NUMBER_SPECS[key], key).toEqual(spec);
+    });
+
+    it.each(TODAY.envNumberSpecs.map((e) => [e.key, e.spec] as const))(
+        '%s: the schema field and the reader give today’s outcome for every case',
+        (key, spec) => {
+            const cases = casesFor(spec);
+            const want = cases.map(([label, raw]) => [label, todayParse(key, raw, spec, spec.default)]);
+            const read =
+                spec.default === null ? (env: NodeJS.ProcessEnv) => readOptionalEnvNumber(key, env) : (env: NodeJS.ProcessEnv) => readEnvNumber(key, env);
+            expect(cases.map(([label, raw]) => [label, viaSchema(key, raw)])).toEqual(want);
+            expect(cases.map(([label, raw]) => [label, viaReader(key, raw, read)])).toEqual(want);
+        },
+    );
 });
 
 describe('no refusal of a secret-named key carries its value (NAC-8, T-27-29)', () => {
