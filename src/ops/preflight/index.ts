@@ -41,7 +41,6 @@
 // is always-on. The acceptance_criteria for this plan explicitly forbids any
 // bypass env-var from appearing in this file.
 
-import { logger } from '../../infra/logger.ts';
 import { sendTelegramAlert } from '../../infra/notifier.ts';
 import { createMevStrategy } from '../../submission/txManager.ts';
 // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54): no static import of ./utils/db. Loading that module
@@ -55,26 +54,18 @@ import { CURRENT_SCHEMA_VERSION } from '../../infra/db/dbSchema.ts';
 import { readEnvNumber } from '../../config/envNumber.ts';
 import { type PreflightChain, type PreflightRegistry, errorText, type PreflightResult } from '../../risk/checkResult.ts';
 import { checkWalletBalance } from '../../risk/walletFloor.ts';
+import { getEnabledChains, log, REMEDIATION_DOC } from './common.ts';
+
 export type { PreflightChain, PreflightRegistry, PreflightResult } from '../../risk/checkResult.ts';
 export { checkWalletBalance } from '../../risk/walletFloor.ts';
 export { computeWorstCasePublicExitGas, checkEntryExitAffordability } from '../../risk/affordability.ts';
 export type { WorstCasePublicExitGasInputs } from '../../risk/affordability.ts';
-
-// Inlined from src/chainRegistry.ts to avoid the runtime module load. Same
-// shape; same behavior. Generic over the chain element type so the helper
-// works for any Map whose values carry the `enabled` flag.
-function getEnabledChains<T extends { enabled: boolean }>(registry: Map<string, T>): T[] {
-    return [...registry.values()].filter((c) => c.enabled);
-}
-
-const log = logger.child({ module: 'preflight' });
 
 // ---------------------------------------------------------------------------
 // Constants
 // ---------------------------------------------------------------------------
 
 const SEVEN_DAYS_SEC = 7 * 86400;
-const REMEDIATION_DOC = 'docs/operations/going-live.md';
 const ANTIRUG_DOC = 'docs/operations/anti-rug-rollout.md';
 
 // The literal DASHBOARD_API_KEY value shipped in .env.example:73. Must match
