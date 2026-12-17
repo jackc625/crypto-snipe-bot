@@ -183,8 +183,8 @@ vi.mock('../../../src/submission/txManager.ts', async () => {
 // PREFLIGHT: keep checkEntryExitAffordability REAL (the CR-01 unit under test).
 // Override only the heavy startup-flow exports the bot module imports so the
 // import graph stays hermetic.
-vi.mock('../../../src/preflight.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/preflight.ts')>('../../../src/preflight.ts');
+vi.mock('../../../src/ops/preflight/index.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/ops/preflight/index.ts')>('../../../src/ops/preflight/index.ts');
     return {
         ...actual,
         preflight: vi.fn(),

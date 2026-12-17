@@ -95,7 +95,7 @@ async function main(): Promise<void> {
 
     const { buildChainRegistry } = await import('../../../../src/chain/index.ts');
     const { getProvider, getWallet } = await import('../../../../src/infra/providers/index.ts');
-    const { preflight } = await import('../../../../src/preflight.ts');
+    const { preflight } = await import('../../../../src/ops/preflight/index.ts');
     const registry = new Map();
     for (const [name, chain] of buildChainRegistry()) {
         if (!chain.enabled) continue;

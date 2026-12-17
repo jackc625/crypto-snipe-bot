@@ -69,7 +69,7 @@ describe('checkStaleData', () => {
         // Production checkStaleData query filters rows older than STALE_WARN_SEC at the SQL level.
         // A 60s-old trade is NOT returned by the query → no log emitted.
         dbAllMock.mockReturnValue([]);
-        const { checkStaleData } = await import('../../../src/preflight.ts');
+        const { checkStaleData } = await import('../../../src/ops/preflight/index.ts');
         await checkStaleData();
         expect(logWarn).not.toHaveBeenCalled();
         expect(logError).not.toHaveBeenCalled();
@@ -79,7 +79,7 @@ describe('checkStaleData', () => {
         const now = 1_700_000_000;
         vi.spyOn(Date, 'now').mockReturnValue(now * 1000);
         dbAllMock.mockReturnValue([{ id: 1, token: '0xabc', chain: 'eth', timestamp: now - 180 }]);
-        const { checkStaleData } = await import('../../../src/preflight.ts');
+        const { checkStaleData } = await import('../../../src/ops/preflight/index.ts');
         await checkStaleData();
         expect(logWarn).toHaveBeenCalled();
         const call = logWarn.mock.calls[0];
@@ -91,7 +91,7 @@ describe('checkStaleData', () => {
         const now = 1_700_000_000;
         vi.spyOn(Date, 'now').mockReturnValue(now * 1000);
         dbAllMock.mockReturnValue([{ id: 1, token: '0xabc', chain: 'eth', timestamp: now - 700 }]);
-        const { checkStaleData } = await import('../../../src/preflight.ts');
+        const { checkStaleData } = await import('../../../src/ops/preflight/index.ts');
         await checkStaleData();
         expect(logError).toHaveBeenCalled();
         const call = logError.mock.calls[0];
@@ -105,7 +105,7 @@ describe('checkStaleData', () => {
         process.env.STALE_ERROR_SEC = '120';
         // 90s old: > 60s warn threshold, < 120s error threshold → warn log
         dbAllMock.mockReturnValue([{ id: 7, token: '0xdef', chain: 'eth', timestamp: now - 90 }]);
-        const { checkStaleData } = await import('../../../src/preflight.ts');
+        const { checkStaleData } = await import('../../../src/ops/preflight/index.ts');
         await checkStaleData();
         expect(logWarn).toHaveBeenCalled();
         const call = logWarn.mock.calls[0];

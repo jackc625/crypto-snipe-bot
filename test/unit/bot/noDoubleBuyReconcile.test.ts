@@ -176,7 +176,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 // tests). Here we mock it to PASS so the deliberate path proceeds; the mode-threading
 // is asserted via the mock's recorded call args.
 const checkEntryExitAffordabilityMock = vi.fn().mockResolvedValue({ passed: true, reason: '', details: {} });
-vi.mock('../../../src/preflight.ts', () => ({
+vi.mock('../../../src/ops/preflight/index.ts', () => ({
     preflight: vi.fn(),
     checkWalletBalance: vi.fn(),
     checkEntryExitAffordability: checkEntryExitAffordabilityMock,

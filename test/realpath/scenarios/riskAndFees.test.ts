@@ -88,7 +88,7 @@ const MAX_OPEN = 2;
 const CHECKER = new Interface(['function checkV2(address router, address token, uint256 amountIn)']);
 
 type Reconciliation = typeof import('../../../src/submission/mev/reconciliation.ts');
-type Preflight = typeof import('../../../src/preflight.ts');
+type Preflight = typeof import('../../../src/ops/preflight/index.ts');
 
 function msgEntry(msg: string): Record<string, unknown> | undefined {
     return recordedLogs().find((l) => l.msg === msg)?.obj;
@@ -257,7 +257,7 @@ interface Boundary {
  */
 async function affordabilityBoundary(sc: Scenario): Promise<Boundary> {
     const reconciliation: Reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
-    const preflight: Preflight = await import('../../../src/preflight.ts');
+    const preflight: Preflight = await import('../../../src/ops/preflight/index.ts');
     const chain = sc.ctx.chain;
     const snipeValue = parseEther(chain.snipeAmount);
     const sellGasLimit = chain.gas.maxGasLimit;

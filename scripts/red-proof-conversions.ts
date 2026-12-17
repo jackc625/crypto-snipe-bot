@@ -400,7 +400,7 @@ const CLI_LOCK_MUTANTS: MutantRow[] = [
     lockImportMutant('lock-import-preflight-cli', 'scripts/preflight.ts', "import * as dotenv from 'dotenv';", "import '../src/infra/processLock.ts';"),
     lockImportMutant(
         'lock-import-preflight-src',
-        'src/preflight.ts',
+        'src/ops/preflight/index.ts',
         "import { sendTelegramAlert } from './infra/notifier.ts';",
         "import './infra/processLock.ts';",
     ),

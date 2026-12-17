@@ -503,7 +503,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() },
         }));
 
-        vi.doMock('../../src/preflight.ts', () => ({
+        vi.doMock('../../src/ops/preflight/index.ts', () => ({
             preflight: preflightSpy,
             checkWalletBalance: checkWalletBalanceSpy,
         }));

@@ -158,7 +158,7 @@ vi.mock('../../../src/infra/logger.ts', () => ({
 }));
 
 const checkEntryExitAffordabilityMock = vi.fn().mockResolvedValue({ passed: true, reason: '', details: {} });
-vi.mock('../../../src/preflight.ts', () => ({
+vi.mock('../../../src/ops/preflight/index.ts', () => ({
     preflight: vi.fn(),
     checkWalletBalance: vi.fn(),
     checkEntryExitAffordability: checkEntryExitAffordabilityMock,

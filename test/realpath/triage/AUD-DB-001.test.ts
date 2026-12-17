@@ -79,7 +79,7 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_OPEN_POSITIONS (set to abc) is not valid: expected ') });
         // The boot preflight reads the same key through the same parser and refuses it with the same
         // message (counterpart of the old pin, which asserted preflight's own separate re-parse).
-        const preflight = await import('../../../src/preflight.ts');
+        const preflight = await import('../../../src/ops/preflight/index.ts');
         const check = await preflight.checkWalletBalance({ ...sc.ctx.chain, httpProvider: sc.ctx.httpProvider, wallet: sc.ctx.wallet } as never);
         expect(check).toMatchObject({
             passed: false,

@@ -134,7 +134,7 @@ describe('AUD-DB-026: npm run preflight writes the live database', () => {
         });
         // The database module is never loaded on this path, and the step passed with nothing pending.
         expect(loaded.filter((f) => f === 'src/infra/db/index.ts')).toEqual([]);
-        expect(loaded).toContain('src/preflight.ts');
+        expect(loaded).toContain('src/ops/preflight/index.ts');
         expect(results.find((r) => r.check === 'db-schema')).toEqual({ check: 'db-schema', passed: true, reason: null, note: null });
     });
 

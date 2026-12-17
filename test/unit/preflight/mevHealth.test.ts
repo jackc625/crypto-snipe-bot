@@ -73,7 +73,7 @@ describe('checkMevHealth', () => {
     it('fails when Flashbots healthCheck returns false on ETH', async () => {
         healthCheckMock.mockResolvedValue(false);
         const chain = makeChain('flashbots', 'eth');
-        const { checkMevHealth } = await import('../../../src/preflight.ts');
+        const { checkMevHealth } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkMevHealth(chain as never);
         expect(result.passed).toBe(false);
         expect(result.check).toBe('mev-health');
@@ -84,7 +84,7 @@ describe('checkMevHealth', () => {
     it('fails when bloXroute healthCheck returns false on BSC', async () => {
         healthCheckMock.mockResolvedValue(false);
         const chain = makeChain('bloxroute', 'bsc');
-        const { checkMevHealth } = await import('../../../src/preflight.ts');
+        const { checkMevHealth } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkMevHealth(chain as never);
         expect(result.passed).toBe(false);
         expect(result.check).toBe('mev-health');
@@ -94,7 +94,7 @@ describe('checkMevHealth', () => {
 
     it('passes (passed: true, reason: passthrough) for passthrough strategy (Base/Arb) WITHOUT invoking healthCheck', async () => {
         const chain = makeChain('passthrough', 'base');
-        const { checkMevHealth } = await import('../../../src/preflight.ts');
+        const { checkMevHealth } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkMevHealth(chain as never);
         expect(result.passed).toBe(true);
         expect(result.reason).toBe('passthrough');
@@ -105,7 +105,7 @@ describe('checkMevHealth', () => {
     it('passes when healthCheck returns true', async () => {
         healthCheckMock.mockResolvedValue(true);
         const chain = makeChain('flashbots', 'eth');
-        const { checkMevHealth } = await import('../../../src/preflight.ts');
+        const { checkMevHealth } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkMevHealth(chain as never);
         expect(result.passed).toBe(true);
         expect(result.check).toBe('mev-health');

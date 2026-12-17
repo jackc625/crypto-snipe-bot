@@ -340,7 +340,7 @@ vi.mock('../../../src/submission/txManager.ts', () => ({
 }));
 
 // The entry affordability gate passes; the boot preflight passes.
-vi.mock('../../../src/preflight.ts', () => ({
+vi.mock('../../../src/ops/preflight/index.ts', () => ({
     preflight: async () => undefined,
     checkWalletBalance: async () => ({ chain: 'eth', check: 'wallet-balance', passed: true }),
     checkEntryExitAffordability: async () => ({ passed: true }),

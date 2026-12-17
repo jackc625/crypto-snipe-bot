@@ -50,7 +50,7 @@ const callOrder: string[] = [];
 
 // ---- Mocks (must be registered BEFORE the dynamic import) ----
 
-vi.doMock('../../src/preflight.ts', () => ({
+vi.doMock('../../src/ops/preflight/index.ts', () => ({
     preflight: preflightMock,
     checkWalletBalance: checkWalletBalanceMock,
 }));

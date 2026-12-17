@@ -117,7 +117,7 @@ describe('checkWalletBalance', () => {
         // floor = 0.003 × 1 + 0.005 = 0.008 ETH
         const chain = makeMockChain();
         chain.httpProvider.getBalance.mockResolvedValue(ethers.parseEther('0.01'));
-        const { checkWalletBalance } = await import('../../../src/preflight.ts');
+        const { checkWalletBalance } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkWalletBalance(chain as never);
         expect(result.passed).toBe(true);
         expect(result.check).toBe('wallet-balance');
@@ -128,7 +128,7 @@ describe('checkWalletBalance', () => {
         process.env.MAX_OPEN_POSITIONS = '1';
         const chain = makeMockChain();
         chain.httpProvider.getBalance.mockResolvedValue(ethers.parseEther('0.001'));
-        const { checkWalletBalance } = await import('../../../src/preflight.ts');
+        const { checkWalletBalance } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkWalletBalance(chain as never);
         expect(result.passed).toBe(false);
         expect(result.check).toBe('wallet-balance');
@@ -147,7 +147,7 @@ describe('checkWalletBalance', () => {
         // floor = 0.003 × 1 + 0.005 = 0.008 ETH
         const chain = makeMockChain();
         chain.httpProvider.getBalance.mockResolvedValue(ethers.parseEther('0.008'));
-        const { checkWalletBalance } = await import('../../../src/preflight.ts');
+        const { checkWalletBalance } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkWalletBalance(chain as never);
         expect(result.passed).toBe(true);
     });
@@ -159,7 +159,7 @@ describe('checkWalletBalance', () => {
         // floor = 0.003 × 1 + 0.010 = 0.013 ETH
         // Balance just under floor must FAIL
         chain.httpProvider.getBalance.mockResolvedValue(ethers.parseEther('0.012'));
-        const { checkWalletBalance } = await import('../../../src/preflight.ts');
+        const { checkWalletBalance } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkWalletBalance(chain as never);
         expect(result.passed).toBe(false);
         expect(result.details?.gasBuffer).toBe('0.010');
@@ -174,7 +174,7 @@ describe('checkWalletBalance', () => {
         const chain = makeMockChain();
         // 0.013 < 0.014 → FAIL
         chain.httpProvider.getBalance.mockResolvedValue(ethers.parseEther('0.013'));
-        const { checkWalletBalance } = await import('../../../src/preflight.ts');
+        const { checkWalletBalance } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkWalletBalance(chain as never);
         expect(result.passed).toBe(false);
         expect(result.details?.maxOpenPositions).toBe(3);
@@ -190,7 +190,7 @@ describe('checkWalletBalance', () => {
         // 8e15 wei = 0.008 ether; exact boundary
         const exactFloorWei = 8_000_000_000_000_000n;
         chain.httpProvider.getBalance.mockResolvedValue(exactFloorWei);
-        const { checkWalletBalance } = await import('../../../src/preflight.ts');
+        const { checkWalletBalance } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkWalletBalance(chain as never);
         expect(result.passed).toBe(true);
         // Just below

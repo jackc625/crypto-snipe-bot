@@ -178,7 +178,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
         // 1 wei below the floor → must refuse.
         chain.httpProvider.getBalance.mockResolvedValue(floor - 1n);
 
-        const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+        const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkEntryExitAffordability(chain as never);
 
         expect(result.passed).toBe(false);
@@ -198,7 +198,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
         // Exactly at the floor → passes (>= floor).
         chain.httpProvider.getBalance.mockResolvedValue(floor);
 
-        const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+        const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
         const atFloor = await checkEntryExitAffordability(chain as never);
         expect(atFloor.passed).toBe(true);
 
@@ -212,7 +212,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
         const chain = makeMockChain();
         chain.httpProvider.getBalance.mockRejectedValue(new Error('RPC down'));
 
-        const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+        const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkEntryExitAffordability(chain as never);
 
         expect(result.passed).toBe(false);
@@ -226,7 +226,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
         chain.httpProvider.getBalance.mockResolvedValue(ethers.parseEther('100'));
         chain.httpProvider.getFeeData.mockRejectedValue(new Error('fee oracle down'));
 
-        const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+        const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkEntryExitAffordability(chain as never);
 
         expect(result.passed).toBe(false);
@@ -234,7 +234,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
     });
 
     it('Test 4 (public-exit math): worstCasePublicSellGas = maxGasLimit × (baseFee × EXIT_GATE_SELL_GAS_BUFFER) + approvalGas (normal-priced, NOT a high private priority fee)', async () => {
-        const { computeWorstCasePublicExitGas } = await import('../../../src/preflight.ts');
+        const { computeWorstCasePublicExitGas } = await import('../../../src/ops/preflight/index.ts');
 
         const sellGasLimit = 300_000n;
         const approvalGasLimit = 60_000n;
@@ -268,7 +268,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
         chain.httpProvider.getBalance.mockResolvedValue(floorAtDefault);
 
         process.env.EXIT_GATE_SELL_GAS_BUFFER = '3.0';
-        const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+        const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkEntryExitAffordability(chain as never);
         // Higher buffer → higher floor → the same balance now REFUSES.
         expect(result.passed).toBe(false);
@@ -278,7 +278,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
         const chain = makeMockChain();
         const floor = expectedFloorWei(chain);
         chain.httpProvider.getBalance.mockResolvedValue(floor);
-        const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+        const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
         const atFloor = await checkEntryExitAffordability(chain as never);
         expect(atFloor.passed).toBe(true);
         // One wei below → refuse (exact boundary).
@@ -302,7 +302,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
             const snipeFloor = expectedFloorWei(chain);
             chain.httpProvider.getBalance.mockResolvedValue(snipeFloor);
 
-            const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+            const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
 
             // Default mode is 'snipe' → passes at the snipe floor.
             const asSnipeDefault = await checkEntryExitAffordability(chain as never);
@@ -325,7 +325,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
             // Fund generously so BOTH modes pass — we only inspect the surfaced term.
             chain.httpProvider.getBalance.mockResolvedValue(expectedFloorWei(chain) + ethers.parseEther('10'));
 
-            const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+            const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
 
             const snipe = await checkEntryExitAffordability(chain as never, 'snipe');
             expect(snipe.passed).toBe(true);
@@ -353,7 +353,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
 
             // At the default buffer the balance is exactly at the deliberate floor → passes.
             {
-                const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+                const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
                 const atDefault = await checkEntryExitAffordability(chain as never, 'deliberate');
                 expect(atDefault.passed).toBe(true);
             }
@@ -361,7 +361,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
             // Raise the buffer → the public-buy reserve grows → the SAME balance now FAILS.
             process.env.DELIBERATE_BUY_GAS_BUFFER = '3.0';
             {
-                const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+                const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
                 const atHigher = await checkEntryExitAffordability(chain as never, 'deliberate');
                 expect(atHigher.passed).toBe(false);
                 // The surfaced term grew with the buffer (3.0 vs 2.0).
@@ -375,7 +375,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
             const chain = makeMockChain();
             const snipeFloor = expectedFloorWei(chain);
 
-            const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+            const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
 
             // Exactly at the pre-21.3 snipe floor → passes (boundary unchanged).
             chain.httpProvider.getBalance.mockResolvedValue(snipeFloor);
@@ -394,7 +394,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
             const chain = makeMockChain();
             chain.httpProvider.getBalance.mockRejectedValue(new Error('RPC down'));
 
-            const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+            const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
             const result = await checkEntryExitAffordability(chain as never, 'deliberate');
 
             expect(result.passed).toBe(false);
@@ -441,7 +441,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
             const preFixDeliberateFloor = floorWithBuyValueWei(chain, snipeValue, true);
             chain.httpProvider.getBalance.mockResolvedValue(preFixDeliberateFloor);
 
-            const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+            const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
 
             // With the REAL deliberate amount threaded, the floor rises by
             // (deliberateAmount - snipeValue) → the SAME balance must REFUSE.
@@ -458,7 +458,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
             const preFixDeliberateFloor = floorWithBuyValueWei(chain, snipeValue, true);
             chain.httpProvider.getBalance.mockResolvedValue(preFixDeliberateFloor);
 
-            const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+            const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
 
             // Priced at the snipe amount (buyValueWei = snipeValue), the same balance PASSES.
             const atSnipeAmount = await checkEntryExitAffordability(chain as never, 'deliberate', snipeValue);
@@ -469,7 +469,7 @@ describe('checkEntryExitAffordability (buy-time entry gate)', () => {
             const chain = makeMockChain();
             const snipeFloor = expectedFloorWei(chain);
 
-            const { checkEntryExitAffordability } = await import('../../../src/preflight.ts');
+            const { checkEntryExitAffordability } = await import('../../../src/ops/preflight/index.ts');
 
             // No buyValueWei → snipe floor uses parseEther(snipeAmount) exactly.
             chain.httpProvider.getBalance.mockResolvedValue(snipeFloor);

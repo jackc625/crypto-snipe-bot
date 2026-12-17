@@ -41,24 +41,24 @@
 // is always-on. The acceptance_criteria for this plan explicitly forbids any
 // bypass env-var from appearing in this file.
 
-import { logger } from './infra/logger.ts';
-import { sendTelegramAlert } from './infra/notifier.ts';
-import { createMevStrategy } from './submission/txManager.ts';
+import { logger } from '../../infra/logger.ts';
+import { sendTelegramAlert } from '../../infra/notifier.ts';
+import { createMevStrategy } from '../../submission/txManager.ts';
 // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54): no static import of ./utils/db. Loading that module
 // opens the database read-write, sets the WAL pragmas and (before AUD-DB-006's fix) rewrote
 // user_version and migrated, so the operator's read-only `npm run preflight` wrote the live
 // database. The CLI's database step reads through a probe copy beside the database
 // (readPreflightDbFacts, D-51); the boot's own preflight() call, where the bot already holds its
 // connection, still reads the bot's prepared statements, loaded lazily inside the two checks.
-import { assertDbOpenable, readPreflightDbFacts, type PreflightDbFacts, type PreflightStaleTrade } from './infra/db/dbPath.ts';
-import { CURRENT_SCHEMA_VERSION } from './infra/db/dbSchema.ts';
-import { readEnvNumber } from './config/envNumber.ts';
-import { type PreflightChain, type PreflightRegistry, errorText, type PreflightResult } from './risk/checkResult.ts';
-import { checkWalletBalance } from './risk/walletFloor.ts';
-export type { PreflightChain, PreflightRegistry, PreflightResult } from './risk/checkResult.ts';
-export { checkWalletBalance } from './risk/walletFloor.ts';
-export { computeWorstCasePublicExitGas, checkEntryExitAffordability } from './risk/affordability.ts';
-export type { WorstCasePublicExitGasInputs } from './risk/affordability.ts';
+import { assertDbOpenable, readPreflightDbFacts, type PreflightDbFacts, type PreflightStaleTrade } from '../../infra/db/dbPath.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../infra/db/dbSchema.ts';
+import { readEnvNumber } from '../../config/envNumber.ts';
+import { type PreflightChain, type PreflightRegistry, errorText, type PreflightResult } from '../../risk/checkResult.ts';
+import { checkWalletBalance } from '../../risk/walletFloor.ts';
+export type { PreflightChain, PreflightRegistry, PreflightResult } from '../../risk/checkResult.ts';
+export { checkWalletBalance } from '../../risk/walletFloor.ts';
+export { computeWorstCasePublicExitGas, checkEntryExitAffordability } from '../../risk/affordability.ts';
+export type { WorstCasePublicExitGasInputs } from '../../risk/affordability.ts';
 
 // Inlined from src/chainRegistry.ts to avoid the runtime module load. Same
 // shape; same behavior. Generic over the chain element type so the helper
@@ -248,7 +248,7 @@ export async function checkAntiRugLiveGate(
     try {
         row =
             dryRunStarted ??
-            ((await import('./infra/db/index.ts')).getAntirugDryRunStarted.get(chain.name) as { antirug_dry_run_started?: number | null } | undefined);
+            ((await import('../../infra/db/index.ts')).getAntirugDryRunStarted.get(chain.name) as { antirug_dry_run_started?: number | null } | undefined);
     } catch (err) {
         return {
             chain: chain.name,
@@ -450,7 +450,7 @@ export async function checkStaleData(
     // of re-preparing on every call. Any SQL syntax error now surfaces at
     // require-time rather than first invocation, matching the pattern used by
     // every other prepared statement in the codebase.
-    const rows = (staleRows ?? (await import('./infra/db/index.ts')).getStaleTradesQuery.all(nowSec - warnSec)) as Array<{
+    const rows = (staleRows ?? (await import('../../infra/db/index.ts')).getStaleTradesQuery.all(nowSec - warnSec)) as Array<{
         id: number;
         token: string;
         chain: string;

@@ -171,7 +171,7 @@ vi.doMock('../../../src/risk/riskManager.ts', () => ({
 }));
 
 // The mode-aware affordability gate PASSES so the snipe reaches the buy submit.
-vi.doMock('../../../src/preflight.ts', () => ({
+vi.doMock('../../../src/ops/preflight/index.ts', () => ({
     preflight: vi.fn(),
     checkWalletBalance: vi.fn(),
     checkEntryExitAffordability: checkEntryExitAffordabilityMock,

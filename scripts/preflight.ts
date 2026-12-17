@@ -44,8 +44,8 @@ import '../src/config/load.ts';
 // count of keys .env supplied, or why .env could not be read (25-REVIEW WR-01/WR-30, OD-77, D-13).
 import { collectEnvProblems, type EnvProblems } from '../src/config/envNumber.ts';
 
-type PreflightResult = import('../src/preflight.ts').PreflightResult;
-type PreflightRegistry = import('../src/preflight.ts').PreflightRegistry;
+type PreflightResult = import('../src/ops/preflight/index.ts').PreflightResult;
+type PreflightRegistry = import('../src/ops/preflight/index.ts').PreflightRegistry;
 type CliLogger = ReturnType<typeof import('../src/infra/logger.ts').logger.child>;
 
 /** Set once stage 2 has loaded the logger; the crash handler falls back to stderr before that. */
@@ -156,7 +156,7 @@ async function main(): Promise<void> {
     // ---- Stage 2: checks ----
     const { logger } = await import('../src/infra/logger.ts');
     log = logger.child({ module: 'preflight-cli' });
-    const { preflightDryRun } = await import('../src/preflight.ts');
+    const { preflightDryRun } = await import('../src/ops/preflight/index.ts');
 
     const preflightRegistry = await buildPreflightRegistry();
     // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54, D-51): the database is read only through a probe

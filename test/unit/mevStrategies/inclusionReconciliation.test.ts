@@ -1235,7 +1235,7 @@ function installBotMocks(): void {
         createMevStrategy: () => ({ healthCheck: async () => true }),
         escalatePrivateBuy: async () => ({ landed: false }),
     }));
-    vi.doMock('../../../src/preflight.ts', () => ({
+    vi.doMock('../../../src/ops/preflight/index.ts', () => ({
         preflight: resolved,
         checkWalletBalance: async () => ({ chain: 'eth', check: 'wallet-balance', passed: true }),
         checkEntryExitAffordability: async () => ({ passed: true }),
@@ -1281,7 +1281,7 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/infra/notifier.ts');
     vi.doUnmock('../../../src/infra/providers/index.ts');
     vi.doUnmock('../../../src/submission/txManager.ts');
-    vi.doUnmock('../../../src/preflight.ts');
+    vi.doUnmock('../../../src/ops/preflight/index.ts');
     vi.doUnmock('../../../src/exit/exitEngine.ts');
     vi.doUnmock('../../../src/risk/riskManager.ts');
     vi.doUnmock('../../../src/api/server.ts');

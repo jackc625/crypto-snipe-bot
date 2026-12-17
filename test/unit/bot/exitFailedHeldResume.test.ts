@@ -203,7 +203,7 @@ vi.mock('../../../src/risk/riskManager.ts', () => ({ canSnipe: vi.fn(), recordSn
 vi.mock('../../../src/api/server.ts', () => ({ startApiServer: vi.fn().mockReturnValue({ close: vi.fn() }) }));
 vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 vi.mock('../../../src/telegramListener.ts', () => ({ startTelegramListener: vi.fn().mockResolvedValue({ client: null, connected: false }) }));
-vi.mock('../../../src/preflight.ts', () => ({ preflight: vi.fn(), checkWalletBalance: vi.fn(), checkEntryExitAffordability: vi.fn() }));
+vi.mock('../../../src/ops/preflight/index.ts', () => ({ preflight: vi.fn(), checkWalletBalance: vi.fn(), checkEntryExitAffordability: vi.fn() }));
 vi.mock('../../../src/config/legacy.ts', () => ({
     CONFIG: {
         trailingStopPct: 15,

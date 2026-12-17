@@ -284,7 +284,7 @@ function bootChain() {
 // Literal targets, one call each (the vi.mock path gate, scripts/check-vi-mock-paths.ts,
 // accepts only a string literal).
 function uninstallBootMocks(): void {
-    vi.doUnmock('../../../src/preflight.ts');
+    vi.doUnmock('../../../src/ops/preflight/index.ts');
     vi.doUnmock('../../../src/chain/index.ts');
     vi.doUnmock('../../../src/infra/db/index.ts');
     vi.doUnmock('../../../src/anti-rug/detector.ts');
@@ -304,7 +304,7 @@ function installBootMocks(): void {
     const quietLog = { info: noop, warn: noop, debug: noop, error: noop, fatal: noop };
     const stmt = { run: noop, get: () => ({ paused: 0 }), all: () => [] };
 
-    vi.doMock('../../../src/preflight.ts', () => ({
+    vi.doMock('../../../src/ops/preflight/index.ts', () => ({
         preflight: resolved,
         checkWalletBalance: async () => ({ chain: 'eth', check: 'wallet-balance', passed: true }),
     }));
