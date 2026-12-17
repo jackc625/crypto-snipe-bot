@@ -44,7 +44,7 @@ const GUARDED_MODULES: GuardedModule[] = [
         relPath: 'src/exit/exitEngine.ts',
         aliasBase: 'ExitEngine.ts',
         load: () => import('../../../src/exit/exitEngine.ts'),
-        loadAlias: () => import('../../../src/ExitEngine.ts' as string),
+        loadAlias: () => import('../../../src/exit/ExitEngine.ts' as string),
     },
     {
         name: 'antiRugDetector',
