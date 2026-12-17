@@ -56,6 +56,7 @@ import { checkWalletBalance } from '../../risk/walletFloor.ts';
 import { getEnabledChains, log, REMEDIATION_DOC } from './common.ts';
 import { checkRpcChainId, checkRpcBlockAge } from './checks/rpc.ts';
 import { checkMevHealth } from './checks/mev.ts';
+import { checkHoneypotCheckerCode } from './checks/checker.ts';
 
 export type { PreflightChain, PreflightRegistry, PreflightResult } from '../../risk/checkResult.ts';
 export { checkWalletBalance } from '../../risk/walletFloor.ts';
@@ -63,6 +64,7 @@ export { computeWorstCasePublicExitGas, checkEntryExitAffordability } from '../.
 export type { WorstCasePublicExitGasInputs } from '../../risk/affordability.ts';
 export { checkRpcChainId, checkRpcBlockAge } from './checks/rpc.ts';
 export { checkMevHealth } from './checks/mev.ts';
+export { checkHoneypotCheckerCode } from './checks/checker.ts';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -77,44 +79,6 @@ const ANTIRUG_DOC = 'docs/operations/anti-rug-rollout.md';
 // goal is "refuses to start in any unsafe state," a default admin key IS an
 // unsafe startup state.
 const DASHBOARD_API_KEY_PLACEHOLDER = 'your-secret-dashboard-api-key-here';
-
-// ---------------------------------------------------------------------------
-// HoneypotChecker code-at-address — D-LIST-VERIFY pattern
-// ---------------------------------------------------------------------------
-
-export async function checkHoneypotCheckerCode(chain: PreflightChain): Promise<PreflightResult> {
-    const address = chain.honeypotChecker.deployedAddress;
-    if (!address) {
-        return {
-            chain: chain.name,
-            check: 'honeypot-checker-code',
-            passed: false,
-            reason: `HoneypotChecker not deployed for ${chain.name} — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name} (contract deploys wait for Phase 30: do not run it before then)`,
-            details: { address: null },
-        };
-    }
-    try {
-        const code = await chain.httpProvider.getCode(address);
-        const passed = code !== '0x';
-        return {
-            chain: chain.name,
-            check: 'honeypot-checker-code',
-            passed,
-            reason: passed
-                ? undefined
-                : `HoneypotChecker has no code at ${address} (EOA / undeployed) — see ${REMEDIATION_DOC} — run cd contracts && npx ts-node scripts/deploy-honeypot-checker.ts ${chain.name} (contract deploys wait for Phase 30: do not run it before then)`,
-            details: { address, code },
-        };
-    } catch (err) {
-        return {
-            chain: chain.name,
-            check: 'honeypot-checker-code',
-            passed: false,
-            reason: `getCode check threw: ${errorText(err)} — see ${REMEDIATION_DOC}`,
-            details: { address, err: errorText(err) },
-        };
-    }
-}
 
 // ---------------------------------------------------------------------------
 // Anti-rug 7-day live-gate — D-ANTIRUG-LIVE-GATE-CODE
