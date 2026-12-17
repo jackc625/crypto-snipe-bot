@@ -1,4 +1,4 @@
-import { ADDRESS_MASK, UNKNOWN, WORD_MOD, foldBinary, type AbstractWord } from './proxyProof.steps.ts';
+import { binaryWord, isFoldedBinaryOp, isImpl, UNKNOWN, WORD_MOD, type AbstractWord } from './proxyProof.steps.ts';
 
 /** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1), the implementation slot of an upgradeable proxy. */
 export const EIP1967_IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
@@ -122,7 +122,6 @@ export function delegatesOnlyToImplementationSlot(code: string): boolean {
     const key = (pc: number, stack: AbstractWord[]): string =>
         `${pc}:${stack.map((w) => (w.k === 'const' ? w.v.toString(16) : w.k === 'impl' ? 'i' : 'u')).join(',')}`;
     let steps = 0;
-    const isImpl = (w: AbstractWord): boolean => w.k === 'impl';
     while (work.length > 0) {
         const state = work.pop()!;
         let { pc } = state;
@@ -205,36 +204,11 @@ export function delegatesOnlyToImplementationSlot(code: string): boolean {
                 pc += 1;
                 continue;
             }
-            if (
-                (op >= 0x01 && op <= 0x04) ||
-                op === 0x06 ||
-                op === 0x0a ||
-                op === 0x10 ||
-                op === 0x11 ||
-                op === 0x14 ||
-                (op >= 0x16 && op <= 0x18) ||
-                op === 0x1b ||
-                op === 0x1c
-            ) {
+            if (isFoldedBinaryOp(op)) {
                 if (stack.length < 2) break;
                 const a = stack.pop()!;
                 const b = stack.pop()!;
-                let out: AbstractWord = UNKNOWN;
-                if (a.k === 'const' && b.k === 'const') {
-                    const v = foldBinary(op, a.v, b.v);
-                    if (v !== null) out = { k: 'const', v };
-                } else if (op === 0x16) {
-                    // AND with a mask that keeps the low 160 bits keeps the address.
-                    const [w, m] = isImpl(a) ? [a, b] : [b, a];
-                    if (isImpl(w) && m.k === 'const' && (m.v & ADDRESS_MASK) === ADDRESS_MASK) out = w;
-                } else if (op === 0x1c && a.k === 'const' && a.v === 0n && isImpl(b)) {
-                    out = b; // SHR by 0
-                } else if (op === 0x04 && isImpl(a) && b.k === 'const' && b.v === 1n) {
-                    out = a; // DIV by 1
-                } else if (op === 0x02 && ((isImpl(a) && b.k === 'const' && b.v === 1n) || (isImpl(b) && a.k === 'const' && a.v === 1n))) {
-                    out = isImpl(a) ? a : b; // MUL by 1
-                }
-                stack.push(out);
+                stack.push(binaryWord(op, a, b));
                 pc += 1;
                 continue;
             }
