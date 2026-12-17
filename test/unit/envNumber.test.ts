@@ -192,8 +192,21 @@ describe('readChainEnvSetting, maxDecimals and assertEnvNumbers (plan 24-09 Task
 
 // Plan 24-14 Task 3 (AC-61; D-10, D-17, D-19): the preflight settings stage's one-pass collector.
 describe('collectEnvProblems (plan 24-14, AC-61)', () => {
-    // A listener-configured env with every rule key valid, the base the cases change.
-    const BASE: NodeJS.ProcessEnv = { TELEGRAM_API_ID: '1', TELEGRAM_API_HASH: 'h', TELEGRAM_SESSION: 's', TELEGRAM_ALLOW_MODE: 'either' };
+    // A listener-configured env with every rule key valid, the base the cases change. Since 27-17's OD-63
+    // schema the collector also names each always-required key that is unset (PRIVATE_KEY, ETH_RPC_URL
+    // while eth is enabled, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, DASHBOARD_API_KEY), so the base sets
+    // them to placeholder values; each case then tests only the setting its title names.
+    const BASE: NodeJS.ProcessEnv = {
+        PRIVATE_KEY: `0x${'1'.repeat(64)}`,
+        ETH_RPC_URL: 'https://eth.example.invalid/v2/k',
+        TELEGRAM_BOT_TOKEN: 't',
+        TELEGRAM_CHAT_ID: 'c',
+        DASHBOARD_API_KEY: 'k',
+        TELEGRAM_API_ID: '1',
+        TELEGRAM_API_HASH: 'h',
+        TELEGRAM_SESSION: 's',
+        TELEGRAM_ALLOW_MODE: 'either',
+    };
 
     it('an all-default env has no error or warning, and every registered key has an effective value', async () => {
         const { collectEnvProblems, ENV_NUMBER_SPECS, CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES } = await import('../../src/config/envNumber.ts');
