@@ -66,7 +66,7 @@
     }
   ],
   "sibling_sites_checked": "All rpc / address duplicates in the slice listed in evidence. Outside: provider.ts:16-19 uses CONFIG.network / CONFIG.rpc as the legacy fallback key (TX slice). The multi-chain buy and exit paths read ctx.chain (CHAIN_TEMPLATES) only; no live path was found using the legacy addresses.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "research-candidate",
   "rc": [],
   "research_suggested_severity": null,
@@ -78,5 +78,11 @@
     "section-c:SC-14"
   ],
   "od_ref": "OD-63",
-  "recommendation": "Make ETH_RPC_URL the required key (ALCHEMY_URL an explicit alias resolved in one place), drop the non-null assertions, and remove the legacy CONFIG addresses and gas values with their dead consumers. Card DB-06 (env contract). Phase 27/29."
+  "recommendation": "Make ETH_RPC_URL the required key (ALCHEMY_URL an explicit alias resolved in one place), drop the non-null assertions, and remove the legacy CONFIG addresses and gas values with their dead consumers. Card DB-06 (env contract). Phase 27/29.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "ETH_RPC_URL is the required eth key and ALCHEMY_URL its alias through one config resolver; the preflight warns by key name on a conflict (OD-63)",
+    "fix_commit": "c07c1e532f8325b2c05aeeb961143de0b650a39d"
+  }
 }
