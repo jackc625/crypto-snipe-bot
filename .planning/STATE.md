@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-18-PLAN.md
-last_updated: "2026-12-17T09:38:37.225Z"
+stopped_at: Completed 27-19-PLAN.md
+last_updated: "2026-12-17T10:53:24.417Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 1f6ba262c091625e5debec9370a5623a30954ed1
+state_head: da173cf4d3299a6b5283746eb64e7386936730fc
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 153
+  completed_plans: 154
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 19 of 35
+Plan: 20 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -285,11 +285,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P16 | 39 min | 3 tasks | 46 files |
 | Phase 27 P17 | 47 min | 3 tasks | 200 files |
 | Phase 27 P18 | 52min | 2 tasks | 107 files |
+| Phase 27 P19 | 71min | 3 tasks | 74 files |
 
 ## Session
 
-**Last session:** 2026-12-17T09:38:35.987Z
-**Stopped at:** Completed 27-18-PLAN.md
+**Last session:** 2026-12-17T10:53:23.154Z
+**Stopped at:** Completed 27-19-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -445,6 +446,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-18: the shared Vitest setup and initForTest initialize a module only when the test file's graph loaded it (worker evaluatedModules), real and unset; in-test first loads get D-14's line
 - [Phase 27]: 27-18: app/main.ts imports and initializes the logger inside startBot right after the lock, before the bot's modules load; mainEntry (4) expects [logger, bot]; initDb after the module load, before the start
 - [Phase 27]: 27-18: plain-Node test children are entries and call initChildLogger/initChildDb (test/rails/initChild.ts) where the module loaded or opened before
+- [Phase 27]: 27-19: .env loads only in initConfig (entries call it first; load.ts and loadLegacyLogOrder.ts deleted); risk, exit and API inits with read-only stand-ins (riskConfig, exitConfig, D-16); main.ts order: floor, initConfig, args, lock, initLogger, bot import, validateBootSettings, initDb, risk, exit, API, start
+- [Phase 27]: 27-19: src/infra/initErrors.ts moved to src/config/ (M1: config imports nothing in src/); the settings validation is an explicit validateEnvVars(log) call (no import-time run, no logger import; depcruise config row tightened)
+- [Phase 27]: 27-19: AC-21 import-side-effect test: 217 of 217 src modules, 0 findings; AUD-API-011 fixed (package version through findRepoRoot); AUD-DB-001 fixture recognises the OD-63 validation refusal
 
 ### Blockers
 None
