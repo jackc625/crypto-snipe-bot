@@ -274,7 +274,7 @@ const CLI_PREFLIGHT_MUTANTS: MutantRow[] = [
         edits: [
             {
                 find: "const { logger } = await import('../src/infra/logger.ts');",
-                replace: "const { logger } = await import('../src/infra/logger.ts');\n    await import('../src/bot.ts');",
+                replace: "const { logger } = await import('../src/infra/logger.ts');\n    await import('../src/app/orchestrator.ts');",
             },
         ],
         reach: 'child',
@@ -436,7 +436,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         [
             ['config', '../config/legacy'],
             ['db', '../infra/db/index'],
-            ['bot', '../bot'],
+            ['bot', './orchestrator'],
         ] as const
     ).map(([short, spec]) =>
         entryRow({
