@@ -47,6 +47,7 @@ const BOT_MODULES = [
     '../../src/app/shutdown.ts',
     '../../src/app/resumeExit.ts',
     '../../src/app/resumeAntiRug.ts',
+    '../../src/app/boot.ts',
 ]; // restructure-composition-list
 
 // prettier-ignore
@@ -79,7 +80,8 @@ export type BotModules = & typeof import('../../src/bot.ts')
     & typeof import('../../src/detection/dexListener.ts')
     & typeof import('../../src/app/shutdown.ts')
     & typeof import('../../src/app/resumeExit.ts')
-    & typeof import('../../src/app/resumeAntiRug.ts');
+    & typeof import('../../src/app/resumeAntiRug.ts')
+    & typeof import('../../src/app/boot.ts');
 
 export async function loadBotModules(): Promise<BotModules> {
     const view: Record<string, unknown> = {};
