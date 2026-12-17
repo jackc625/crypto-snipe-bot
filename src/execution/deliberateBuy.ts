@@ -18,7 +18,7 @@ import { NonceLockError, withNonceLock } from '../infra/concurrency/nonceAuthori
 import { settleUnderLock } from '../submission/txSettle.ts';
 import type { DexConfigV2, ChainContext } from '../chain/index.ts';
 import { releaseRiskBudget } from '../risk/riskManager.ts';
-import { readEnvNumber } from '../config/envNumber.ts';
+import { readEnvNumber, settingsEnv } from '../config/envNumber.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts';
 import { enforceEntryExitAffordability } from './affordabilityGate.ts';
 import { inFlightBuys, isBuyPreempted, reportBuyPreempted } from './buyState.ts';
@@ -251,7 +251,7 @@ export async function deliberateBuyBody(
     // returns (fail-closed / recorded) or falls through to the broadcast, so the
     // fail-closed posture is enforced by the explicit returns, not a sentinel.
     if (priv.lastSignedHash && priv.lastNonce != null) {
-        const rcfg = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, attempts, 'buy', ctx.chain);
+        const rcfg = buildReconcileConfig(settingsEnv(), ctx.chain.gas.maxGasLimit, attempts, 'buy', ctx.chain);
         const recon = await reconcileInclusion(priv.lastSignedHash, priv.lastNonce, ctx.wallet, ctx.httpProvider, rcfg.confirmWindowMs, rcfg.pollMs);
         if (recon.outcome === 'included') {
             // The private bundle landed LATE → ABORT the public buy (record the real
