@@ -39,7 +39,7 @@
 // timer, is what the timer counts here pin.
 
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
-import { createTwoStageShutdown } from '../../../src/bot.ts';
+import { createTwoStageShutdown } from '../../../src/infra/twoStageShutdown.ts';
 import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
 
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
