@@ -71,3 +71,54 @@ export interface HeartbeatSocket {
     ping(): void;
     terminate(): void;
 }
+
+export interface WsOwnerState {
+    readonly network: string;
+    current: WebSocketProvider | null;
+    generation: number;
+    up: boolean;
+    destroyed: boolean;
+    reconnecting: boolean;
+    entries: WsEntry[];
+    heartbeat: NodeJS.Timeout | null;
+    health: NodeJS.Timeout | null;
+    lastLiveBlock: number | null;
+    /** The generation of the socket that delivered the newest block seen (null before the first). */
+    lastLiveGeneration: number | null;
+    /**
+     * Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): HTTP-read heads, kept apart from lastLiveBlock (which
+     * holds only blocks a socket delivered): the head the last reconnect backfill read up to (where the
+     * next reconnect backfill starts), and the head the stale check read before any block was seen.
+     */
+    backfilledThrough: number | null;
+    staleBase: number | null;
+    /** Plan 24-24 Task 5 (AUD-TX-035): a reconnect backfill or an owed-window retry is running (a retry then waits for the next heartbeat). */
+    reconnectBackfilling: boolean;
+    retryingOwed: boolean;
+    lastBlockAt: number;
+    blockTimeMs: number | null;
+    readHead: (() => Promise<number>) | null;
+}
+
+export function createWsOwnerState(network: string): WsOwnerState {
+    return {
+        network,
+        current: null,
+        generation: 0,
+        up: false,
+        destroyed: false,
+        reconnecting: false,
+        entries: [],
+        heartbeat: null,
+        health: null,
+        lastLiveBlock: null,
+        lastLiveGeneration: null,
+        backfilledThrough: null,
+        staleBase: null,
+        reconnectBackfilling: false,
+        retryingOwed: false,
+        lastBlockAt: 0,
+        blockTimeMs: null,
+        readHead: null,
+    };
+}

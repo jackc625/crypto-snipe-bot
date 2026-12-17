@@ -13,6 +13,8 @@ import {
     type WsLifecycleEvent,
     type WsSubscriber,
     type WsSubscriberState,
+    createWsOwnerState,
+    type WsOwnerState,
 } from './wsCommon.ts';
 import { subscribeHeads, WS_HEALTH_MIN_STALE_MS, WS_HEARTBEAT_INTERVAL_MS } from './wsHealth.ts';
 import { runDetach } from './wsSubscribers.ts';
@@ -77,65 +79,43 @@ export class ChainWsOwner {
     readonly network: string;
     readonly url: string;
     readonly chainId: number | undefined;
-    #current: WebSocketProvider | null = null;
-    #generation = 0;
-    #up = false;
-    #destroyed = false;
-    #reconnecting = false;
+    readonly #s: WsOwnerState;
     #attempts = 0;
     #disconnectedAt = 0;
     #queue: Promise<unknown> = Promise.resolve();
-    #entries: WsEntry[] = [];
     #sleep: { timer: NodeJS.Timeout; resolve: () => void } | null = null;
     #openWaiters = new Set<() => void>();
-    #heartbeat: NodeJS.Timeout | null = null;
-    #health: NodeJS.Timeout | null = null;
-    #lastLiveBlock: number | null = null;
-    /** The generation of the socket that delivered the newest block seen (null before the first). */
-    #lastLiveGeneration: number | null = null;
-    /**
-     * Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): HTTP-read heads, kept apart from lastLiveBlock (which
-     * holds only blocks a socket delivered): the head the last reconnect backfill read up to (where the
-     * next reconnect backfill starts), and the head the stale check read before any block was seen.
-     */
-    #backfilledThrough: number | null = null;
-    #staleBase: number | null = null;
-    /** Plan 24-24 Task 5 (AUD-TX-035): a reconnect backfill or an owed-window retry is running (a retry then waits for the next heartbeat). */
-    #reconnectBackfilling = false;
-    #retryingOwed = false;
-    #lastBlockAt = 0;
-    #blockTimeMs: number | null = null;
-    #readHead: (() => Promise<number>) | null = null;
 
     constructor(network: string, url: string, chainId?: number) {
         this.network = network;
         this.url = url;
         this.chainId = chainId;
+        this.#s = createWsOwnerState(network);
     }
 
     /** The chain's block time (for the health check) and how to read the head over HTTP (health check, backfill range). */
     configure(opts: { blockTimeMs?: number; readHead?: () => Promise<number> }): void {
-        if (opts.blockTimeMs !== undefined) this.#blockTimeMs = opts.blockTimeMs;
-        if (opts.readHead !== undefined) this.#readHead = opts.readHead;
+        if (opts.blockTimeMs !== undefined) this.#s.blockTimeMs = opts.blockTimeMs;
+        if (opts.readHead !== undefined) this.#s.readHead = opts.readHead;
     }
 
     /** The chain's current provider: the open one, or the one a reconnect attempt is opening (null before create and after destroy). */
     get current(): WebSocketProvider | null {
-        return this.#current;
+        return this.#s.current;
     }
 
     /** Increases with every socket the owner builds. */
     get generation(): number {
-        return this.#generation;
+        return this.#s.generation;
     }
 
     /** True while the reconnect loop runs (the connection is down). */
     get reconnecting(): boolean {
-        return this.#reconnecting;
+        return this.#s.reconnecting;
     }
 
     get destroyed(): boolean {
-        return this.#destroyed;
+        return this.#s.destroyed;
     }
 
     /**
@@ -143,22 +123,22 @@ export class ChainWsOwner {
      * before the first). Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): never an HTTP-read head.
      */
     get lastLiveBlock(): number | null {
-        return this.#lastLiveBlock;
+        return this.#s.lastLiveBlock;
     }
 
     /** The generation of the socket that delivered the newest block seen; equal to `generation` once the current socket delivered one. */
     get lastLiveGeneration(): number | null {
-        return this.#lastLiveGeneration;
+        return this.#s.lastLiveGeneration;
     }
 
     /** True only while the current provider's socket has emitted 'open' and not closed or failed since. */
     isUp(): boolean {
-        return this.#up;
+        return this.#s.up;
     }
 
     /** The registered subscribers' names and states, in registration order. */
     subscribers(): Array<{ name: string; kind: WsSubscriber['kind']; state: WsSubscriberState; attached: boolean }> {
-        return this.#entries.map((e) => ({ name: e.sub.name, kind: e.sub.kind, state: e.state, attached: e.detach !== null }));
+        return this.#s.entries.map((e) => ({ name: e.sub.name, kind: e.sub.kind, state: e.state, attached: e.detach !== null }));
     }
 
     /**
@@ -192,11 +172,11 @@ export class ChainWsOwner {
      * a stalled first connect left the chain with no reconnect, no lifecycle event and no alert.
      */
     create(): WebSocketProvider {
-        if (this.#destroyed) throw new Error(`the WebSocket owner of ${this.network} was destroyed`);
-        const gen = ++this.#generation;
+        if (this.#s.destroyed) throw new Error(`the WebSocket owner of ${this.network} was destroyed`);
+        const gen = ++this.#s.generation;
         const provider = this.build();
-        this.#current = provider;
-        this.#up = false;
+        this.#s.current = provider;
+        this.#s.up = false;
         const ws = socketOf(provider);
         if (ws) {
             this.#watch(provider, ws, gen, null);
@@ -208,12 +188,12 @@ export class ChainWsOwner {
     #armFirstOpenDeadline(provider: WebSocketProvider, ws: WsWebSocket, gen: number): void {
         const timeoutMs = readEnvNumber('RPC_TIMEOUT_MS');
         const timer = once('ws.first-open-deadline', timeoutMs, () => {
-            if (gen !== this.#generation || this.#up || this.#destroyed || provider !== this.#current) return;
+            if (gen !== this.#s.generation || this.#s.up || this.#s.destroyed || provider !== this.#s.current) return;
             wsLog.warn(
                 { chain: this.network, generation: gen, timeoutMs, initial: true, op: 'ws.connect.timeout' },
                 'The first WebSocket did not open within RPC_TIMEOUT_MS; reconnecting',
             );
-            this.#generation += 1;
+            this.#s.generation += 1;
             this.#onDown(gen, false);
         });
         ws.once('open', () => clear(timer));
@@ -231,19 +211,19 @@ export class ChainWsOwner {
      */
     register(sub: WsSubscriber): Promise<void> {
         return this.#enqueue(async () => {
-            if (this.#destroyed) return;
+            if (this.#s.destroyed) return;
             const entry: WsEntry = { sub, state: 'active', detach: null, generation: null, backfilledThrough: null, owedFrom: null };
-            const i = this.#entries.findIndex((e) => e.sub.name === sub.name);
+            const i = this.#s.entries.findIndex((e) => e.sub.name === sub.name);
             if (i >= 0) {
-                const old = this.#entries[i];
+                const old = this.#s.entries[i];
                 old.state = 'unregistered';
                 await this.#detachEntry(old);
-                this.#entries[i] = entry;
+                this.#s.entries[i] = entry;
             } else {
-                this.#entries.push(entry);
+                this.#s.entries.push(entry);
             }
-            if (!this.#reconnecting && this.#current) {
-                await this.#attachEntry(entry, this.#current, this.#generation, false);
+            if (!this.#s.reconnecting && this.#s.current) {
+                await this.#attachEntry(entry, this.#s.current, this.#s.generation, false);
             } else {
                 wsLog.debug(
                     { chain: this.network, subscriber: sub.name, op: 'ws.register.deferred' },
@@ -255,19 +235,19 @@ export class ChainWsOwner {
 
     /** Detach a subscriber and forget it; no later reconnect re-attaches it. */
     unregister(name: string): Promise<void> {
-        const entry = this.#entries.find((e) => e.sub.name === name);
+        const entry = this.#s.entries.find((e) => e.sub.name === name);
         if (entry) entry.state = 'unregistered';
         return this.#enqueue(async () => {
             if (!entry) return;
             await this.#detachEntry(entry);
-            const i = this.#entries.indexOf(entry);
-            if (i >= 0) this.#entries.splice(i, 1);
+            const i = this.#s.entries.indexOf(entry);
+            if (i >= 0) this.#s.entries.splice(i, 1);
         });
     }
 
     /** Detach every subscriber of `kind` and keep it paused (no reconnect re-attaches it) until resume(kind). */
     pause(kind: WsSubscriber['kind']): Promise<void> {
-        const entries = this.#entries.filter((e) => e.sub.kind === kind && e.state === 'active');
+        const entries = this.#s.entries.filter((e) => e.sub.kind === kind && e.state === 'active');
         // Plan 24-24 Task 5 (AUD-TX-035): a paused subscriber owes nothing; a later resume does not replay a
         // window from before the pause (a Stop), as no window was replayed after a Stop before.
         for (const e of entries) {
@@ -282,10 +262,10 @@ export class ChainWsOwner {
     /** Attach every paused subscriber of `kind` again (at once, or on the new connection during a reconnect). */
     resume(kind: WsSubscriber['kind']): Promise<void> {
         return this.#enqueue(async () => {
-            for (const e of this.#entries) {
+            for (const e of this.#s.entries) {
                 if (e.sub.kind !== kind || e.state !== 'paused') continue;
                 e.state = 'active';
-                if (!this.#reconnecting && this.#current && !this.#destroyed) await this.#attachEntry(e, this.#current, this.#generation, false);
+                if (!this.#s.reconnecting && this.#s.current && !this.#s.destroyed) await this.#attachEntry(e, this.#s.current, this.#s.generation, false);
             }
         });
     }
@@ -296,24 +276,24 @@ export class ChainWsOwner {
      * no reconnect starts; the subscribers are then detached in the queue.
      */
     destroy(): Promise<void> {
-        if (this.#destroyed) return this.#enqueue(() => undefined);
-        this.#destroyed = true;
-        this.#generation += 1;
-        this.#reconnecting = false;
-        this.#up = false;
+        if (this.#s.destroyed) return this.#enqueue(() => undefined);
+        this.#s.destroyed = true;
+        this.#s.generation += 1;
+        this.#s.reconnecting = false;
+        this.#s.up = false;
         this.#stopHealth();
         this.#cancelSleep();
         for (const settle of [...this.#openWaiters]) settle();
-        const provider = this.#current;
-        this.#current = null;
+        const provider = this.#s.current;
+        this.#s.current = null;
         const destroying = provider ? destroyQuietly(provider, this.network) : Promise.resolve();
         return this.#enqueue(async () => {
             await destroying;
-            for (const e of this.#entries) {
+            for (const e of this.#s.entries) {
                 e.state = 'unregistered';
                 await this.#detachEntry(e);
             }
-            this.#entries = [];
+            this.#s.entries = [];
         });
     }
 
@@ -328,7 +308,7 @@ export class ChainWsOwner {
 
     #emit(event: Omit<WsLifecycleEvent, 'chain'>): void {
         const full: WsLifecycleEvent = { ...event, chain: this.network };
-        for (const e of this.#entries) {
+        for (const e of this.#s.entries) {
             if (e.state !== 'active' || !e.sub.onLifecycle) continue;
             try {
                 e.sub.onLifecycle(full);
@@ -352,15 +332,15 @@ export class ChainWsOwner {
             );
             return;
         }
-        if (gen !== this.#generation || this.#destroyed || entry.state !== 'active' || provider !== this.#current || !this.#entries.includes(entry)) {
+        if (gen !== this.#s.generation || this.#s.destroyed || entry.state !== 'active' || provider !== this.#s.current || !this.#s.entries.includes(entry)) {
             wsLog.info(
                 {
                     chain: this.network,
                     subscriber: entry.sub.name,
                     generation: gen,
-                    currentGeneration: this.#generation,
+                    currentGeneration: this.#s.generation,
                     state: entry.state,
-                    destroyed: this.#destroyed,
+                    destroyed: this.#s.destroyed,
                     op: 'ws.attach.stale',
                 },
                 'A subscriber attach completed for a replaced connection or a detached subscriber; detached at once',
@@ -386,9 +366,9 @@ export class ChainWsOwner {
     #watch(provider: WebSocketProvider, ws: WsWebSocket, gen: number, settle: ((o: OpenOutcome) => void) | null): void {
         let opened = false;
         ws.on('open', () => {
-            if (gen !== this.#generation || this.#destroyed || provider !== this.#current) {
+            if (gen !== this.#s.generation || this.#s.destroyed || provider !== this.#s.current) {
                 wsLog.info(
-                    { chain: this.network, generation: gen, currentGeneration: this.#generation, op: 'ws.open.stale' },
+                    { chain: this.network, generation: gen, currentGeneration: this.#s.generation, op: 'ws.open.stale' },
                     'A replaced WebSocket opened late; nothing is attached to it',
                 );
                 return;
@@ -396,15 +376,15 @@ export class ChainWsOwner {
             opened = true;
             if (settle) settle('open');
             else {
-                this.#up = true;
+                this.#s.up = true;
                 this.#startHealth(provider, ws, gen);
             }
         });
         ws.on('error', () => {
-            if (!opened && settle && gen === this.#generation) settle('error');
+            if (!opened && settle && gen === this.#s.generation) settle('error');
         });
         ws.on('close', () => {
-            if (gen !== this.#generation || this.#destroyed) return;
+            if (gen !== this.#s.generation || this.#s.destroyed) return;
             if (!opened && settle) {
                 settle('close');
                 return;
@@ -413,16 +393,16 @@ export class ChainWsOwner {
             // owner settled the attempt (#finishAttempt waits in the queue): its generation is invalidated,
             // so #finishAttempt counts the attempt as failed and the loop goes on (before, #onDown returned
             // because the loop was still running, and #finishAttempt then declared the dead socket up).
-            if (opened && settle && this.#reconnecting) this.#generation += 1;
+            if (opened && settle && this.#s.reconnecting) this.#s.generation += 1;
             this.#onDown(gen, opened);
         });
     }
 
     #onDown(gen: number, opened: boolean): void {
-        this.#up = false;
+        this.#s.up = false;
         this.#stopHealth();
-        if (this.#reconnecting || this.#destroyed) return;
-        this.#reconnecting = true;
+        if (this.#s.reconnecting || this.#s.destroyed) return;
+        this.#s.reconnecting = true;
         this.#attempts = 0;
         this.#disconnectedAt = Date.now();
         wsLog.info(
@@ -434,10 +414,10 @@ export class ChainWsOwner {
     }
 
     async #reconnectLoop(): Promise<void> {
-        while (this.#reconnecting && !this.#destroyed) {
+        while (this.#s.reconnecting && !this.#s.destroyed) {
             this.#attempts += 1;
             await this.#sleepFor(wsReconnectDelayMs(this.#attempts));
-            if (this.#destroyed || !this.#reconnecting) return;
+            if (this.#s.destroyed || !this.#s.reconnecting) return;
             let result: 'opened' | 'retry' | 'stop' = 'retry';
             let started: { provider: WebSocketProvider; ws: WsWebSocket | null; gen: number; lastLive: number | null; outcome: Promise<OpenOutcome> } | null =
                 null;
@@ -476,22 +456,22 @@ export class ChainWsOwner {
         lastLive: number | null;
         outcome: Promise<OpenOutcome>;
     } | null> {
-        if (this.#destroyed || !this.#reconnecting) return null;
+        if (this.#s.destroyed || !this.#s.reconnecting) return null;
         // The backfill starts after the newest block already covered: delivered live, or read by the
         // previous reconnect's backfill.
         const lastLive =
-            this.#lastLiveBlock === null
-                ? this.#backfilledThrough
-                : this.#backfilledThrough === null
-                  ? this.#lastLiveBlock
-                  : Math.max(this.#lastLiveBlock, this.#backfilledThrough);
-        const gen = ++this.#generation;
-        const old = this.#current;
+            this.#s.lastLiveBlock === null
+                ? this.#s.backfilledThrough
+                : this.#s.backfilledThrough === null
+                  ? this.#s.lastLiveBlock
+                  : Math.max(this.#s.lastLiveBlock, this.#s.backfilledThrough);
+        const gen = ++this.#s.generation;
+        const old = this.#s.current;
         if (old) await destroyQuietly(old, this.network);
-        if (this.#destroyed) return null;
+        if (this.#s.destroyed) return null;
         const provider = this.build();
-        this.#current = provider;
-        this.#up = false;
+        this.#s.current = provider;
+        this.#s.up = false;
         const ws = socketOf(provider);
         // The socket's listeners are attached now, in the same turn as its construction, so its
         // 'open' (or 'error') can never fire before the owner listens.
@@ -501,8 +481,8 @@ export class ChainWsOwner {
 
     /** Settle one attempt's outcome, in the queue: on 'open', re-attach every active subscriber in registration order. */
     async #finishAttempt(provider: WebSocketProvider, ws: WsWebSocket | null, gen: number, outcome: OpenOutcome): Promise<'opened' | 'retry' | 'stop'> {
-        if (outcome === 'destroyed' || this.#destroyed || !this.#reconnecting) return 'stop';
-        if (outcome === 'open' && (gen !== this.#generation || provider !== this.#current)) outcome = 'close';
+        if (outcome === 'destroyed' || this.#s.destroyed || !this.#s.reconnecting) return 'stop';
+        if (outcome === 'open' && (gen !== this.#s.generation || provider !== this.#s.current)) outcome = 'close';
         // Plan 24-24 Task 4 (AUD-TX-034, WR-23): an 'open' outcome whose socket is no longer OPEN is a failed attempt.
         if (outcome === 'open' && ws && (ws as unknown as HeartbeatSocket).readyState !== WS_READY_STATE_OPEN) outcome = 'close';
         if (outcome !== 'open') {
@@ -521,12 +501,12 @@ export class ChainWsOwner {
         }
         const attempts = this.#attempts;
         const disconnectedMs = Date.now() - this.#disconnectedAt;
-        this.#reconnecting = false;
+        this.#s.reconnecting = false;
         this.#attempts = 0;
-        this.#up = true;
+        this.#s.up = true;
         wsLog.info({ chain: this.network, attempts, disconnectedMs, generation: gen, op: 'ws.reconnected' }, 'WebSocket reconnected; re-attaching subscribers');
         if (ws) this.#startHealth(provider, ws, gen);
-        for (const e of [...this.#entries]) {
+        for (const e of [...this.#s.entries]) {
             if (e.state === 'active') await this.#attachEntry(e, provider, gen, true);
         }
         this.#emit({ type: 'reconnected', attempts, disconnectedMs });
@@ -547,7 +527,7 @@ export class ChainWsOwner {
             this.#openWaiters.add(onDestroy);
             const timer = once('ws.open-deadline', readEnvNumber('RPC_TIMEOUT_MS'), () => {
                 // The opening deadline: invalidate the attempt's generation at once.
-                if (gen === this.#generation) this.#generation += 1;
+                if (gen === this.#s.generation) this.#s.generation += 1;
                 settle('timeout');
             });
             this.#watch(provider, ws, gen, settle);
@@ -564,18 +544,18 @@ export class ChainWsOwner {
      * logged and the owner moved past it, so a launch mined during the outage was never seen.
      */
     async #backfill(gen: number, lastLive: number | null): Promise<void> {
-        const backfillers = this.#entries.filter((e) => e.state === 'active' && e.sub.backfill);
-        if (backfillers.length === 0 || !this.#readHead) return;
+        const backfillers = this.#s.entries.filter((e) => e.state === 'active' && e.sub.backfill);
+        if (backfillers.length === 0 || !this.#s.readHead) return;
         const fromOf = (e: WsEntry): number | null => e.owedFrom ?? (lastLive === null ? null : lastLive + 1);
         if (backfillers.every((e) => fromOf(e) === null)) {
             wsLog.info({ chain: this.network, op: 'ws.backfill.no-last-live' }, 'No block was seen live before the drop; nothing to backfill');
             return;
         }
-        this.#reconnectBackfilling = true;
+        this.#s.reconnectBackfilling = true;
         try {
             let head: number;
             try {
-                head = await this.#readHead();
+                head = await this.#s.readHead();
             } catch (err) {
                 for (const e of backfillers) this.#owe(e, fromOf(e), 'head-failed');
                 wsLog.warn(
@@ -585,7 +565,7 @@ export class ChainWsOwner {
                 return;
             }
             for (const e of backfillers) {
-                if (gen !== this.#generation || this.#destroyed) {
+                if (gen !== this.#s.generation || this.#s.destroyed) {
                     // A new drop cut the loop short: this and every later subscriber owes its window.
                     for (const rest of backfillers.slice(backfillers.indexOf(e))) {
                         if (rest.state === 'active') this.#owe(rest, fromOf(rest), 'cut-short');
@@ -608,9 +588,9 @@ export class ChainWsOwner {
             }
             // Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): the HTTP head is recorded apart; lastLiveBlock holds only
             // blocks a socket delivered (before, it was set to this head, which no socket had delivered).
-            if (this.#backfilledThrough === null || this.#backfilledThrough < head) this.#backfilledThrough = head;
+            if (this.#s.backfilledThrough === null || this.#s.backfilledThrough < head) this.#s.backfilledThrough = head;
         } finally {
-            this.#reconnectBackfilling = false;
+            this.#s.reconnectBackfilling = false;
         }
     }
 
@@ -636,14 +616,14 @@ export class ChainWsOwner {
      * connection's reconnect backfill. Never throws (it runs from a timer).
      */
     async #retryOwed(gen: number): Promise<void> {
-        if (this.#reconnectBackfilling || this.#retryingOwed || !this.#readHead) return;
-        const owed = this.#entries.filter((e) => e.state === 'active' && e.sub.backfill && e.owedFrom !== null);
+        if (this.#s.reconnectBackfilling || this.#s.retryingOwed || !this.#s.readHead) return;
+        const owed = this.#s.entries.filter((e) => e.state === 'active' && e.sub.backfill && e.owedFrom !== null);
         if (owed.length === 0) return;
-        this.#retryingOwed = true;
+        this.#s.retryingOwed = true;
         try {
             let head: number;
             try {
-                head = await this.#readHead();
+                head = await this.#s.readHead();
             } catch (err) {
                 wsLog.warn(
                     { chain: this.network, err: errText(err), op: 'ws.backfill.retry-head-failed' },
@@ -652,19 +632,19 @@ export class ChainWsOwner {
                 return;
             }
             for (const e of owed) {
-                if (gen !== this.#generation || this.#destroyed) return;
+                if (gen !== this.#s.generation || this.#s.destroyed) return;
                 const from = e.owedFrom;
                 if (e.state !== 'active' || from === null || from > head) continue;
                 try {
                     await e.sub.backfill!(from, head);
-                    if (gen !== this.#generation) return;
+                    if (gen !== this.#s.generation) return;
                     this.#backfillDone(e, from, head);
                     wsLog.info(
                         { chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, op: 'ws.backfill.retried' },
                         'An owed subscriber backfill window was read',
                     );
                 } catch (err) {
-                    if (gen !== this.#generation) return;
+                    if (gen !== this.#s.generation) return;
                     wsLog.error(
                         { chain: this.network, subscriber: e.sub.name, fromBlock: from, toBlock: head, err: errText(err), op: 'ws.backfill.retry-failed' },
                         'Reading an owed subscriber backfill window failed; retried on the next heartbeat',
@@ -675,7 +655,7 @@ export class ChainWsOwner {
         } catch (err) {
             wsLog.error({ chain: this.network, err: errText(err), op: 'ws.backfill.retry-error' }, 'The owed backfill retry threw (caught)');
         } finally {
-            this.#retryingOwed = false;
+            this.#s.retryingOwed = false;
         }
     }
 
@@ -700,14 +680,14 @@ export class ChainWsOwner {
     /** The block stream (last live block), the 30 s heartbeat and the stale-stream check of generation `gen`. */
     #startHealth(provider: WebSocketProvider, ws: WsWebSocket, gen: number): void {
         this.#stopHealth();
-        this.#lastBlockAt = Date.now();
+        this.#s.lastBlockAt = Date.now();
         const onBlock = (n: unknown): void => {
-            if (gen !== this.#generation) return;
+            if (gen !== this.#s.generation) return;
             const block = Number(n);
             if (!Number.isSafeInteger(block)) return;
-            if (this.#lastLiveBlock === null || block > this.#lastLiveBlock) this.#lastLiveBlock = block;
-            this.#lastLiveGeneration = gen;
-            this.#lastBlockAt = Date.now();
+            if (this.#s.lastLiveBlock === null || block > this.#s.lastLiveBlock) this.#s.lastLiveBlock = block;
+            this.#s.lastLiveGeneration = gen;
+            this.#s.lastBlockAt = Date.now();
         };
         subscribeHeads(provider, onBlock, this.network);
 
@@ -720,9 +700,9 @@ export class ChainWsOwner {
         });
         // A throw out of a timer callback is an uncaughtException (AUD-ANTIRUG-026, D-62): the tick
         // pings only an OPEN socket (ws's ping() throws while CONNECTING) and catches its own body.
-        this.#heartbeat = every('ws.heartbeat', WS_HEARTBEAT_INTERVAL_MS, () => {
+        this.#s.heartbeat = every('ws.heartbeat', WS_HEARTBEAT_INTERVAL_MS, () => {
             try {
-                if (gen !== this.#generation) return;
+                if (gen !== this.#s.generation) return;
                 if (!alive) {
                     wsLog.warn({ chain: this.network, generation: gen, op: 'ws.heartbeat.dead' }, 'WebSocket heartbeat missed a pong; terminating the socket');
                     raw.terminate();
@@ -748,15 +728,15 @@ export class ChainWsOwner {
             }
         });
 
-        if (this.#readHead && this.#blockTimeMs !== null) {
-            const staleMs = Math.max(3 * this.#blockTimeMs, WS_HEALTH_MIN_STALE_MS);
+        if (this.#s.readHead && this.#s.blockTimeMs !== null) {
+            const staleMs = Math.max(3 * this.#s.blockTimeMs, WS_HEALTH_MIN_STALE_MS);
             // Card OD-80 (D-26, D-18; AC-33 to AC-35): one check at a time per socket generation. A check that
             // comes while this loop's previous check still runs is dropped (not queued, not caught up) and
             // logged at debug; the flag is cleared in finally. #checkStale catches its own failures. NAC-9: its
             // one await, the head read, goes through the chain's HTTP provider (src/chain/context.ts), whose every
             // request is bounded by RPC_TIMEOUT_MS (buildHttpProvider, boundedGetUrl).
             let checking = false;
-            this.#health = every('ws.stale-check', staleMs, async () => {
+            this.#s.health = every('ws.stale-check', staleMs, async () => {
                 if (checking) {
                     wsLog.debug(
                         { chain: this.network, generation: gen, op: 'ws.health.skipped-in-flight' },
@@ -775,13 +755,13 @@ export class ChainWsOwner {
     }
 
     #stopHealth(): void {
-        if (this.#heartbeat) {
-            clear(this.#heartbeat);
-            this.#heartbeat = null;
+        if (this.#s.heartbeat) {
+            clear(this.#s.heartbeat);
+            this.#s.heartbeat = null;
         }
-        if (this.#health) {
-            clear(this.#health);
-            this.#health = null;
+        if (this.#s.health) {
+            clear(this.#s.health);
+            this.#s.health = null;
         }
     }
 
@@ -792,22 +772,22 @@ export class ChainWsOwner {
      */
     async #checkStale(ws: HeartbeatSocket, gen: number, staleMs: number): Promise<void> {
         try {
-            if (gen !== this.#generation || !this.#up || this.#reconnecting || this.#destroyed) return;
-            const silentMs = Date.now() - this.#lastBlockAt;
+            if (gen !== this.#s.generation || !this.#s.up || this.#s.reconnecting || this.#s.destroyed) return;
+            const silentMs = Date.now() - this.#s.lastBlockAt;
             if (silentMs < staleMs) return;
-            const head = await this.#readHead!();
-            if (gen !== this.#generation || !this.#up) return;
+            const head = await this.#s.readHead!();
+            if (gen !== this.#s.generation || !this.#s.up) return;
             // The newest block known covered: delivered live, read by a reconnect backfill, or (before any)
             // the head an earlier check read. Plan 24-24 Task 3 (WR-19): an HTTP head never enters lastLiveBlock.
-            const known = [this.#lastLiveBlock, this.#backfilledThrough, this.#staleBase].filter((b): b is number => b !== null);
+            const known = [this.#s.lastLiveBlock, this.#s.backfilledThrough, this.#s.staleBase].filter((b): b is number => b !== null);
             const ref = known.length > 0 ? Math.max(...known) : null;
             if (ref === null || head <= ref) {
-                if (ref === null) this.#staleBase = head;
-                this.#lastBlockAt = Date.now();
+                if (ref === null) this.#s.staleBase = head;
+                this.#s.lastBlockAt = Date.now();
                 return;
             }
             wsLog.warn(
-                { chain: this.network, lastLiveBlock: this.#lastLiveBlock, head, silentMs, op: 'ws.health.stale' },
+                { chain: this.network, lastLiveBlock: this.#s.lastLiveBlock, head, silentMs, op: 'ws.health.stale' },
                 'No block arrived over the WebSocket while the chain advanced; forcing a reconnect',
             );
             ws.terminate();
