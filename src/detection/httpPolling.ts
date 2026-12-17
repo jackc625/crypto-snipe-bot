@@ -7,6 +7,7 @@ import { contain } from '../infra/escalate.ts';
 import { dexAlertQuietly } from './dexAlert.ts';
 import { handleNewPairForChain } from '../execution/snipeV2.ts';
 import { handleNewV3PoolForChain } from '../execution/snipeV3.ts';
+import { clear, every, type TimerHandle } from '../infra/timers.ts';
 
 // ---------------------------------------------------------------------------
 // HTTP polling fallback for chains without WebSocket
@@ -105,7 +106,7 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
     const abi = v3 ? V3_FACTORY_ABI : FACTORY_ABI;
     const factory = new Contract(dex.factoryAddress, abi, ctx.httpProvider);
     const evaluated = boundedKeySet(FACTORY_EVALUATED_CAP);
-    let timer: ReturnType<typeof setInterval> | null = null;
+    let timer: TimerHandle | null = null;
     let starting: Promise<void> | null = null;
     let generation = 0;
     let startedBefore = false;
@@ -238,7 +239,7 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
         lastBlock = head;
         if (startedBefore) rescanFloor = head + 1;
         startedBefore = true;
-        timer = setInterval(() => void tick(gen), 2000); // poll every 2 seconds
+        timer = every('dex.http-poll', 2000, () => void tick(gen)); // poll every 2 seconds
         ctx.log.info(
             { dex: dex.name, factory: dex.factoryAddress, startBlock: head },
             v3 ? 'Listening for V3 PoolCreated events via HTTP polling' : 'Listening for PairCreated events via HTTP polling',
@@ -259,7 +260,7 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
         },
         stop: (): void => {
             if (timer === null) return;
-            clearInterval(timer);
+            clear(timer);
             timer = null;
             generation += 1;
             ctx.log.info(
