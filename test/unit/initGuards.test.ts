@@ -1,13 +1,17 @@
 // test/unit/initGuards.test.ts
 // Phase 27 plan 27-18 (STRUCT-04; SPEC AC-23, AC-24; CONTEXT D-08, D-16): every explicit-init module refuses use
 // before its init() with NotInitializedError and a second init() with AlreadyInitializedError, both named and
-// coded (src/infra/initErrors.ts). The modules are loaded fresh (vi.resetModules), so this file drives init()
+// coded (src/config/initErrors.ts). The modules are loaded fresh (vi.resetModules), so this file drives init()
 // itself and is on test/rails/initSetup.ts's OPT_OUT list.
 //
 // The logger (D-15): the root is created at load with an output that is not connected and no exit listener;
 // initLogger({ level }) sets the level and connects stdout. A railed child compares the seam's output with
 // today's logger built the way src/infra/logger.ts built it at import before 27-18, line for line, including
 // the lines only the exit flush prints.
+//
+// Phase 27 plan 27-19 (AC-23, AC-24, AC-30; D-08): the config init (initConfig) loads .env once; the
+// loaded environment read before it throws NotInitializedError and loads nothing (the loader's once-only
+// mark stays unset and process.env is unchanged); a second initConfig throws AlreadyInitializedError.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as fs from 'node:fs';
@@ -69,6 +73,54 @@ async function freshDb(): Promise<typeof import('../../src/infra/db/index.ts')> 
     initLogger({ level: process.env.LOG_LEVEL });
     return import('../../src/infra/db/index.ts');
 }
+
+const ENV_LOADED = Symbol.for('crypto-snipe-bot.envLoaded');
+
+async function freshConfig(): Promise<typeof import('../../src/config/loadEnv.ts')> {
+    vi.resetModules();
+    return import('../../src/config/loadEnv.ts');
+}
+
+/** Runs `fn` with the loader's once-only mark cleared, then puts the mark back as it was. */
+async function withEnvLoadMarkCleared(fn: (g: Record<symbol, unknown>) => Promise<void>): Promise<void> {
+    const g = globalThis as Record<symbol, unknown>;
+    const had = Object.prototype.hasOwnProperty.call(g, ENV_LOADED);
+    const saved = g[ENV_LOADED];
+    delete g[ENV_LOADED];
+    try {
+        await fn(g);
+    } finally {
+        if (had) g[ENV_LOADED] = saved;
+        else delete g[ENV_LOADED];
+    }
+}
+
+describe('config (D-08, AC-30)', () => {
+    it('before initConfig the loaded environment throws NotInitializedError and nothing loads .env (AC-23)', async () => {
+        await withEnvLoadMarkCleared(async (g) => {
+            const before = JSON.stringify(Object.entries(process.env).sort());
+            const config = await freshConfig();
+            expect(config.isConfigInitialized()).toBe(false);
+            expectInitError(() => config.loadedEnv(), 'NotInitializedError', 'NOT_INITIALIZED', 'config');
+            // The loader never ran: its once-only mark is unset, and process.env is as it was.
+            expect(Object.prototype.hasOwnProperty.call(g, ENV_LOADED)).toBe(false);
+            expect(JSON.stringify(Object.entries(process.env).sort())).toBe(before);
+            expect(config.isConfigInitialized()).toBe(false);
+        });
+    });
+
+    it('initConfig runs the loader once and a second initConfig throws AlreadyInitializedError (AC-24)', async () => {
+        await withEnvLoadMarkCleared(async (g) => {
+            const config = await freshConfig();
+            config.initConfig({ holdBack: ['LOG_LEVEL'] });
+            expect(config.isConfigInitialized()).toBe(true);
+            expect(g[ENV_LOADED]).toBe(true);
+            expect(config.loadedEnv()).toBe(process.env);
+            expectInitError(() => config.initConfig(), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'config');
+            expect(config.isConfigInitialized()).toBe(true);
+        });
+    });
+});
 
 describe('database (D-08, D-16)', () => {
     it('before initDb a statement, requireDb() and the path throw NotInitializedError, and no database file is opened or created (AC-23)', async () => {

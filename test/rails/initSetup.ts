@@ -48,6 +48,16 @@ interface InitModule {
 /** The explicit-init modules, in the entries' init order. */
 const INIT_MODULES: readonly InitModule[] = [
     {
+        // Plan 27-19 (D-08, AC-30): the config init, first as in every entry. Under Vitest the loader skips the
+        // .env file (its VITEST gate), so this loads nothing; the rails gave process.env the inert test env.
+        name: 'config',
+        stateFile: srcFile('config/loadEnv.ts'),
+        load: () => import('../../src/config/loadEnv.ts'),
+        init: 'initConfig',
+        initialized: 'isConfigInitialized',
+        run: (mod) => (mod.initConfig as (o: Record<string, never>) => void)({}),
+    },
+    {
         // D-15: the level the logger read from LOG_LEVEL when it loaded. First: the database's init can log.
         name: 'logger',
         stateFile: srcFile('infra/logger.ts'),

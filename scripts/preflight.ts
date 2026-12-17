@@ -34,11 +34,12 @@
 //   npm run preflight              # human-readable per-chain summary
 //   npm run preflight -- --json    # machine-readable JSON output
 
-import '../src/config/load.ts';
-// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
-// loader (src/env/loadEnv.ts), before any other module loads; under Vitest the file is skipped (the
-// loader's VITEST gate). It is the plain variant: a LOG_LEVEL set only in .env is honored here, as it
-// was before (no logger loads until stage 2, after .env). One output change: dotenv 17's default
+import { initConfig } from '../src/config/loadEnv.ts';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11) and Phase 27 plan 27-19 (D-08, AC-30): runCli() calls the
+// config init first (src/config/loadEnv.ts initConfig), which loads .env once, before anything reads a
+// setting; every module imported here is inert when it loads. Under Vitest the file is skipped (the
+// loader's VITEST gate). It honors a LOG_LEVEL set only in .env, as it did before (no logger loads until
+// stage 2, after .env). One output change: dotenv 17's default
 // "[dotenv@17.2.0] injecting env (N) from .env" stdout line is gone (the loader passes quiet: true),
 // so --json output now starts with JSON. The loader writes its own one line to stderr instead: the
 // count of keys .env supplied, or why .env could not be read (25-REVIEW WR-01/WR-30, OD-77, D-13).
@@ -190,6 +191,8 @@ async function main(): Promise<void> {
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
+    initConfig();
     main().catch(async (err) => {
         // AUD-DB-010 (D-50): a crash message can quote an RPC URL with its key.
         const { redactText } = await import('../src/infra/redact.ts');

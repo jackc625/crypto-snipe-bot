@@ -8,12 +8,13 @@
 //
 // No private key needed — read-only.
 
-import '../src/config/load.ts';
-// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
-// loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: a LOG_LEVEL set
-// only in .env is honored, as it was with the old first import of dotenv's config entry (the logger
-// loads later, through src/chainRegistry). Under Vitest the file is now skipped (the loader's VITEST
-// gate; the old import here was unguarded, and only test processes see the difference).
+import { initConfig } from '../src/config/loadEnv.ts';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11) and Phase 27 plan 27-19 (D-08, AC-30): runCli() calls the
+// config init first (src/config/loadEnv.ts initConfig), which loads .env once, before anything reads a
+// setting; every module imported here is inert when it loads. It honors a LOG_LEVEL set only in .env, as
+// the old first import of dotenv's config entry did (the logger loads later, through the chain registry).
+// Under Vitest the file is skipped (the loader's VITEST gate; the old import here was unguarded, and only
+// test processes see the difference).
 import { ethers } from 'ethers';
 import { readEnvText } from '../src/config/envNumber.ts';
 
@@ -135,6 +136,8 @@ async function main() {
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
+    initConfig();
     main().catch((e) => {
         console.error('Audit failed:', e);
         process.exit(1);

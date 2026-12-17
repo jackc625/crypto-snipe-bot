@@ -5,17 +5,16 @@
 // real .env is never involved: the loader reads <cwd>/.env, the temp file, and the rails block the
 // repo's .env underneath.
 //
-// The modules are found by what they export and call (test/helpers/sourceGraph.ts), never by a file
-// name: the loader exports loadEnvOnce; the plain entry module's top level calls loadEnvOnce() with no
-// argument; the legacy-log-order entry module's top level calls it with a holdBack array containing
-// 'LOG_LEVEL'. Both entry modules export nothing (an export only tests read would be an unused export
-// to knip, AC-10/AC-56).
+// The loader is found by what it exports (test/helpers/sourceGraph.ts), never by a file name: it
+// exports loadEnvOnce and the config init, initConfig. Phase 27 plan 27-19 (D-08, AC-21, AC-30): the two
+// side-effect entry modules are deleted; an entry point calls initConfig() itself, plain (no argument) or
+// legacy-log-order (holdBack ['LOG_LEVEL'], D-03), and no module's top level loads .env any more.
 //
 // Cases: one load copies the file's keys and a second load of any kind does nothing (AC-14, also when
-// one entry module follows the other: R5 adjacency); a key the shell already set keeps its shell
-// value; the legacy-log-order module leaves a LOG_LEVEL that only .env sets unset and the plain one
-// loads it (D-03); VITEST '' loads, '0', 'abc' and 'true' skip the file (the truthiness of the old
-// config-module gate).
+// a second config init follows the first, which refuses by name: R5 adjacency); a key the shell already
+// set keeps its shell value; the legacy-log-order init leaves a LOG_LEVEL that only .env sets unset and
+// the plain one loads it (D-03); VITEST '' loads, '0', 'abc' and 'true' skip the file (the truthiness of
+// the old config-module gate).
 
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
@@ -32,36 +31,25 @@ const TEST_TIMEOUT_MS = 120_000;
 
 type Variant = 'plain' | 'legacy';
 
-/** How a top-level `loadEnvOnce(...)` call classifies: no argument = plain; { holdBack: [..'LOG_LEVEL'..] } = legacy. */
-function variantOf(call: ts.CallExpression): Variant | 'other' {
-    if (call.arguments.length === 0) return 'plain';
-    const [arg] = call.arguments;
-    if (call.arguments.length !== 1 || !ts.isObjectLiteralExpression(arg)) return 'other';
-    for (const p of arg.properties) {
-        if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name) || p.name.text !== 'holdBack') continue;
-        if (ts.isArrayLiteralExpression(p.initializer) && p.initializer.elements.some((e) => ts.isStringLiteralLike(e) && e.text === 'LOG_LEVEL'))
-            return 'legacy';
-    }
-    return 'other';
-}
-
-/** The variants among the modules whose top level calls loadEnvOnce. */
-function topLevelCallers(mods: Map<string, RepoModule>): Array<{ mod: RepoModule; variant: Variant | 'other' }> {
-    const out: Array<{ mod: RepoModule; variant: Variant | 'other' }> = [];
+/** The modules whose top level (outside functions and classes) calls loadEnvOnce or initConfig. */
+function topLevelLoaders(mods: Map<string, RepoModule>): string[] {
+    const out: string[] = [];
     for (const mod of mods.values()) {
-        for (const s of mod.sf.statements) {
-            if (!ts.isExpressionStatement(s) || !ts.isCallExpression(s.expression)) continue;
-            const callee = s.expression.expression;
-            if (ts.isIdentifier(callee) && callee.text === 'loadEnvOnce') out.push({ mod, variant: variantOf(s.expression) });
-        }
+        let calls = false;
+        const visit = (n: ts.Node): void => {
+            if (ts.isFunctionLike(n) || ts.isClassLike(n)) return;
+            if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && (n.expression.text === 'loadEnvOnce' || n.expression.text === 'initConfig'))
+                calls = true;
+            ts.forEachChild(n, visit);
+        };
+        for (const s of mod.sf.statements) visit(s);
+        if (calls) out.push(mod.file);
     }
     return out;
 }
 
 const mods = loadRepoModules(['src']);
 const loader = moduleExporting(mods, 'loadEnvOnce');
-const callers = topLevelCallers(mods);
-const byVariant = (v: Variant): RepoModule[] => callers.filter((c) => c.variant === v).map((c) => c.mod);
 const abs = (m: RepoModule): string => path.join(REPO_ROOT, m.file);
 
 interface ProbeOut {
@@ -90,7 +78,7 @@ function runProbeRaw(first: Variant, vitestCase: string, opts: ProbeOpts = {}): 
     try {
         if (opts.envFile === 'directory') fs.mkdirSync(path.join(tmp, '.env'));
         else if (opts.envFile !== 'missing') fs.writeFileSync(path.join(tmp, '.env'), opts.envText ?? FAKE_ENV_TEXT);
-        const args = [PROBE, abs(loader), abs(byVariant(first)[0]), abs(byVariant(second)[0]), vitestCase];
+        const args = [PROBE, abs(loader), first, second, vitestCase];
         if (opts.dropLogLevel) args.push('--drop-log-level');
         if (opts.dotenvShell) args.push('--dotenv-shell');
         const r = spawnRailedChild(process.execPath, args, {
@@ -118,17 +106,10 @@ const envLines = (stderr: string): string[] => stderr.split(/\r?\n/).filter((l) 
 const ENV_PATH_END = (dir: string): RegExp => new RegExp(`[\\\\/]${dir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[\\\\/]\\.env`);
 
 describe('env loader (CLEAN-04, AC-14, AC-15, D-03)', () => {
-    it('the loader and exactly one plain and one legacy-log-order entry module are found by what they export and call', () => {
-        expect(callers.filter((c) => c.variant === 'other').map((c) => c.mod.file)).toEqual([]);
-        for (const v of ['plain', 'legacy'] as Variant[]) {
-            const found = byVariant(v);
-            expect(
-                found.map((m) => m.file),
-                `${v} entry modules`,
-            ).toHaveLength(1);
-            expect(found[0].imports, `the ${v} entry module imports the loader`).toEqual([loader.file]);
-            expect([...found[0].exports], `the ${v} entry module exports nothing`).toEqual([]);
-        }
+    it('the loader exports the config init, and no src module but the boot entry loads .env at its top level (plan 27-19, AC-21)', () => {
+        expect(moduleExporting(mods, 'initConfig').file).toBe(loader.file);
+        // The boot entry (AC-21 exempts it) calls the config init in its import.meta.main program block.
+        expect(topLevelLoaders(mods)).toEqual([moduleExporting(mods, 'runMain').file]);
     });
 
     it(
@@ -144,7 +125,7 @@ describe('env loader (CLEAN-04, AC-14, AC-15, D-03)', () => {
     );
 
     it(
-        'D-03 and R5 adjacency: the legacy-log-order module holds LOG_LEVEL back, and the plain module imported after it adds nothing',
+        'D-03 and R5 adjacency: the legacy-log-order init holds LOG_LEVEL back, and a plain init called after it refuses and adds nothing',
         { timeout: TEST_TIMEOUT_MS },
         () => {
             expect(runProbe('legacy', 'unset', { dropLogLevel: true })).toEqual({

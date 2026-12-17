@@ -5,8 +5,8 @@
 // LOG_LEVEL=debug and one probe key (the real .env is never involved; the rails block it underneath).
 //
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5; D-03): it loads what the bot loads, in the bot's order: the
-// env entry module src/main.ts imports first (src/env/loadLegacyLogOrder.ts, which holds LOG_LEVEL
-// back), then src/utils/logger (the bot's first project module after its direct-entry guard), then
+// config init src/app/main.ts calls first (plan 27-19: src/config/loadEnv.ts initConfig with LOG_LEVEL
+// held back), then src/utils/logger (the bot's first project module after its direct-entry guard), then
 // src/config.
 //
 // The first statement deletes LOG_LEVEL: the child's sentinel env sets it (test/.env.test), and a
@@ -37,7 +37,7 @@ function setupError(why: string): never {
 async function main(): Promise<void> {
     const vitestSet = !!process.env.VITEST;
     try {
-        await import('../../../../src/config/loadLegacyLogOrder.ts');
+        (await import('../../../../src/config/loadEnv.ts')).initConfig({ holdBack: ['LOG_LEVEL'] });
     } catch (err) {
         setupError(`import of the env loader failed: ${String((err as Error)?.message ?? err)}`);
     }

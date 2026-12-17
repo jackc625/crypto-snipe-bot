@@ -17,13 +17,17 @@
 // themselves; each imports an env entry module first, so the gate they pass is the loader's. Case (e)
 // now checks that route statically and keeps the loader's railed case; (c) and (d) still run the three
 // scripts as railed children, with and without VITEST, and show they reach the loader's gate.
+//
+// Phase 27 plan 27-19 (D-08, AC-21, AC-30): the env entry modules are deleted; each entry calls the config
+// init (initConfig, exported by the loader) itself. Case (e) checks that pause, resume and preflight call it
+// as the first statement of their runCli(), and the probe target `loader` calls it.
 
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../../helpers/sourceGraph.ts';
+import { loadRepoModules, moduleExporting, resolveSpecifier } from '../../helpers/sourceGraph.ts';
 import { checkSpawnLimits, REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
 
 const CHILD_TIMEOUT_MS = 110_000;
@@ -194,24 +198,16 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
     // layer and recorded, so the real .env is never opened. The other half of the gate (without VITEST
     // the read is attempted) is (b) and (c). Plan 25-15 replaced the config and notifier sites by the
     // env loader. Plan 25-16: the three script sites (pause, resume, preflight) are replaced by the
-    // loader's gate. Each script names no dotenv and its first statement is a side-effect import of an
-    // env entry module (a module whose top level calls loadEnvOnce), so the loader is the one site left;
-    // test/unit/env/entryEnvFirst.test.ts checks the same for every entry point.
+    // loader's gate. Plan 27-19 (D-08): each script names no dotenv and the first statement of its runCli()
+    // calls the config init (initConfig, exported by the loader module), so the loader is the one site
+    // left; test/unit/env/entryEnvFirst.test.ts checks the same for every entry point.
     it(
-        '(e) the env loader is the one dotenv site and loads dotenv only under the VITEST gate; pause, resume and preflight reach it through their first import',
+        '(e) the env loader is the one dotenv site and loads dotenv only under the VITEST gate; pause, resume and preflight reach it through the first call of their runCli',
         { timeout: TEST_TIMEOUT_MS },
         () => {
             const mods = loadRepoModules(['src', 'scripts']);
             const loader = moduleExporting(mods, 'loadEnvOnce');
-            const callsLoaderAtTopLevel = (m: RepoModule): boolean =>
-                m.imports.includes(loader.file) &&
-                m.sf.statements.some(
-                    (st) =>
-                        ts.isExpressionStatement(st) &&
-                        ts.isCallExpression(st.expression) &&
-                        ts.isIdentifier(st.expression.expression) &&
-                        st.expression.expression.text === 'loadEnvOnce',
-                );
+            expect(moduleExporting(mods, 'initConfig').file).toBe(loader.file);
             for (const script of ['scripts/pause.ts', 'scripts/resume.ts', 'scripts/preflight.ts']) {
                 const m = mods.get(script);
                 expect(m, `${script} exists`).toBeDefined();
@@ -219,14 +215,24 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
                     m!.specifiers.filter((sp) => sp === 'dotenv' || sp.startsWith('dotenv/')),
                     `${script} names no dotenv`,
                 ).toEqual([]);
-                const first = m!.sf.statements[0];
-                const firstIsSideEffectImport = first !== undefined && ts.isImportDeclaration(first) && first.importClause === undefined;
-                expect(firstIsSideEffectImport, `${script}: the first statement is a side-effect import`).toBe(true);
-                const target = resolveSpecifier(script, ((first as ts.ImportDeclaration).moduleSpecifier as ts.StringLiteral).text);
-                const entry = target === null ? undefined : mods.get(target);
-                expect(entry !== undefined && callsLoaderAtTopLevel(entry), `${script}: the first import is an env entry module (${String(target)})`).toBe(
-                    true,
+                const initImport = m!.sf.statements.find(
+                    (st): st is ts.ImportDeclaration =>
+                        ts.isImportDeclaration(st) &&
+                        resolveSpecifier(script, (st.moduleSpecifier as ts.StringLiteral).text) === loader.file &&
+                        st.importClause?.namedBindings !== undefined &&
+                        ts.isNamedImports(st.importClause.namedBindings) &&
+                        st.importClause.namedBindings.elements.some((e) => e.name.text === 'initConfig' && e.propertyName === undefined),
                 );
+                expect(initImport, `${script}: imports initConfig from the loader module`).toBeDefined();
+                const runCli = m!.sf.statements.find((st): st is ts.FunctionDeclaration => ts.isFunctionDeclaration(st) && st.name?.text === 'runCli');
+                const first = runCli?.body?.statements[0];
+                const firstCallsInit =
+                    first !== undefined &&
+                    ts.isExpressionStatement(first) &&
+                    ts.isCallExpression(first.expression) &&
+                    ts.isIdentifier(first.expression.expression) &&
+                    first.expression.expression.text === 'initConfig';
+                expect(firstCallsInit, `${script}: the first statement of runCli() calls initConfig`).toBe(true);
             }
             const ledgerRunId = newCaseId('site');
             const result = spawnRailedChild(process.execPath, ['test/rails/probes/dotenvProbe.ts', 'loader'], {

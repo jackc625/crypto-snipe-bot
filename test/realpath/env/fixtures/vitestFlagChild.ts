@@ -9,8 +9,9 @@
 //
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5, Pitfall 4): the config module no longer loads .env; each
 // entry point loads it first through the shared loader. So the child does what an entry point does:
-// it imports the plain loader module (src/env/load.ts, the same VITEST gate the config module had),
-// then the config module. The recorded {dotenvLoaded} is unchanged.
+// it calls the config init (plan 27-19: src/config/loadEnv.ts initConfig with no hold-back, the same
+// VITEST gate the config module had), then loads the config module. The recorded {dotenvLoaded} is
+// unchanged.
 //
 // Usage: node vitestFlagChild.ts <unset | empty | 0 | abc | valid>
 // Prints two last lines:
@@ -50,7 +51,7 @@ if (process.env[FAKE_ENV_KEY] !== undefined) {
 }
 void (async (): Promise<void> => {
     const before = new Set(Object.keys(process.env));
-    await import('../../../../src/config/load.ts');
+    (await import('../../../../src/config/loadEnv.ts')).initConfig();
     const added = Object.keys(process.env)
         .filter((k) => !before.has(k))
         .sort();

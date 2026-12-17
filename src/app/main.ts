@@ -29,22 +29,21 @@
 // included, has the database open.
 
 // Phase 26 plan 26-03 (R13, AC-28): the Node floor runs first, so a Node below 26.15.0 is refused before
-// anything else loads; the env loader runs second.
+// anything else loads; the config init runs second.
 import './nodeFloor.ts';
-import '../config/loadLegacyLogOrder.ts';
-// Phase 25 plan 25-15 (CLEAN-04, SPEC R5; D-03): the import above loads .env into process.env once,
-// through the shared loader (src/env/loadEnv.ts), before anything else here runs; the start decision
-// below reads process.env. It is the variant that holds LOG_LEVEL back: before this loader the bot's
-// logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env was ignored, and it
-// stays ignored until Phase 29 (OD-10). Every other key reaches the bot's modules with the same value
-// as before (a shell value always wins over the file). Besides the Node floor and the process
-// lock, the loader is the only repo module this file loads before the lock; it opens no database,
-// logger or network.
+// Phase 25 plan 25-15 (CLEAN-04, SPEC R5; D-03) and Phase 27 plan 27-19 (AC-22, AC-30; D-08): the config
+// init (src/config/loadEnv.ts initConfig), the first statement of the program block below, loads .env into
+// process.env once, before the command line is read; the start decision reads process.env. It holds
+// LOG_LEVEL back: before the loader the bot's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL
+// set only in .env was ignored, and it stays ignored until Phase 29 (OD-10). Every other key reaches the
+// bot's modules with the same value as before (a shell value always wins over the file). Besides the Node
+// floor and the process lock, the config module (with its named init errors) is the only repo module this
+// file loads before the lock; none of them opens a database, logger or network.
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { parseArgs } from 'node:util';
 import { computeAddress, getAddress, parseEther } from 'ethers';
-import { loadedEnv } from '../config/loadEnv.ts';
+import { initConfig, loadedEnv } from '../config/loadEnv.ts';
 import {
     acquireProcessLock,
     defaultLockDir,
@@ -304,7 +303,10 @@ function refusalText(err: unknown): string {
 
 if (import.meta.main) {
     try {
-        // The .env values are already in process.env (the env loader import), under whatever the shell set.
+        // Plan 27-19 (D-08, AC-30): the config init first, before the command line is read: .env into
+        // process.env once, under whatever the shell set, with LOG_LEVEL held back (D-03). A refusal is
+        // written to stderr by the catch below (the logger is not initialized before the lock).
+        initConfig({ holdBack: ['LOG_LEVEL'] });
         const env = loadedEnv();
         // Plan 24-13 (D-24): the command line is checked before the lock is taken (a refused command
         // starts nothing); the deliberate-buy instruction goes to the bot after the lock.

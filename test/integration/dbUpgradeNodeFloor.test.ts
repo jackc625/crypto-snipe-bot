@@ -12,9 +12,10 @@
 //     DB_UPGRADE_NO_BACKUP_ROOT, never DB_UPGRADE_BAD_RUNTIME, and it loaded the floor helper.
 //   refuses: the same run, with the child reporting Node 24.21.0 through process.versions.node (the
 //     value the floor helper reads; fixtures/dbUpgradeOldNodeChild.ts), prints db-upgrade's refusal
-//     line with DB_UPGRADE_BAD_RUNTIME and exits 1, and by then only the env loader and the two floor
-//     modules have run: the floor call is the first work after the env loader, before any other import
-//     runs. (Plan 26-10: the script is an ES module, so Node reads its whole import graph first; the
+//     line with DB_UPGRADE_BAD_RUNTIME and exits 1, and by then only the two floor modules and the inert
+//     config module (with its named init errors) have run: the floor call is the first work, before any
+//     other import runs and before runCli's config init (plan 27-19, D-08: the env loader module is gone;
+//     .env loads in runCli, after the floor, as in app/main.ts). (Plan 26-10: the script is an ES module, so Node reads its whole import graph first; the
 //     child's EVALUATED line says what ran.) (Plan 25-26: this replaced a read of the script's syntax tree, which the
 //     AC-37 source-text gate, test/unit/sourceTextGate.test.ts, refuses.)
 
@@ -70,7 +71,7 @@ describe('db-upgrade Node floor (AC-41)', () => {
         expect(loaded).toContain('scripts/lib/nodeFloor.ts');
     });
 
-    it('refuses an older Node with DB_UPGRADE_BAD_RUNTIME, and the floor call is the first work after the env loader', { timeout: CASE_TIMEOUT_MS }, () => {
+    it('refuses an older Node with DB_UPGRADE_BAD_RUNTIME, and the floor call is the first work, before the config init', { timeout: CASE_TIMEOUT_MS }, () => {
         expect(nodeFloorRefusal('db-upgrade', { code: 'DB_UPGRADE_BAD_RUNTIME' }, '22.16.0')).toContain('DB_UPGRADE_BAD_RUNTIME');
 
         const repo = path.join(tempDir('csb-dbfloor-old-'), 'repo');
@@ -95,15 +96,15 @@ describe('db-upgrade Node floor (AC-41)', () => {
         const loaded = JSON.parse(line!.slice('LOADED '.length)) as string[];
         expect(loaded).toContain('scripts/db-upgrade.ts');
         expect(loaded).toContain('scripts/lib/nodeFloor.ts');
-        expect(loaded).toContain('src/config/loadLegacyLogOrder.ts');
-        // Nothing but its env loader (the three modules move(27-06) took from src/env/ to src/config/) and the
-        // two floor modules ran before the refusal, not even the script's own body.
+        expect(loaded).toContain('src/config/loadEnv.ts');
+        // Nothing but the two floor modules and the config module the script imports for its init (plan 27-19;
+        // importing it loads nothing) ran before the refusal, not even the script's own body.
         const evaluatedLine = r.stdout.split(/\r?\n/).find((l) => l.startsWith('EVALUATED '));
         expect(evaluatedLine, `the child printed the modules that ran:\n${out}`).toBeDefined();
         const evaluated = JSON.parse(evaluatedLine!.slice('EVALUATED '.length)) as string[];
         const floor = ['scripts/lib/nodeFloor.ts', 'scripts/lib/requireNodeFloor.ts'];
-        expect(evaluated).toEqual(expect.arrayContaining([...floor, 'src/config/loadLegacyLogOrder.ts']));
-        const envLoader = ['src/config/load.ts', 'src/config/loadEnv.ts', 'src/config/loadLegacyLogOrder.ts'];
+        expect(evaluated).toEqual(expect.arrayContaining(floor));
+        const envLoader = ['src/config/loadEnv.ts', 'src/config/initErrors.ts'];
         const others = evaluated.filter((m) => !floor.includes(m) && !envLoader.includes(m));
         expect(others, `modules that ran before the refusal:\n${out}`).toEqual([]);
     });

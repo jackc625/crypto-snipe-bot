@@ -7,9 +7,11 @@
 // both values (a per-call read is never frozen at its first value), and a blank value reads as the
 // default (D-19). In a railed child (fixtures/readTimingChild.ts) started with VITEST unset and a NEW
 // temp directory as its cwd, holding a fake .env: the child loads .env the way an entry point does
-// (the plain loader as its first import), then reads through the readers. The shell's value beats
-// the .env value; a key the shell leaves unset takes the .env value; a key the shell sets blank is
-// not filled from .env and reads as the default; a second load does nothing (.env loads once). The
+// (plan 27-19, D-08: the config init as its first call), then reads through the readers. The shell's
+// value beats the .env value; a key the shell leaves unset takes the .env value; a key the shell sets
+// blank is not filled from .env and reads as the default; a second config init throws
+// AlreadyInitializedError and a second load does nothing (.env loads once, AC-24); with LOG_LEVEL held
+// back (D-03) the .env LOG_LEVEL stays out of process.env, and without it the .env value is read. The
 // real .env is never involved: the loader reads <cwd>/.env, and the rails block the repo's .env.
 
 import { afterEach, describe, expect, it } from 'vitest';
@@ -21,8 +23,8 @@ import { REPO_ROOT } from '../../helpers/sourceGraph.ts';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
 const CHILD = path.join(REPO_ROOT, 'test', 'unit', 'config', 'fixtures', 'readTimingChild.ts');
-/** The fake .env the child's temp cwd holds (fixtures/readTimingChild.ts reads these three keys). */
-const FAKE_ENV_TEXT = 'DASHBOARD_HOST=from-file\nDASHBOARD_PORT=9191\nSNIPE_COOLDOWN_MS=1234\n';
+/** The fake .env the child's temp cwd holds (fixtures/readTimingChild.ts reads these four keys). */
+const FAKE_ENV_TEXT = 'DASHBOARD_HOST=from-file\nDASHBOARD_PORT=9191\nSNIPE_COOLDOWN_MS=1234\nLOG_LEVEL=debug\n';
 const CHILD_TIMEOUT_MS = 110_000;
 
 const TOUCHED = ['DASHBOARD_HOST', 'DASHBOARD_PORT', 'VITEST'] as const;
@@ -83,11 +85,12 @@ describe('the config readers read process.env on every call (AC-30)', () => {
 });
 
 describe('precedence shell, then .env, then default, and .env loads once (AC-30)', () => {
-    it('in a railed child that loads a fake .env first: the shell wins, .env fills an unset key, a blank shell value reads as the default', () => {
+    /** One child run in a NEW temp cwd holding the fake .env; its last stdout line, parsed. */
+    function runChild(mode: 'plain' | 'hold-back'): unknown {
         const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-read-timing-'));
         try {
             fs.writeFileSync(path.join(tmp, '.env'), FAKE_ENV_TEXT);
-            const r = spawnRailedChild(process.execPath, [CHILD], {
+            const r = spawnRailedChild(process.execPath, [CHILD, mode], {
                 cwd: tmp,
                 withVitestEnv: false,
                 envOverrides: { DASHBOARD_HOST: 'from-shell' },
@@ -95,16 +98,35 @@ describe('precedence shell, then .env, then default, and .env loads once (AC-30)
             });
             expect(r.status, `child status ${String(r.status)}\nstderr:\n${r.stderr.slice(-2000)}`).toBe(0);
             const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim() !== '');
-            expect(JSON.parse(lines[lines.length - 1])).toEqual({
-                shellBeatsFile: 'from-shell',
-                fileFillsUnset: 9191,
-                blankShellIsDefault: ENV_NUMBER_SPECS.SNIPE_COOLDOWN_MS.default,
-                blankShellText: '',
-                secondLoadAddsNothing: null,
-                vitestFlag: [false, true],
-            });
+            return JSON.parse(lines[lines.length - 1]);
         } finally {
             fs.rmSync(tmp, { recursive: true, force: true });
         }
+    }
+
+    it('in a railed child whose config init loads a fake .env first: the shell wins, .env fills an unset key, a blank shell value reads as the default, and a second init refuses by name', () => {
+        expect(runChild('plain')).toEqual({
+            shellBeatsFile: 'from-shell',
+            fileFillsUnset: 9191,
+            blankShellIsDefault: ENV_NUMBER_SPECS.SNIPE_COOLDOWN_MS.default,
+            blankShellText: '',
+            logLevel: 'debug',
+            secondInit: 'AlreadyInitializedError',
+            secondLoadAddsNothing: null,
+            vitestFlag: [false, true],
+        });
+    }, 120_000);
+
+    it("with holdBack ['LOG_LEVEL'] (D-03) the .env LOG_LEVEL stays out of process.env and every other key loads as without it", () => {
+        expect(runChild('hold-back')).toEqual({
+            shellBeatsFile: 'from-shell',
+            fileFillsUnset: 9191,
+            blankShellIsDefault: ENV_NUMBER_SPECS.SNIPE_COOLDOWN_MS.default,
+            blankShellText: '',
+            logLevel: null,
+            secondInit: 'AlreadyInitializedError',
+            secondLoadAddsNothing: null,
+            vitestFlag: [false, true],
+        });
     }, 120_000);
 });
