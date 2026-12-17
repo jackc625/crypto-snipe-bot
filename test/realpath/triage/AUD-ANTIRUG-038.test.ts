@@ -49,6 +49,15 @@ const TRIGGERS = 100;
 const BLOCK_MS = 12_000;
 /** MEV_CONFIRM_WINDOW_MS for this case (45 s in test/.env.test): a slow private attempt. */
 const CONFIRM_WINDOW_MS = 320_000;
+/**
+ * WATCHDOG_BUDGET_MS for this case: the smallest floor the boot accepts with that window, the window plus
+ * RPC_TIMEOUT_MS (15 s in test/.env.test; the CR-17 cross-key rule, src/config/schema/rules.ts
+ * watchdogBudgetProblem). Plan 27-22 (OD-63): since 27-17 the harness's settings validation (loadGraph, as
+ * the boot entry) refuses the test env's 60 s floor under a 320 s window, as the boot always did. The
+ * floor changes nothing here: each exit gives up at the larger of it and its own ladder bound
+ * (src/exit/fullSell.ts exitGiveUpMs), which already holds a 320 s window plus more.
+ */
+const WATCHDOG_BUDGET_MS = CONFIRM_WINDOW_MS + 15_000;
 const ATTEMPT_MAX_MS = 20 * 60_000;
 const AFTER_FAILURE_MS = 5 * 60_000;
 
@@ -89,7 +98,7 @@ describe('AUD-ANTIRUG-038: an anti-rug attempt that outlasts the retry window an
             const sc = (await createScenario({
                 chain: 'eth',
                 dexType: 'v2',
-                overrides: { ...liveOverrides(TRIGGERS), MEV_CONFIRM_WINDOW_MS: String(CONFIRM_WINDOW_MS) },
+                overrides: { ...liveOverrides(TRIGGERS), MEV_CONFIRM_WINDOW_MS: String(CONFIRM_WINDOW_MS), WATCHDOG_BUDGET_MS: String(WATCHDOG_BUDGET_MS) },
             })) as Scenario<'v2'>;
             const { node } = sc;
             liveGates(sc, TRIGGERS);
