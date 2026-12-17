@@ -18,7 +18,7 @@ export default defineConfig({
                     testTimeout: 5000,
                     environment: 'node',
                     mockReset: true,
-                    setupFiles: ['test/rails/setup.cjs'],
+                    setupFiles: ['test/rails/setup.cjs', 'test/rails/initSetup.ts'],
                     globalSetup: ['test/rails/ledgerRun.ts'],
                     env: { CSB_RAIL_PROJECT: 'unit' },
                 },
@@ -31,7 +31,7 @@ export default defineConfig({
                     testTimeout: 15000,
                     environment: 'node',
                     mockReset: true,
-                    setupFiles: ['test/rails/setup.cjs'],
+                    setupFiles: ['test/rails/setup.cjs', 'test/rails/initSetup.ts'],
                     globalSetup: ['test/rails/ledgerRun.ts'],
                     env: { CSB_RAIL_PROJECT: 'integration' },
                 },
@@ -61,7 +61,7 @@ export default defineConfig({
                     include: ['test/fork/**/*.test.ts'],
                     testTimeout: 120000,
                     environment: 'node',
-                    setupFiles: ['test/rails/setup-fork.cjs'],
+                    setupFiles: ['test/rails/setup-fork.cjs', 'test/rails/initSetup.ts'],
                     // Plan 24-04 Task 9 (review L106@0b6e6a0): the rail-ledger run record first, so its
                     // setup has created this run's project record before Hardhat starts and its
                     // teardown writes the run summary that verify-prod-untouched --require-ledger

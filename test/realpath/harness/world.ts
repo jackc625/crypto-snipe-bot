@@ -58,6 +58,7 @@ import {
 } from './chain.ts';
 import { createTimeline, installDbCapture, type Timeline } from './capture.ts';
 import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Fixed clock (D-05)
@@ -368,6 +369,10 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     vi.resetModules();
     process.env.DB_PATH = file ?? ':memory:';
     const dbModule = await import('../../../src/infra/db/index.ts');
+    // Plan 27-18 (D-14, RESEARCH Pitfalls 2 and 13): the fresh registry's explicit-init modules are initialized here,
+    // where the database module opened at import before, so every later import, the file check and the capture
+    // see an open connection. DB_PATH is the one set above; the real-path project lists no shared init setup.
+    await initForTest();
     if (file !== null && comparable(realPathOf(dbModule.getDbFilePath())) !== comparable(realPathOf(file))) {
         dbModule.closeDb();
         throw new Error(`loadGraph: the graph opened ${dbModule.getDbFilePath()}, not the requested ${file}`);
