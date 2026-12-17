@@ -171,6 +171,7 @@ import { startApiServer } from './api/server.ts';
 import { startTelegramListener, type TelegramListenerHandle } from './detection/telegramListener.ts';
 import { log } from './infra/botLog.ts';
 import { errText, alertErrorText, escalate, contain } from './infra/escalate.ts';
+import { setShutdownMachine, isShuttingDown, beginControlledShutdown } from './infra/shutdownState.ts';
 
 export { makeExitWatchdog } from './utils/exitWatchdog.ts';
 export type { ExitWatchdogOptions } from './utils/exitWatchdog.ts';
@@ -6663,18 +6664,6 @@ interface BootShutdown {
 let bootShutdown: BootShutdown | null = null;
 
 /**
- * The current boot's shutdown state machine: the same object as bootShutdown.machine, set at the same
- * moment by createBootShutdown. isShuttingDown and beginControlledShutdown read it here, so the buy
- * code's "is the process shutting down" check needs only the machine, not the boot's resources
- * (27-PLACEMENT.md section 3, R2).
- */
-let shutdownMachine: TwoStageShutdown | null = null;
-
-function setShutdownMachine(machine: TwoStageShutdown): void {
-    shutdownMachine = machine;
-}
-
-/**
  * Work the cleanup waits for before the database closes (registerShutdownDrain). A drain returns the
  * promise of its work, or null when it has nothing in flight (the cleanup then does not wait for it).
  * Its optional onDeadline runs once if the drains are still running at their deadline.
@@ -6705,20 +6694,6 @@ export function registerShutdownDrain(name: string, fn: () => Promise<unknown> |
 
 /** The share of the grace window the cleanup waits for drains, leaving the rest to close and exit. */
 const SHUTDOWN_DRAIN_SHARE = 0.75;
-
-/** True once this boot's shutdown began, by a signal or by beginControlledShutdown (one state). */
-export function isShuttingDown(): boolean {
-    return shutdownMachine?.isShuttingDown() ?? false;
-}
-
-/**
- * Start the controlled shutdown: the signal path's cleanup stages, run once. Returns false (and
- * runs nothing) when a shutdown already began, or when no boot created the shutdown object.
- */
-export function beginControlledShutdown(reason: string, pending: Promise<unknown>[] = []): boolean {
-    if (!shutdownMachine) return false;
-    return shutdownMachine.beginControlledShutdown(reason, pending);
-}
 
 /**
  * SIGINT_GRACE_MS (21.2-02 env knob), read when the boot creates its shutdown object: the two-stage
