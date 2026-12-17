@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-11-PLAN.md
-last_updated: "2026-12-17T03:45:02.284Z"
+stopped_at: Completed 27-12-PLAN.md
+last_updated: "2026-12-17T04:46:08.664Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: c11d90f1153cb4f852cbac0d4f9be4d0fd099ab2
+state_head: 4bdd396cac29cab52f7f0c9745ce6ccfdd4ffd54
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 146
+  completed_plans: 147
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 12 of 35
+Plan: 13 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -278,11 +278,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P09 | 58 min | 2 tasks | 8 files |
 | Phase 27 P10 | 34min | 3 tasks | 79 files |
 | Phase 27 P11 | 34min | 3 tasks | 63 files |
+| Phase 27 P12 | 54min | 3 tasks | 61 files |
 
 ## Session
 
-**Last session:** 2026-12-17T03:45:00.946Z
-**Stopped at:** Completed 27-11-PLAN.md
+**Last session:** 2026-12-17T04:46:07.256Z
+**Stopped at:** Completed 27-12-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -409,6 +410,10 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-11: no src/anti-rug/index.ts (D-33); src/anti-rug/detector.ts stays the registration home and detector surface (registration, 3 kept functions, bindAntiRugArm last, named re-exports of the 11 other old exports); 14 fragments, all under 400 code lines
 - [Phase 27]: 27-11: a fragment one folder deeper (signals/, checks/) gets its import declarations and lazy import() literals re-relativized to the same target; the judge normalizes references to their resolved target, so the statement hash holds (checks/antiRugGate, checks/staleData keep the db import lazy)
 - [Phase 27]: 27-11: preflight moved to src/ops/preflight/index.ts and split into common, checks/{rpc,mev,checker,antiRugGate,crossEnv,staleData} and runner; index.ts is a pure barrel (risk members included); alphaDrop and telegramListener moved to detection/, newTokenAlert to execution/ (F4)
+- [Phase 27]: 27-12: tests read bot.ts's members through test/helpers/botModules.ts loadBotModules() (D-29); every bot.ts split only extends its composition list; its type is a one-member intersection kept by // prettier-ignore
+- [Phase 27]: 27-12: a split that drops bot.ts's last use of an import with import-time effects keeps it as a bare import at the same position (config/legacy.ts stays before the db connection); 27-13 must keep that order when bot.ts dissolves
+- [Phase 27]: 27-12: enforceEntryExitAffordability is in src/execution/affordabilityGate.ts (F5, D-30); it and deliberateBuyBody import checkEntryExitAffordability from src/risk/affordability.ts
+- [Phase 27]: 27-12: exports read only by tests through the bot view carry a JSDoc @public tag for knip (knip does not resolve the view's variable import())
 
 ### Blockers
 None
