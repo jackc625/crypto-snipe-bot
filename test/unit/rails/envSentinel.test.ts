@@ -244,7 +244,8 @@ function parserTableKeys(files: string[], group: string[] = []): { file: string;
     // The one member declaring the table; none falls back to the ENV_NUMBER_SPECS module, whose read then names the missing table.
     const declaring = (name: string): ts.SourceFile => {
         const found = sources.filter((x) => declaresConst(x, name));
-        if (found.length > 1) throw new Error(`scrub coverage: ${found.length} parser modules declare ${name}: ${JSON.stringify(found.map((x) => x.fileName))}`);
+        if (found.length > 1)
+            throw new Error(`scrub coverage: ${found.length} parser modules declare ${name}: ${JSON.stringify(found.map((x) => x.fileName))}`);
         return found[0] ?? own;
     };
     const prefixesInit = constInitializer(declaring('CHAIN_PREFIXES'), 'CHAIN_PREFIXES');
