@@ -223,3 +223,260 @@ describe('AC-40: every timer in src/ goes through the disposables registry (D-12
         expect(USES.filter((u) => u.rule === 'timers-module').map(show)).toEqual([]);
     });
 });
+
+// ---- AC-36 (plan 27-21; card OD-80, D-26; D-12, D-18; RESEARCH Pitfall 16) ----
+//
+// No repeating async loop in src/ can overlap itself. A repeating registration is a call of the registry's
+// `every` (resolved by symbol to the registry module found above) or of setInterval. Its callback fails, naming
+// file:line, when it is
+//   - an async function (or one whose return type is a Promise), or
+//   - a sync function that starts a Promise-returning call (`() => void f()`, `() => { f().catch(...) }`), or
+//   - a named function reference (a declared function, a method, a const holding a function) of either kind, or
+//   - a factory call (`pollTick(...)`), read as the functions it returns,
+// unless the function that runs the async work starts with an in-flight guard, the D-33 shape: its first
+// statement returns early on a condition naming a flag, the flag is then set to true, and a later try's finally
+// sets it to false (the flag a local or `this` field). A sync callback that starts a Promise passes when the
+// started function has the guard. Promise-returning is read from the type checker (a ts.createProgram over the
+// src/ files with the repo tsconfig), so indirect callbacks are seen (Pitfall 16). A callback whose function is
+// not found in src/ and whose type returns a Promise fails.
+//
+// Non-empty guard: at least MIN_LOOPS registrations are found, and the four callback forms above (inline async,
+// sync starting a Promise, named reference, factory call) each occur, so a broken walk cannot pass.
+
+const MIN_LOOPS = 12;
+type CallbackForm = 'inline' | 'named' | 'factory' | 'opaque';
+type FnLike = ts.FunctionLikeDeclaration;
+
+interface LoopVerdict {
+    at: string;
+    form: CallbackForm;
+    ok: boolean;
+    how: string;
+    /** True when a sync callback starts a Promise (the form `() => void f()`). */
+    startsPromise: boolean;
+}
+
+function srcProgram(): ts.Program {
+    const cfgPath = path.join(REPO_ROOT, 'tsconfig.json');
+    const raw = ts.readConfigFile(cfgPath, ts.sys.readFile);
+    if (raw.error) throw new Error(ts.flattenDiagnosticMessageText(raw.error.messageText, '\n'));
+    const parsed = ts.parseJsonConfigFileContent(raw.config, ts.sys, REPO_ROOT);
+    const rootNames = SRC_FILES.map((f) => path.join(REPO_ROOT, f).replace(/\\/g, '/'));
+    return ts.createProgram({ rootNames, options: { ...parsed.options, noEmit: true } });
+}
+
+const relOf = (sf: ts.SourceFile): string => path.relative(REPO_ROOT, sf.fileName).replace(/\\/g, '/');
+const isFnLike = (n: ts.Node): n is FnLike => ts.isArrowFunction(n) || ts.isFunctionExpression(n) || ts.isFunctionDeclaration(n) || ts.isMethodDeclaration(n);
+
+function isThenable(t: ts.Type, checker: ts.TypeChecker): boolean {
+    if (t.isUnion()) return t.types.some((x) => isThenable(x, checker));
+    if ((t.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0) return false;
+    return checker.getPropertyOfType(t, 'then') !== undefined;
+}
+
+function returnsPromise(fn: FnLike, checker: ts.TypeChecker): boolean {
+    if ((ts.getCombinedModifierFlags(fn) & ts.ModifierFlags.Async) !== 0) return true;
+    const sig = checker.getSignatureFromDeclaration(fn);
+    return sig !== undefined && isThenable(checker.getReturnTypeOfSignature(sig), checker);
+}
+
+function declOf(e: ts.Expression, checker: ts.TypeChecker): ts.Declaration | undefined {
+    const at = ts.isPropertyAccessExpression(e) ? e.name : e;
+    let sym = checker.getSymbolAtLocation(at);
+    if (sym && (sym.flags & ts.SymbolFlags.Alias) !== 0) sym = checker.getAliasedSymbol(sym);
+    return sym?.valueDeclaration ?? sym?.declarations?.[0];
+}
+
+/** The function a declaration holds: itself, or a const initialized to a function expression. */
+function fnOfDecl(d: ts.Declaration): FnLike | undefined {
+    if (isFnLike(d)) return d;
+    if (ts.isVariableDeclaration(d) && d.initializer) {
+        const init = unwrap(d.initializer);
+        if (isFnLike(init)) return init;
+    }
+    return undefined;
+}
+
+/** Visit `n`'s subtree without entering nested functions. */
+function visitOwn(n: ts.Node, fn: (x: ts.Node) => void): void {
+    const go = (x: ts.Node): void => {
+        fn(x);
+        if (!isFnLike(x)) ts.forEachChild(x, go);
+    };
+    ts.forEachChild(n, go);
+}
+
+/** The function expressions a factory returns (its own return statements). */
+function returnedFns(f: FnLike): FnLike[] {
+    const out: FnLike[] = [];
+    if (!f.body) return out;
+    if (!ts.isBlock(f.body)) {
+        const e = unwrap(f.body);
+        return isFnLike(e) ? [e] : out;
+    }
+    visitOwn(f.body, (x) => {
+        if (ts.isReturnStatement(x) && x.expression && isFnLike(unwrap(x.expression))) out.push(unwrap(x.expression) as FnLike);
+    });
+    return out;
+}
+
+const flagKey = (e: ts.Expression): string | null => {
+    const x = unwrap(e);
+    if (ts.isIdentifier(x)) return x.text;
+    if (ts.isPropertyAccessExpression(x) && x.expression.kind === ts.SyntaxKind.ThisKeyword) return `this.${x.name.text}`;
+    return null;
+};
+
+function assignsFlag(s: ts.Statement, key: string | null, value: boolean): string | null {
+    if (!ts.isExpressionStatement(s) || !ts.isBinaryExpression(s.expression) || s.expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return null;
+    const k = flagKey(s.expression.left);
+    const want = value ? ts.SyntaxKind.TrueKeyword : ts.SyntaxKind.FalseKeyword;
+    if (k === null || s.expression.right.kind !== want || (key !== null && k !== key)) return null;
+    return k;
+}
+
+const endsInReturn = (s: ts.Statement): boolean =>
+    ts.isReturnStatement(s) || (ts.isBlock(s) && s.statements.length > 0 && ts.isReturnStatement(s.statements.at(-1)!));
+
+/** The in-flight flag of a function body in the D-33 shape (see the header), or null. */
+function guardFlag(fn: FnLike): string | null {
+    if (!fn.body || !ts.isBlock(fn.body)) return null;
+    const [first, ...rest] = fn.body.statements;
+    if (!first || !ts.isIfStatement(first) || first.elseStatement || !endsInReturn(first.thenStatement)) return null;
+    const named = new Set<string>();
+    const collect = (x: ts.Node): void => {
+        if (ts.isIdentifier(x) || ts.isPropertyAccessExpression(x)) {
+            const k = flagKey(x);
+            if (k !== null) named.add(k);
+        }
+        ts.forEachChild(x, collect);
+    };
+    collect(first.expression);
+    for (let i = 0; i < rest.length; i++) {
+        const key = assignsFlag(rest[i], null, true);
+        if (key === null || !named.has(key)) continue;
+        const cleared = rest
+            .slice(i + 1)
+            .some((s) => ts.isTryStatement(s) && s.finallyBlock !== undefined && s.finallyBlock.statements.some((f) => assignsFlag(f, key, false) !== null));
+        if (cleared) return key;
+    }
+    return null;
+}
+
+/** One function the callback runs: async ones need the guard; sync ones may start only guarded Promises. */
+function fnVerdict(fn: FnLike, checker: ts.TypeChecker): { ok: boolean; how: string; startsPromise: boolean } {
+    const where = `${relOf(fn.getSourceFile())}:${String(fn.getSourceFile().getLineAndCharacterOfPosition(fn.getStart()).line + 1)}`;
+    if (returnsPromise(fn, checker)) {
+        const flag = guardFlag(fn);
+        return flag
+            ? { ok: true, how: `async, guarded by ${flag}`, startsPromise: false }
+            : { ok: false, how: `an async function (${where}) with no in-flight guard`, startsPromise: false };
+    }
+    const started: string[] = [];
+    const problems: string[] = [];
+    if (fn.body)
+        visitOwn(fn, (x) => {
+            if (!ts.isCallExpression(x) || !isThenable(checker.getTypeAtLocation(x), checker)) return;
+            const callee = unwrap(x.expression);
+            // p.then / p.catch / p.finally: the Promise is started by the call it chains on, visited itself.
+            if (ts.isPropertyAccessExpression(callee) && ['then', 'catch', 'finally'].includes(callee.name.text)) return;
+            const d = declOf(callee, checker);
+            const target = d ? fnOfDecl(d) : undefined;
+            const text = x.getText().slice(0, 60);
+            if (!target) problems.push(`starts ${text}, a Promise whose function is not found in src/`);
+            else {
+                const flag = guardFlag(target);
+                if (flag) started.push(`${text} (guarded by ${flag})`);
+                else problems.push(`starts ${text}, whose function has no in-flight guard`);
+            }
+        });
+    if (problems.length > 0) return { ok: false, how: `a sync function (${where}) that ${problems.join('; ')}`, startsPromise: true };
+    return { ok: true, how: started.length > 0 ? `sync, starts ${started.join(', ')}` : 'sync, starts no Promise', startsPromise: started.length > 0 };
+}
+
+function loopVerdicts(): LoopVerdict[] {
+    const program = srcProgram();
+    const checker = program.getTypeChecker();
+    const registry = REGISTRY_FILES[0];
+    const out: LoopVerdict[] = [];
+    for (const file of SRC_FILES) {
+        const sf = program.getSourceFile(path.join(REPO_ROOT, file).replace(/\\/g, '/'));
+        if (!sf) throw new Error(`the program has no ${file}`);
+        const visit = (n: ts.Node): void => {
+            if (ts.isCallExpression(n)) {
+                const callee = unwrap(n.expression);
+                const d = declOf(callee, checker);
+                const isEvery = d !== undefined && ts.isFunctionDeclaration(d) && d.name?.text === 'every' && relOf(d.getSourceFile()) === registry;
+                const isSetInterval =
+                    (ts.isIdentifier(callee) && callee.text === 'setInterval') || (ts.isPropertyAccessExpression(callee) && callee.name.text === 'setInterval');
+                const cb = isEvery ? n.arguments[2] : isSetInterval ? n.arguments[0] : undefined;
+                if (cb) {
+                    const label = isEvery && n.arguments[0] && ts.isStringLiteralLike(n.arguments[0]) ? n.arguments[0].text : 'setInterval';
+                    const at = `${file}:${String(sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1)} ${label}`;
+                    out.push({ at, ...callbackVerdict(cb, checker) });
+                }
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(sf);
+    }
+    return out;
+}
+
+function callbackVerdict(cb: ts.Expression, checker: ts.TypeChecker): Omit<LoopVerdict, 'at'> {
+    const x = unwrap(cb);
+    let form: CallbackForm;
+    let fns: FnLike[] = [];
+    if (isFnLike(x)) {
+        form = 'inline';
+        fns = [x];
+    } else if (ts.isCallExpression(x)) {
+        form = 'factory';
+        const d = declOf(unwrap(x.expression), checker);
+        const f = d ? fnOfDecl(d) : undefined;
+        fns = f ? returnedFns(f) : [];
+        if (fns.length === 0)
+            return { form, ok: false, how: `a factory call (${x.getText().slice(0, 40)}) whose returned function is not found in src/`, startsPromise: false };
+    } else {
+        form = 'named';
+        const d = ts.isIdentifier(x) || ts.isPropertyAccessExpression(x) ? declOf(x, checker) : undefined;
+        const f = d ? fnOfDecl(d) : undefined;
+        if (f) fns = [f];
+        else {
+            // A parameter or another value: only its type tells whether it returns a Promise.
+            const returnsThenable = checker
+                .getTypeAtLocation(x)
+                .getCallSignatures()
+                .some((s) => isThenable(checker.getReturnTypeOfSignature(s), checker));
+            return returnsThenable
+                ? { form: 'opaque', ok: false, how: 'a callback returning a Promise whose function is not found in src/', startsPromise: false }
+                : { form: 'opaque', ok: true, how: 'sync (its type returns no Promise)', startsPromise: false };
+        }
+    }
+    const verdicts = fns.map((f) => fnVerdict(f, checker));
+    const bad = verdicts.filter((v) => !v.ok);
+    return {
+        form,
+        ok: bad.length === 0,
+        how: (bad.length > 0 ? bad : verdicts).map((v) => v.how).join(' | '),
+        startsPromise: verdicts.some((v) => v.startsPromise),
+    };
+}
+
+describe('AC-36: no repeating async loop in src/ can overlap itself (OD-80, D-26, D-18; Pitfall 16)', () => {
+    const verdicts = loopVerdicts();
+
+    it(`finds at least ${String(MIN_LOOPS)} repeating registrations and each callback form (inline, named, factory, sync starting a Promise) (non-empty guard)`, () => {
+        expect(verdicts.length).toBeGreaterThanOrEqual(MIN_LOOPS);
+        const forms = new Set(verdicts.map((v) => v.form));
+        for (const f of ['inline', 'named', 'factory'] as const) expect([...forms], `a ${f} callback`).toContain(f);
+        expect(
+            verdicts.some((v) => v.startsPromise),
+            'a sync callback that starts a guarded Promise',
+        ).toBe(true);
+    });
+
+    it('every repeating registration whose callback runs async work has an in-flight guard (the D-33 shape)', () => {
+        expect(verdicts.filter((v) => !v.ok).map((v) => `${v.at}: ${v.how}`)).toEqual([]);
+    });
+});
