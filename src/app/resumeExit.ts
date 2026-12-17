@@ -17,6 +17,7 @@ import { getRegisteredPositions } from '../anti-rug/registry.ts';
 import { log } from '../infra/botLog.ts';
 import { errText, escalate } from '../infra/escalate.ts';
 import { isShuttingDown } from '../infra/shutdownState.ts';
+import { once } from '../infra/timers.ts';
 import { poolForTrade } from '../execution/intentCommon.ts';
 
 /**
@@ -227,8 +228,7 @@ export function rebaselineAtRestart(ctx: ChainContext, trade: { id: number; toke
                 );
             }
             if (isShuttingDown()) return;
-            const t = setTimeout(() => void run(), ctx.chain.blockTimeMs ?? 12_000);
-            if (t.unref) t.unref();
+            once('antirug.rebaseline-retry', ctx.chain.blockTimeMs ?? 12_000, () => void run(), { unref: true });
         });
     return run().finally(() => {
         duringResume = false;

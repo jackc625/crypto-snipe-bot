@@ -11,6 +11,7 @@ import { restoreCircuitBreakers } from '../anti-rug/circuitBreaker.ts';
 import { log } from '../infra/botLog.ts';
 import { alertErrorText } from '../infra/escalate.ts';
 import { isShuttingDown } from '../infra/shutdownState.ts';
+import { clear, once } from '../infra/timers.ts';
 import { alertAntiRugNotArmed } from '../execution/armPosition.ts';
 import { rebaselineAtRestart } from './resumeExit.ts';
 
@@ -50,12 +51,16 @@ const allowlistRechecks = new Map<string, NodeJS.Timeout>();
 function scheduleAllowlistRecheck(ctx: ChainContext, delayMs: number): void {
     const chain = ctx.chain.name;
     const pending = allowlistRechecks.get(chain);
-    if (pending) clearTimeout(pending);
-    const timer = setTimeout(() => {
-        allowlistRechecks.delete(chain);
-        void recheckAllowlist(ctx, delayMs);
-    }, delayMs);
-    timer.unref?.();
+    if (pending) clear(pending);
+    const timer = once(
+        'antirug.allowlist-recheck',
+        delayMs,
+        () => {
+            allowlistRechecks.delete(chain);
+            void recheckAllowlist(ctx, delayMs);
+        },
+        { unref: true },
+    );
     allowlistRechecks.set(chain, timer);
 }
 
@@ -179,8 +184,7 @@ const resumeArming = new Map<string, Promise<void>>();
 
 /** Run `fn` once after the chain's block time (the retry interval of the resume's contained steps). */
 function retryEveryBlock(ctx: ChainContext, fn: () => void): void {
-    const t = setTimeout(fn, ctx.chain.blockTimeMs ?? 12_000);
-    if (t.unref) t.unref();
+    once('antirug.resume-retry', ctx.chain.blockTimeMs ?? 12_000, fn, { unref: true });
 }
 
 /**

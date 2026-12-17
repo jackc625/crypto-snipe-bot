@@ -30,6 +30,7 @@
 import { sendCtxAlert } from '../infra/notifier.ts';
 import type { ExitWatchdog, ExitWorkItem } from '../exit/exitEngine.ts';
 import { positionLogFields } from '../chain/positionRef.ts';
+import { clear, once, type TimerHandle } from '../infra/timers.ts';
 
 export interface ExitWatchdogOptions {
     /**
@@ -55,7 +56,7 @@ export interface ExitWatchdogOptions {
 export function makeExitWatchdog(opts: ExitWatchdogOptions): ExitWatchdog {
     return async (item: ExitWorkItem, op: (signal: AbortSignal) => Promise<boolean>): Promise<boolean> => {
         const budgetMs = opts.budgetFor === undefined ? opts.budgetMs : Math.max(opts.budgetMs, opts.budgetFor(item));
-        let timer: ReturnType<typeof setTimeout> | undefined;
+        let timer: TimerHandle | undefined;
         // A unique sentinel so a budget-overrun is distinguishable from a normal
         // false/true result WITHOUT throwing across the race. We RESOLVE the race
         // to the sentinel rather than rejecting it: a thrown timeout would surface
@@ -67,12 +68,16 @@ export function makeExitWatchdog(opts: ExitWatchdogOptions): ExitWatchdog {
         // signs later (an AbortSignal cannot stop a hung ethers call, but it does stop a queued wait).
         const abort = new AbortController();
         const budget = new Promise<typeof WATCHDOG_ABORTED>((resolve) => {
-            timer = setTimeout(() => {
-                abort.abort(new Error(`exit watchdog: ${item.reason} submit for ${item.tokenAddress} exceeded ${budgetMs}ms`));
-                resolve(WATCHDOG_ABORTED);
-            }, budgetMs);
-            // Never let the race timer keep the process alive (T-21.2-TIMER-LEAK).
-            if (timer.unref) timer.unref();
+            // Never let the race timer keep the process alive (T-21.2-TIMER-LEAK): the registry unrefs it.
+            timer = once(
+                'exit.watchdog-budget',
+                budgetMs,
+                () => {
+                    abort.abort(new Error(`exit watchdog: ${item.reason} submit for ${item.tokenAddress} exceeded ${budgetMs}ms`));
+                    resolve(WATCHDOG_ABORTED);
+                },
+                { unref: true },
+            );
         });
         try {
             const result = await Promise.race([op(abort.signal), budget]);
@@ -112,7 +117,7 @@ export function makeExitWatchdog(opts: ExitWatchdogOptions): ExitWatchdog {
             return result;
         } finally {
             // Clear whichever branch won so the budget timer never leaks.
-            if (timer) clearTimeout(timer);
+            if (timer) clear(timer);
         }
     };
 }
