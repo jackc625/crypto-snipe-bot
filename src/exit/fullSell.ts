@@ -3,6 +3,7 @@ import type { TransactionRequest } from 'ethers';
 import { readEnvNumber } from '../config/envNumber.ts';
 import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { unrefDelay } from '../infra/withTimeout.ts';
 import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './exitBudget.ts';
 import {
     tryAcquireSellLock,
@@ -409,13 +410,7 @@ async function fullSellLocked(
         );
     };
     const onSellFinality: FinalityHandler = async (outcome, info) => {
-        await Promise.race([
-            sellRowReady,
-            new Promise<void>((r) => {
-                const t = setTimeout(r, 120_000);
-                if (t.unref) t.unref();
-            }),
-        ]);
+        await Promise.race([sellRowReady, unrefDelay(120_000)]);
         if (outcome.kind === 'final') {
             if (!closePending) return;
             closePending = false;

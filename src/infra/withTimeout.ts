@@ -55,3 +55,17 @@ export async function withTimeout<T>(op: () => Promise<T>, ms: number, label: st
         clearTimeout(timer!);
     }
 }
+
+/**
+ * A promise that resolves after `ms` on an unref'd timer, so the wait never keeps the Node process
+ * alive. `unref` is guarded as above (absent on some shims).
+ *
+ * Phase 27 plan 27-14 (AC-3): the one copy of this delay. The exit finality handlers (fullSell,
+ * partialSell) and the MEV takeover receipt polls (flashbots, bloxroute) each wrote it inline.
+ */
+export function unrefDelay(ms: number): Promise<void> {
+    return new Promise<void>((r) => {
+        const t = setTimeout(r, ms);
+        if (typeof t.unref === 'function') t.unref();
+    });
+}
