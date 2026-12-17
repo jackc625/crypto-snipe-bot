@@ -596,11 +596,11 @@ const REASON_T2 = `${REASON_GAS} > Test 2: when reason='anti-rug', gasMultiplier
 const REASON_T3 = `${REASON_GAS} > Test 3: when reason !== 'anti-rug', gasMultiplier is undefined (raw feeData; prior behavior preserved)`;
 const REASON_T3B = `${REASON_GAS} > Test 3b: gasMultiplier is threaded into the private escalation (Gap-1 closure + Finding A)`;
 const REASON_T7 = `${REASON_SUITE} > unsubscribeAntiRug call sites (Tests 4-7) > Test 7: executePartialSell does NOT call unsubscribeAntiRug`;
-const reasonRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file'>): MutantRow => ({
+const reasonRow = (file: string, row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file'>): MutantRow => ({
     group: 'reason',
     project: 'unit',
     testFile: REASON_TEST,
-    file: 'src/exit/exitEngine.ts',
+    file,
     ...row,
 });
 // Plan 24-20: Wave C (24-18, Emergency Sell All) gives operator-emergency the anti-rug multiplier too; the
@@ -616,7 +616,7 @@ const PARTIAL_D10 = '// D-10: Record each partial sell as separate trade row';
 // Tests 2, 3 and 3b each select themselves (Test 3 alone would also match Test 3b).
 const ONLY_T2_T3_T3B = 'Test (2: when reason=|3: when reason !==|3b: gasMultiplier is threaded)';
 const REASON_MUTANTS: MutantRow[] = [
-    reasonRow({
+    reasonRow('src/exit/sellPolicy.ts', {
         name: 'reason-union-drops-antirug',
         only: "Test 1: the reason parameter type includes 'anti-rug'",
         edits: [
@@ -634,7 +634,7 @@ const REASON_MUTANTS: MutantRow[] = [
     // The plan named Test 2 alone. Measured: Test 3b fails too, because the private escalation
     // is gasMultiplier's only consumer in executeFullSell, so "computed as undefined" and "not
     // passed" (multiplier-not-threaded) are the same behavior at every observable point.
-    reasonRow({
+    reasonRow('src/exit/fullSell.ts', {
         name: 'antirug-gas-dropped',
         only: ONLY_T2_T3_T3B,
         edits: [{ find: GAS_LINE, replace: "const gasMultiplier = reason === 'anti-rug' || reason === 'operator-emergency' ? undefined : undefined;" }],
@@ -642,7 +642,7 @@ const REASON_MUTANTS: MutantRow[] = [
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',
     }),
-    reasonRow({
+    reasonRow('src/exit/fullSell.ts', {
         name: 'gas-on-every-reason',
         only: ONLY_T2_T3_T3B,
         edits: [{ find: GAS_LINE, replace: 'const gasMultiplier = ctx.chain.antiRug.gasMultiplier;' }],
@@ -650,7 +650,7 @@ const REASON_MUTANTS: MutantRow[] = [
         expected: [REASON_T3],
         messageIncludes: 'expected [ 3.5, 3.5, 3.5 ] to deeply equal [ undefined, undefined, undefined ]',
     }),
-    reasonRow({
+    reasonRow('src/exit/fullSell.ts', {
         name: 'multiplier-not-threaded',
         only: ONLY_T2_T3_T3B,
         edits: [{ find: PRIV_LINE, replace: 'const priv = await submitPrivateSell(ctx, sellBuilder, attempts, undefined, onSellFinality,' }],
@@ -658,7 +658,7 @@ const REASON_MUTANTS: MutantRow[] = [
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',
     }),
-    reasonRow({
+    reasonRow('src/exit/partialSell.ts', {
         name: 'partial-unsubscribes',
         only: 'Test 7: executePartialSell does NOT call',
         edits: [{ find: PARTIAL_D10, replace: `unsubscribeAntiRug(ctx.chain.name, state.tradeId);\n        ${PARTIAL_D10}` }],
