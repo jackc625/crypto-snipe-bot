@@ -207,13 +207,13 @@ What it does, in order: refuses unless no bot is using the database (it takes th
 Start the bot with Node 26.15.0's `node.exe` by its full path. In Git Bash:
 
 ```bash
-cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/app/main.ts
 ```
 
 In PowerShell:
 
 ```powershell
-cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/app/main.ts
 ```
 
 Do not use `npm start` for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown (Phase 26 plan 26-13). `package.json` keeps `start`.
@@ -286,11 +286,11 @@ A deliberate buy runs **inside the main bot** (Phase 24 plan 24-13, AUD-BUY-001,
 1. **Stop the bot first.** The machine-wide process lock refuses a second bot for the same wallet, so the deliberate-buy start is refused while the bot runs.
 2. **Start the bot with the one-shot instruction** (one line, in your own terminal; it broadcasts real transactions, there is no dry-run). In Git Bash:
    ```bash
-   cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
+   cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/app/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
    ```
    In PowerShell:
    ```powershell
-   cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
+   cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/app/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
    ```
    Do not use `npm start` for it (§8). `scripts/deliberate-buy.ts` is a thin launcher of the same start that signs nothing itself; its single-Ctrl+C stop was not part of the Phase 26 proof, so use the line above.
 3. The bot takes its lock, boots, resumes and arms every open position, then runs the bot's own buy guards. A guard that refuses is named; the ones that may be overridden ask you to type `OVERRIDE <guard>` for this one buy (anything else refuses), the others refuse outright. It then prints the address/value banner (chain, wallet, token, DEX, spend) before anything is signed and asks you to type exactly `BUY <amount> <chain> <token>`; any other line, or end of input, refuses and nothing is sent. Only then does it buy (hardened private first, then the no-double-buy-guarded public fallback) and print `--- RESULT: BUY LANDED ---` (or why nothing was broadcast). It then **keeps running as the normal bot**; stop it as usual when you are done.

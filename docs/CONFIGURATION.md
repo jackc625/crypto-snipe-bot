@@ -3,7 +3,7 @@
 
 The crypto-snipe-bot is configured exclusively through environment variables. `.env` is loaded once, by
 `src/env/loadEnv.ts` (through `src/env/load.ts` or `src/env/loadLegacyLogOrder.ts`).
-`src/main.ts` imports it right after its Node version check, and each script that reads `.env` imports it first; a value already set in the shell wins. Copy `.env.example` to `.env` and fill in values before
+`src/app/main.ts` imports it right after its Node version check, and each script that reads `.env` imports it first; a value already set in the shell wins. Copy `.env.example` to `.env` and fill in values before
 starting the bot. Startup validation (`validateEnvVars()` in `src/config.ts`) exits the
 process with a fatal log if any required variable is missing.
 

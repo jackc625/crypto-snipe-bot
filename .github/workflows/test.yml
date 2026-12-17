@@ -138,7 +138,7 @@ jobs:
         # tsconfig.bot.json is gone (the one root tsconfig covers the bot).
         run: npm run typecheck
       - name: Import smoke (R6)
-        # R6 / AC-31 to AC-35: imports every entry point (src/main.ts, src/bot.ts, every node <file>.ts
+        # R6 / AC-31 to AC-35: imports every entry point (src/app/main.ts, src/app/orchestrator.ts, every node <file>.ts
         # target of a package.json script and every top-level scripts/*.ts) under plain Node, each in
         # its own railed child with the inert test env. Fails on an import error, any listen or
         # connect call, a database opened outside the child's temp folder, a process-lock change, a
