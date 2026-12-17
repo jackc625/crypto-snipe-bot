@@ -87,6 +87,19 @@ jobs:
         run: |
           npm run check:census
           npm run check:census -- --check-floor-history
+      - name: Dependency rules gate (STRUCT-05)
+        # STRUCT-05 / AC-44: the import graph of src/ and scripts/ follows the dependency-direction
+        # matrix the operator approved at D-10 (27-PLACEMENT.md section 6): each domain imports only
+        # the domains and modules its row allows, a "(t)" cell crosses with `import type` only, a
+        # split file's pieces are imported only through its surface, a <name>.steps module only by
+        # <name>.ts (D-03 fence), the signer set's private pieces only by the signer set (R-SIGN, the
+        # list the signing census also reads), the snipe code reaches no deliberate-buy module and
+        # imports no passthrough strategy (R-PRIVATE-SNIPE), only src/app/ imports src/api/, nothing
+        # imports src/app/main.ts, and there is no import cycle. Type-only and dynamic imports count.
+        # Every rule in .dependency-cruiser.cjs is at severity error, and scripts/check-deps.ts fails
+        # (AC-45) on any violation of any severity, on a known-violations baseline, and on a cruise
+        # that checks zero modules or fewer than its floor of 100, so a broken path filter cannot pass.
+        run: npm run check:deps
       - name: Commit taxonomy gate (AUDIT-06)
         # AUDIT-06 / D-17 / D-18: protects the golden-master recording, so a re-record cannot
         # launder a behavior change. Every non-merge commit after the first recording commit is

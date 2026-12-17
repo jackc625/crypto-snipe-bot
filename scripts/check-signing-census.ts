@@ -48,6 +48,12 @@
 //             (a caller, a reference or an export), dead-unprovable (not a function shape the
 //             census can prove), stale-dead (the site or function is gone: remove the row),
 //             dead-count (the count differs), dead-finding-does-not-name.
+// It also reads scripts/signing-census-signers.json (Phase 27 plan 27-14; R-SIGN, 27-CONTEXT.md D-23
+// and D-36, SPEC AC-44): the signer set, the only src/ files where a transaction-signing call may sit.
+// Every counted src/ transaction-signing site (locked, unlocked or dead) must be in a listed file
+// (outside-signer-set), and every listed file must exist (stale-signer); a missing or malformed list
+// is bad-signers-file. The self-test's fixture builder writes a list naming the fixture's own src/
+// files, so every existing case keeps its expected problem codes.
 // Also: no counted site may have lock status unknown (F3); a scan that finds no files in
 // src/ or scripts/, or no signing site, fails (AC-36); every JavaScript or TypeScript source
 // file under src/ and scripts/ (.ts .tsx .mts .cts .js .jsx .mjs .cjs; Phase 23 review WR-25)
@@ -2198,6 +2204,7 @@ function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: st
 // ---------------------------------------------------------------------------
 
 const EXCEPTIONS_REL = 'scripts/signing-census-exceptions.json';
+const SIGNERS_REL = 'scripts/signing-census-signers.json';
 const FINDING_ID_RE = /^AUD-[A-Z0-9]+-\d{3}$/;
 const IS_WIN = process.platform === 'win32';
 
@@ -2225,7 +2232,10 @@ type ProblemCode =
     | 'dead-count'
     | 'stale-dead'
     | 'history-bad-version'
-    | 'history-empty';
+    | 'history-empty'
+    | 'bad-signers-file'
+    | 'stale-signer'
+    | 'outside-signer-set';
 
 interface Problem {
     code: ProblemCode;
@@ -2438,6 +2448,36 @@ function loadExceptions(root: string): { ex: Exceptions | null; problems: Proble
         };
     }
     return parseExceptions(raw, EXCEPTIONS_REL);
+}
+
+/**
+ * The R-SIGN signer set (D-23): scripts/signing-census-signers.json's `files`, each a unique
+ * repo-relative path under src/ that exists. null (with a problem) when the list is missing or
+ * malformed, so the gate fails closed.
+ */
+function loadSigners(root: string): { files: Set<string> | null; problems: Problem[] } {
+    const bad = (message: string) => ({ files: null, problems: [{ code: 'bad-signers-file' as const, message }] });
+    const p = path.join(root, SIGNERS_REL);
+    if (!fs.existsSync(p)) return bad(`${SIGNERS_REL} not found; the signer set (D-23) cannot be checked`);
+    let raw: unknown;
+    try {
+        raw = JSON.parse(fs.readFileSync(p, 'utf8'));
+    } catch (e) {
+        return bad(`${SIGNERS_REL} is not valid JSON: ${e instanceof Error ? e.message : String(e)}`);
+    }
+    const list = isObj(raw) ? raw.files : undefined;
+    if (!Array.isArray(list) || list.length === 0) return bad(`${SIGNERS_REL} has no non-empty files array`);
+    const files = new Set<string>();
+    const problems: Problem[] = [];
+    for (const f of list as unknown[]) {
+        if (typeof f !== 'string' || !/^src\/[^\\]+$/.test(f) || f.split('/').includes('..') || insideRoot(root, f) === null)
+            return bad(`${SIGNERS_REL}: ${JSON.stringify(f)} is not a repo-relative path under src/`);
+        if (files.has(f)) return bad(`${SIGNERS_REL}: ${f} is listed twice`);
+        files.add(f);
+        if (!fs.existsSync(path.join(root, f)))
+            problems.push({ code: 'stale-signer', message: `${SIGNERS_REL} lists ${f}, which does not exist; remove or correct the entry` });
+    }
+    return { files, problems };
 }
 
 /** A repo-relative path that stays inside root, resolved; null for an absolute path or one that climbs out. */
@@ -2706,6 +2746,16 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
             code: 'below-floor',
             message: `${remaining.length} transaction-signing sites, below the floor of ${ex.floor}; if a finding's fix removed a site, lower the floor in a commit that names that finding (AC-34)`,
         });
+    // R-SIGN (D-23, D-36): every src/ transaction-signing site sits in a file of the signer set.
+    const signers = loadSigners(root);
+    problems.push(...signers.problems);
+    if (signers.files)
+        for (const s of remaining)
+            if (s.file.startsWith('src/') && !signers.files.has(s.file))
+                problems.push({
+                    code: 'outside-signer-set',
+                    message: `${s.file}:${String(s.line)} ${s.api} in ${s.enclosing} is a transaction-signing site outside the signer set (${SIGNERS_REL}, D-23); signing stays in the approved signer files`,
+                });
     return { problems, summary, sites };
 }
 
@@ -2852,6 +2902,18 @@ export function writeFixture(files: Record<string, string | null>): string {
         const p = path.join(dir, rel);
         fs.mkdirSync(path.dirname(p), { recursive: true });
         fs.writeFileSync(p, text);
+    }
+    // The signer set (D-23) of a fixture is its own src/ source files, so the R-SIGN check
+    // (outside-signer-set) passes on every case unless a case writes its own list.
+    if (!(SIGNERS_REL in files)) {
+        const own = Object.entries(files)
+            .filter(([rel, text]) => text !== null && rel.startsWith('src/') && /\.(ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(rel))
+            .map(([rel]) => rel)
+            .sort();
+        if (own.length) {
+            fs.mkdirSync(path.join(dir, path.dirname(SIGNERS_REL)), { recursive: true });
+            fs.writeFileSync(path.join(dir, SIGNERS_REL), JSON.stringify({ files: own }, null, 2));
+        }
     }
     return dir;
 }
