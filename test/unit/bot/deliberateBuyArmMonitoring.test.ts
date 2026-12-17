@@ -164,6 +164,10 @@ vi.mock('../../../src/ops/preflight/index.ts', () => ({
     checkWalletBalance: vi.fn(),
     checkEntryExitAffordability: checkEntryExitAffordabilityMock,
 }));
+// Plan 27-12 (D-29): the execution-side affordability gate imports the check from its own module, so it is stubbed there too.
+vi.mock('../../../src/risk/affordability.ts', () => ({
+    checkEntryExitAffordability: checkEntryExitAffordabilityMock,
+}));
 
 const sendCtxAlertMock = vi.fn();
 vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock, sendTelegramAlert: vi.fn() }));

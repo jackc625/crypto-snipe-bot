@@ -1241,6 +1241,10 @@ function installBotMocks(): void {
         checkWalletBalance: async () => ({ chain: 'eth', check: 'wallet-balance', passed: true }),
         checkEntryExitAffordability: async () => ({ passed: true }),
     }));
+    // Plan 27-12 (D-29): the execution-side affordability gate imports the check from its own module, so it is stubbed there too.
+    vi.doMock('../../../src/risk/affordability.ts', () => ({
+        checkEntryExitAffordability: async () => ({ passed: true }),
+    }));
     vi.doMock('../../../src/exit/exitEngine.ts', () => ({
         startExitMonitor: resolved,
         resumeExitMonitor: resolved,
@@ -1283,6 +1287,7 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/infra/providers/index.ts');
     vi.doUnmock('../../../src/submission/txManager.ts');
     vi.doUnmock('../../../src/ops/preflight/index.ts');
+    vi.doUnmock('../../../src/risk/affordability.ts');
     vi.doUnmock('../../../src/exit/exitEngine.ts');
     vi.doUnmock('../../../src/risk/riskManager.ts');
     vi.doUnmock('../../../src/api/server.ts');

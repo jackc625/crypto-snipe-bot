@@ -346,6 +346,10 @@ vi.mock('../../../src/ops/preflight/index.ts', () => ({
     checkWalletBalance: async () => ({ chain: 'eth', check: 'wallet-balance', passed: true }),
     checkEntryExitAffordability: async () => ({ passed: true }),
 }));
+// Plan 27-12 (D-29): the execution-side affordability gate imports the check from its own module, so it is stubbed there too.
+vi.mock('../../../src/risk/affordability.ts', () => ({
+    checkEntryExitAffordability: async () => ({ passed: true }),
+}));
 
 vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).

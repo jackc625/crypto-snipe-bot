@@ -177,6 +177,10 @@ vi.doMock('../../../src/ops/preflight/index.ts', () => ({
     checkWalletBalance: vi.fn(),
     checkEntryExitAffordability: checkEntryExitAffordabilityMock,
 }));
+// Plan 27-12 (D-29): the execution-side affordability gate imports the check from its own module, so it is stubbed there too.
+vi.doMock('../../../src/risk/affordability.ts', () => ({
+    checkEntryExitAffordability: checkEntryExitAffordabilityMock,
+}));
 
 class MockContract {
     interface = { encodeFunctionData: vi.fn().mockReturnValue('0xencoded') };
