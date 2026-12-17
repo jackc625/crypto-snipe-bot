@@ -32,6 +32,7 @@ import { createExitBudget, dashboardSellBudgetMs, type ExitBudget } from '../exi
 import { clearAllTimersForToken } from '../infra/concurrency/exitManager.ts';
 import { getStuckWallets, nonceLockHolderOp, ticketLockWait } from '../infra/concurrency/nonceAuthority.ts';
 import { logger } from '../infra/logger.ts';
+import { delay } from '../infra/timers.ts';
 import { positionDexUnresolved, storedPositionDex } from '../chain/positionDex.ts';
 import { tradeRef } from '../chain/positionRef.ts';
 
@@ -96,10 +97,7 @@ let running: Job | null = null;
 let seq = 0;
 
 function sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => {
-        const t = setTimeout(resolve, ms);
-        if (typeof t === 'object' && t !== null && 'unref' in t) (t as { unref(): void }).unref();
-    });
+    return delay('api.emergency-sell-tick', ms, { unref: true });
 }
 
 function isRunning(job: Job): boolean {

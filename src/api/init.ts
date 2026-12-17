@@ -16,6 +16,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { AlreadyInitializedError, NotInitializedError } from '../config/initErrors.ts';
 import { findRepoRoot } from '../infra/repoRoot.ts';
+import { every } from '../infra/timers.ts';
 import { SESSION_TTL_MS, sessions } from './middleware/auth.ts';
 
 const MODULE_NAME = 'api';
@@ -32,15 +33,20 @@ let version: unknown;
 export function initApi(): void {
     if (initialized) throw new AlreadyInitializedError(MODULE_NAME);
     const pkg = JSON.parse(readFileSync(join(findRepoRoot(import.meta.filename), 'package.json'), 'utf-8'));
-    const sessionCleanupTimer = setInterval(() => {
-        const now = Date.now();
-        for (const [token, session] of sessions) {
-            if (now - session.createdAt > SESSION_TTL_MS) {
-                sessions.delete(token);
+    // unref: the sweep never blocks the process exit.
+    every(
+        'api.session-sweep',
+        SESSION_CLEANUP_INTERVAL_MS,
+        () => {
+            const now = Date.now();
+            for (const [token, session] of sessions) {
+                if (now - session.createdAt > SESSION_TTL_MS) {
+                    sessions.delete(token);
+                }
             }
-        }
-    }, SESSION_CLEANUP_INTERVAL_MS);
-    sessionCleanupTimer.unref(); // Do not block process exit
+        },
+        { unref: true },
+    );
     version = pkg.version;
     initialized = true;
 }

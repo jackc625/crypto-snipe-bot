@@ -26,6 +26,7 @@ import { broadcast, getClientCount } from '../infra/broadcast.ts';
 import { buildPositionsWithLivePrices } from './helpers/positions.ts';
 import { logger } from '../infra/logger.ts';
 import { readEnvNumber, readEnvText } from '../config/envNumber.ts';
+import { clear, every } from '../infra/timers.ts';
 
 const log = logger.child({ module: 'api' });
 
@@ -186,7 +187,7 @@ export function startApiServer(
     server.on('upgrade', handleUpgrade(wss, sessions));
 
     // --- Position broadcast interval (D-07, D-08: shared helper, every 5 seconds) ---
-    const broadcastInterval = setInterval(async () => {
+    const broadcastInterval = every('api.positions-broadcast', 5000, async () => {
         if (getClientCount() === 0) return;
 
         try {
@@ -205,7 +206,7 @@ export function startApiServer(
         } catch (err) {
             log.error({ err }, 'Error broadcasting position update');
         }
-    }, 5000);
+    });
 
     // --- Bind to host:port ---
     const host = readEnvText('DASHBOARD_HOST') || '127.0.0.1';
@@ -222,7 +223,7 @@ export function startApiServer(
     // --- Shutdown ---
     return {
         close: () => {
-            clearInterval(broadcastInterval);
+            clear(broadcastInterval);
             wss.close();
             server.close();
             log.info('Dashboard API server stopped');
