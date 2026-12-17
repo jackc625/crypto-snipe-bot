@@ -22,6 +22,7 @@ import * as path from 'node:path';
 import { createRequire } from 'node:module';
 import * as dotenv from 'dotenv';
 import * as ts from 'typescript';
+import { loadRepoModules, moduleGroupExporting } from '../../helpers/sourceGraph.ts';
 
 const tokenAtImport = process.env.TELEGRAM_BOT_TOKEN;
 
@@ -215,35 +216,61 @@ function tableKeys(sf: ts.SourceFile, name: string): string[] {
     return out;
 }
 
+/** True when the source file holds a top-level `const <name>`. */
+function declaresConst(sf: ts.SourceFile, name: string): boolean {
+    return sf.statements.some((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === name));
+}
+
 /**
  * D-64: every setting name in the shared parser's tables, from the one module among `files` that
  * exports ENV_NUMBER_SPECS: each ENV_NUMBER_SPECS key, and <PREFIX>_<SUFFIX> for every
  * CHAIN_PREFIXES prefix and CHAIN_ENV_NUMBER_SPECS suffix. Throws when the module is missing or
  * ambiguous, or a table reads as empty.
+ *
+ * Phase 27 (27-CONTEXT.md D-37; plan 27-07 split the parser, plan 27-09 applied the ruling here): the
+ * parser may be a split file, its entry module plus its private fragments (test/helpers/sourceGraph.ts
+ * moduleGroup). `group` lists the files of that group, which must hold the ENV_NUMBER_SPECS module;
+ * each table is read from the one member that declares it. Without `group` the module is a group of one.
  */
-function parserTableKeys(files: string[]): { file: string; keys: string[] } {
+function parserTableKeys(files: string[], group: string[] = []): { file: string; keys: string[] } {
     const parsers = files.filter((f) => /export\s+const\s+ENV_NUMBER_SPECS\b/.test(fs.readFileSync(f, 'utf8')));
     if (parsers.length !== 1)
         throw new Error(`scrub coverage: expected one module exporting ENV_NUMBER_SPECS, found ${parsers.length}: ${JSON.stringify(parsers)}`);
     const file = parsers[0];
-    const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
-    const prefixesInit = constInitializer(sf, 'CHAIN_PREFIXES');
+    const members = group.length > 0 ? group : [file];
+    if (!members.includes(file)) throw new Error(`scrub coverage: the parser group ${JSON.stringify(members)} does not hold ${file}`);
+    const sources = members.map((m) => ts.createSourceFile(m, fs.readFileSync(m, 'utf8'), ts.ScriptTarget.Latest, true));
+    const own = sources[members.indexOf(file)];
+    // The one member declaring the table; none falls back to the ENV_NUMBER_SPECS module, whose read then names the missing table.
+    const declaring = (name: string): ts.SourceFile => {
+        const found = sources.filter((x) => declaresConst(x, name));
+        if (found.length > 1) throw new Error(`scrub coverage: ${found.length} parser modules declare ${name}: ${JSON.stringify(found.map((x) => x.fileName))}`);
+        return found[0] ?? own;
+    };
+    const prefixesInit = constInitializer(declaring('CHAIN_PREFIXES'), 'CHAIN_PREFIXES');
     if (!ts.isArrayLiteralExpression(prefixesInit)) throw new Error(`scrub coverage: CHAIN_PREFIXES is not an array literal in ${file}`);
     const prefixes = prefixesInit.elements.map((e) => {
         if (!ts.isStringLiteral(e)) throw new Error(`scrub coverage: CHAIN_PREFIXES holds a non-literal entry in ${file}`);
         return e.text;
     });
     if (prefixes.length === 0) throw new Error(`scrub coverage: found no CHAIN_PREFIXES in ${file}`);
-    const suffixes = tableKeys(sf, 'CHAIN_ENV_NUMBER_SPECS');
-    const keys = [...tableKeys(sf, 'ENV_NUMBER_SPECS'), ...prefixes.flatMap((p) => suffixes.map((s) => `${p}_${s}`))];
+    const suffixes = tableKeys(declaring('CHAIN_ENV_NUMBER_SPECS'), 'CHAIN_ENV_NUMBER_SPECS');
+    const keys = [...tableKeys(own, 'ENV_NUMBER_SPECS'), ...prefixes.flatMap((p) => suffixes.map((s) => `${p}_${s}`))];
     return { file, keys };
+}
+
+let parserGroupCache: string[] | null = null;
+/** The files of the src/ parser's group (D-37): the one group holding every module that exports ENV_NUMBER_SPECS. */
+function srcParserGroup(): string[] {
+    parserGroupCache ??= moduleGroupExporting(loadRepoModules(['src']), 'ENV_NUMBER_SPECS').members.map((m) => path.join(REPO, m.file));
+    return parserGroupCache;
 }
 
 /** The scrub-coverage key set: the literal reads of src/ and scripts/, plus the parser's settings (D-64). */
 function scrubCoverageKeys(): Set<string> {
     const srcFiles = collectSourceFiles(path.join(REPO, 'src'));
     const keys = literalEnvKeys([...srcFiles, ...collectSourceFiles(path.join(REPO, 'scripts'))]);
-    for (const k of parserTableKeys(srcFiles).keys) keys.add(k);
+    for (const k of parserTableKeys(srcFiles, srcParserGroup()).keys) keys.add(k);
     return keys;
 }
 
@@ -307,7 +334,7 @@ describe('scrub coverage (D-02)', () => {
     // D-64 self-check: the key set holds every setting in the shared parser's tables, and the
     // parser-table read found keys (it throws, failing this test, on a missing or empty table).
     it("the key set holds every setting in the shared parser's tables (D-64)", () => {
-        const { file, keys: parserKeys } = parserTableKeys(collectSourceFiles(path.join(REPO, 'src')));
+        const { file, keys: parserKeys } = parserTableKeys(collectSourceFiles(path.join(REPO, 'src')), srcParserGroup());
         expect(parserKeys.length).toBeGreaterThan(0);
         expect(path.relative(REPO, file).split(path.sep)[0]).toBe('src');
         const keys = scrubCoverageKeys();
