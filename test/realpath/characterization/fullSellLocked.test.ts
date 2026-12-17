@@ -1091,4 +1091,56 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             expect(sc.graph.db.prepare('SELECT exit_failure_count AS n FROM exit_state WHERE trade_id = ?').get(uTradeId)).toEqual({ n: 0 });
         },
     );
+
+    it(
+        'pins 935:16 (held) — a private sell whose nonce another transaction used, the wallet still holding the position: inconclusive, no fallback, a counted failed exit',
+        { timeout: 120_000 },
+        async () => {
+            const { sc, pos } = await armed();
+            sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
+            // The sale mines but moves no token (the wallet keeps every token), and the node never shows its receipt.
+            walletBalance(sc, () => pos.bought);
+            const fromLog = recordedLogs().length;
+            const fromSubmit = sc.node.submitted.length;
+            let hidden: string | null = null;
+            const sell = startSell(sc, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId });
+            await driveChain(sc, {
+                mode: 'land',
+                what: 'the stop-loss exit ending',
+                until: () => {
+                    const s = sellsFrom(sc, fromSubmit).at(0);
+                    if (s && hidden === null) {
+                        hidden = s.hash;
+                        sc.node.hideReceipt(s.hash, 100_000);
+                    }
+                    return sell.done();
+                },
+            });
+            expect(sell.result()).toBe(false);
+            expect(opLogged('exit.fallback.failsafe.inconclusive', fromLog)).toBe(true);
+            expect(sellsFrom(sc, fromSubmit).map((s) => s.route)).toEqual(['bundle']);
+            expect(opEntries('exit.failed.held', fromLog).map((e) => [e.why, e.failureCount])).toEqual([['private-inconclusive', 1]]);
+            expect(sellRows(sc)).toEqual([]);
+            expect(buyRow(sc)?.status).toBe('pending');
+        },
+    );
+
+    it(
+        'pins 1319:8 (held) — an exit that throws (its first balance read fails) with the position still held: a counted exit-error',
+        { timeout: 60_000 },
+        async () => {
+            const { sc, pos } = await armed();
+            const fault = sc.node.failNext('eth_call', { selector: 'balanceOf(address)', to: sc.token, error: { code: -32000, message: 'header not found' } });
+            const fromLog = recordedLogs().length;
+            const fromSubmit = sc.node.submitted.length;
+            const sell = startSell(sc, 'stop-loss', { kind: 'trade', tradeId: pos.tradeId });
+            expect(await stepUntil(sell.promise, { maxSteps: 20_000 })).toBe(false);
+            expect(fault.fired).toBe(1);
+            expect(opEntries('exit.full.failed', fromLog)).toHaveLength(1);
+            expect(opLogged('exit.failed.but-closed', fromLog)).toBe(false);
+            expect(opEntries('exit.failed.held', fromLog).map((e) => [e.why, e.failureCount])).toEqual([['exit-error', 1]]);
+            expect(sc.node.submitted.length).toBe(fromSubmit);
+            expect(buyRow(sc)?.status).toBe('pending');
+        },
+    );
 });
