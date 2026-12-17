@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-12-PLAN.md
-last_updated: "2026-12-17T04:46:08.664Z"
+stopped_at: Completed 27-13-PLAN.md
+last_updated: "2026-12-17T05:29:37.914Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 4bdd396cac29cab52f7f0c9745ce6ccfdd4ffd54
+state_head: 89f61d90f5170c4b32f5db92c47de7ef810ea2b7
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 147
+  completed_plans: 148
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 13 of 35
+Plan: 14 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -279,11 +279,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P10 | 34min | 3 tasks | 79 files |
 | Phase 27 P11 | 34min | 3 tasks | 63 files |
 | Phase 27 P12 | 54min | 3 tasks | 61 files |
+| Phase 27 P13 | 38 min | 3 tasks | 57 files |
 
 ## Session
 
-**Last session:** 2026-12-17T04:46:07.256Z
-**Stopped at:** Completed 27-12-PLAN.md
+**Last session:** 2026-12-17T05:29:36.815Z
+**Stopped at:** Completed 27-13-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -414,6 +415,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-12: a split that drops bot.ts's last use of an import with import-time effects keeps it as a bare import at the same position (config/legacy.ts stays before the db connection); 27-13 must keep that order when bot.ts dissolves
 - [Phase 27]: 27-12: enforceEntryExitAffordability is in src/execution/affordabilityGate.ts (F5, D-30); it and deliberateBuyBody import checkEntryExitAffordability from src/risk/affordability.ts
 - [Phase 27]: 27-12: exports read only by tests through the bot view carry a JSDoc @public tag for knip (knip does not resolve the view's variable import())
+- [Phase 27]: 27-13: D-20 ran before the entry move (the move turned mainEntry (5) red: bot.ts's refusal had to name the entry, and D-28 deletes that refusal); section 8 move order is guidance
+- [Phase 27]: 27-13: the last bot.ts piece (the four orchestrator statements) moved whole to src/app/orchestrator.ts with the codemod, which rewrites the repo-root literals a split cannot re-target
+- [Phase 27]: 27-13: app splits keep import-time order with bare imports at each dropped import's position; static eval order vs c2005645 still shows only the five package-only inversions
+- [Phase 27]: 27-13: the import smoke keeps the bot graph (entry src/app/orchestrator.ts), not removed as the plan said
+- [Phase 27]: 27-13: red-proof bot-guard-not-first retired with the guard (D-20); manifest at 16 failing rows, all pre-existing; --self-proof mechanism rows targeted the deleted guard (follow-up for HYG-03)
+- [Phase 27]: 27-13: the start command is Node 26 node.exe on src/app/main.ts; README run commands follow AC-20 too
 
 ### Blockers
 None
