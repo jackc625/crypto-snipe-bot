@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-19-PLAN.md
-last_updated: "2026-12-17T10:53:24.417Z"
+stopped_at: Completed 27-20-PLAN.md
+last_updated: "2026-12-17T11:32:50.218Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: da173cf4d3299a6b5283746eb64e7386936730fc
+state_head: 202c17e351346f7c85544ef1e590e4ffc40ae875
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 154
+  completed_plans: 155
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 20 of 35
+Plan: 21 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -286,11 +286,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P17 | 47 min | 3 tasks | 200 files |
 | Phase 27 P18 | 52min | 2 tasks | 107 files |
 | Phase 27 P19 | 71min | 3 tasks | 74 files |
+| Phase 27 P20 | 35min | 3 tasks | 50 files |
 
 ## Session
 
-**Last session:** 2026-12-17T10:53:23.154Z
-**Stopped at:** Completed 27-19-PLAN.md
+**Last session:** 2026-12-17T11:32:48.874Z
+**Stopped at:** Completed 27-20-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -449,6 +450,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-19: .env loads only in initConfig (entries call it first; load.ts and loadLegacyLogOrder.ts deleted); risk, exit and API inits with read-only stand-ins (riskConfig, exitConfig, D-16); main.ts order: floor, initConfig, args, lock, initLogger, bot import, validateBootSettings, initDb, risk, exit, API, start
 - [Phase 27]: 27-19: src/infra/initErrors.ts moved to src/config/ (M1: config imports nothing in src/); the settings validation is an explicit validateEnvVars(log) call (no import-time run, no logger import; depcruise config row tightened)
 - [Phase 27]: 27-19: AC-21 import-side-effect test: 217 of 217 src modules, 0 findings; AUD-API-011 fixed (package version through findRepoRoot); AUD-DB-001 fixture recognises the OD-63 validation refusal
+- [Phase 27]: 27-20: every src/ timer goes through src/infra/timers.ts (named once/every/immediate/delay, globals looked up per call); the AC-40 AST ban also covers clearTimeout/clearInterval/clearImmediate so liveCount stays exact
+- [Phase 27]: 27-20: shutdown order is drain -> disposeAll -> closeDb in runShutdownCleanup's closeAndExit (synchronous with exit); clearAllTimers still clears exit monitors before the drains; shutdown.grace is the one named backstop, left armed and uncounted (D-17)
+- [Phase 27]: 27-20: no sell drain exists today (only in-flight-buys); none added, since disposal is synchronous with closeDb and exit and cannot starve a sell's timeout (recorded for 27-22)
 
 ### Blockers
 None
