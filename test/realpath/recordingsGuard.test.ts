@@ -271,6 +271,11 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
                 rule: /differs from the entry's hash/,
             },
             'url-host.jsonl': { text: recording('url-host', op({ url: 'https://evil.example.com/x' })), rule: /neither loopback nor a public host/ },
+            // A scheme mention with no host ("a ws://, wss:// ... URL") is skipped; a real host in the same text is not.
+            'url-host-after-scheme-mention.jsonl': {
+                text: recording('url-host-after-scheme-mention', op({ invalid: 'expected a ws://, wss:// or https:// URL, got https://,evil.example.com/x' })),
+                rule: /URL host ,evil\.example\.com is neither loopback nor a public host/,
+            },
             'url-userinfo.jsonl': {
                 text: recording('url-userinfo', op({ url: 'https://user:pass@api.honeypot.is/v2/IsHoneypot' })),
                 rule: /username or password/,
