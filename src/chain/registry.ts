@@ -13,7 +13,7 @@ import {
 } from '../config/envNumber.ts';
 import type { HoneypotCheckerConfig } from '../safety/honeypot/types.ts';
 import type { AllowlistEntry, AntiRugConfig } from '../anti-rug/types.ts';
-import type { ChainConfig } from './types.ts';
+import type { ChainConfig, ChainTemplate } from './types.ts';
 import { HARDCODED_V2_ALLOWLIST, HARDCODED_V3_ALLOWLIST, mergeAllowlist } from './allowlists.ts';
 import { CHAIN_TEMPLATES } from './templates.ts';
 
@@ -68,6 +68,111 @@ function chainDefaultChecked(prefix: ChainPrefix, suffix: string, templateDefaul
     const r = readChainEnvSetting(prefix, suffix);
     if (r.text === null) assertTemplateDefault(prefix, suffix, r.value, templateDefault);
     return r.value;
+}
+
+function readAntiRugAllowlistExtras(
+    chainName: string,
+    template: ChainTemplate,
+): { antiRugAllowlistExtraV2: AllowlistEntry[]; antiRugAllowlistExtraV3: AllowlistEntry[] } {
+    // Operator allowlist overlay: comma-separated checksummed addresses.
+    // Each entry validated via ethers.getAddress (FATAL on invalid checksum
+    // per T-19-02-02 mitigation).
+    //
+    // WR-08: now supports per-pool-type env vars in addition to the
+    // unified ALLOWLIST_EXTRA. V2 and V3 lockers are different categories
+    // (TeamFinance V2 vs TeamFinance V3 NFT vault); placing a V2-only
+    // locker in the V3 allowlist (or vice versa) bypasses the per-pool-
+    // type lockerName check. The new explicit vars:
+    //   - <CHAIN>_ANTIRUG_ALLOWLIST_EXTRA_V2 — V2-only addresses
+    //   - <CHAIN>_ANTIRUG_ALLOWLIST_EXTRA_V3 — V3-only addresses
+    //   - <CHAIN>_ANTIRUG_ALLOWLIST_EXTRA   — DEPRECATED, applied to BOTH
+    //     V2 and V3 (kept for backward compatibility; a deprecation warn
+    //     is logged at startup when set).
+    const parseAllowlistExtra = (envKey: string): AllowlistEntry[] => {
+        const raw = readEnvText(envKey) ?? '';
+        if (raw.trim().length === 0) return [];
+        const out: AllowlistEntry[] = [];
+        const tokens = raw
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean);
+        for (const tok of tokens) {
+            try {
+                const checksummed = ethers.getAddress(tok);
+                out.push({
+                    address: checksummed,
+                    lockerName: 'Operator overlay',
+                    provenance: 'env-overlay',
+                });
+            } catch (err) {
+                log.fatal(
+                    {
+                        chain: chainName,
+                        key: envKey,
+                        badAddress: tok,
+                        err: (err as Error).message,
+                    },
+                    'Anti-rug allowlist-extra contains invalid address (checksum fail)',
+                );
+                process.exit(1);
+            }
+        }
+        return out;
+    };
+
+    const antiRugAllowlistExtraUnified = parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA`);
+    if (antiRugAllowlistExtraUnified.length > 0) {
+        log.warn(
+            {
+                chain: chainName,
+                key: `${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA`,
+                entryCount: antiRugAllowlistExtraUnified.length,
+                op: 'antirug.allowlist.deprecated-unified-extra',
+            },
+            'Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)',
+        );
+    }
+
+    const antiRugAllowlistExtraV2 = [...antiRugAllowlistExtraUnified, ...parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA_V2`)];
+    const antiRugAllowlistExtraV3 = [...antiRugAllowlistExtraUnified, ...parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA_V3`)];
+    return { antiRugAllowlistExtraV2, antiRugAllowlistExtraV3 };
+}
+
+function refuseIncompleteEnabledChain(chainName: string, template: ChainTemplate, resolvedHttpRpcUrl: string, honeypotCheckerAddress: string | null): void {
+    if (!resolvedHttpRpcUrl) {
+        log.fatal({ chain: chainName, envVar: template.httpRpcEnv }, 'Missing HTTP RPC URL for enabled chain');
+        process.exit(1);
+    }
+
+    // MEV auth validation
+    if (template.mevStrategy === 'flashbots' && !readEnvText('FLASHBOTS_AUTH_KEY')) {
+        log.fatal({ chain: chainName }, 'Missing FLASHBOTS_AUTH_KEY for Flashbots-enabled chain');
+        process.exit(1);
+    }
+    if (template.mevStrategy === 'bloxroute' && !readEnvText('BLOXROUTE_AUTH_HEADER')) {
+        log.fatal({ chain: chainName }, 'Missing BLOXROUTE_AUTH_HEADER for bloXroute-enabled chain');
+        process.exit(1);
+    }
+
+    // Plan 18-CR-01 fix-along: an enabled chain using `on-chain-contract`
+    // honeypot method MUST have a deployedAddress (either the literal in
+    // CHAIN_TEMPLATES.{chain}.defaultHoneypotCheckerAddress, or the env
+    // override <PREFIX>_HONEYPOT_CHECKER_ADDRESS). Without it, the
+    // dispatcher returns verdict='unknown' (no-deployed-address) and the
+    // bot.ts gate at src/bot.ts:233 / :460 hard-blocks every snipe on
+    // this chain because verdict !== 'safe'. This is technically
+    // fail-closed (correct) but is silently misleading — the operator
+    // sees "Honeypot gate blocked" alerts on every token and may not
+    // realize the gate cannot run at all on this chain. Fail loud at
+    // boot instead, so the operator knows to deploy the checker (plan
+    // 18-08 for BSC/Base/Arb) or explicitly set the env override.
+    if (template.honeypotMethod === 'on-chain-contract' && !honeypotCheckerAddress) {
+        log.fatal(
+            { chain: chainName, envVar: `${template.envPrefix}_HONEYPOT_CHECKER_ADDRESS` },
+            'HoneypotChecker not deployed for enabled chain — set env var or wait for plan 18-08 deploy',
+        );
+        process.exit(1);
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -178,67 +283,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
             );
         }
 
-        // Operator allowlist overlay: comma-separated checksummed addresses.
-        // Each entry validated via ethers.getAddress (FATAL on invalid checksum
-        // per T-19-02-02 mitigation).
-        //
-        // WR-08: now supports per-pool-type env vars in addition to the
-        // unified ALLOWLIST_EXTRA. V2 and V3 lockers are different categories
-        // (TeamFinance V2 vs TeamFinance V3 NFT vault); placing a V2-only
-        // locker in the V3 allowlist (or vice versa) bypasses the per-pool-
-        // type lockerName check. The new explicit vars:
-        //   - <CHAIN>_ANTIRUG_ALLOWLIST_EXTRA_V2 — V2-only addresses
-        //   - <CHAIN>_ANTIRUG_ALLOWLIST_EXTRA_V3 — V3-only addresses
-        //   - <CHAIN>_ANTIRUG_ALLOWLIST_EXTRA   — DEPRECATED, applied to BOTH
-        //     V2 and V3 (kept for backward compatibility; a deprecation warn
-        //     is logged at startup when set).
-        const parseAllowlistExtra = (envKey: string): AllowlistEntry[] => {
-            const raw = readEnvText(envKey) ?? '';
-            if (raw.trim().length === 0) return [];
-            const out: AllowlistEntry[] = [];
-            const tokens = raw
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean);
-            for (const tok of tokens) {
-                try {
-                    const checksummed = ethers.getAddress(tok);
-                    out.push({
-                        address: checksummed,
-                        lockerName: 'Operator overlay',
-                        provenance: 'env-overlay',
-                    });
-                } catch (err) {
-                    log.fatal(
-                        {
-                            chain: chainName,
-                            key: envKey,
-                            badAddress: tok,
-                            err: (err as Error).message,
-                        },
-                        'Anti-rug allowlist-extra contains invalid address (checksum fail)',
-                    );
-                    process.exit(1);
-                }
-            }
-            return out;
-        };
-
-        const antiRugAllowlistExtraUnified = parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA`);
-        if (antiRugAllowlistExtraUnified.length > 0) {
-            log.warn(
-                {
-                    chain: chainName,
-                    key: `${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA`,
-                    entryCount: antiRugAllowlistExtraUnified.length,
-                    op: 'antirug.allowlist.deprecated-unified-extra',
-                },
-                'Anti-rug ALLOWLIST_EXTRA (unified V2+V3) is DEPRECATED — prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2 lockers in the V3 allowlist (or vice versa)',
-            );
-        }
-
-        const antiRugAllowlistExtraV2 = [...antiRugAllowlistExtraUnified, ...parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA_V2`)];
-        const antiRugAllowlistExtraV3 = [...antiRugAllowlistExtraUnified, ...parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA_V3`)];
+        const { antiRugAllowlistExtraV2, antiRugAllowlistExtraV3 } = readAntiRugAllowlistExtras(chainName, template);
 
         // Phase 27 plan 27-17 (AC-28, OD-63, AUD-DB-011): eth's URL comes from the one resolver:
         // ETH_RPC_URL, or its alias ALCHEMY_URL when ETH_RPC_URL is unset or blank.
@@ -246,40 +291,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
 
         // Validate required env vars for enabled chains
         if (isEnabled) {
-            if (!resolvedHttpRpcUrl) {
-                log.fatal({ chain: chainName, envVar: template.httpRpcEnv }, 'Missing HTTP RPC URL for enabled chain');
-                process.exit(1);
-            }
-
-            // MEV auth validation
-            if (template.mevStrategy === 'flashbots' && !readEnvText('FLASHBOTS_AUTH_KEY')) {
-                log.fatal({ chain: chainName }, 'Missing FLASHBOTS_AUTH_KEY for Flashbots-enabled chain');
-                process.exit(1);
-            }
-            if (template.mevStrategy === 'bloxroute' && !readEnvText('BLOXROUTE_AUTH_HEADER')) {
-                log.fatal({ chain: chainName }, 'Missing BLOXROUTE_AUTH_HEADER for bloXroute-enabled chain');
-                process.exit(1);
-            }
-
-            // Plan 18-CR-01 fix-along: an enabled chain using `on-chain-contract`
-            // honeypot method MUST have a deployedAddress (either the literal in
-            // CHAIN_TEMPLATES.{chain}.defaultHoneypotCheckerAddress, or the env
-            // override <PREFIX>_HONEYPOT_CHECKER_ADDRESS). Without it, the
-            // dispatcher returns verdict='unknown' (no-deployed-address) and the
-            // bot.ts gate at src/bot.ts:233 / :460 hard-blocks every snipe on
-            // this chain because verdict !== 'safe'. This is technically
-            // fail-closed (correct) but is silently misleading — the operator
-            // sees "Honeypot gate blocked" alerts on every token and may not
-            // realize the gate cannot run at all on this chain. Fail loud at
-            // boot instead, so the operator knows to deploy the checker (plan
-            // 18-08 for BSC/Base/Arb) or explicitly set the env override.
-            if (template.honeypotMethod === 'on-chain-contract' && !honeypotCheckerAddress) {
-                log.fatal(
-                    { chain: chainName, envVar: `${template.envPrefix}_HONEYPOT_CHECKER_ADDRESS` },
-                    'HoneypotChecker not deployed for enabled chain — set env var or wait for plan 18-08 deploy',
-                );
-                process.exit(1);
-            }
+            refuseIncompleteEnabledChain(chainName, template, resolvedHttpRpcUrl, honeypotCheckerAddress);
         }
 
         // Build MEV config with dynamic auth keys
