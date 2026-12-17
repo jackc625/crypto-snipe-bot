@@ -61,12 +61,10 @@ import { positionKey, positionLogFields, type PositionRef } from '../chain/posit
 import { clearAllTimersForToken } from '../infra/concurrency/exitManager.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { broadcast } from '../infra/broadcast.ts';
-import { logger } from '../infra/logger.ts';
 import { isCircuitBreakerTripped, incrementCircuitBreaker } from './circuitBreaker.ts';
 import { withTimeout } from '../infra/withTimeout.ts';
 import { recordDryRunDetection } from './dryRunOutcomes.ts';
-
-const log = logger.child({ module: 'antiRug:exitTrigger' });
+import { formatReasonDetail, log } from './exitTrigger.steps.ts';
 
 /**
  * WR-02 (21.2-13): wall-clock budget that bounds the DIRECT anti-rug
@@ -89,30 +87,6 @@ function antiRugBudgetMs(ctx: ChainContext): number {
 // ---------------------------------------------------------------------------
 // Internal helpers
 // ---------------------------------------------------------------------------
-
-/**
- * Compute the human-readable reasonDetail string passed downstream into
- * executeFullSell and surfaced via the [ANTI-RUG EXIT] Telegram alert plus
- * the trades-row reasonDetail column.
- *
- * Slippage source preference:
- *   1. V3 sell-sim slippage (`sellSimSlippagePct`) when present (V3 path).
- *   2. V2 reserves percent below threshold (`v2ReservePctBelow`) as the V2
- *      fallback.
- *   3. Literal 'n/a' when neither is set (defensive — never expected on the
- *      'unsafe' verdict branch because the multi-signal AND chain requires
- *      one of the two).
- */
-function formatReasonDetail(evaluation: RugEvaluation): string {
-    // Only the 'allowlisted' / 'unsafe' / 'safe' variants carry `signals`;
-    // the 'unknown' variant does not. Guard via `'signals' in evaluation`.
-    if (!('signals' in evaluation)) {
-        return `Anti-rug verdict='${evaluation.verdict}'`;
-    }
-    const { signals } = evaluation;
-    const slippage = signals.sellSimSlippagePct ?? signals.v2ReservePctBelow ?? 'n/a';
-    return `LP removed ${signals.lpRemovedPct}% by ${signals.destination}; ${slippage}% sell-sim/reserves slippage`;
-}
 
 /**
  * Build the TriggerEvent payload for the circuit-breaker ring buffer + the
