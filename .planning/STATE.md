@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-16-PLAN.md
-last_updated: "2026-12-17T07:48:15.101Z"
+stopped_at: Completed 27-17-PLAN.md
+last_updated: "2026-12-17T08:45:48.316Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 377a350110fe99e9c5bf88de6d5042fc49db39a3
+state_head: e5314c91a702d7227cfab500aaf4abd94854a865
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 151
+  completed_plans: 152
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 17 of 35
+Plan: 18 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -283,11 +283,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P14 | 49 min | 3 tasks | 19 files |
 | Phase 27 P15 | 35min | 3 tasks | 35 files |
 | Phase 27 P16 | 39 min | 3 tasks | 46 files |
+| Phase 27 P17 | 47 min | 3 tasks | 200 files |
 
 ## Session
 
-**Last session:** 2026-12-17T07:48:13.915Z
-**Stopped at:** Completed 27-16-PLAN.md
+**Last session:** 2026-12-17T08:45:47.096Z
+**Stopped at:** Completed 27-17-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -436,6 +437,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-16: process.env.X! becomes readTextAssumedSet(key), same missing-value behavior; whole-map readers get settingsEnv(), the live process.env per call
 - [Phase 27]: 27-16: src/app/main.ts takes its env map from loadedEnv() in src/config/loadEnv.ts (NAC-6: nothing but floor, loader and lock before the lock); 27-19 replaces it with the config init
 - [Phase 27]: 27-16: F-27-16-01 fixed: DASHBOARD_HOST, NODE_ENV and the four *_HONEYPOT_CHECKER_ADDRESS added to the schema; AC-27 check names five non-setting tool keys
+- [Phase 27]: 27-17 (OD-63): ETH_RPC_URL required when eth is enabled with ALCHEMY_URL as its alias through one resolver (resolveEthRpcUrl); preflight WARNs by key name on a conflict
+- [Phase 27]: 27-17 (OD-63): the boot (validateEnvVars) and the preflight settings stage judge every setting against the whole schema, text formats included; one fatal line then exit 1; no default or range changed
+- [Phase 27]: 27-17 (OD-63): legacy CONFIG removed; exit settings read by src/exit/config.ts, slippage is ROUTINE_SLIPPAGE_PERCENT, the provider reads NETWORK/RPC/PRIVATE_KEY at load; env matrix lost six keys only CONFIG read
 
 ### Blockers
 None
