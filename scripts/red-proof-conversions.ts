@@ -300,7 +300,7 @@ const pauseTitles = (cli: CliName) => ({
     connErr: `${PAUSE_2009} > scripts/${cli}.ts connection-error catch references host:port + DASHBOARD_PORT, never apiKey`,
 });
 // The line both scripts share in resolveDashboardUrl.
-const DASHBOARD_URL_RETURN = 'return process.env.DASHBOARD_URL || `http://${host}:${port}`;';
+const DASHBOARD_URL_RETURN = "return readEnvText('DASHBOARD_URL') || `http://${host}:${port}`;";
 const PLANTED_KEY_IN_TEST = 'csb-23-31-dashboard-key-5f0c2e9a';
 
 function pauseCliMutants(cli: CliName): MutantRow[] {
@@ -332,9 +332,9 @@ function pauseCliMutants(cli: CliName): MutantRow[] {
             name: `${cli}-accepts-argv-key`,
             edits: [
                 {
-                    find: 'const apiKey = process.env.DASHBOARD_API_KEY;',
+                    find: "const apiKey = readEnvText('DASHBOARD_API_KEY');",
                     replace:
-                        "const apiKey = process.env.DASHBOARD_API_KEY || (process.argv.includes('--api-key') ? process.argv[process.argv.indexOf('--api-key') + 1] : undefined);",
+                        "const apiKey = readEnvText('DASHBOARD_API_KEY') || (process.argv.includes('--api-key') ? process.argv[process.argv.indexOf('--api-key') + 1] : undefined);",
                 },
             ],
             expected: [t.notSet],
@@ -343,14 +343,14 @@ function pauseCliMutants(cli: CliName): MutantRow[] {
         {
             ...base,
             name: `${cli}-old-default`,
-            edits: [{ find: DASHBOARD_URL_RETURN, replace: "return process.env.DASHBOARD_URL || 'http://localhost:3000';" }],
+            edits: [{ find: DASHBOARD_URL_RETURN, replace: "return readEnvText('DASHBOARD_URL') || 'http://localhost:3000';" }],
             expected: [t.noHardcode, t.derives],
             messageIncludes: "to be 'http://127.0.0.",
         },
         {
             ...base,
             name: `${cli}-ignores-port`,
-            edits: [{ find: "const port = process.env.DASHBOARD_PORT || '8080';", replace: "const port = '8080';" }],
+            edits: [{ find: "const port = readEnvText('DASHBOARD_PORT') || '8080';", replace: "const port = '8080';" }],
             expected: [t.derives],
             messageIncludes: "to be 'http://127.0.0.2:",
         },
@@ -367,7 +367,7 @@ function pauseCliMutants(cli: CliName): MutantRow[] {
             edits: [
                 {
                     find: '{ url, code: conn.code, cause: conn.detail },',
-                    replace: '{ url, code: conn.code, cause: conn.detail, apiKey: process.env.DASHBOARD_API_KEY },',
+                    replace: "{ url, code: conn.code, cause: conn.detail, apiKey: readEnvText('DASHBOARD_API_KEY') },",
                 },
             ],
             expected: [t.connErr],

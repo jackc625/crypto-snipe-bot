@@ -32,6 +32,7 @@ import '../src/config/loadLegacyLogOrder.ts';
 // (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate).
 import axios from 'axios';
 import { logger } from '../src/infra/logger.ts';
+import { readEnvText } from '../src/config/envNumber.ts';
 
 const log = logger.child({ module: 'pause-cli' });
 
@@ -40,8 +41,8 @@ const log = logger.child({ module: 'pause-cli' });
  * is honored verbatim (operator override — remote dashboard, custom scheme,
  * etc.). When unset, the default is built from DASHBOARD_HOST/DASHBOARD_PORT,
  * mirroring the server bind in src/api/server.ts:161-162
- * (`host = process.env.DASHBOARD_HOST || '127.0.0.1'`,
- *  `port = process.env.DASHBOARD_PORT || '8080'`). This eliminates the old
+ * (`host = readEnvText('DASHBOARD_HOST') || '127.0.0.1'`,
+ *  `port = readEnvText('DASHBOARD_PORT') || '8080'`). This eliminates the old
  * hardcoded default that dialed the wrong port (the dashboard SPA's :3000 dev
  * server, not the API bind) → ECONNREFUSED. 127.0.0.1 (IPv4) — NOT localhost —
  * to avoid the ::1 IPv6
@@ -49,9 +50,9 @@ const log = logger.child({ module: 'pause-cli' });
  * again from the crash handler to report the address that failed.
  */
 function resolveDashboardUrl(): string {
-    const host = process.env.DASHBOARD_HOST || '127.0.0.1';
-    const port = process.env.DASHBOARD_PORT || '8080';
-    return process.env.DASHBOARD_URL || `http://${host}:${port}`;
+    const host = readEnvText('DASHBOARD_HOST') || '127.0.0.1';
+    const port = readEnvText('DASHBOARD_PORT') || '8080';
+    return readEnvText('DASHBOARD_URL') || `http://${host}:${port}`;
 }
 
 /**
@@ -72,7 +73,7 @@ function getReasonArg(): string {
 }
 
 async function main(): Promise<void> {
-    const apiKey = process.env.DASHBOARD_API_KEY;
+    const apiKey = readEnvText('DASHBOARD_API_KEY');
     const dashboardUrl = resolveDashboardUrl();
 
     // WR-03 fix: handle BOTH `--reason value` (space-separated) AND

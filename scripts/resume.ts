@@ -29,6 +29,7 @@ import '../src/config/loadLegacyLogOrder.ts';
 // (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate).
 import axios from 'axios';
 import { logger } from '../src/infra/logger.ts';
+import { readEnvText } from '../src/config/envNumber.ts';
 
 const log = logger.child({ module: 'resume-cli' });
 
@@ -41,13 +42,13 @@ const log = logger.child({ module: 'resume-cli' });
  * to call again from the crash handler. (Sibling of scripts/pause.ts.)
  */
 function resolveDashboardUrl(): string {
-    const host = process.env.DASHBOARD_HOST || '127.0.0.1';
-    const port = process.env.DASHBOARD_PORT || '8080';
-    return process.env.DASHBOARD_URL || `http://${host}:${port}`;
+    const host = readEnvText('DASHBOARD_HOST') || '127.0.0.1';
+    const port = readEnvText('DASHBOARD_PORT') || '8080';
+    return readEnvText('DASHBOARD_URL') || `http://${host}:${port}`;
 }
 
 async function main(): Promise<void> {
-    const apiKey = process.env.DASHBOARD_API_KEY;
+    const apiKey = readEnvText('DASHBOARD_API_KEY');
     const dashboardUrl = resolveDashboardUrl();
 
     if (!apiKey) {
