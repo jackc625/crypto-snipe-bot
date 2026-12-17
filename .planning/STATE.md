@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-17-PLAN.md
-last_updated: "2026-12-17T08:45:48.316Z"
+stopped_at: Completed 27-18-PLAN.md
+last_updated: "2026-12-17T09:38:37.225Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: e5314c91a702d7227cfab500aaf4abd94854a865
+state_head: 1f6ba262c091625e5debec9370a5623a30954ed1
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 152
+  completed_plans: 153
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 18 of 35
+Plan: 19 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -284,11 +284,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P15 | 35min | 3 tasks | 35 files |
 | Phase 27 P16 | 39 min | 3 tasks | 46 files |
 | Phase 27 P17 | 47 min | 3 tasks | 200 files |
+| Phase 27 P18 | 52min | 2 tasks | 107 files |
 
 ## Session
 
-**Last session:** 2026-12-17T08:45:47.096Z
-**Stopped at:** Completed 27-17-PLAN.md
+**Last session:** 2026-12-17T09:38:35.987Z
+**Stopped at:** Completed 27-18-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -440,6 +441,10 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-17 (OD-63): ETH_RPC_URL required when eth is enabled with ALCHEMY_URL as its alias through one resolver (resolveEthRpcUrl); preflight WARNs by key name on a conflict
 - [Phase 27]: 27-17 (OD-63): the boot (validateEnvVars) and the preflight settings stage judge every setting against the whole schema, text formats included; one fatal line then exit 1; no default or range changed
 - [Phase 27]: 27-17 (OD-63): legacy CONFIG removed; exit settings read by src/exit/config.ts, slippage is ROUTINE_SLIPPAGE_PERCENT, the provider reads NETWORK/RPC/PRIVATE_KEY at load; env matrix lost six keys only CONFIG read
+- [Phase 27]: 27-18: the database seam landed before the logger seam so each commit stays green (migrations log at a fresh test database's open)
+- [Phase 27]: 27-18: the shared Vitest setup and initForTest initialize a module only when the test file's graph loaded it (worker evaluatedModules), real and unset; in-test first loads get D-14's line
+- [Phase 27]: 27-18: app/main.ts imports and initializes the logger inside startBot right after the lock, before the bot's modules load; mainEntry (4) expects [logger, bot]; initDb after the module load, before the start
+- [Phase 27]: 27-18: plain-Node test children are entries and call initChildLogger/initChildDb (test/rails/initChild.ts) where the module loaded or opened before
 
 ### Blockers
 None
