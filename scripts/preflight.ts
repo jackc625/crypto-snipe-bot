@@ -42,7 +42,7 @@ import '../src/config/load.ts';
 // "[dotenv@17.2.0] injecting env (N) from .env" stdout line is gone (the loader passes quiet: true),
 // so --json output now starts with JSON. The loader writes its own one line to stderr instead: the
 // count of keys .env supplied, or why .env could not be read (25-REVIEW WR-01/WR-30, OD-77, D-13).
-import { collectEnvProblems, type EnvProblems } from '../src/config/envNumber.ts';
+import { collectEnvProblems, type EnvProblems, isVitest, readEnvText } from '../src/config/envNumber.ts';
 
 type PreflightResult = import('../src/ops/preflight/index.ts').PreflightResult;
 type PreflightRegistry = import('../src/ops/preflight/index.ts').PreflightRegistry;
@@ -89,8 +89,8 @@ async function preflightDbPath(): Promise<string> {
     const { assertNotProdDbUnderVitest, resolveDbPath } = await import('../src/infra/db/dbPath.ts');
     const { findRepoRoot } = await import('../src/infra/repoRoot.ts');
     const repoRoot = findRepoRoot(import.meta.filename);
-    const underTestRunner = !!process.env.VITEST;
-    const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: underTestRunner });
+    const underTestRunner = isVitest();
+    const dbPath = resolveDbPath(readEnvText('DB_PATH'), repoRoot, { vitest: underTestRunner });
     if (underTestRunner) assertNotProdDbUnderVitest(dbPath, repoRoot);
     return dbPath;
 }
@@ -143,7 +143,7 @@ async function main(): Promise<void> {
     const useJson = process.argv.includes('--json');
 
     // ---- Stage 1: settings (no runtime module loaded yet) ----
-    const settings = collectEnvProblems(process.env);
+    const settings = collectEnvProblems();
     writeSettingsStage(settings);
     if (settings.errors.length > 0) {
         process.stdout.write(

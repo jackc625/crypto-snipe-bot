@@ -99,6 +99,7 @@ import {
     ProcessLockError,
     refuseIfLegacyPerUserLockHeld,
 } from '../src/infra/processLock.ts';
+import { readEnvText } from '../src/config/envNumber.ts';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {
@@ -129,7 +130,7 @@ function argValue(args: string[], name: string): string | undefined {
 
 /** Accepts exactly what `new ethers.Wallet(key)` accepts (src/main.ts's rule), so the lock key is the bot's wallet. */
 function walletAddress(): string {
-    const raw = process.env.PRIVATE_KEY;
+    const raw = readEnvText('PRIVATE_KEY');
     const key = typeof raw === 'string' ? (raw.startsWith('0x') ? raw : `0x${raw}`) : '';
     if (!/^0x[0-9a-fA-F]{64}$/.test(key)) {
         refuse(
@@ -228,7 +229,7 @@ function main(): void {
         refuse('DB_UPGRADE_NO_BACKUP_ROOT', `the backup root ${backupRoot} does not exist; create it first`);
 
     const repoRoot = findRepoRoot(import.meta.filename);
-    const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: false });
+    const dbPath = resolveDbPath(readEnvText('DB_PATH'), repoRoot, { vitest: false });
     say(`Database: ${dbPath}`);
     if (dbPath === ':memory:') refuse('DB_UPGRADE_BAD_SOURCE', 'DB_PATH is the in-memory database, which cannot be upgraded');
     const source = fs.realpathSync.native(process.cwd());

@@ -39,6 +39,7 @@ import Database from 'better-sqlite3';
 import { findRepoRoot } from '../src/infra/repoRoot.ts';
 import { probeExistingDb, resolveDbPath, type DbProbe } from '../src/infra/db/dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../src/infra/db/dbSchema.ts';
+import { isVitest, readEnvText } from '../src/config/envNumber.ts';
 
 function fail(message: string): never {
     process.stderr.write(`db-init: refused: ${message}\n`);
@@ -122,7 +123,7 @@ function buildAtomically(target: string, confirmed: DbProbe): number {
 
 async function main(): Promise<void> {
     const replaceEmpty = process.argv.includes('--replace-empty');
-    const target = resolveDbPath(process.env.DB_PATH, findRepoRoot(import.meta.filename), { vitest: !!process.env.VITEST });
+    const target = resolveDbPath(readEnvText('DB_PATH'), findRepoRoot(import.meta.filename), { vitest: isVitest() });
     process.stdout.write(`Target database: ${target}\n`);
     if (target === ':memory:') fail('DB_PATH is the in-memory database, which cannot be initialised');
 
