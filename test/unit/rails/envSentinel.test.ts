@@ -216,6 +216,28 @@ function tableKeys(sf: ts.SourceFile, name: string): string[] {
     return out;
 }
 
+/**
+ * Phase 27 plan 27-15 (D-05): a table derived from the zod config schema has no object literal of
+ * its own. Its keys are the keys of the spec literals the schema parts pass to `builder`
+ * (numberFields for ENV_NUMBER_SPECS, chainNumberFields for CHAIN_ENV_NUMBER_SPECS), read from every
+ * member of the parser group; throws when there are none.
+ */
+function schemaPartKeys(sources: ts.SourceFile[], name: string, builder: string): string[] {
+    const out: string[] = [];
+    const visit = (n: ts.Node): void => {
+        if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === builder && n.arguments.length === 1) {
+            const arg = n.arguments[0];
+            if (ts.isObjectLiteralExpression(arg))
+                for (const p of arg.properties)
+                    if (ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) out.push(p.name.text);
+        }
+        ts.forEachChild(n, visit);
+    };
+    for (const sf of sources) visit(sf);
+    if (out.length === 0) throw new Error(`scrub coverage: ${name} is not an object literal and no schema part passes keys to ${builder}`);
+    return out;
+}
+
 /** True when the source file holds a top-level `const <name>`. */
 function declaresConst(sf: ts.SourceFile, name: string): boolean {
     return sf.statements.some((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === name));
@@ -255,8 +277,11 @@ function parserTableKeys(files: string[], group: string[] = []): { file: string;
         return e.text;
     });
     if (prefixes.length === 0) throw new Error(`scrub coverage: found no CHAIN_PREFIXES in ${file}`);
-    const suffixes = tableKeys(declaring('CHAIN_ENV_NUMBER_SPECS'), 'CHAIN_ENV_NUMBER_SPECS');
-    const keys = [...tableKeys(own, 'ENV_NUMBER_SPECS'), ...prefixes.flatMap((p) => suffixes.map((s) => `${p}_${s}`))];
+    // A literal table is read as such; a table derived from the schema (27-15) from the schema parts.
+    const table = (sf: ts.SourceFile, name: string, builder: string): string[] =>
+        ts.isObjectLiteralExpression(constInitializer(sf, name)) ? tableKeys(sf, name) : schemaPartKeys(sources, name, builder);
+    const suffixes = table(declaring('CHAIN_ENV_NUMBER_SPECS'), 'CHAIN_ENV_NUMBER_SPECS', 'chainNumberFields');
+    const keys = [...table(own, 'ENV_NUMBER_SPECS', 'numberFields'), ...prefixes.flatMap((p) => suffixes.map((s) => `${p}_${s}`))];
     return { file, keys };
 }
 
