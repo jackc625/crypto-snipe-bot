@@ -113,7 +113,7 @@ status: complete
 | migrateSchemaSteps | src/infra/db/dbSchema.ts | 417 | 60 | migrateToVersion1..migrateToVersion9 (dbSchema.steps.ts), migrateToVersion10..migrateToVersion18 (dbSchema.steps.later.ts); stampUserVersion moved to dbSchema.steps.ts |
 | buildChainRegistry | src/chain/registry.ts | 173 | 111 | readAntiRugAllowlistExtras, refuseIncompleteEnabledChain |
 | chainRoutes | src/api/routes/chains.ts | 179 | 73 | handleChainStatus, handleChainStop, handleChainStart (type ChainStatusBuilder) |
-| tradeRoutes | src/api/routes/trades.ts | 121 | under 4 (not listed) | handleTradeList, handleTradeExport |
+| tradeRoutes | src/api/routes/trades.ts | 121 | 12 | handleTradeList, handleTradeExport |
 | createHttpPoller | src/detection/httpPolling.ts | 157 | 115 | dispatchFactoryEvent, reportHeadGapTooLarge |
 | bootFromResume | src/app/boot.ts | 160 | 101 | restartChainListeners |
 

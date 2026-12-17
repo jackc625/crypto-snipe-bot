@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: "Paused at 24/35: run /gsd-execute-phase 27 (resumes at 27-25)"
-last_updated: "2026-12-17T22:20:55.124Z"
+stopped_at: Completed 27-25-PLAN.md
+last_updated: "2026-12-17T22:44:36.581Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 27 execution started
-state_head: 6e3f99061d4b1df281f296f01b35c100398089fb
+state_head: b8f20eaa6c2f4a88265cf0afcac9fab7fe45bb58
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 159
+  completed_plans: 160
   percent: 45
 ---
 
@@ -30,8 +30,8 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 25 of 35
-Status: Executing Phase 27
+Plan: 26 of 35
+Status: Ready to execute
 Last activity: 2026-12-17 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
@@ -291,11 +291,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P22 | 70min | 2 tasks | 7 files |
 | Phase 27 P23 | 27 min | 3 tasks | 13 files |
 | Phase 27 P24 | 4h 21m | 3 tasks | 24 files |
+| Phase 27 P25 | 19 min | 3 tasks | 8 files |
 
 ## Session
 
-**Last session:** 2026-12-17T22:02:35.957Z
-**Stopped at:** Paused at 24/35: run /gsd-execute-phase 27 (resumes at 27-25)
+**Last session:** 2026-12-17T22:44:34.584Z
+**Stopped at:** Completed 27-25-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -465,6 +466,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: D-39 (AC-15): operator approved the 27-23 money-path list unchanged (451051af) - "Approve all (Recommended)"; all 4 gray functions money-path, 31 unreachable ids accepted, 460 reachable gaps to 27-24
 - [Phase 27]: 27-23 D-03 lock tokens: withNonceLock passes NonceLockHeld; tryAcquireSellLock returns SellLockHeld | null; hand-off gives SellLockHandoff.held (2404abd2)
 - [Phase 27]: D-40 (operator, Accept all): 27-24 not-reachable candidates accepted; 91 ids (87 distinct) added to unreachable= in 27-MONEY-PATH.md (record 27-24-UNREACHABLE.md); submitWithReconciliation 137:8/145:8 pinned by bloxrouteStrategy.test.ts; direct-call/stand-in arms accepted as pins
+- [Phase 27]: 27-25: migrateSchemaSteps split into 18 per-version helpers over two D-03 fenced siblings (dbSchema.steps.ts 1-9 + stampUserVersion, dbSchema.steps.later.ts 10-18); SQL byte-identical, schema version 18
+- [Phase 27]: 27-25: a nested closure whose await already existed stays nested and is passed to extracted handlers (chainRoutes buildChainStatus); hoisting it makes the break-up judge count the await as added
 
 ### Blockers
 None
