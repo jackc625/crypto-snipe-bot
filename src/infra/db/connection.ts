@@ -2,59 +2,183 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 import { logger } from '../logger.ts';
-import { isVitest, readEnvText } from '../../config/envNumber.ts';
+import { AlreadyInitializedError, NotInitializedError } from '../initErrors.ts';
 import { findRepoRoot } from '../repoRoot.ts';
 import { assertNotProdDbUnderVitest, openGuardedDb, refusal, resolveDbPath } from './dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, runLegacyDataUpgrade } from './dbSchema.ts';
 
-// Anchored to the repository root, never the directory the process started in (SAFE-05). Both read at
-// load, through the config readers (plan 27-16, AC-26, AC-30; 27-19 moves them into init).
-const vitest = isVitest();
-const repoRoot = findRepoRoot(import.meta.filename);
-const DB_PATH = resolveDbPath(readEnvText('DB_PATH'), repoRoot, { vitest });
+// Phase 27 plan 27-18 (STRUCT-04, AC-21 to AC-24; CONTEXT D-08, D-16; RESEARCH Patterns 5a, 5b): an explicit-init
+// module. Loading it opens nothing: the connection stays unset until initDb() runs, which opens the guarded
+// database in the order the module-level code used (the Vitest checks, openGuardedDb's refusals first, the
+// pragmas, the fresh-test-database migration) and then prepares every statement on that connection. requireDb()
+// is the raw connection (the former `db` export); each exported statement is a stand-in with the statement's
+// method surface, so its callers do not change. Anything that reaches the connection before initDb() throws
+// NotInitializedError and opens nothing by itself (no lazy auto-init, D-ROLLBACK); a second initDb() throws
+// AlreadyInitializedError.
 
-if (vitest) {
-    // Src-layer tripwire (SAFE-02): under Vitest the live data folder can never be opened from
-    // here, independently of the setup-layer rails.
-    assertNotProdDbUnderVitest(DB_PATH, repoRoot);
-    // Tests create fresh DBs; a temp folder may not exist yet.
-    const dbDir = path.dirname(DB_PATH);
-    if (!fs.existsSync(dbDir)) {
-        fs.mkdirSync(dbDir, { recursive: true });
+const MODULE_NAME = 'database';
+
+let conn: Database.Database | null = null;
+let dbFilePath: string | null = null;
+
+/** One statement prepared by initDb (or at once, when it is defined after initDb). */
+interface StatementSlot {
+    readonly prepare: (connection: Database.Database) => Database.Statement;
+    statement: Database.Statement | null;
+}
+
+const slots: StatementSlot[] = [];
+
+function preparedOf(slot: StatementSlot): Database.Statement {
+    if (slot.statement === null) throw new NotInitializedError(MODULE_NAME, 'a prepared statement was used');
+    return slot.statement;
+}
+
+/**
+ * The stand-in for a statement initDb prepares: every member forwards to the real better-sqlite3 statement
+ * (the same objects and errors), and throws NotInitializedError before initDb. The methods that set a mode
+ * (pluck, expand, raw, safeIntegers, bind) return the real statement, as the statement's own methods do.
+ */
+class StatementStandIn {
+    readonly #slot: StatementSlot;
+
+    constructor(slot: StatementSlot) {
+        this.#slot = slot;
+    }
+
+    run(...params: unknown[]): Database.RunResult {
+        return preparedOf(this.#slot).run(...params);
+    }
+    get(...params: unknown[]): unknown {
+        return preparedOf(this.#slot).get(...params);
+    }
+    all(...params: unknown[]): unknown[] {
+        return preparedOf(this.#slot).all(...params);
+    }
+    iterate(...params: unknown[]): IterableIterator<unknown> {
+        return preparedOf(this.#slot).iterate(...params);
+    }
+    pluck(toggle?: boolean): Database.Statement {
+        return preparedOf(this.#slot).pluck(toggle);
+    }
+    expand(toggle?: boolean): Database.Statement {
+        return preparedOf(this.#slot).expand(toggle);
+    }
+    raw(toggle?: boolean): Database.Statement {
+        return preparedOf(this.#slot).raw(toggle);
+    }
+    safeIntegers(toggle?: boolean): Database.Statement {
+        return preparedOf(this.#slot).safeIntegers(toggle);
+    }
+    bind(...params: unknown[]): Database.Statement {
+        return preparedOf(this.#slot).bind(...params);
+    }
+    columns(): Database.ColumnDefinition[] {
+        return preparedOf(this.#slot).columns();
+    }
+    get database(): Database.Database {
+        return preparedOf(this.#slot).database;
+    }
+    get source(): string {
+        return preparedOf(this.#slot).source;
+    }
+    get reader(): boolean {
+        return preparedOf(this.#slot).reader;
+    }
+    get readonly(): boolean {
+        return preparedOf(this.#slot).readonly;
+    }
+    get busy(): boolean {
+        return preparedOf(this.#slot).busy;
     }
 }
 
-// Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54) and plan 24-23 Task 3 (AUD-DB-030): loading this
-// module never changes the database. openGuardedDb reads the schema facts from a probe copy and
-// makes every refusal before its read-write open, so no pragma or write happens first (SAFE-05): a
-// newer schema, (outside Vitest) a missing or uninitialised file, a database below this build's
-// schema (DB_REFUSED_OLDER_SCHEMA), and one at the current schema that still holds legacy data (a
-// trades row stamped 'mainnet', or a .bot-state.json in this working folder waiting for an empty
-// trades table: DB_REFUSED_PENDING_UPGRADE), the last two naming npm run db:upgrade, which upgrades
-// after a verified backup. A refusal never closes a read-write connection (closing the last
-// connection of a WAL database checkpoints it, a write). The one exception is today's: under Vitest
-// a missing, empty or version-0 file is a fresh test database, created and migrated below.
-export const db = openGuardedDb(DB_PATH, { vitest, current: CURRENT_SCHEMA_VERSION, legacyCwd: process.cwd() });
-const creatingTestDb = vitest && (db.pragma('user_version', { simple: true }) as number) === 0;
+/**
+ * A module-level prepared statement (D-16): the SQL text, or a function that prepares the statement on a
+ * connection. initDb prepares it on its connection; a statement defined after initDb is prepared at once.
+ */
+export function preparedStatement(sql: string | ((connection: Database.Database) => Database.Statement)): Database.Statement {
+    const slot: StatementSlot = { prepare: typeof sql === 'string' ? (c) => c.prepare(sql) : sql, statement: null };
+    slots.push(slot);
+    if (conn !== null) slot.statement = slot.prepare(conn);
+    return new StatementStandIn(slot) as unknown as Database.Statement;
+}
 
-// Enable WAL mode for concurrent reads during monitoring loops
-db.pragma('journal_mode = WAL');
-// synchronous = FULL (AUD-DB-021, D-12): every commit syncs the WAL before it returns, so a
-// just-written position record survives a power loss or OS crash. Under NORMAL a WAL database
-// keeps committed frames across a process crash but can roll back its last commits on a power
-// loss or OS crash.
-db.pragma('synchronous = FULL');
-// Wait 5s for locks instead of failing immediately
-db.pragma('busy_timeout = 5000');
+/** What initDb needs: the DB_PATH setting (unset or empty: the mode's default) and whether this is a Vitest run. */
+interface InitDbOptions {
+    path: string | undefined;
+    vitest: boolean;
+}
 
-// --- Schema Migration ---
-// The schema and its migrations live in ./dbSchema.ts, shared with scripts/db-init.ts and
-// scripts/db-upgrade.ts. Plan 24-14 Task 5 (AUD-DB-006, D-54): they run at load only for the fresh
-// Vitest test database; an existing database is upgraded only by npm run db:upgrade.
+/**
+ * Open the database and prepare the statements, once per process. The path is anchored to the repository root,
+ * never the directory the process started in (SAFE-05).
+ */
+export function initDb(opts: InitDbOptions): void {
+    if (conn !== null) throw new AlreadyInitializedError(MODULE_NAME);
+    const vitest = opts.vitest;
+    const repoRoot = findRepoRoot(import.meta.filename);
+    const dbPath = resolveDbPath(opts.path, repoRoot, { vitest });
 
-if (creatingTestDb) {
-    migrateSchema(db);
-    runLegacyDataUpgrade(db, process.cwd());
+    if (vitest) {
+        // Src-layer tripwire (SAFE-02): under Vitest the live data folder can never be opened from
+        // here, independently of the setup-layer rails.
+        assertNotProdDbUnderVitest(dbPath, repoRoot);
+        // Tests create fresh DBs; a temp folder may not exist yet.
+        const dbDir = path.dirname(dbPath);
+        if (!fs.existsSync(dbDir)) {
+            fs.mkdirSync(dbDir, { recursive: true });
+        }
+    }
+
+    // Plan 24-14 Task 5 (AUD-DB-006, OD-74, D-54) and plan 24-23 Task 3 (AUD-DB-030): initializing this
+    // module never changes the database. openGuardedDb reads the schema facts from a probe copy and
+    // makes every refusal before its read-write open, so no pragma or write happens first (SAFE-05): a
+    // newer schema, (outside Vitest) a missing or uninitialised file, a database below this build's
+    // schema (DB_REFUSED_OLDER_SCHEMA), and one at the current schema that still holds legacy data (a
+    // trades row stamped 'mainnet', or a .bot-state.json in this working folder waiting for an empty
+    // trades table: DB_REFUSED_PENDING_UPGRADE), the last two naming npm run db:upgrade, which upgrades
+    // after a verified backup. A refusal never closes a read-write connection (closing the last
+    // connection of a WAL database checkpoints it, a write). The one exception is today's: under Vitest
+    // a missing, empty or version-0 file is a fresh test database, created and migrated below.
+    const opened = openGuardedDb(dbPath, { vitest, current: CURRENT_SCHEMA_VERSION, legacyCwd: process.cwd() });
+    const creatingTestDb = vitest && (opened.pragma('user_version', { simple: true }) as number) === 0;
+
+    // Enable WAL mode for concurrent reads during monitoring loops
+    opened.pragma('journal_mode = WAL');
+    // synchronous = FULL (AUD-DB-021, D-12): every commit syncs the WAL before it returns, so a
+    // just-written position record survives a power loss or OS crash. Under NORMAL a WAL database
+    // keeps committed frames across a process crash but can roll back its last commits on a power
+    // loss or OS crash.
+    opened.pragma('synchronous = FULL');
+    // Wait 5s for locks instead of failing immediately
+    opened.pragma('busy_timeout = 5000');
+
+    // --- Schema Migration ---
+    // The schema and its migrations live in ./dbSchema.ts, shared with scripts/db-init.ts and
+    // scripts/db-upgrade.ts. Plan 24-14 Task 5 (AUD-DB-006, D-54): they run here only for the fresh
+    // Vitest test database; an existing database is upgraded only by npm run db:upgrade.
+
+    if (creatingTestDb) {
+        migrateSchema(opened);
+        runLegacyDataUpgrade(opened, process.cwd());
+    }
+
+    // The statements, on this connection, in the order their modules defined them.
+    for (const slot of slots) slot.statement = slot.prepare(opened);
+    conn = opened;
+    dbFilePath = dbPath;
+}
+
+/** Whether initDb has run in this module instance. */
+export function isDbInitialized(): boolean {
+    return conn !== null;
+}
+
+/** The open connection (D-16: the former `db` export). Throws NotInitializedError before initDb. */
+export function requireDb(): Database.Database {
+    if (conn === null) throw new NotInitializedError(MODULE_NAME, 'the connection was used');
+    return conn;
 }
 
 // --- JSON State Migration (D-07) ---
@@ -77,7 +201,7 @@ if (creatingTestDb) {
 // Scope is deliberately narrow: only the exact literal 'mainnet' is
 // rewritten to 'eth'. Other chain identifiers ('bsc', 'base', 'arb') are
 // untouched.
-export function normalizeLegacyMainnetRows(database: Database.Database = db): void {
+export function normalizeLegacyMainnetRows(database: Database.Database = requireDb()): void {
     // Plan 24-14 Task 5: the same UPDATE, from dbSchema.ts (where db:upgrade reaches it without
     // loading this module). No longer called at module load (AUD-DB-006, D-54).
     const changes = normalizeLegacyMainnetRowsOn(database);
@@ -89,13 +213,14 @@ export function normalizeLegacyMainnetRows(database: Database.Database = db): vo
 // --- Exports ---
 
 export function closeDb(): void {
-    db.close();
+    requireDb().close();
     logger.info('Database connection closed');
 }
 
 /** The resolved absolute path of the database this process opened. */
 export function getDbFilePath(): string {
-    return DB_PATH;
+    if (dbFilePath === null) throw new NotInitializedError(MODULE_NAME, 'the database path was read');
+    return dbFilePath;
 }
 
 /**
@@ -118,7 +243,7 @@ export function getDbFilePath(): string {
  * signal; the (busy, log, checkpointed) tuple is purely diagnostic.
  */
 export function forceWalCheckpoint(): void {
-    db.pragma('wal_checkpoint(FULL)');
+    requireDb().pragma('wal_checkpoint(FULL)');
 }
 
 /** What claimOrCheckDbOwner found: the database's owner wallet (lowercase) and whether this call claimed it. */
@@ -151,13 +276,14 @@ export function claimOrCheckDbOwner(walletAddress: string): DbOwnerResult {
             `DB_REFUSED_BAD_WALLET: ${JSON.stringify(walletAddress)} is not a wallet address; the database owner cannot be checked`,
         );
     }
+    const db = requireDb();
     const result = db
         .transaction((): DbOwnerResult => {
             const row = db.prepare('SELECT owner_wallet FROM db_meta WHERE id = 1').get() as { owner_wallet: string | null } | undefined;
             if (row === undefined) {
                 throw refusal(
                     'DB_REFUSED_NO_OWNER_RECORD',
-                    `DB_REFUSED_NO_OWNER_RECORD: database at ${DB_PATH} has no db_meta owner row; refusing to start rather than run without knowing which wallet owns it`,
+                    `DB_REFUSED_NO_OWNER_RECORD: database at ${getDbFilePath()} has no db_meta owner row; refusing to start rather than run without knowing which wallet owns it`,
                 );
             }
             if (row.owner_wallet === null) {
@@ -170,7 +296,7 @@ export function claimOrCheckDbOwner(walletAddress: string): DbOwnerResult {
     if (result.owner !== wallet) {
         throw refusal(
             'DB_REFUSED_OTHER_WALLET',
-            `DB_REFUSED_OTHER_WALLET: database at ${DB_PATH} belongs to wallet ${result.owner}; this bot's wallet is ${wallet}. ` +
+            `DB_REFUSED_OTHER_WALLET: database at ${getDbFilePath()} belongs to wallet ${result.owner}; this bot's wallet is ${wallet}. ` +
                 "Refusing to start, so this wallet can never resume, mark or sell the other wallet's positions. " +
                 'Give each wallet its own database (DB_PATH).',
         );
@@ -184,5 +310,5 @@ export function claimOrCheckDbOwner(walletAddress: string): DbOwnerResult {
  * or none; a throw rolls every write back). src/exitEngine.ts runs a genuine close's writes through it.
  */
 export function runInTransaction<T>(fn: () => T): T {
-    return db.transaction(fn)();
+    return requireDb().transaction(fn)();
 }

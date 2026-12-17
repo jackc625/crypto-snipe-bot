@@ -318,6 +318,10 @@ if (import.meta.main) {
                 // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
                 // returned to runMain, which escalates a failed load or start (Phase 24 plan 24-06, D-01).
                 const bot = await import('./orchestrator.ts');
+                // Plan 27-18 (D-08): the database opens here, after the bot's modules loaded (it opened as they
+                // loaded before) and before the start, on the path bootDbPath probed: DB_PATH from the environment,
+                // and never the Vitest branch (runMain refused a set VITEST).
+                bot.initDb({ path: env.DB_PATH, vitest: !!env.VITEST });
                 return bot.startMultiChainBot(deliberateBuy ? { deliberateBuy } : {});
             },
         });

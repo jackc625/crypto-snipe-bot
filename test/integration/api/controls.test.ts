@@ -14,7 +14,8 @@ const mockSetPauseRun = vi.fn();
 
 // Mock db module -- must be before import
 vi.mock('../../../src/infra/db/index.ts', () => ({
-    db: {
+    // Plan 27-18 (D-16): the routes reach the connection through requireDb() (the former db export).
+    requireDb: () => ({
         prepare: (sql: string) => {
             if (sql.includes('WHERE id = ?')) {
                 return { get: mockGetPendingTrade };
@@ -24,7 +25,7 @@ vi.mock('../../../src/infra/db/index.ts', () => ({
             }
             return { get: vi.fn(), all: vi.fn() };
         },
-    },
+    }),
     // Plan 24-18 Task 5 (AUD-API-015): Emergency Sell All sets the global pause first.
     setPauseState: { run: (...args: any[]) => mockSetPauseRun(...args) },
     getPauseState: { get: vi.fn() },

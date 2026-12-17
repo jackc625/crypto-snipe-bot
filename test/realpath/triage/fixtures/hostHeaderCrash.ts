@@ -36,6 +36,7 @@
 import * as net from 'node:net';
 import { finishAlive, freePort, installContainment, mark, parseMode, runFixture, setupError, sleep, startLoopbackChain, startTicker } from './loopbackChain.ts';
 import { loadBotModules } from '../../../helpers/botModules.ts';
+import { initChildDb } from '../../../rails/initChild.ts';
 
 const WINDOW_MS = 3_000;
 const LEAK_REQUESTS = 5;
@@ -86,6 +87,7 @@ async function main(): Promise<void> {
 
     await import('../../../../src/app/main.ts');
     await loadBotModules();
+    await initChildDb();
     const reg = await import('../../../../src/chain/index.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');

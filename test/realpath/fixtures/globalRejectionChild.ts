@@ -67,6 +67,7 @@
 import * as fs from 'fs';
 import { JsonRpcProvider, Network } from 'ethers';
 import { loadBotModules } from '../../helpers/botModules.ts';
+import { initChildDb } from '../../rails/initChild.ts';
 
 const MODES = [
     'one',
@@ -133,6 +134,7 @@ async function main(): Promise<void> {
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a computed one).
     await import('../../../src/app/main.ts');
     const bot = await loadBotModules();
+    await initChildDb();
     const broadcaster = await import('../../../src/infra/broadcast.ts');
     const exitManager = await import('../../../src/infra/concurrency/exitManager.ts');
     const dbm = await import('../../../src/infra/db/index.ts');
@@ -153,7 +155,7 @@ async function main(): Promise<void> {
         say(
             `EXIT_STATE ${JSON.stringify({
                 code,
-                dbOpen: dbm.db.open,
+                dbOpen: dbm.requireDb().open,
                 wsDestroyed: ws?.destroyed ?? null,
                 exitTimer: token === '' ? null : exitManager.hasExitMonitorTimer('eth', token),
             })}`,

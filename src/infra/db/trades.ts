@@ -1,9 +1,9 @@
 import Database from 'better-sqlite3';
-import { db } from './connection.ts';
+import { preparedStatement } from './connection.ts';
 
 // --- Prepared Statements (cached for performance) ---
 
-const insertTradeStmt = db.prepare(`
+const insertTradeStmt = preparedStatement(`
     INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name, buy_trade_id)
     VALUES (@token, @chain, @action, @txHash, @block, @timestamp, @amountIn, @amountOut, @gasCost, @priceAtAction, @status, @poolType, @feeTier, @dexName, @buyTradeId)
 `);
@@ -37,7 +37,7 @@ export const insertTrade = {
     },
 };
 
-export const updateTradeStatus = db.prepare(`
+export const updateTradeStatus = preparedStatement(`
     UPDATE trades SET status = ? WHERE token = ? AND chain = ? AND status = 'pending'
 `);
 
@@ -45,21 +45,21 @@ export const updateTradeStatus = db.prepare(`
 // out for good is set 'failed' by its own id (updateTradeStatus above would change every pending row
 // of the token on the chain), and a sell reorged out restores its buy row to 'pending' (D-23). Status
 // only: no new column, no schema step.
-export const updateTradeStatusById = db.prepare(`
+export const updateTradeStatusById = preparedStatement(`
     UPDATE trades SET status = ? WHERE id = ?
 `);
 // AUD-TX-012: a relanded inclusion updates the block a row stores, by the row's id.
-export const updateTradeBlockById = db.prepare(`
+export const updateTradeBlockById = preparedStatement(`
     UPDATE trades SET block = ? WHERE id = ?
 `);
 // AUD-TX-012: the trade row a reorg repair acts on (token, DEX, pool type, fee tier).
-export const getTradeById = db.prepare(`SELECT * FROM trades WHERE id = ?`);
+export const getTradeById = preparedStatement(`SELECT * FROM trades WHERE id = ?`);
 // Phase 24 plan 24-05 (AUD-TX-031, OD-54, D-04; operator ruling REORG-REVIEW-01): a sell-side row
 // (sell or partial_sell) of a sale that was reorged out of the chain and can no longer land is
 // removed by the exact id the sell wrote, never by token or chain, so trades only ever lists sales
 // that really happened and no money reader counts one that did not. The caller logs every column
 // of the row and sends the alert that names it first (src/exitEngine.ts sellRowForRemoval and its callers).
-export const deleteTradeById = db.prepare(`
+export const deleteTradeById = preparedStatement(`
     DELETE FROM trades WHERE id = ? AND action IN ('sell', 'partial_sell')
 `);
 
@@ -81,7 +81,7 @@ export function makeIsTokenSnipedStmt(database: Database.Database): Database.Sta
     `);
 }
 
-export const isTokenSniped = makeIsTokenSnipedStmt(db);
+export const isTokenSniped = preparedStatement(makeIsTokenSnipedStmt);
 
 /**
  * Phase 24 plan 24-13 (operator ruling D-70, OD-26, OD-69): the oldest OPEN buy row of a token on a
@@ -91,22 +91,22 @@ export const isTokenSniped = makeIsTokenSnipedStmt(db);
  * that never landed. The token is compared in lower case. The deliberate buy is refused while this
  * returns a row (src/bot.ts deliberateHeldReason).
  */
-export const selectOpenBuyOfToken = db.prepare(`
+export const selectOpenBuyOfToken = preparedStatement(`
     SELECT id, status FROM trades WHERE lower(token) = lower(?) AND chain = ? AND action = 'buy' AND status = 'pending' ORDER BY id LIMIT 1
 `);
 
 // --- Risk Management readers ---
 
 // RISK-03: Count open positions across all chains (D-10)
-export const getOpenPositionCount = db.prepare(`SELECT COUNT(*) AS count FROM trades WHERE status = 'pending' AND action = 'buy'`);
+export const getOpenPositionCount = preparedStatement(`SELECT COUNT(*) AS count FROM trades WHERE status = 'pending' AND action = 'buy'`);
 
 // Phase 24 plan 24-09 Task 9 (AUD-DB-013, D-21): a landed buy's gas, recorded by its writer from the
 // buy receipt (gasUsed x effectiveGasPrice) once the row exists; never overwrites a recorded value.
-export const setBuyGasWei = db.prepare(`
+export const setBuyGasWei = preparedStatement(`
     UPDATE trades SET buy_gas_wei = ? WHERE id = ? AND action = 'buy' AND buy_gas_wei IS NULL
 `);
 
-export const getTradeIdForPendingToken = db.prepare(
+export const getTradeIdForPendingToken = preparedStatement(
     `SELECT id FROM trades WHERE token = ? AND chain = ? AND status = 'pending' AND action = 'buy' ORDER BY timestamp DESC LIMIT 1`,
 );
 
@@ -117,7 +117,9 @@ export const getTradeIdForPendingToken = db.prepare(
 // preflight.ts:482 already hints). Hoisting now keeps the SQL literal under
 // the same test surface as the other cached statements and surfaces SQL syntax
 // errors at module load instead of first call.
-export const getStaleTradesQuery = db.prepare(`SELECT id, token, chain, timestamp FROM trades WHERE status = 'pending' AND action = 'buy' AND timestamp < ?`);
+export const getStaleTradesQuery = preparedStatement(
+    `SELECT id, token, chain, timestamp FROM trades WHERE status = 'pending' AND action = 'buy' AND timestamp < ?`,
+);
 
 // --- Restart-Resume Scan (Phase 21.2 / Plan 21.2-11 / STOP-THE-LINE-04-D / S-1) ---
 //
@@ -164,7 +166,7 @@ export const getStaleTradesQuery = db.prepare(`SELECT id, token, chain, timestam
 // getResumeExitMonitorTrades — drives resumeMultiChainMonitoring (re-arm the poll
 // loop via resumeExitMonitor; the balanceOf guard stays the source of truth so a
 // genuinely-closed position is never resurrected).
-export const getResumeExitMonitorTrades = db.prepare(`
+export const getResumeExitMonitorTrades = preparedStatement(`
     SELECT DISTINCT t.token, t.chain, t.pool_type, t.fee_tier, t.id, t.dex_name,
         COALESCE(e.exit_status = 'exit_failed_held', 0) AS is_failed_held
     FROM trades t
@@ -178,7 +180,7 @@ export const getResumeExitMonitorTrades = db.prepare(`
 // a baseline row — for an exit_failed_held position that is the pre-Phase-19 gap,
 // which resumeAntiRugMonitoring logs (NOT silently drops) before this query, so
 // the exclusion is operator-visible rather than invisible.
-export const getResumeAntiRugTrades = db.prepare(`
+export const getResumeAntiRugTrades = preparedStatement(`
     SELECT DISTINCT t.id, t.token, t.chain, t.pool_type, t.fee_tier, t.dex_name, b.pair_or_pool_address,
         COALESCE(e.exit_status = 'exit_failed_held', 0) AS is_failed_held
     FROM trades t

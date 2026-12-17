@@ -384,7 +384,7 @@ function riskProbes(risk: RiskModule, dbm: DbModule): Record<string, Probe> {
         return t;
     };
     const clear = (): void => {
-        dbm.db.prepare('DELETE FROM trades').run();
+        dbm.requireDb().prepare('DELETE FROM trades').run();
     };
     const probe = (chain: string, amount: string, maxCapital: string): Probe => {
         const r = risk.canSnipe(chain, amount, maxCapital);

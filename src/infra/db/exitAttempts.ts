@@ -1,4 +1,4 @@
-import { db } from './connection.ts';
+import { preparedStatement, requireDb } from './connection.ts';
 import { type InsertTradeParams, insertTrade } from './trades.ts';
 import { deleteExitState } from './exitState.ts';
 
@@ -56,37 +56,39 @@ export interface UnresolvedExitAttempt extends ExitAttemptRow {
     token: string;
 }
 
-const insertExitAttemptStmt = db.prepare(`
+const insertExitAttemptStmt = preparedStatement(`
     INSERT INTO exit_attempts (trade_id, intent_id, kind, tier_target, amount_raw, nonce, signed_hashes, state, created_block, created_at)
     VALUES (@tradeId, @intentId, @kind, @tierTarget, @amountRaw, @nonce, @signedHashes, 'signed', @createdBlock, @createdAt)
 `);
-const getExitAttemptStmt = db.prepare(`SELECT * FROM exit_attempts WHERE id = ?`);
-const setExitAttemptHashesStmt = db.prepare(`UPDATE exit_attempts SET signed_hashes = @signedHashes WHERE id = @id AND resolved_at IS NULL`);
-const resolveExitAttemptStmt = db.prepare(`
+const getExitAttemptStmt = preparedStatement(`SELECT * FROM exit_attempts WHERE id = ?`);
+const setExitAttemptHashesStmt = preparedStatement(`UPDATE exit_attempts SET signed_hashes = @signedHashes WHERE id = @id AND resolved_at IS NULL`);
+const resolveExitAttemptStmt = preparedStatement(`
     UPDATE exit_attempts SET state = @state, outcome_json = @outcome, resolved_at = @resolvedAt WHERE id = @id AND resolved_at IS NULL
 `);
-const markExitAttemptReorgedOutStmt = db.prepare(`
+const markExitAttemptReorgedOutStmt = preparedStatement(`
     UPDATE exit_attempts SET state = 'reorged-out', outcome_json = @outcome, resolved_at = @resolvedAt WHERE id = @id AND state = 'landed'
 `);
-const selectUnresolvedExitAttemptsStmt = db.prepare(`
+const selectUnresolvedExitAttemptsStmt = preparedStatement(`
     SELECT a.*, COALESCE(t.chain, i.chain) AS chain, COALESCE(t.token, i.token) AS token
     FROM exit_attempts a
     LEFT JOIN trades t ON t.id = a.trade_id
     LEFT JOIN buy_intents i ON i.id = a.intent_id
     WHERE a.resolved_at IS NULL ORDER BY a.id
 `);
-const countUnresolvedExitAttemptsForTradeStmt = db.prepare(`SELECT COUNT(*) AS n FROM exit_attempts WHERE trade_id = ? AND resolved_at IS NULL`);
-const countUnresolvedExitAttemptsForIntentStmt = db.prepare(`SELECT COUNT(*) AS n FROM exit_attempts WHERE intent_id = ? AND resolved_at IS NULL`);
-const selectAttemptsAtNonceStmt = db.prepare(`
+const countUnresolvedExitAttemptsForTradeStmt = preparedStatement(`SELECT COUNT(*) AS n FROM exit_attempts WHERE trade_id = ? AND resolved_at IS NULL`);
+const countUnresolvedExitAttemptsForIntentStmt = preparedStatement(`SELECT COUNT(*) AS n FROM exit_attempts WHERE intent_id = ? AND resolved_at IS NULL`);
+const selectAttemptsAtNonceStmt = preparedStatement(`
     SELECT a.* FROM exit_attempts a
     LEFT JOIN trades t ON t.id = a.trade_id
     LEFT JOIN buy_intents i ON i.id = a.intent_id
     WHERE a.id <> @id AND COALESCE(t.chain, i.chain) = @chain AND a.created_block >= @fromBlock ORDER BY a.id
 `);
-const sellRowByHashStmt = db.prepare(`SELECT id FROM trades WHERE tx_hash = ? COLLATE NOCASE AND action IN ('sell', 'partial_sell') ORDER BY id LIMIT 1`);
+const sellRowByHashStmt = preparedStatement(
+    `SELECT id FROM trades WHERE tx_hash = ? COLLATE NOCASE AND action IN ('sell', 'partial_sell') ORDER BY id LIMIT 1`,
+);
 // Plan 24-10 Task 4's rebind and closed-before-row writer move an intent-identity position's attempts to its
 // trades row in the same transaction that links the intent (the CHECK allows exactly one of the two).
-export const relinkExitAttemptsStmt = db.prepare(`UPDATE exit_attempts SET trade_id = @tradeId, intent_id = NULL WHERE intent_id = @intentId`);
+export const relinkExitAttemptsStmt = preparedStatement(`UPDATE exit_attempts SET trade_id = @tradeId, intent_id = NULL WHERE intent_id = @intentId`);
 
 /** Parse an attempt's signed_hashes (throws on a value that is not a JSON array). */
 export function parseExitAttemptHashes(row: Pick<ExitAttemptRow, 'id' | 'signed_hashes'>): ExitAttemptHash[] {
@@ -126,7 +128,7 @@ export function insertExitAttempt(p: InsertExitAttemptParams, nowSec: number = M
 
 /** Append one signed hash to an unresolved attempt (synchronous, before the hash is sent). */
 export function appendExitAttemptHash(id: number, h: ExitAttemptHash): void {
-    db.transaction(() => {
+    requireDb().transaction(() => {
         const row = getExitAttemptStmt.get(id) as ExitAttemptRow | undefined;
         if (!row) throw new Error(`appendExitAttemptHash: exit attempt ${id} does not exist`);
         if (row.resolved_at !== null) throw new Error(`appendExitAttemptHash: exit attempt ${id} is already resolved (${row.state})`);
@@ -174,7 +176,7 @@ export function hasUnresolvedExitAttempt(ref: { kind: 'trade'; tradeId: number }
 // exit_state row of every buy that is no longer pending and has a landed exit attempt and no unresolved one is
 // deleted (a resume zero-balance close's 'closed_zero_balance' row is kept). A plain boot-time cleanup, no
 // schema change.
-const selectClosedTradeExitStatesStmt = db.prepare(`
+const selectClosedTradeExitStatesStmt = preparedStatement(`
     SELECT e.trade_id AS tradeId, t.status AS status
     FROM exit_state e
     JOIN trades t ON t.id = e.trade_id
@@ -187,7 +189,7 @@ const selectClosedTradeExitStatesStmt = db.prepare(`
 
 /** Delete the exit_state rows of closed trades (see the statement above); returns the rows deleted. */
 export function deleteClosedTradeExitStates(): Array<{ tradeId: number; status: string }> {
-    return db.transaction(() => {
+    return requireDb().transaction(() => {
         const rows = selectClosedTradeExitStatesStmt.all() as Array<{ tradeId: number; status: string }>;
         for (const r of rows) deleteExitState.run(r.tradeId);
         return rows;
@@ -220,7 +222,7 @@ export function recordLandedExitSell(
 ): { rowId: number; inserted: boolean } {
     if (!row.txHash) throw new Error('recordLandedExitSell: a landed sell has a transaction hash');
     const hash = row.txHash;
-    return db.transaction((): { rowId: number; inserted: boolean } => {
+    return requireDb().transaction((): { rowId: number; inserted: boolean } => {
         const existing = sellRowIdByHash(hash);
         const rowId = existing ?? Number(insertTrade.run(row).lastInsertRowid);
         alsoInTransaction?.(rowId, existing === null);

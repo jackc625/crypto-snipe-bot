@@ -1,7 +1,18 @@
 // src/utils/db.ts
 // SQLite database singleton with WAL mode, schema migrations, and prepared statements.
-// connection.ts reads DB_PATH (and VITEST) at load through the config readers (plan 27-16, AC-26).
-export { db, runInTransaction, normalizeLegacyMainnetRows, closeDb, getDbFilePath, forceWalCheckpoint, claimOrCheckDbOwner } from './connection.ts';
+// Plan 27-18 (D-08, D-16): nothing opens at load; the entry calls initDb (the DB_PATH setting and the Vitest flag it
+// passes), requireDb() is the open connection, and every statement below is a stand-in prepared by initDb.
+export {
+    initDb,
+    isDbInitialized,
+    requireDb,
+    runInTransaction,
+    normalizeLegacyMainnetRows,
+    closeDb,
+    getDbFilePath,
+    forceWalCheckpoint,
+    claimOrCheckDbOwner,
+} from './connection.ts';
 export type { DbOwnerResult } from './connection.ts';
 export {
     insertTrade,

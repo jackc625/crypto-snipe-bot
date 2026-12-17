@@ -43,7 +43,11 @@ type RealDbModule = typeof import('../../src/infra/db/index.ts');
 async function loadRealDb(dbPath: string): Promise<RealDbModule> {
     process.env.DB_PATH = dbPath;
     vi.resetModules();
-    return vi.importActual<RealDbModule>('../../src/infra/db/index.ts');
+    // Plan 27-18 (D-08): the real module (the file mocks it for everything else), initialized here on the path set above,
+    // as it opened at import before; the shared setup's init reaches only the mock.
+    const real = await vi.importActual<RealDbModule>('../../src/infra/db/index.ts');
+    real.initDb({ path: process.env.DB_PATH, vitest: !!process.env.VITEST });
+    return real;
 }
 
 interface PauseRow {
@@ -104,7 +108,7 @@ describe('pause state restart survival (OPS-LIVE-09 / D-PAUSED-RESTART)', () => 
         try {
             // The real module bound this test's file and migrated it to the current version.
             expect(real.getDbFilePath()).toBe(path.resolve(tmpDbPath));
-            expect(real.db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
+            expect(real.requireDb().pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
 
             const ts = 1700000000;
             const info = real.setPauseState.run(ts, 'manual', 'test reason');
@@ -129,15 +133,15 @@ describe('pause state restart survival (OPS-LIVE-09 / D-PAUSED-RESTART)', () => 
         } finally {
             first.closeDb();
         }
-        expect(first.db.open).toBe(false);
+        expect(first.requireDb().open).toBe(false);
 
         // Second load at the same DB_PATH (restart): a new module instance on a new connection,
         // which re-runs the real migrations on the existing file; the row must still be there.
         const second = await loadRealDb(tmpDbPath);
         try {
             expect(second).not.toBe(first);
-            expect(second.db).not.toBe(first.db);
-            expect(second.db.open).toBe(true);
+            expect(second.requireDb()).not.toBe(first.requireDb());
+            expect(second.requireDb().open).toBe(true);
             expect(second.getDbFilePath()).toBe(path.resolve(tmpDbPath));
 
             const row = second.getPauseState.get() as PauseRow;
@@ -173,11 +177,11 @@ describe('pause state restart survival (OPS-LIVE-09 / D-PAUSED-RESTART)', () => 
         const real = await loadRealDb(tmpDbPath);
         try {
             expect(() => {
-                real.db.prepare(`INSERT INTO pause_state (id, paused, paused_at, paused_by, reason) VALUES (2, 0, NULL, NULL, NULL)`).run();
+                real.requireDb().prepare(`INSERT INTO pause_state (id, paused, paused_at, paused_by, reason) VALUES (2, 0, NULL, NULL, NULL)`).run();
             }).toThrow(/CHECK constraint failed|constraint/i);
 
             // Single row only.
-            const count = real.db.prepare(`SELECT COUNT(*) as n FROM pause_state`).get() as { n: number };
+            const count = real.requireDb().prepare(`SELECT COUNT(*) as n FROM pause_state`).get() as { n: number };
             expect(count.n).toBe(1);
         } finally {
             real.closeDb();
@@ -204,9 +208,10 @@ vi.mock('../../src/infra/db/index.ts', () => ({
     listChainStops: { all: () => [] },
     insertChainStop: { run: () => ({ changes: 1 }) },
     deleteChainStop: { run: () => ({ changes: 1 }) },
-    db: {
+    // Plan 27-18 (D-16): the routes reach the connection through requireDb() (the former db export).
+    requireDb: () => ({
         prepare: vi.fn().mockReturnValue({ get: vi.fn(), all: vi.fn(), run: vi.fn() }),
-    },
+    }),
     getPauseState: { get: getPauseStateGetSpy },
     setPauseState: { run: setPauseStateRunSpy },
     clearPauseState: { run: clearPauseStateRunSpy },

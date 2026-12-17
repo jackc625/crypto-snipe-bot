@@ -40,9 +40,10 @@ const getPauseStateGetSpy = vi.fn();
 const broadcastSpy = vi.fn();
 
 vi.mock('../../src/infra/db/index.ts', () => ({
-    db: {
+    // Plan 27-18 (D-16): the routes reach the connection through requireDb() (the former db export).
+    requireDb: () => ({
         prepare: vi.fn().mockReturnValue({ get: vi.fn(), all: vi.fn(), run: vi.fn() }),
-    },
+    }),
     setPauseState: { run: setPauseStateRunSpy },
     clearPauseState: { run: clearPauseStateRunSpy },
     getPauseState: { get: getPauseStateGetSpy },

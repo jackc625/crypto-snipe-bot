@@ -1,4 +1,4 @@
-import { db } from './connection.ts';
+import { preparedStatement } from './connection.ts';
 
 // --- Pause-State Prepared Statements (Phase 20 / Plan 20-01 / OPS-LIVE-09 / D-PAUSE-STORAGE) ---
 //
@@ -13,15 +13,15 @@ import { db } from './connection.ts';
 //                    undercut handler (paused_by sentinel values:
 //                    'dashboard' / 'cli' / 'preflight' / 'manual').
 //   - clearPauseState: dashboard resume + CLI resume.
-export const getPauseState = db.prepare(`SELECT paused, paused_at, paused_by, reason FROM pause_state WHERE id = 1`);
-export const setPauseState = db.prepare(`UPDATE pause_state SET paused = 1, paused_at = ?, paused_by = ?, reason = ? WHERE id = 1`);
-export const clearPauseState = db.prepare(`UPDATE pause_state SET paused = 0, paused_at = NULL, paused_by = NULL, reason = NULL WHERE id = 1`);
+export const getPauseState = preparedStatement(`SELECT paused, paused_at, paused_by, reason FROM pause_state WHERE id = 1`);
+export const setPauseState = preparedStatement(`UPDATE pause_state SET paused = 1, paused_at = ?, paused_by = ?, reason = ? WHERE id = 1`);
+export const clearPauseState = preparedStatement(`UPDATE pause_state SET paused = 0, paused_at = NULL, paused_by = NULL, reason = NULL WHERE id = 1`);
 
 // --- Per-chain Stop (Phase 24 / Plan 24-28 Task 4 / D-259, AUD-API-028) ---
 //
 // One chain_stop row per chain stopped from the dashboard (schema version 18), read and written only by
 // src/chainStop.ts: the Stop route inserts it (stopped_at, ms), Start deletes it, and the first read of the stopped set
 // after a start loads every row, so a stopped chain stays stopped across a crash or restart until Start.
-export const listChainStops = db.prepare(`SELECT chain, stopped_at FROM chain_stop ORDER BY chain`);
-export const insertChainStop = db.prepare(`INSERT OR REPLACE INTO chain_stop (chain, stopped_at) VALUES (?, ?)`);
-export const deleteChainStop = db.prepare(`DELETE FROM chain_stop WHERE chain = ?`);
+export const listChainStops = preparedStatement(`SELECT chain, stopped_at FROM chain_stop ORDER BY chain`);
+export const insertChainStop = preparedStatement(`INSERT OR REPLACE INTO chain_stop (chain, stopped_at) VALUES (?, ?)`);
+export const deleteChainStop = preparedStatement(`DELETE FROM chain_stop WHERE chain = ?`);

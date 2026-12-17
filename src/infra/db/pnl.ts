@@ -1,5 +1,5 @@
 import { buyCostWei, buyGasWei, gasWei, positionTokenUnits, sellProceedsWei, soldTokenUnits, weiToEth, weiToEthText } from '../amounts.ts';
-import { db } from './connection.ts';
+import { preparedStatement } from './connection.ts';
 
 // --- P&L and risk readers (DB-04: computed on query, not stored) ---
 //
@@ -49,7 +49,7 @@ export interface RiskSellRow {
 const BUY_COLUMNS =
     'id, token, chain, action, amount_in, amount_out, gas_cost, buy_gas_wei, position_token_units, timestamp, pool_type, fee_tier, dex_name, status';
 
-const pnlBuyRows = db.prepare(`
+const pnlBuyRows = preparedStatement(`
     SELECT ${BUY_COLUMNS} FROM trades b
     WHERE b.action = 'buy'
       AND (? IS NULL OR b.token = ?)
@@ -58,9 +58,9 @@ const pnlBuyRows = db.prepare(`
       AND (? IS NULL OR b.timestamp <= ?)
     ORDER BY b.timestamp DESC, b.id ASC
 `);
-const allBuyRows = db.prepare(`SELECT ${BUY_COLUMNS} FROM trades WHERE action = 'buy' ORDER BY id`);
+const allBuyRows = preparedStatement(`SELECT ${BUY_COLUMNS} FROM trades WHERE action = 'buy' ORDER BY id`);
 // Sell order: a position's sell-side rows are inserted in the order they happened, so id order.
-const allSellSideRows = db.prepare(`
+const allSellSideRows = preparedStatement(`
     SELECT id, token, chain, action, amount_in, amount_out, gas_cost, timestamp, close_kind, buy_trade_id
     FROM trades WHERE action IN ('sell', 'partial_sell') ORDER BY id
 `);

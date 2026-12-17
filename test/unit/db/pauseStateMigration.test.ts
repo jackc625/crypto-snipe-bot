@@ -236,7 +236,7 @@ describe('Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_
             // lpBaselineMigration.test.ts ('reports >= 5 after module load').
             const dbModule = await import('../../../src/infra/db/index.ts');
             await initForTest();
-            const version = dbModule.db.pragma('user_version', { simple: true }) as number;
+            const version = dbModule.requireDb().pragma('user_version', { simple: true }) as number;
             expect(version).toBeGreaterThanOrEqual(6);
         });
     });

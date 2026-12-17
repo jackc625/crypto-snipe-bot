@@ -1,4 +1,4 @@
-import { db } from './connection.ts';
+import { preparedStatement } from './connection.ts';
 
 // --- Anti-Rug Prepared Statements (Phase 19 / ANTIRUG-04 / ANTIRUG-16) ---
 //
@@ -9,7 +9,7 @@ import { db } from './connection.ts';
 // On conflict (re-snapshot during resume / partial replay), V2 reserve fields and
 // V3 active-liquidity / tick fields are refreshed alongside the new snapshot block
 // + ts; pair_or_pool_address and pool_type are immutable per row (set on first insert).
-export const upsertLpBaseline = db.prepare(`
+export const upsertLpBaseline = preparedStatement(`
     INSERT INTO lp_baseline (
         trade_id, pool_type, pair_or_pool_address,
         v2_token0_reserve, v2_token1_reserve, v2_lp_total_supply,
@@ -32,15 +32,15 @@ export const upsertLpBaseline = db.prepare(`
         snapshot_ts = @snapshotTs
 `);
 
-export const getLpBaseline = db.prepare(`SELECT * FROM lp_baseline WHERE trade_id = ?`);
+export const getLpBaseline = preparedStatement(`SELECT * FROM lp_baseline WHERE trade_id = ?`);
 
-export const deleteLpBaseline = db.prepare(`DELETE FROM lp_baseline WHERE trade_id = ?`);
+export const deleteLpBaseline = preparedStatement(`DELETE FROM lp_baseline WHERE trade_id = ?`);
 
 // chain_state: per-chain last-seen block for restart-time getLogs(lastSeen+1, current)
 // backfill per CONTEXT.md D-BACKFILL. Consumed by src/anti-rug/detector.ts (Plan 19-04)
 // on every confirmed event processed and on restart resume. Positional binds used to
 // stay symmetric with the simple two-column row shape.
-export const upsertChainState = db.prepare(`
+export const upsertChainState = preparedStatement(`
     INSERT INTO chain_state (chain, last_seen_block, last_updated_ts)
     VALUES (?, ?, ?)
     ON CONFLICT(chain) DO UPDATE SET
@@ -48,7 +48,7 @@ export const upsertChainState = db.prepare(`
         last_updated_ts = excluded.last_updated_ts
 `);
 
-export const getChainState = db.prepare(`SELECT last_seen_block, last_updated_ts FROM chain_state WHERE chain = ?`);
+export const getChainState = preparedStatement(`SELECT last_seen_block, last_updated_ts FROM chain_state WHERE chain = ?`);
 
 // --- Anti-Rug Dry-Run Gate (Phase 20 / Plan 20-01 / D-ANTIRUG-LIVE-GATE-CODE) ---
 //
@@ -63,14 +63,14 @@ export const getChainState = db.prepare(`SELECT last_seen_block, last_updated_ts
 // also need refresh elsewhere — this statement is scoped to the dry-run-start
 // signal only. last_seen_block defaults to 0 on first insert (the anti-rug
 // detector will overwrite via upsertChainState on first event).
-export const setAntirugDryRunStarted = db.prepare(`
+export const setAntirugDryRunStarted = preparedStatement(`
     INSERT INTO chain_state (chain, last_seen_block, last_updated_ts, antirug_dry_run_started)
     VALUES (?, 0, ?, ?)
     ON CONFLICT(chain) DO UPDATE SET
         antirug_dry_run_started = COALESCE(chain_state.antirug_dry_run_started, excluded.antirug_dry_run_started)
 `);
 
-export const getAntirugDryRunStarted = db.prepare(`SELECT antirug_dry_run_started FROM chain_state WHERE chain = ?`);
+export const getAntirugDryRunStarted = preparedStatement(`SELECT antirug_dry_run_started FROM chain_state WHERE chain = ?`);
 
 // ---------------------------------------------------------------------------
 // Anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9, AUD-ANTIRUG-010; OD-50, D-43; schema version 16)
@@ -88,18 +88,20 @@ export interface AntiRugBreakerRow {
     events_json: string;
 }
 
-const upsertBreakerTripStmt = db.prepare(`
+const upsertBreakerTripStmt = preparedStatement(`
     INSERT INTO antirug_breaker (chain, tripped_at, reset_at, events_json) VALUES (@chain, @trippedAt, NULL, @eventsJson)
     ON CONFLICT(chain) DO UPDATE SET tripped_at = excluded.tripped_at, reset_at = NULL, events_json = excluded.events_json
 `);
-const updateBreakerEventsStmt = db.prepare(
+const updateBreakerEventsStmt = preparedStatement(
     `UPDATE antirug_breaker SET events_json = @eventsJson WHERE chain = @chain AND tripped_at IS NOT NULL AND reset_at IS NULL`,
 );
-const resetBreakerStmt = db.prepare(`UPDATE antirug_breaker SET reset_at = @resetAt WHERE chain = @chain AND tripped_at IS NOT NULL AND reset_at IS NULL`);
-const selectTrippedBreakersStmt = db.prepare(
+const resetBreakerStmt = preparedStatement(
+    `UPDATE antirug_breaker SET reset_at = @resetAt WHERE chain = @chain AND tripped_at IS NOT NULL AND reset_at IS NULL`,
+);
+const selectTrippedBreakersStmt = preparedStatement(
     `SELECT chain, tripped_at, reset_at, events_json FROM antirug_breaker WHERE tripped_at IS NOT NULL AND reset_at IS NULL ORDER BY chain`,
 );
-const getBreakerStmt = db.prepare(`SELECT chain, tripped_at, reset_at, events_json FROM antirug_breaker WHERE chain = ?`);
+const getBreakerStmt = preparedStatement(`SELECT chain, tripped_at, reset_at, events_json FROM antirug_breaker WHERE chain = ?`);
 
 /** Record a trip of `chain`'s breaker at `trippedAt` (ms) with its trigger events (a JSON array). */
 export function recordBreakerTrip(chain: string, trippedAt: number, eventsJson: string): void {
@@ -173,20 +175,20 @@ export interface DryRunEventInsert {
     tokenDecimals: number | null;
 }
 
-const insertDryRunEventStmt = db.prepare(`
+const insertDryRunEventStmt = preparedStatement(`
     INSERT OR IGNORE INTO antirug_dryrun_events
         (chain, token, pool, block, detected_at, signals_json, verdict, trade_id, price_at_detection, rug_event_id, dex_name, fee_tier, probe_amount_raw, token_decimals)
     VALUES (@chain, @token, @pool, @block, @detectedAt, @signalsJson, @verdict, @tradeId, @priceAtDetection, @rugEventId, @dexName, @feeTier, @probeAmountRaw, @tokenDecimals)
 `);
-const selectPendingDryRunEventsStmt = db.prepare(
+const selectPendingDryRunEventsStmt = preparedStatement(
     `SELECT * FROM antirug_dryrun_events WHERE outcome_json IS NULL AND detected_at <= ? ORDER BY detected_at, id`,
 );
-const writeDryRunOutcomeStmt = db.prepare(
+const writeDryRunOutcomeStmt = preparedStatement(
     `UPDATE antirug_dryrun_events SET outcome_json = @outcomeJson, outcome_at = @outcomeAt WHERE id = @id AND outcome_json IS NULL`,
 );
-const selectDryRunEventsStmt = db.prepare(`SELECT * FROM antirug_dryrun_events WHERE chain = ? ORDER BY detected_at DESC, id DESC LIMIT ?`);
-const selectBuyStatusStmt = db.prepare(`SELECT status FROM trades WHERE id = ? AND action = 'buy'`);
-const selectLastSellTimeStmt = db.prepare(`SELECT MAX(timestamp) AS t FROM trades WHERE buy_trade_id = ? AND action = 'sell'`);
+const selectDryRunEventsStmt = preparedStatement(`SELECT * FROM antirug_dryrun_events WHERE chain = ? ORDER BY detected_at DESC, id DESC LIMIT ?`);
+const selectBuyStatusStmt = preparedStatement(`SELECT status FROM trades WHERE id = ? AND action = 'buy'`);
+const selectLastSellTimeStmt = preparedStatement(`SELECT MAX(timestamp) AS t FROM trades WHERE buy_trade_id = ? AND action = 'sell'`);
 
 /** Record one dry-run detection. Returns false when the same (chain, rug event id) is already recorded. */
 export function insertDryRunEvent(row: DryRunEventInsert): { inserted: boolean; id: number | null } {

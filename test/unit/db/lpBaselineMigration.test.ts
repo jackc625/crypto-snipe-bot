@@ -209,7 +209,7 @@ describe('Phase 19 — Schema v4→v5 lp_baseline + chain_state migration', () =
             // *Migration.test.ts file (e.g., pauseStateMigration.test.ts asserts v6).
             const dbModule = await import('../../../src/infra/db/index.ts');
             await initForTest();
-            const version = dbModule.db.pragma('user_version', { simple: true }) as number;
+            const version = dbModule.requireDb().pragma('user_version', { simple: true }) as number;
             expect(version).toBeGreaterThanOrEqual(5);
         });
     });

@@ -26,6 +26,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { computeAddress } from 'ethers';
 import { loadBotModules } from '../../../helpers/botModules.ts';
+import { initChildDb } from '../../../rails/initChild.ts';
 
 const OUTCOME_BOUND_MS = 60_000;
 
@@ -49,6 +50,7 @@ async function main(): Promise<void> {
     void bound;
 
     const dbm = await import('../../../../src/infra/db/index.ts');
+    await initChildDb();
     if (path.resolve(dbm.getDbFilePath()) !== path.resolve(dbPath)) fail(2, `src/utils/db opened ${dbm.getDbFilePath()}, not ${dbPath}`);
     dbm.insertTrade.run({
         token: '0x00000000000000000000000000000000000d0015',
@@ -77,8 +79,8 @@ async function main(): Promise<void> {
     } catch (e) {
         say(`BOOT_REJECTED ${String((e as { code?: unknown }).code ?? 'no-code')} ${JSON.stringify(e instanceof Error ? e.message : String(e))}`);
     }
-    say(`ROWS ${JSON.stringify(dbm.db.prepare('SELECT id, token, action, status FROM trades ORDER BY id').all())}`);
-    const owner = dbm.db.prepare('SELECT owner_wallet FROM db_meta WHERE id = 1').get() as { owner_wallet: string | null } | undefined;
+    say(`ROWS ${JSON.stringify(dbm.requireDb().prepare('SELECT id, token, action, status FROM trades ORDER BY id').all())}`);
+    const owner = dbm.requireDb().prepare('SELECT owner_wallet FROM db_meta WHERE id = 1').get() as { owner_wallet: string | null } | undefined;
     say(`OWNER_AFTER ${String(owner?.owner_wallet ?? null)}`);
     process.exit(0);
 }

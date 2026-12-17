@@ -14,6 +14,7 @@ import { createHash } from 'crypto';
 import * as fs from 'fs';
 import { openGuardedDb } from '../../../src/infra/db/dbPath.ts';
 import { CURRENT_SCHEMA_VERSION } from '../../../src/infra/db/dbSchema.ts';
+import { initChildDb } from '../../rails/initChild.ts';
 
 const [, , mode, dbPath] = process.argv;
 
@@ -44,7 +45,8 @@ async function run(): Promise<void> {
         process.env.DB_PATH = dbPath;
         try {
             const m = await import('../../../src/infra/db/index.ts');
-            const version = m.db.pragma('user_version', { simple: true });
+            await initChildDb();
+            const version = m.requireDb().pragma('user_version', { simple: true });
             process.stdout.write(`OPENED ${m.getDbFilePath()} v${version}\n`);
             m.closeDb();
             process.exit(0);

@@ -78,7 +78,7 @@ describe('npm run db:init (D-08)', () => {
         vi.resetModules();
         const mod = await import('../../src/infra/db/index.ts');
         await initForTest();
-        const refSql = schemaSql(mod.db);
+        const refSql = schemaSql(mod.requireDb());
         mod.closeDb();
 
         const fresh = new Database(target, { readonly: true, fileMustExist: true });

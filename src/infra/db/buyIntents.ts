@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { db } from './connection.ts';
+import { preparedStatement, requireDb } from './connection.ts';
 import { type InsertTradeParams, insertTrade, setBuyGasWei } from './trades.ts';
 import { insertZeroBalanceCloseRow } from './exitState.ts';
 import { relinkExitAttemptsStmt } from './exitAttempts.ts';
@@ -72,20 +72,20 @@ export interface InsertBuyIntentParams {
     createdTs?: number;
 }
 
-const insertBuyIntentStmt = db.prepare(`
+const insertBuyIntentStmt = preparedStatement(`
     INSERT INTO buy_intents (chain, token, wallet, source, pool_type, dex_name, fee_tier, pair_or_pool, amount_in_wei, state, created_block, created_ts)
     VALUES (@chain, @token, @wallet, @source, @poolType, @dexName, @feeTier, @pairOrPool, @amountInWei, 'claimed', @createdBlock, @createdTs)
 `);
-const getBuyIntentStmt = db.prepare(`SELECT * FROM buy_intents WHERE id = ?`);
-const setIntentHashesStmt = db.prepare(`
+const getBuyIntentStmt = preparedStatement(`SELECT * FROM buy_intents WHERE id = ?`);
+const setIntentHashesStmt = preparedStatement(`
     UPDATE buy_intents SET signed_hashes = @signedHashes, nonce = @nonce, state = @state, valid_until_block = @validUntilBlock, valid_until_ts = @validUntilTs
     WHERE id = @id
 `);
-const resolveBuyIntentStmt = db.prepare(`
+const resolveBuyIntentStmt = preparedStatement(`
     UPDATE buy_intents SET state = @state, resolution_reason = @reason, trade_id = COALESCE(@tradeId, trade_id), resolved_ts = @resolvedTs
     WHERE id = @id AND state IN ('claimed', 'signed', 'held-receipt-pending')
 `);
-const selectUnresolvedIntentsStmt = db.prepare(`
+const selectUnresolvedIntentsStmt = preparedStatement(`
     SELECT * FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending') ORDER BY id
 `);
 
@@ -131,7 +131,7 @@ export function ownIntentHashes(row: Pick<BuyIntentRow, 'id' | 'signed_hashes'>)
  */
 export const appendIntentHash = {
     run(id: number, entry: IntentSignedHash): Database.RunResult {
-        return db.transaction((): Database.RunResult => {
+        return requireDb().transaction((): Database.RunResult => {
             const row = getBuyIntentStmt.get(id) as BuyIntentRow | undefined;
             if (!row) throw new Error(`appendIntentHash: no buy intent ${id}`);
             if (!(UNRESOLVED_INTENT_STATES as readonly string[]).includes(row.state))
@@ -186,10 +186,10 @@ export const selectUnresolvedIntents = {
     },
 };
 
-const markIntentHeldStmt = db.prepare(`
+const markIntentHeldStmt = preparedStatement(`
     UPDATE buy_intents SET state = 'held-receipt-pending', trade_id = @tradeId WHERE id = @id AND state IN ('claimed', 'signed')
 `);
-const linkHeldIntentStmt = db.prepare(`
+const linkHeldIntentStmt = preparedStatement(`
     UPDATE buy_intents SET state = 'landed', resolution_reason = @reason, resolved_ts = @resolvedTs WHERE id = @id AND state = 'held-receipt-pending'
 `);
 
@@ -200,7 +200,7 @@ const linkHeldIntentStmt = db.prepare(`
  * inserted row id. The intent must be unresolved; otherwise nothing is written (throws).
  */
 export function insertTradeAndLinkIntent(intentId: number, params: InsertTradeParams, alsoInTransaction?: (tradeId: number) => void): number {
-    return db.transaction((): number => {
+    return requireDb().transaction((): number => {
         const tradeId = Number(insertTrade.run(params).lastInsertRowid);
         const linked = resolveBuyIntentStmt.run({ id: intentId, state: 'landed', reason: null, tradeId, resolvedTs: Math.floor(Date.now() / 1000) });
         if (linked.changes !== 1) throw new Error(`insertTradeAndLinkIntent: buy intent ${intentId} is not unresolved; no trades row written`);
@@ -220,7 +220,7 @@ export function insertTradeAndLinkIntent(intentId: number, params: InsertTradePa
  * transaction; it stays unresolved until a receipt confirms or refutes it. Returns the row id.
  */
 export function insertTradeAndHoldIntent(intentId: number, params: InsertTradeParams, alsoInTransaction?: (tradeId: number) => void): number {
-    return db.transaction((): number => {
+    return requireDb().transaction((): number => {
         const tradeId = Number(insertTrade.run(params).lastInsertRowid);
         const held = markIntentHeldStmt.run({ id: intentId, tradeId });
         if (held.changes !== 1) throw new Error(`insertTradeAndHoldIntent: buy intent ${intentId} is not claimed or signed; no trades row written`);
@@ -236,7 +236,7 @@ export function insertTradeAndHoldIntent(intentId: number, params: InsertTradePa
  * recorded, for the anti-rug resume's re-baseline of an open position with no lp_baseline row. Undefined
  * when no intent row is linked to the trade (a deliberate buy, or a row older than schema 12).
  */
-export const getIntentPoolForTrade = db.prepare(`SELECT pair_or_pool FROM buy_intents WHERE trade_id = ? ORDER BY id DESC LIMIT 1`);
+export const getIntentPoolForTrade = preparedStatement(`SELECT pair_or_pool FROM buy_intents WHERE trade_id = ? ORDER BY id DESC LIMIT 1`);
 
 /**
  * Plan 24-10 Task 5 (AUD-BUY-020, AUD-ANTIRUG-027; OD-27, D-12, D-66): a landed buy with no intent row
@@ -245,7 +245,7 @@ export const getIntentPoolForTrade = db.prepare(`SELECT pair_or_pool FROM buy_in
  * id this insert returns. Returns the inserted row id; a failed write leaves nothing behind.
  */
 export function insertTradeInTransaction(params: InsertTradeParams, alsoInTransaction?: (tradeId: number) => void): number {
-    return db.transaction((): number => {
+    return requireDb().transaction((): number => {
         const tradeId = Number(insertTrade.run(params).lastInsertRowid);
         alsoInTransaction?.(tradeId);
         return tradeId;
@@ -257,16 +257,16 @@ export function insertTradeInTransaction(params: InsertTradeParams, alsoInTransa
 // 'landed' with reason 'closed-before-row: <sell hash> [partials=<hash>,...]' and trade_id NULL until
 // its closed records are written. These intents are not unresolved (selectUnresolvedIntents never
 // returns them), so boot reconciliation reads them with their own statement.
-const selectClosedBeforeRowIntentsStmt = db.prepare(`
+const selectClosedBeforeRowIntentsStmt = preparedStatement(`
     SELECT * FROM buy_intents WHERE state = 'landed' AND resolution_reason LIKE 'closed-before-row:%' AND trade_id IS NULL ORDER BY id
 `);
-const linkClosedIntentStmt = db.prepare(`
+const linkClosedIntentStmt = preparedStatement(`
     UPDATE buy_intents SET trade_id = @tradeId WHERE id = @id AND state = 'landed' AND resolution_reason LIKE 'closed-before-row:%' AND trade_id IS NULL
 `);
-const setClosedBuyUnitsStmt = db.prepare(`
+const setClosedBuyUnitsStmt = preparedStatement(`
     UPDATE trades SET position_token_units = @units WHERE id = @tradeId AND action = 'buy'
 `);
-const linkSellRowStmt = db.prepare(`
+const linkSellRowStmt = preparedStatement(`
     UPDATE trades SET buy_trade_id = @buyTradeId WHERE id = @id AND buy_trade_id IS NULL
 `);
 
@@ -298,7 +298,7 @@ export function writeClosedBeforeRowRecords(
     positionTokenUnits: string,
     sells: readonly ClosedSellRecord[],
 ): number {
-    return db.transaction((): number => {
+    return requireDb().transaction((): number => {
         const tradeId = Number(insertTrade.run({ ...buyRow, status: 'sold', buyTradeId: null }).lastInsertRowid);
         if (buyGasWei !== null) setBuyGasWei.run(buyGasWei, tradeId);
         setClosedBuyUnitsStmt.run({ tradeId, units: positionTokenUnits });

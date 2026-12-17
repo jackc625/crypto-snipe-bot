@@ -1,9 +1,9 @@
 import Database from 'better-sqlite3';
-import { db } from './connection.ts';
+import { preparedStatement, requireDb } from './connection.ts';
 import { updateTradeStatusById, getTradeById } from './trades.ts';
 
 // --- Exit State Prepared Statements (Phase 7) ---
-const upsertExitStateStmt = db.prepare(`
+const upsertExitStateStmt = preparedStatement(`
     INSERT INTO exit_state (trade_id, entry_price, high_water_mark, trailing_activated, partial_tiers_completed, original_token_amount, urgency_start_ts, volatility_samples, probe_amount_raw, token_decimals, sell_tax_bps, partial_tiers_completed_targets, tiers_legacy)
     VALUES (@tradeId, @entryPrice, @highWaterMark, @trailingActivated, @partialTiersCompleted, @originalTokenAmount, @urgencyStartTs, @volatilitySamples, @probeAmountRaw, @tokenDecimals, @sellTaxBps, @partialTiersCompletedTargets, COALESCE(@tiersLegacy, 0))
     ON CONFLICT(trade_id) DO UPDATE SET
@@ -24,7 +24,7 @@ const upsertExitStateStmt = db.prepare(`
 // the exit_state row. Written in the same transaction as the exit_state seed, with the same value
 // (exit_state.original_token_amount), and never overwritten (the IS NULL guard keeps the first seed's
 // value on every later upsert, which leaves original_token_amount unchanged too).
-const setPositionTokenUnits = db.prepare(`
+const setPositionTokenUnits = preparedStatement(`
     UPDATE trades SET position_token_units = @originalTokenAmount
     WHERE id = @tradeId AND action = 'buy' AND position_token_units IS NULL
 `);
@@ -55,7 +55,7 @@ export interface ExitStateParams {
 
 export const upsertExitState = {
     run(params: ExitStateParams): Database.RunResult {
-        return db.transaction((): Database.RunResult => {
+        return requireDb().transaction((): Database.RunResult => {
             const r = upsertExitStateStmt.run({
                 ...params,
                 probeAmountRaw: params.probeAmountRaw ?? null,
@@ -74,7 +74,7 @@ export const upsertExitState = {
 // re-armed unbaselined: its entry price and high-water mark (measured with an unknown probe, in another
 // unit), its trailing activation and volatility samples are cleared and the new probe is stored; the
 // first good quote then sets the baseline through upsertExitState (entry_price is set while NULL).
-export const rebaselineExitState = db.prepare(`
+export const rebaselineExitState = preparedStatement(`
     UPDATE exit_state
     SET entry_price = NULL, high_water_mark = NULL, trailing_activated = 0, volatility_samples = '[]',
         probe_amount_raw = @probeAmountRaw, token_decimals = NULL
@@ -84,7 +84,7 @@ export const rebaselineExitState = db.prepare(`
 // getExitState returns the FULL row including the v7 columns (exit_failure_count +
 // exit_status). The restart-resume path (21.2-10) reads exit_status to decide
 // whether a row re-enters monitoring as a still-held failed exit.
-export const getExitState = db.prepare(`SELECT * FROM exit_state WHERE trade_id = ?`);
+export const getExitState = preparedStatement(`SELECT * FROM exit_state WHERE trade_id = ?`);
 
 // --- Failed-Held Exit Persistence (Phase 21.2 / Plan 21.2-03 / D-PERSIST-FAILED-HELD) ---
 //
@@ -106,7 +106,7 @@ export const getExitState = db.prepare(`SELECT * FROM exit_state WHERE trade_id 
 // The status string literal MUST stay exactly 'exit_failed_held' — it is the
 // shared contract with the consumer in 21.2-07 and the fork restart-resume test
 // in 21.2-10.
-export const markExitFailedHeld = db.prepare(`
+export const markExitFailedHeld = preparedStatement(`
     UPDATE exit_state
     SET exit_status = 'exit_failed_held',
         exit_failure_count = exit_failure_count + 1
@@ -117,14 +117,14 @@ export const markExitFailedHeld = db.prepare(`
 // exits, so the count is consecutive, as the routine pause and its alert say: exit_failure_count back to 0 and
 // the 'exit_failed_held' marker cleared (another marker, such as 'closed_zero_balance', is kept). A row with no
 // failure to clear is not written.
-export const resetExitFailures = db.prepare(`
+export const resetExitFailures = preparedStatement(`
     UPDATE exit_state
     SET exit_failure_count = 0,
         exit_status = CASE WHEN exit_status = 'exit_failed_held' THEN NULL ELSE exit_status END
     WHERE trade_id = ? AND (exit_failure_count <> 0 OR exit_status = 'exit_failed_held')
 `);
 
-export const deleteExitState = db.prepare(`DELETE FROM exit_state WHERE trade_id = ?`);
+export const deleteExitState = preparedStatement(`DELETE FROM exit_state WHERE trade_id = ?`);
 
 // Phase 24 plan 24-09 Task 6 (AUD-DB-003, OD-64, OD-58, D-23): the resume's zero-balance close. A
 // landed position the wallet no longer holds at resume (sold or drained outside the bot) is recorded
@@ -135,16 +135,16 @@ export const deleteExitState = db.prepare(`DELETE FROM exit_state WHERE trade_id
 // 'closed_zero_balance'. Nothing is written to exit_state when it has no row (its entry price and
 // original amount are NOT NULL and unknown). Under D-21 the daily-loss rule charges this row the
 // position's remaining cost (the bot cannot see the proceeds of a sale made outside it).
-export const insertZeroBalanceCloseRow = db.prepare(`
+export const insertZeroBalanceCloseRow = preparedStatement(`
     INSERT INTO trades (token, chain, action, tx_hash, block, timestamp, amount_in, amount_out, gas_cost, price_at_action, status, pool_type, fee_tier, dex_name, close_kind, buy_trade_id)
     VALUES (@token, @chain, 'sell', NULL, NULL, @timestamp, @amountIn, '0', '0', NULL, 'sold', @poolType, @feeTier, @dexName, 'zero-balance', @buyTradeId)
 `);
 // Plan 24-09 Task 9 (AUD-DB-013, D-21): the position's own sell-side rows, linked by buy_trade_id.
-const sellSideAmountsOfBuy = db.prepare(`
+const sellSideAmountsOfBuy = preparedStatement(`
     SELECT amount_in FROM trades
     WHERE buy_trade_id = ? AND action IN ('sell', 'partial_sell')
 `);
-const markExitStateClosedZeroBalance = db.prepare(`UPDATE exit_state SET exit_status = 'closed_zero_balance' WHERE trade_id = ?`);
+const markExitStateClosedZeroBalance = preparedStatement(`UPDATE exit_state SET exit_status = 'closed_zero_balance' WHERE trade_id = ?`);
 
 export interface ZeroBalanceCloseResult {
     /** The synthetic sell row's id. */
@@ -160,7 +160,7 @@ export interface ZeroBalanceCloseResult {
  * when the row is not a buy row.
  */
 export function closeZeroBalancePosition(tradeId: number, nowSec: number = Math.floor(Date.now() / 1000)): ZeroBalanceCloseResult {
-    return db.transaction((): ZeroBalanceCloseResult => {
+    return requireDb().transaction((): ZeroBalanceCloseResult => {
         const buy = getTradeById.get(tradeId) as
             | {
                   id: number;

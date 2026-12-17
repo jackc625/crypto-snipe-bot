@@ -59,6 +59,7 @@ import {
     START_HEAD,
 } from './loopbackChain.ts';
 import { loadBotModules } from '../../../helpers/botModules.ts';
+import { initChildDb } from '../../../rails/initChild.ts';
 
 const TARGET = START_HEAD + 1;
 const MINE_AFTER_MS = 2_000;
@@ -120,6 +121,7 @@ async function main(): Promise<void> {
 
     await import('../../../../src/app/main.ts');
     await loadBotModules();
+    await initChildDb();
     const reg = await import('../../../../src/chain/index.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');

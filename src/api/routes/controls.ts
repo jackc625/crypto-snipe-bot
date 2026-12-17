@@ -5,7 +5,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import type { ChainContext, DexConfig } from '../../chain/index.ts';
-import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../infra/db/index.ts';
+import { requireDb, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../infra/db/index.ts';
 import { clearAllTimersForToken } from '../../infra/concurrency/exitManager.ts';
 import { executeFullSell, type FullSellReport } from '../../exit/exitEngine.ts';
 import { getEmergencyJob, getRunningEmergencyJob, startEmergencyJob } from '../emergencyJob.ts';
@@ -90,8 +90,10 @@ export function controlRoutes(contexts: ChainContext[]): Router {
     const router = Router();
 
     // Prepared statements for trade queries
-    const getPendingTrade = db.prepare('SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE id = ? AND status = ? AND action = ?');
-    const getAllPendingTrades = db.prepare('SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE status = ? AND action = ?');
+    const getPendingTrade = requireDb().prepare(
+        'SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE id = ? AND status = ? AND action = ?',
+    );
+    const getAllPendingTrades = requireDb().prepare('SELECT id, token, chain, pool_type, fee_tier, dex_name FROM trades WHERE status = ? AND action = ?');
 
     // ── POST /force-sell/:tradeId ── force sell a specific position (D-16) ──
     router.post('/force-sell/:tradeId', async (req: Request, res: Response) => {

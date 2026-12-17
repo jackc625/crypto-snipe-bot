@@ -56,6 +56,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import type { FetchGetUrlFunc } from 'ethers';
 import { loadBotModules } from '../../helpers/botModules.ts';
+import { initChildDb } from '../../rails/initChild.ts';
 
 const LIFETIME_MS = 150_000;
 const MODES = ['kill', 'end', 'drain'] as const;
@@ -218,6 +219,7 @@ async function main(): Promise<void> {
 
     // Imported only after the checks above: db.ts opens the file at import.
     const db = await import('../../../src/infra/db/index.ts');
+    await initChildDb();
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
     if (mode === 'drain') await import('../../../src/app/main.ts');
     const bot = await loadBotModules();
@@ -237,7 +239,7 @@ async function main(): Promise<void> {
         process.env.TELEGRAM_API_ID = '';
         process.env.TELEGRAM_API_HASH = '';
         process.env.TELEGRAM_SESSION = '';
-        process.on('exit', (code) => say(`EXIT_STATE ${JSON.stringify({ code, dbOpen: db.db.open, atMs: Date.now(), ...exitState })}`));
+        process.on('exit', (code) => say(`EXIT_STATE ${JSON.stringify({ code, dbOpen: db.requireDb().open, atMs: Date.now(), ...exitState })}`));
         await bot.startMultiChainBot();
         say('BOOTED');
     }

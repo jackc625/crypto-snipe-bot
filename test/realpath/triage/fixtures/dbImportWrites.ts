@@ -20,6 +20,7 @@
 // failure (AC-09), never as a measured result.
 
 import Database from 'better-sqlite3';
+import { initChildDb } from '../../../rails/initChild.ts';
 
 function setupError(why: string): never {
     process.stdout.write(`FIXTURE_SETUP_ERROR ${why}\n`);
@@ -36,6 +37,7 @@ async function run(): Promise<void> {
         let opened: string;
         try {
             const m = await import('../../../../src/infra/db/index.ts');
+            await initChildDb();
             // getDbFilePath is a string the module computed at load: no SQL runs here.
             opened = m.getDbFilePath();
         } catch (err) {

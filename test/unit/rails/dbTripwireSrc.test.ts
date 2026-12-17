@@ -89,7 +89,9 @@ async function importDbExpectRefused(dbPath: string): Promise<void> {
     requireLive();
     process.env.DB_PATH = dbPath;
     vi.resetModules();
-    await expect(import('../../../src/infra/db/index.ts')).rejects.toMatchObject({ code: 'RAIL_DB_TRIPWIRE_SRC' });
+    // Plan 27-18 (D-08): the module opens nothing at load; the refusal comes from its init, with today's inputs.
+    await import('../../../src/infra/db/index.ts');
+    await expect(initForTest()).rejects.toMatchObject({ code: 'RAIL_DB_TRIPWIRE_SRC' });
 }
 
 describe('src tripwire on the live data folder (fires before the setup layer)', () => {
