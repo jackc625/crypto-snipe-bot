@@ -71,33 +71,53 @@ export function startMevHealthCheck(contexts: readonly ChainContext[]): TimerHan
  * idempotence: when already paused, the database write, broadcast and alert are skipped, so a
  * sustained undercut alerts once per pause cycle. AUD-BUY-005 (D-01): each chain's step is contained;
  * a check that throws (a failed read, a database error) is escalated and retried at the next interval.
+ * OD-80: one tick at a time (op wallet.midrun.skipped-in-flight).
  */
 function midRunWalletTick(contexts: readonly ChainContext[]): () => Promise<void> {
+    let inFlight = false;
     return async () => {
-        for (const ctx of contexts) {
-            try {
-                const pchain = { ...ctx.chain, httpProvider: ctx.httpProvider, wallet: ctx.wallet };
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const result = await checkWalletBalance(pchain as any);
-                if (!result.passed) {
-                    // T-20-04 idempotence: skip duplicate alerts when already paused
-                    const currentPause = getPauseState.get() as { paused: number };
-                    if (currentPause.paused !== 1) {
-                        setPauseState.run(Math.floor(Date.now() / 1000), 'preflight', result.reason ?? 'wallet undercut');
-                        // CR-04: force WAL fsync so the auto-pause survives SIGKILL + restart.
-                        // Mid-run undercut is the most safety-critical pause path; if this write
-                        // is lost the bot restarts believing it can still buy with insufficient gas.
-                        forceWalCheckpoint();
-                        broadcast('pause_state_change', { paused: true, pausedBy: 'preflight', reason: result.reason });
-                        ctx.log.fatal({ ...result }, 'Mid-run wallet balance check failed; bot paused');
-                        await sendCtxAlert(ctx, `*BOT PAUSED* (wallet undercut) -- ${result.reason}`);
-                    }
-                }
-            } catch (err) {
-                escalate(ctx, 'wallet.mid-run-check.failed', err, 'MID-RUN WALLET BALANCE CHECK FAILED: retried at the next interval');
-            }
+        if (inFlight) {
+            log.debug({ op: 'wallet.midrun.skipped-in-flight' }, 'Mid-run wallet check tick skipped: the previous check is still running');
+            return;
+        }
+        inFlight = true;
+        try {
+            await checkEachWallet(contexts);
+        } finally {
+            inFlight = false;
         }
     };
+}
+
+/** The mid-run wallet check of every chain, in order (the tick body). */
+async function checkEachWallet(contexts: readonly ChainContext[]): Promise<void> {
+    for (const ctx of contexts) {
+        try {
+            const pchain = { ...ctx.chain, httpProvider: ctx.httpProvider, wallet: ctx.wallet };
+            // NAC-9: the one RPC is ctx.httpProvider.getBalance, bounded by the provider itself (buildHttpProvider:
+            // every request has the RPC_TIMEOUT_MS wall-clock transport bound); a read that times out fails the
+            // check closed as any failed read does today (passed false, the bot pauses).
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            const result = await checkWalletBalance(pchain as any);
+            if (!result.passed) {
+                // T-20-04 idempotence: skip duplicate alerts when already paused
+                const currentPause = getPauseState.get() as { paused: number };
+                if (currentPause.paused !== 1) {
+                    setPauseState.run(Math.floor(Date.now() / 1000), 'preflight', result.reason ?? 'wallet undercut');
+                    // CR-04: force WAL fsync so the auto-pause survives SIGKILL + restart.
+                    // Mid-run undercut is the most safety-critical pause path; if this write
+                    // is lost the bot restarts believing it can still buy with insufficient gas.
+                    forceWalCheckpoint();
+                    broadcast('pause_state_change', { paused: true, pausedBy: 'preflight', reason: result.reason });
+                    ctx.log.fatal({ ...result }, 'Mid-run wallet balance check failed; bot paused');
+                    // Bounded by the notifier: each Telegram request has the RPC_TIMEOUT_MS timeout (AUD-EXIT-021).
+                    await sendCtxAlert(ctx, `*BOT PAUSED* (wallet undercut) -- ${result.reason}`);
+                }
+            }
+        } catch (err) {
+            escalate(ctx, 'wallet.mid-run-check.failed', err, 'MID-RUN WALLET BALANCE CHECK FAILED: retried at the next interval');
+        }
+    }
 }
 
 /** Starts the mid-run wallet balance re-check every `intervalMs` (MID_RUN_CHECK_INTERVAL_SEC) over `contexts`. */
