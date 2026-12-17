@@ -18,11 +18,13 @@
 //     name, unref'd, ends with the process);
 //   - process.getActiveResourcesInfo() lists no Timeout or Immediate the boot added (AC-41). The harness
 //     runs on fake timers, so this sees a real timer only if some code captured the real globals; the
-//     live count covers the fake and the unref'd ones (Pitfall 10).
+//     live count covers the fake and the unref'd ones (Pitfall 10);
+//   - the fake clock holds exactly one timer, the backstop: no bot timer outside the registry, and none of
+//     ethers' (measured at 27-20 after every src/ timer moved to the registry).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createScenario } from './harness/world.ts';
 import { BOOT_OVERRIDES, deployBootContracts, withRealBoot } from './triage/fixtures/AUD-API-002-restart.ts';
 import { buyAndMine, buyRow, opLogged, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position.ts';
@@ -95,6 +97,7 @@ describe('AC-41, AC-42, D-17: a completed shutdown leaves no timer but the named
             expect(timers.liveCount()).toBe(0);
             expect(timers.liveNames()).toEqual([]);
             expect(timers.armedBackstops()).toEqual(['shutdown.grace']);
+            expect(vi.getTimerCount(), 'fake timers after the shutdown (shutdown.grace only)').toBe(1);
             const after = timerResources();
             expect(after.Timeout, 'Timeout resources added since before the boot').toBeLessThanOrEqual(before.Timeout);
             expect(after.Immediate, 'Immediate resources added since before the boot').toBeLessThanOrEqual(before.Immediate);
