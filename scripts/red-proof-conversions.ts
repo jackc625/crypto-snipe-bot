@@ -752,7 +752,7 @@ const inclusionRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): M
 const INCLUSION_MUTANTS: MutantRow[] = [
     inclusionRow({
         name: 'v2-row-placeholder-hash',
-        file: 'src/bot.ts',
+        file: 'src/execution/snipeV2.ts',
         edits: [{ find: V2_REAL_HASH_COMMENT + REAL_HASH_LINE, replace: V2_REAL_HASH_COMMENT + PLACEHOLDER_LINE }],
         reach: 'vite',
         expected: [D_RECORD_TITLE],
