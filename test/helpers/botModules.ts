@@ -16,10 +16,11 @@
 // vi.resetModules apply as before); under plain Node (the railed child fixtures) it is Node's own
 // import, relative to this file.
 
-const BOT_MODULES = ['../../src/bot.ts']; // restructure-composition-list
+const BOT_MODULES = ['../../src/bot.ts', '../../src/infra/botLog.ts']; // restructure-composition-list
 
 // prettier-ignore
-export type BotModules = & typeof import('../../src/bot.ts');
+export type BotModules = & typeof import('../../src/bot.ts')
+    & typeof import('../../src/infra/botLog.ts');
 
 export async function loadBotModules(): Promise<BotModules> {
     const view: Record<string, unknown> = {};

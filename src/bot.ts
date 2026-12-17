@@ -41,7 +41,6 @@ import { redactText } from './infra/redact.ts';
 import { sendTelegramAlert } from './infra/notifier.ts';
 import { sendCtxAlert } from './infra/notifier.ts';
 import {
-    db,
     insertTradeInTransaction,
     isTokenSniped,
     selectOpenBuyOfToken,
@@ -130,13 +129,9 @@ import { decodeReceipt } from './submission/receiptDecoder.ts';
 // it is independently unit-testable). bot.ts owns the budget knob + install call
 // and re-exports the factory for callers/tests.
 import { makeExitWatchdog } from './utils/exitWatchdog.ts';
-export { makeExitWatchdog } from './utils/exitWatchdog.ts';
-export type { ExitWatchdogOptions } from './utils/exitWatchdog.ts';
 // Phase 26 plan 26-03 (AC-47): the two-stage SIGINT/SIGTERM state machine is its own module, so the Ctrl+C
 // proof can load the handler without the bot; re-exported for callers/tests.
 import { createTwoStageShutdown, type ShutdownBegin, type TwoStageShutdown } from './infra/twoStageShutdown.ts';
-export { createTwoStageShutdown } from './infra/twoStageShutdown.ts';
-export type { ShutdownBegin, TwoStageShutdown, TwoStageShutdownOptions } from './infra/twoStageShutdown.ts';
 import {
     type ChainConfig,
     type DexConfig,
@@ -175,8 +170,12 @@ import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from '.
 import { FloorRefused, floorFromQuote, pctToBps } from './submission/minOut.ts';
 import { startApiServer } from './api/server.ts';
 import { startTelegramListener, type TelegramListenerHandle } from './detection/telegramListener.ts';
+import { log } from './infra/botLog.ts';
 
-const log = logger.child({ module: 'bot' });
+export { makeExitWatchdog } from './utils/exitWatchdog.ts';
+export type { ExitWatchdogOptions } from './utils/exitWatchdog.ts';
+export { createTwoStageShutdown } from './infra/twoStageShutdown.ts';
+export type { ShutdownBegin, TwoStageShutdown, TwoStageShutdownOptions } from './infra/twoStageShutdown.ts';
 
 // ---------------------------------------------------------------------------
 // V3 helper functions (QuoterV2 pricing, liquidity wait, min liquidity check)
