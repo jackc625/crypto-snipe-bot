@@ -816,7 +816,27 @@ export class ChainWsOwner {
 
         if (this.#readHead && this.#blockTimeMs !== null) {
             const staleMs = Math.max(3 * this.#blockTimeMs, WS_HEALTH_MIN_STALE_MS);
-            this.#health = every('ws.stale-check', staleMs, () => void this.#checkStale(raw, gen, staleMs));
+            // Card OD-80 (D-26, D-18; AC-33 to AC-35): one check at a time per socket generation. A check that
+            // comes while this loop's previous check still runs is dropped (not queued, not caught up) and
+            // logged at debug; the flag is cleared in finally. #checkStale catches its own failures. NAC-9: its
+            // one await, the head read, goes through the chain's HTTP provider (src/chain/context.ts), whose every
+            // request is bounded by RPC_TIMEOUT_MS (buildHttpProvider, boundedGetUrl).
+            let checking = false;
+            this.#health = every('ws.stale-check', staleMs, async () => {
+                if (checking) {
+                    wsLog.debug(
+                        { chain: this.network, generation: gen, op: 'ws.health.skipped-in-flight' },
+                        'WebSocket health check skipped: the previous check is still running',
+                    );
+                    return;
+                }
+                checking = true;
+                try {
+                    await this.#checkStale(raw, gen, staleMs);
+                } finally {
+                    checking = false;
+                }
+            });
         }
     }
 
