@@ -45,7 +45,7 @@ import { boundedGetUrl } from '../boundedRequest.ts';
 import { readEnvNumber } from '../../config/envNumber.ts';
 import { ChainWsOwner } from './wsOwner.ts';
 export { wsReconnectDelayMs, ChainWsOwner } from './wsOwner.ts';
-export type { WsLifecycleEvent, WsSubscriber, WsSubscriberState } from './wsOwner.ts';
+export type { WsLifecycleEvent, WsSubscriber } from './wsOwner.ts';
 
 const httpProviders = new Map<string, JsonRpcProvider>();
 /** The chain ID each cached HTTP provider was built with, by the same key. */

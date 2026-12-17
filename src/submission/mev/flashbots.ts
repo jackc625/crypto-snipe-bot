@@ -38,7 +38,6 @@ import {
 import { boundedFetchRequest } from '../../infra/boundedRequest.ts';
 import { log, waitForHead, waitPastTargetBlock, parseBuilders, bundleTargetBlocks, rawSendBundle } from './flashbotsBundle.ts';
 export { waitForHead, waitPastTargetBlock, bundleTargetBlocks } from './flashbotsBundle.ts';
-export type { HeadWaitEnd } from './flashbotsBundle.ts';
 
 export class FlashbotsMevStrategy implements MevStrategy {
     readonly name = 'flashbots';

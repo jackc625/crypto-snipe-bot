@@ -40,7 +40,7 @@ export type { EnvRuleKey, TelegramAllowMode } from './envRules.ts';
 export { CHAIN_ENV_NUMBER_SPECS } from './chainEnvSpecs.ts';
 export { EnvNumberError, readEnvNumber, readOptionalEnvNumber, readChainEnvNumber, readChainEnvSetting, readChainGweiWei } from './envParse.ts';
 export { CROSS_KEY_RULES, crossKeyProblems } from './crossKeyRules.ts';
-export type { CrossKeyRule, GlobalCrossKeyRule } from './crossKeyRules.ts';
+export type { GlobalCrossKeyRule } from './crossKeyRules.ts';
 
 /**
  * Plan 24-09 Task 1 (AUD-DB-001, D-19, D-20): reads every key of ENV_NUMBER_SPECS once, so the boot
