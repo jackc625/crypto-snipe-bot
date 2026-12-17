@@ -465,9 +465,11 @@ describe('Phase 19 plan 19-02 Task 2 — config.ts + .env.example', () => {
         const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
         try {
             // Plan 27-17 (OD-63): the boot's settings validation (the legacy CONFIG module that loaded it is gone).
-            await import('../../../src/config/requiredEnv.ts');
+            const { validateEnvVars } = await import('../../../src/config/requiredEnv.ts');
             const { logger } = await import('../../../src/infra/logger.ts');
             await initForTest();
+            // Plan 27-19 (D-08, AC-21): the validation runs where the boot calls it, no longer when its module loads.
+            validateEnvVars(logger);
             const fatal = vi.mocked(logger.fatal);
             const missing = fatal.mock.calls
                 .filter((call) => call[1] === 'Missing required environment variables')

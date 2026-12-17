@@ -320,11 +320,14 @@ if (import.meta.main) {
                 // Plan 27-18 (D-15): the logger first, right after the lock and before the bot's modules load
                 // (one of them logs a missing setting as it loads), at today's level: LOG_LEVEL from the
                 // shell, never from .env (the loader above held it back, D-03; OD-10 is Phase 29).
-                const { initLogger } = await import('../infra/logger.ts');
+                const { initLogger, logger } = await import('../infra/logger.ts');
                 initLogger({ level: env.LOG_LEVEL });
                 // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
                 // returned to runMain, which escalates a failed load or start (Phase 24 plan 24-06, D-01).
                 const bot = await import('./orchestrator.ts');
+                // Plan 27-19 (D-08, AC-21): the settings validation, which ran as the bot's modules loaded (its module
+                // first), now right after they load: one fatal line on the root logger and exit 1 on a refusal.
+                bot.validateBootSettings(logger);
                 // Plan 27-18 (D-08): the database opens here, after the bot's modules loaded (it opened as they
                 // loaded before) and before the start, on the path bootDbPath probed: DB_PATH from the environment,
                 // and never the Vitest branch (runMain refused a set VITEST).

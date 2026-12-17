@@ -24,10 +24,13 @@
 // One case = one module load (RESEARCH Pattern 7): vi.resetModules(), the env applied, a
 // process.exit spy installed for this case only (mockReset strips a longer-lived one, RESEARCH
 // E6c), then each module evaluated in its own try, in the order config, registry, risk. The risk
-// gate imports neither of the others, so a config exit does not hide what it parses. The chain
-// registry imports the config module (through the provider module), so a config exit also ends the
-// registry's load; that registry result carries from: 'config' (the same exit, raised again by the
-// import, with no log of its own). Each module's result is { kind: 'ok', value, logs },
+// gate imports neither of the others, so a config exit does not hide what it parses. A config exit
+// also ends the registry's load; that registry result carries from: 'config' (the same exit, with no
+// log of its own). Plan 27-19 (D-08, AC-21): the config module's validation no longer runs as it loads
+// (the registry imported it, through the provider module, and its import raised the exit again); the
+// boot calls the validation after its modules load and before it builds the registry, so the case calls
+// it right after loading the config module and, after a config exit or throw, ends the registry's load
+// with that same error, before the registry is loaded. Each module's result is { kind: 'ok', value, logs },
 // { kind: 'exit', code, logs, from? } or { kind: 'threw', error, logs, from? } (AC-28: a value that
 // makes parsing exit or throw is recorded as the result, never a test failure). `logs` are the warn,
 // error and fatal logger calls the module made while loading (the realpath harness logger,
@@ -439,11 +442,22 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         }) as never);
         recorder = installRecorder(found.byPath, found.parserPaths);
         const raised = new Map<unknown, ModuleLabel>();
+        let configFailure: { error: unknown } | null = null;
         const config = await evaluateModule('config', raised, async () => {
-            await import('../../../src/config/requiredEnv.ts');
+            // Plan 27-19 (D-08, AC-21): the validation runs where the boot calls it, right after its module loads,
+            // on the root logger (the harness logger here), no longer as the module loads.
+            const m = await import('../../../src/config/requiredEnv.ts');
+            try {
+                m.validateEnvVars((await import('../../../src/infra/logger.ts')).logger);
+            } catch (e) {
+                configFailure = { error: e };
+                throw e;
+            }
             return {};
         });
         const registry = await evaluateModule('registry', raised, async () => {
+            // Plan 27-19: the boot validates before it builds the registry, so a config refusal ends this load (see the header).
+            if (configFailure !== null) throw (configFailure as { error: unknown }).error;
             const m = await import('../../../src/chain/index.ts');
             return Object.fromEntries(m.buildChainRegistry());
         });

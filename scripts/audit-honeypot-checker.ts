@@ -117,8 +117,12 @@ async function main() {
         const { buildChainRegistry } = await import('../src/chain/index.ts');
         // Plan 27-18 (D-15): the registry logs a misconfigured chain; the logger is initialized as it loads, at
         // the level it read from LOG_LEVEL then.
-        const { initLogger } = await import('../src/infra/logger.ts');
+        const { initLogger, logger } = await import('../src/infra/logger.ts');
         initLogger({ level: readEnvText('LOG_LEVEL') });
+        // Plan 27-19 (D-08, AC-21): the boot's settings validation, which ran as the registry loaded (it reaches
+        // its module), now right after it loads and the logger is initialized: on a refusal one fatal line on the
+        // root logger and exit 1, as before plan 27-18 initialized the logger after this import.
+        (await import('../src/config/requiredEnv.ts')).validateEnvVars(logger);
         const reg = buildChainRegistry();
         const ethCfg = reg.get('eth');
         const regAddr = ethCfg?.honeypotChecker?.deployedAddress;

@@ -378,6 +378,9 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
         throw new Error(`loadGraph: the graph opened ${dbModule.getDbFilePath()}, not the requested ${file}`);
     }
     const chainRegistry = await import('../../../src/chain/index.ts');
+    // Plan 27-19 (D-08, AC-21): the boot's settings validation ran as the registry loaded (it reached its module);
+    // the harness calls it here, on the harness logger, as the boot entry calls it after its modules load.
+    (await import('../../../src/config/requiredEnv.ts')).validateEnvVars((await import('../../../src/infra/logger.ts')).logger);
     const exitManager = await import('../../../src/infra/concurrency/exitManager.ts');
     const exitEngine = await import('../../../src/exit/exitEngine.ts');
     const detector = await import('../../../src/anti-rug/detector.ts');

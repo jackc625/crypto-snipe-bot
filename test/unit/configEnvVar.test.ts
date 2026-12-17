@@ -61,6 +61,15 @@ const mockExit = vi.spyOn(process, 'exit').mockImplementation((() => {
 // a separate spyOn for logger.fatal — that would create a second layer over the mock.
 const mockFatal = vi.mocked(logger).fatal as ReturnType<typeof vi.fn>;
 
+/**
+ * Plan 27-19 (D-08, AC-21): the boot's settings validation no longer runs when its module loads; the boot
+ * calls it on the root logger, as this does (the mocked one), where the import ran it before.
+ */
+async function validate(): Promise<void> {
+    const { validateEnvVars } = await import('../../src/config/requiredEnv.ts');
+    validateEnvVars(logger);
+}
+
 beforeEach(() => {
     vi.resetModules();
     // Set all required env vars
@@ -109,7 +118,7 @@ describe('STOP_LOSS_PCT env var', () => {
     // text in one fatal line ('Invalid environment variables'), then exit 1.
     it('refuses to load when STOP_LOSS_PCT is non-numeric or 0, naming the key', async () => {
         setEnv('STOP_LOSS_PCT', 'abc');
-        await expect(import('../../src/config/requiredEnv.ts')).rejects.toThrow('process.exit called');
+        await expect(validate()).rejects.toThrow('process.exit called');
         expect(mockFatal).toHaveBeenCalledWith(
             { invalid: ['STOP_LOSS_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 25'] },
             'Invalid environment variables',
@@ -117,7 +126,7 @@ describe('STOP_LOSS_PCT env var', () => {
         vi.resetModules();
         mockFatal.mockClear();
         setEnv('STOP_LOSS_PCT', '0');
-        await expect(import('../../src/config/requiredEnv.ts')).rejects.toThrow('process.exit called');
+        await expect(validate()).rejects.toThrow('process.exit called');
         expect(mockFatal).toHaveBeenCalledWith(
             { invalid: [expect.stringContaining('STOP_LOSS_PCT (set to 0) is not valid')] },
             'Invalid environment variables',
@@ -127,7 +136,7 @@ describe('STOP_LOSS_PCT env var', () => {
     it('refuses TRAILING_MIN_PCT above TRAILING_MAX_PCT, naming both keys', async () => {
         setEnv('TRAILING_MIN_PCT', '30');
         setEnv('TRAILING_MAX_PCT', '20');
-        await expect(import('../../src/config/requiredEnv.ts')).rejects.toThrow('process.exit called');
+        await expect(validate()).rejects.toThrow('process.exit called');
         expect(mockFatal).toHaveBeenCalledWith(
             { invalid: [expect.stringContaining('TRAILING_MIN_PCT (30) must not exceed TRAILING_MAX_PCT (20)')] },
             'Invalid environment variables',
@@ -150,6 +159,7 @@ describe('FLASHBOTS_AUTH_KEY conditionality', () => {
         const { validateEnvVars } = await import('../../src/config/requiredEnv.ts');
         await initForTest();
         expect(validateEnvVars).toBeDefined();
+        validateEnvVars(logger);
         expect(mockExit).not.toHaveBeenCalled();
     });
 
@@ -160,6 +170,7 @@ describe('FLASHBOTS_AUTH_KEY conditionality', () => {
         const { validateEnvVars } = await import('../../src/config/requiredEnv.ts');
         await initForTest();
         expect(validateEnvVars).toBeDefined();
+        validateEnvVars(logger);
         expect(mockExit).not.toHaveBeenCalled();
     });
 });
@@ -207,7 +218,7 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
         // Explicitly remove it to simulate a deployment where the operator forgot it.
         delete process.env.DASHBOARD_API_KEY;
 
-        await expect(import('../../src/config/requiredEnv.ts')).rejects.toThrow('process.exit called');
+        await expect(validate()).rejects.toThrow('process.exit called');
         expect(mockExit).toHaveBeenCalledWith(1);
 
         // Codex MEDIUM review assertion: the fatal log must name the missing var,
@@ -228,6 +239,7 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
         const { validateEnvVars } = await import('../../src/config/requiredEnv.ts');
         await initForTest();
         expect(validateEnvVars).toBeDefined();
+        validateEnvVars(logger);
         expect(mockExit).not.toHaveBeenCalled();
         expect(mockFatal).not.toHaveBeenCalled();
     });
@@ -235,7 +247,7 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
     it('calls process.exit AND logs a fatal payload naming DASHBOARD_API_KEY when the var is an empty string', async () => {
         setEnv('DASHBOARD_API_KEY', '');
 
-        await expect(import('../../src/config/requiredEnv.ts')).rejects.toThrow('process.exit called');
+        await expect(validate()).rejects.toThrow('process.exit called');
         expect(mockExit).toHaveBeenCalledWith(1);
 
         // Same payload-shape assertion as the "unset" case — matches

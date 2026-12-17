@@ -18,10 +18,12 @@ export async function initChildDb(): Promise<void> {
 }
 
 /**
- * Plan 27-19 (D-08): the risk limits, the exit config and the API, each read once where the bot's modules read
- * them as they loaded: called after the child loaded the bot's modules.
+ * Plan 27-19 (D-08): the settings validation (on the root logger), then the risk limits, the exit config and the
+ * API, each run once where the bot's modules ran them as they loaded: called after the child loaded the bot's
+ * modules.
  */
 export async function initChildBotConfigs(): Promise<void> {
+    (await import('../../src/config/requiredEnv.ts')).validateEnvVars((await import('../../src/infra/logger.ts')).logger);
     (await import('../../src/risk/riskConfig.ts')).initRiskConfig();
     (await import('../../src/exit/config.ts')).initExitConfig();
     (await import('../../src/api/init.ts')).initApi();

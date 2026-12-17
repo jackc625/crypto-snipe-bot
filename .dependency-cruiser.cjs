@@ -44,7 +44,7 @@ const ANTI_RUG_PUBLIC = '^src/anti-rug/(allowlist|circuitBreaker|detector|dryRun
 
 const MATRIX = [
     row('infra', '^src/infra/', ['^src/(infra|config|chain)/'], 'infra imports infra and config, and chain types only (M1, M13)'),
-    row('config', '^src/config/', ['^src/config/', '^src/infra/logger\\.ts$'], 'config imports only config, and infra/logger.ts until 27-19 (M1)'),
+    row('config', '^src/config/', ['^src/config/'], 'config imports only config (M1; the transitional infra/logger.ts edge is gone since 27-19)'),
     row(
         'chain',
         '^src/chain/',

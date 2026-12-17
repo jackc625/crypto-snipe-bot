@@ -1,6 +1,9 @@
 import 'ethers';
 // Phase 27 plan 27-17 (OD-63): the boot's settings validation, first, as the legacy CONFIG module ran it.
-import '../config/requiredEnv.ts';
+// Plan 27-19 (D-08, AC-21): the boot entry calls it through this module right after loading it (it ran as
+// this import loaded before), before the database opens. Exported under its boot role, so the config module
+// stays the one module exporting validateEnvVars (the env tests find it by that name).
+export { validateEnvVars as validateBootSettings } from '../config/requiredEnv.ts';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
 import { sendTelegramAlert } from '../infra/notifier.ts';

@@ -40,10 +40,8 @@
 // counted as reconnected, so the failure alerts could never fire. ctx.wsProvider is now a getter
 // for the owner's current provider (src/chainRegistry.ts createChainContext).
 import { ethers, FetchRequest, JsonRpcProvider, Network, WebSocketProvider, Wallet } from 'ethers';
-// Phase 27 plan 27-17 (AC-28, OD-63): the boot's settings validation runs when this module loads, as
-// it did through the legacy CONFIG module this import replaces (every module that reached that module
-// reaches this one or the orchestrator, which imports it too).
-import '../../config/requiredEnv.ts';
+// Phase 27 plan 27-19 (D-08, AC-21): the boot's settings validation (src/config/requiredEnv.ts) no longer
+// runs when a module loads; the entries call it where it ran when this module loaded it before.
 import { boundedGetUrl } from '../boundedRequest.ts';
 import { readEnvNumber, readEnvText, readTextAssumedSet, resolveEthRpcUrl } from '../../config/envNumber.ts';
 import { ChainWsOwner } from './wsOwner.ts';

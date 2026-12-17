@@ -162,6 +162,10 @@ async function main(): Promise<void> {
     const { logger } = await import('../src/infra/logger.ts');
     log = logger.child({ module: 'preflight-cli' });
     const { preflightDryRun } = await import('../src/ops/preflight/index.ts');
+    // Plan 27-19 (D-08, AC-21): the boot's settings validation, which ran as the checks' modules loaded (they
+    // reach its module), now right after they load, on the root logger as before.
+    const { validateEnvVars } = await import('../src/config/requiredEnv.ts');
+    validateEnvVars(logger);
 
     const preflightRegistry = await buildPreflightRegistry();
     // Plan 24-14 Task 4 (AUD-DB-026, OD-74, D-54, D-51): the database is read only through a probe
