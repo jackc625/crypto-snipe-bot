@@ -165,7 +165,6 @@ export const PUBLIC_HOSTS: readonly string[] = [
     'basescan.org',
     'arbiscan.io',
     'bsc-dataseed.binance.org',
-    'api.honeypot.is',
     'api.gopluslabs.io',
     'api.unicrypt.network',
     'api.mudra.website',

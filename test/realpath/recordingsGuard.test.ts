@@ -277,7 +277,7 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
                 rule: /URL host ,evil\.example\.com is neither loopback nor a public host/,
             },
             'url-userinfo.jsonl': {
-                text: recording('url-userinfo', op({ url: 'https://user:pass@api.honeypot.is/v2/IsHoneypot' })),
+                text: recording('url-userinfo', op({ url: 'https://user:pass@api.gopluslabs.io/api/v1/token_security/1' })),
                 rule: /username or password/,
             },
             'url-apikey.jsonl': {
@@ -490,7 +490,7 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
         expect(scanRecordingsDir(dir, s).length).toBeGreaterThanOrEqual(Object.keys(cases).length);
     });
 
-    it('good cases pass: explorer, honeypot.is and unicrypt URLs, the bloXroute endpoint, registry auth sentinels, real signed bodies, an escaped quote', async () => {
+    it('good cases pass: explorer, GoPlus and unicrypt URLs, the bloXroute endpoint, registry auth sentinels, real signed bodies, an escaped quote', async () => {
         const s = readSentinels();
         const tx = await signedTx();
         const tx2 = await signedTx(1);
@@ -499,7 +499,6 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
             'good-urls.jsonl': recording(
                 'good-urls',
                 op({ explorerUrl: 'https://etherscan.io', ws: 'ws://127.0.0.1:1', relayUrl: 'https://relay.flashbots.net' }),
-                op({ url: `https://api.honeypot.is/v2/IsHoneypot?address=${ADDR}&chainID=1` }),
                 op({ url: `https://api.unicrypt.network/api/v2/locker/pair/${pairAddr}?chainId=1` }),
                 op({ url: `https://api.gopluslabs.io/api/v1/token_security/1?contract_addresses=${ADDR}` }),
                 op({ endpoint: 'https://api.blxrbdn.com' }),
