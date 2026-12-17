@@ -2,6 +2,7 @@ import { type TransactionReceipt, parseUnits } from 'ethers';
 import type { BroadcastHandle as SharedBroadcastHandle, StrategyChainConfig } from './types.ts';
 import { logger } from '../../infra/logger.ts';
 import { ENV_NUMBER_SPECS, readEnvNumber, readEnvText, settingsEnv } from '../../config/envNumber.ts';
+import { delay } from '../../infra/timers.ts';
 
 export const log = logger.child({ module: 'mev-reconciliation' });
 
@@ -176,7 +177,7 @@ export function buildReconcileConfig(
 // -----------------------------------------------------------------------------
 
 export function sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+    return delay('mev.inclusion-wait', ms);
 }
 
 function parseBoolDefaultTrue(raw: string | undefined): boolean {

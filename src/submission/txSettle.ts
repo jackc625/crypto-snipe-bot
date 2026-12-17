@@ -54,7 +54,8 @@ import {
 } from './mev/reconciliation.ts';
 import { clearWalletStuck, currentNonceLockScope, markWalletStuck, type NonceLockScope } from '../infra/concurrency/nonceAuthority.ts';
 import { rpcTimeoutMs } from '../infra/boundedRequest.ts';
-import { withTimeout, unrefDelay } from '../infra/withTimeout.ts';
+import { withTimeout } from '../infra/withTimeout.ts';
+import { delay } from '../infra/timers.ts';
 import { sendChainAlert, sendCtxAlert } from '../infra/notifier.ts';
 import { logger } from '../infra/logger.ts';
 import {
@@ -623,7 +624,7 @@ export async function settleUnderLock(
                 }
             }
             if (undecided) {
-                await unrefDelay(pollMs);
+                await delay('tx.settle-poll', pollMs, { unref: true });
                 continue;
             }
             // Plan 24-31 (AUD-TX-054, CR-23; D-04): a nonce seen consumed stays decided through a failed nonce read (a
@@ -792,9 +793,9 @@ export async function settleUnderLock(
                         if (yieldWait === w) yieldWait = null;
                     });
                 }
-                await Promise.race([unrefDelay(pollMs), yieldWait, ...(upgradeWait !== null ? [upgradeWait.promise] : [])]);
+                await Promise.race([delay('tx.settle-poll', pollMs, { unref: true }), yieldWait, ...(upgradeWait !== null ? [upgradeWait.promise] : [])]);
             } else {
-                await unrefDelay(pollMs);
+                await delay('tx.settle-poll', pollMs, { unref: true });
             }
         }
     } finally {

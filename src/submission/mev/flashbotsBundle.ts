@@ -2,6 +2,7 @@ import { JsonRpcProvider, Wallet, id } from 'ethers';
 import { logger } from '../../infra/logger.ts';
 import { boundedFetchRequest } from '../../infra/boundedRequest.ts';
 import { readEnvNumber } from '../../config/envNumber.ts';
+import { delay } from '../../infra/timers.ts';
 
 export const log = logger.child({ module: 'mev-flashbots' });
 
@@ -33,7 +34,7 @@ export async function waitForHead(provider: Pick<JsonRpcProvider, 'getBlockNumbe
         }
         const left = end - Date.now();
         if (left <= 0) return 'bound';
-        await new Promise<void>((resolve) => setTimeout(resolve, Math.min(step, left)));
+        await delay('flashbots.bundle-wait-poll', Math.min(step, left));
     }
 }
 

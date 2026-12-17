@@ -36,7 +36,7 @@ import {
 } from './reconciliation.ts';
 import { boundedFetchRequest } from '../../infra/boundedRequest.ts';
 import { takeoverBidOrThrow } from './takeoverBid.ts';
-import { unrefDelay } from '../../infra/withTimeout.ts';
+import { delay } from '../../infra/timers.ts';
 import { log, waitForHead, waitPastTargetBlock, parseBuilders, bundleTargetBlocks, rawSendBundle } from './flashbotsBundle.ts';
 import { readEnvText, readTextAssumedSet, settingsEnv } from '../../config/envNumber.ts';
 export { waitForHead, waitPastTargetBlock, bundleTargetBlocks } from './flashbotsBundle.ts';
@@ -205,7 +205,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
                 const prior = await priorHashMined(tk);
                 if (prior !== null) return { kind: 'prior', hash: prior };
                 if (ended) return { kind: 'ended' };
-                await Promise.race([cannotLand, unrefDelay(cfg.pollMs)]);
+                await Promise.race([cannotLand, delay('mev.flashbots-takeover-poll', cfg.pollMs, { unref: true })]);
             }
         };
 

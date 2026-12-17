@@ -20,7 +20,7 @@
 // lib's own anti-pattern at bundle.wait(), and callers guard with
 // `e instanceof Error ? e.message : String(e)`).
 
-import { clear, delay, once, type TimerHandle } from './timers.ts';
+import { clear, once, type TimerHandle } from './timers.ts';
 
 /**
  * Bound a promise-returning operation by a wall-clock timeout.
@@ -60,16 +60,4 @@ export async function withTimeout<T>(op: () => Promise<T>, ms: number, label: st
         // Clear whichever branch won so the timer never leaks (proven by Test 4).
         clear(timer!);
     }
-}
-
-/**
- * A promise that resolves after `ms` on an unref'd timer, so the wait never keeps the Node process
- * alive. `unref` is guarded as above (absent on some shims).
- *
- * Phase 27 plan 27-14 (AC-3): the one copy of this delay. The exit finality handlers (fullSell,
- * partialSell) and the MEV takeover receipt polls (flashbots, bloxroute) each wrote it inline, and
- * txSettle's settle polls had it as a private sleep.
- */
-export function unrefDelay(ms: number): Promise<void> {
-    return delay('infra.unref-delay', ms, { unref: true });
 }

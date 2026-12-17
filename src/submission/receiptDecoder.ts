@@ -16,6 +16,7 @@ import { Interface } from 'ethers';
 import type { JsonRpcProvider, TransactionReceipt } from 'ethers';
 import { WETH_ABI } from '../infra/abis.ts';
 import { logger } from '../infra/logger.ts';
+import { delay } from '../infra/timers.ts';
 
 const log = logger.child({ module: 'receiptDecoder' });
 
@@ -38,7 +39,7 @@ export async function decodeReceipt(txHash: string, provider: JsonRpcProvider, w
     // D-05: fetch receipt with one retry after 2s
     let receipt: TransactionReceipt | null = await provider.getTransactionReceipt(txHash);
     if (!receipt) {
-        await new Promise((r) => setTimeout(r, 2000));
+        await delay('tx.receipt-retry', 2000);
         receipt = await provider.getTransactionReceipt(txHash);
     }
     if (!receipt) {

@@ -37,7 +37,8 @@ import {
 import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
 import { NonceLockError, currentNonceLockScope } from '../../infra/concurrency/nonceAuthority.ts';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
-import { withTimeout, unrefDelay } from '../../infra/withTimeout.ts';
+import { withTimeout } from '../../infra/withTimeout.ts';
+import { delay } from '../../infra/timers.ts';
 import { log, cancelOnSigned } from './bloxrouteCancel.ts';
 import { readTextAssumedSet, settingsEnv } from '../../config/envNumber.ts';
 
@@ -186,7 +187,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
                     log.warn({ op: 'tx.takeover.read-failed', nonce: tk.nonce, hash, err }, 'Takeover: a receipt read failed; checking again at the next poll');
                 }
                 if (Date.now() >= end) return { kind: 'open' };
-                await unrefDelay(cfg.pollMs);
+                await delay('mev.bloxroute-takeover-poll', cfg.pollMs, { unref: true });
             }
         };
         const submit = async (a: AttemptContext): Promise<SubmitResult> => {
