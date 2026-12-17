@@ -136,93 +136,7 @@ export async function bootFromResume(
     if (stopped('API server')) return;
 
     // 7.5. Build onRestart callback for chain restart via dashboard (revised D-09)
-    const onRestart = async (ctx: ChainContext): Promise<{ warnings: string[] }> => {
-        const warnings: string[] = [];
-
-        // D-11 (Phase 24 plan 24-07, D-38): the chain's WebSocket owner alone builds and reconnects
-        // the provider (a dropped connection is already being reconnected by it), so Start builds
-        // none; it resumes each DEX listener on the owner below (one registration per DEX, never a
-        // second one: AUD-BUY-008).
-        if (!ctx.chain.wsRpcUrl) {
-            warnings.push('No WebSocket URL configured, using HTTP polling');
-        }
-
-        // Phase 24 plan 24-18 (AUD-API-002, OD-51, OD-11, D-39): Stop paused the chain's DEX factory
-        // subscribers on the owner (anti-rug was never touched), so Start resumes them with
-        // resume('dex'), idempotent: a subscriber that is not paused is left as it is, so nothing is
-        // attached twice. A DEX with no subscriber on the owner (its boot registration failed) is
-        // registered here. Both are queued synchronously, before this callback's first await, so a
-        // Stop pressed while Start runs is queued after them and wins.
-        // Each queued step's outcome is caught at once (the error, or null), so a rejection while the
-        // MEV check below runs is never an unhandled rejection; it is reported per DEX below.
-        const settledOutcome = (p: Promise<void>): Promise<unknown> =>
-            p.then(
-                () => null,
-                (err: unknown) => err ?? new Error('rejected'),
-            );
-        const wsReattach = new Map<string, Promise<unknown>>();
-        // Plan 24-24 Task 6 (AUD-BUY-042, WR-52): a WebSocket chain is told by its owner alone (was: owner
-        // AND ctx.wsProvider, its current provider). A missing DEX subscriber is registered on the owner
-        // directly (attached at once, or on the new connection during a reconnect), never through
-        // startDexListener, which starts an HTTP poller when the owner holds no provider. A destroyed
-        // owner (the bot is shutting down) answers with a warning and starts nothing (was: one HTTP
-        // DEX poller per DEX on the WebSocket chain).
-        let wsOwnerDestroyed = false;
-        if (ctx.wsOwner) {
-            const owner = ctx.wsOwner;
-            if (owner.destroyed) {
-                wsOwnerDestroyed = true;
-                warnings.push('The chain WebSocket was shut down (the bot is stopping); no DEX listener was started');
-                ctx.log.warn({ op: 'chain.restart.ws-owner-destroyed' }, 'Start: the chain WebSocket owner was destroyed (shutdown); no DEX listener started');
-            } else {
-                const registered = new Set(owner.subscribers().map((s) => s.name));
-                for (const dex of ctx.chain.dexes) {
-                    if (!registered.has(dexWsSubscriberName(dex))) wsReattach.set(dex.name, settledOutcome(owner.register(dexWsSubscriber(ctx, dex))));
-                }
-                const resumed = settledOutcome(owner.resume('dex'));
-                for (const dex of ctx.chain.dexes) {
-                    if (!wsReattach.has(dex.name)) wsReattach.set(dex.name, resumed);
-                }
-            }
-        }
-
-        // D-10: MEV health check (warn only, don't block)
-        try {
-            const strategy = createMevStrategy(ctx.chain);
-            const mevHealthy = await strategy.healthCheck();
-            if (!mevHealthy) {
-                warnings.push('MEV service unreachable');
-                ctx.log.warn('MEV service unreachable during chain restart');
-            }
-        } catch (err) {
-            warnings.push(`MEV health check failed: ${err instanceof Error ? err.message : String(err)}`);
-        }
-
-        // Re-attach listeners per DEX (D-12: collect per-DEX results). A WebSocket chain's were queued
-        // above; a chain without one starts its HTTP poller per DEX. A destroyed owner starts none.
-        for (const dex of wsOwnerDestroyed ? [] : ctx.chain.dexes) {
-            try {
-                const queued = wsReattach.get(dex.name);
-                if (queued) {
-                    const err = await queued;
-                    if (err !== null) throw err;
-                } else {
-                    await startDexListener(ctx, dex, registry);
-                }
-                ctx.log.info({ dex: dex.name }, 'DEX listener restarted');
-            } catch (err) {
-                const msg = `Failed to restart ${dex.name}: ${err instanceof Error ? err.message : String(err)}`;
-                warnings.push(msg);
-                ctx.log.error({ err, dex: dex.name }, 'Failed to restart DEX listener');
-            }
-        }
-
-        if (warnings.length > 0) {
-            ctx.log.warn({ warnings }, 'Chain restarted with warnings');
-        }
-
-        return { warnings };
-    };
+    const onRestart = (ctx: ChainContext): Promise<{ warnings: string[] }> => restartChainListeners(ctx, registry);
 
     // 7.6. Declare telegram handle before starting API server (closure captures mutable reference)
     let telegramHandle: TelegramListenerHandle = { client: null, connected: false };
@@ -267,4 +181,92 @@ export async function bootFromResume(
         if (stopped('deliberate buy')) return;
         await runDeliberateBuy(contexts, opts.deliberateBuy, opts.deliberateIo ?? stdioDeliberateBuyIo());
     }
+}
+
+async function restartChainListeners(ctx: ChainContext, registry: Map<string, ChainConfig>): Promise<{ warnings: string[] }> {
+    const warnings: string[] = [];
+
+    // D-11 (Phase 24 plan 24-07, D-38): the chain's WebSocket owner alone builds and reconnects
+    // the provider (a dropped connection is already being reconnected by it), so Start builds
+    // none; it resumes each DEX listener on the owner below (one registration per DEX, never a
+    // second one: AUD-BUY-008).
+    if (!ctx.chain.wsRpcUrl) {
+        warnings.push('No WebSocket URL configured, using HTTP polling');
+    }
+
+    // Phase 24 plan 24-18 (AUD-API-002, OD-51, OD-11, D-39): Stop paused the chain's DEX factory
+    // subscribers on the owner (anti-rug was never touched), so Start resumes them with
+    // resume('dex'), idempotent: a subscriber that is not paused is left as it is, so nothing is
+    // attached twice. A DEX with no subscriber on the owner (its boot registration failed) is
+    // registered here. Both are queued synchronously, before this callback's first await, so a
+    // Stop pressed while Start runs is queued after them and wins.
+    // Each queued step's outcome is caught at once (the error, or null), so a rejection while the
+    // MEV check below runs is never an unhandled rejection; it is reported per DEX below.
+    const settledOutcome = (p: Promise<void>): Promise<unknown> =>
+        p.then(
+            () => null,
+            (err: unknown) => err ?? new Error('rejected'),
+        );
+    const wsReattach = new Map<string, Promise<unknown>>();
+    // Plan 24-24 Task 6 (AUD-BUY-042, WR-52): a WebSocket chain is told by its owner alone (was: owner
+    // AND ctx.wsProvider, its current provider). A missing DEX subscriber is registered on the owner
+    // directly (attached at once, or on the new connection during a reconnect), never through
+    // startDexListener, which starts an HTTP poller when the owner holds no provider. A destroyed
+    // owner (the bot is shutting down) answers with a warning and starts nothing (was: one HTTP
+    // DEX poller per DEX on the WebSocket chain).
+    let wsOwnerDestroyed = false;
+    if (ctx.wsOwner) {
+        const owner = ctx.wsOwner;
+        if (owner.destroyed) {
+            wsOwnerDestroyed = true;
+            warnings.push('The chain WebSocket was shut down (the bot is stopping); no DEX listener was started');
+            ctx.log.warn({ op: 'chain.restart.ws-owner-destroyed' }, 'Start: the chain WebSocket owner was destroyed (shutdown); no DEX listener started');
+        } else {
+            const registered = new Set(owner.subscribers().map((s) => s.name));
+            for (const dex of ctx.chain.dexes) {
+                if (!registered.has(dexWsSubscriberName(dex))) wsReattach.set(dex.name, settledOutcome(owner.register(dexWsSubscriber(ctx, dex))));
+            }
+            const resumed = settledOutcome(owner.resume('dex'));
+            for (const dex of ctx.chain.dexes) {
+                if (!wsReattach.has(dex.name)) wsReattach.set(dex.name, resumed);
+            }
+        }
+    }
+
+    // D-10: MEV health check (warn only, don't block)
+    try {
+        const strategy = createMevStrategy(ctx.chain);
+        const mevHealthy = await strategy.healthCheck();
+        if (!mevHealthy) {
+            warnings.push('MEV service unreachable');
+            ctx.log.warn('MEV service unreachable during chain restart');
+        }
+    } catch (err) {
+        warnings.push(`MEV health check failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    // Re-attach listeners per DEX (D-12: collect per-DEX results). A WebSocket chain's were queued
+    // above; a chain without one starts its HTTP poller per DEX. A destroyed owner starts none.
+    for (const dex of wsOwnerDestroyed ? [] : ctx.chain.dexes) {
+        try {
+            const queued = wsReattach.get(dex.name);
+            if (queued) {
+                const err = await queued;
+                if (err !== null) throw err;
+            } else {
+                await startDexListener(ctx, dex, registry);
+            }
+            ctx.log.info({ dex: dex.name }, 'DEX listener restarted');
+        } catch (err) {
+            const msg = `Failed to restart ${dex.name}: ${err instanceof Error ? err.message : String(err)}`;
+            warnings.push(msg);
+            ctx.log.error({ err, dex: dex.name }, 'Failed to restart DEX listener');
+        }
+    }
+
+    if (warnings.length > 0) {
+        ctx.log.warn({ warnings }, 'Chain restarted with warnings');
+    }
+
+    return { warnings };
 }
