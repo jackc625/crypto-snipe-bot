@@ -5,6 +5,16 @@
 // real-path suite never reached (27-MONEY-PATH.md, the fullSellLocked table). The branch points each test
 // pins are named on the test, as `<line>:<column>` ids of src/exit/fullSell.ts at the 27-23 measurement.
 //
+// Branch lines pinned here (27-23 gap ids): 337:8, 424:12, 435:8, 436:12, 444:8, 449:12, 458:101, 465:16,
+// 470:12, 473:8, 475:8, 477:12, 484:27, 484:45, 501:8, 656:12, 735:22, 828:69, 886:23, 887:29, 935:16, 949:12,
+// 1108:85, 1109:21, 1111:20 (its true arm), 1154:20, 1154:58, 1165:20, 1183:16, 1206:8, 1210:39, 1265:12,
+// 1268:100, 1319:8, 1331:40, 1331:104, 1333:12; and, so the pin set stays small, the other arm of several of
+// those plus 421:12, 509:8, 535:8, 539:125, 559:85, 621:20, 737:26, 780:16, 869:12, 986:20, 1017:20, 1081:51,
+// 1120:181, 1176:54, 1192:19, 1210:60, 1214:8, 1238:75, 1238:113. fullSellLocked's AC16 pins (27-MONEY-PATH.md)
+// are this file plus the cited real-path tests AUD-API-022 and AUD-API-032 (the dashboard budget's approval and
+// fallback checks), AUD-TX-051 (the takeover lender and its lost race) and AUD-EXIT-042 (a lock wait that ends
+// after a signature).
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything. Faults are the node's
 // own answers (a reverting quote, a failed read, a hidden receipt) and real SQLite write errors raised by a
 // trigger on the graph's own database.
