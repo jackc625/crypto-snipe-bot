@@ -291,7 +291,7 @@ function uninstallBootMocks(): void {
     vi.doUnmock('../../../src/anti-rug/allowlist.ts');
     vi.doUnmock('../../../src/api/server.ts');
     vi.doUnmock('../../../src/infra/notifier.ts');
-    vi.doUnmock('../../../src/telegramListener.ts');
+    vi.doUnmock('../../../src/detection/telegramListener.ts');
     vi.doUnmock('../../../src/infra/broadcast.ts');
     vi.doUnmock('../../../src/infra/providers/index.ts');
     vi.doUnmock('../../../src/infra/logger.ts');
@@ -388,7 +388,7 @@ function installBootMocks(): void {
     vi.doMock('../../../src/anti-rug/allowlist.ts', () => ({ verifyAllowlistAtStartup: resolved }));
     vi.doMock('../../../src/api/server.ts', () => ({ startApiServer: () => ({ close: apiServerCloseSpy }) }));
     vi.doMock('../../../src/infra/notifier.ts', () => ({ sendTelegramAlert: resolved, sendCtxAlert: resolved }));
-    vi.doMock('../../../src/telegramListener.ts', () => ({
+    vi.doMock('../../../src/detection/telegramListener.ts', () => ({
         startTelegramListener: async () => ({ client: null, connected: false }),
     }));
     vi.doMock('../../../src/infra/broadcast.ts', () => ({

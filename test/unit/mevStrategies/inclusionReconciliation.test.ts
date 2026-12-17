@@ -1261,7 +1261,7 @@ function installBotMocks(): void {
         releaseRiskBudget: () => undefined,
     }));
     vi.doMock('../../../src/api/server.ts', () => ({ startApiServer: () => ({ close: noop }) }));
-    vi.doMock('../../../src/telegramListener.ts', () => ({
+    vi.doMock('../../../src/detection/telegramListener.ts', () => ({
         startTelegramListener: async () => ({ client: null, connected: false }),
     }));
 }
@@ -1285,7 +1285,7 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/exit/exitEngine.ts');
     vi.doUnmock('../../../src/risk/riskManager.ts');
     vi.doUnmock('../../../src/api/server.ts');
-    vi.doUnmock('../../../src/telegramListener.ts');
+    vi.doUnmock('../../../src/detection/telegramListener.ts');
 }
 
 // =============================================================================

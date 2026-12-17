@@ -223,7 +223,7 @@ type ExitEngineModule = typeof import('../../../src/exit/exitEngine.ts');
 type DetectorModule = typeof import('../../../src/anti-rug/detector.ts');
 type RegistryModule = typeof import('../../../src/anti-rug/registry.ts');
 type ExitManagerModule = typeof import('../../../src/infra/concurrency/exitManager.ts');
-type TelegramListenerModule = typeof import('../../../src/telegramListener.ts');
+type TelegramListenerModule = typeof import('../../../src/detection/telegramListener.ts');
 
 export interface Graph {
     bot: BotModule;
@@ -379,7 +379,7 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     // changes no evaluation order.
     const registry = await import('../../../src/anti-rug/registry.ts');
     const bot = await import('../../../src/bot.ts');
-    const telegramListener = await import('../../../src/telegramListener.ts');
+    const telegramListener = await import('../../../src/detection/telegramListener.ts');
     const db = dbModule.db;
     // The capture and the SQL clock, one call, on every new connection (Pitfall 5). unixepoch()
     // with no argument reads the fake clock; an argument is a capture violation (capture.ts).

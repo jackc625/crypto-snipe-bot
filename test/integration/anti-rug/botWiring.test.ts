@@ -401,7 +401,7 @@ vi.mock('../../../src/api/server.ts', () => ({
     startApiServer: () => ({ close: () => undefined }),
 }));
 
-vi.mock('../../../src/telegramListener.ts', () => ({
+vi.mock('../../../src/detection/telegramListener.ts', () => ({
     startTelegramListener: async () => ({ client: null, connected: false }),
 }));
 

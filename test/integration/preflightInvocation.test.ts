@@ -150,7 +150,7 @@ vi.doMock('../../src/infra/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
 }));
 
-vi.doMock('../../src/telegramListener.ts', () => ({
+vi.doMock('../../src/detection/telegramListener.ts', () => ({
     startTelegramListener: startTelegramListenerMock,
 }));
 

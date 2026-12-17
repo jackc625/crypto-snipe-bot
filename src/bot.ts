@@ -174,7 +174,7 @@ import * as readline from 'readline';
 import { assertEnvNumbers, assertEnvRules, EnvRuleError, readEnvNumber } from './config/envNumber.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from './submission/minOut.ts';
 import { startApiServer } from './api/server.ts';
-import { startTelegramListener, type TelegramListenerHandle } from './telegramListener.ts';
+import { startTelegramListener, type TelegramListenerHandle } from './detection/telegramListener.ts';
 
 const log = logger.child({ module: 'bot' });
 

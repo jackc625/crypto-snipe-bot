@@ -594,7 +594,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
             sendCtxAlert: sendCtxAlertSpy,
         }));
-        vi.doMock('../../src/telegramListener.ts', () => ({
+        vi.doMock('../../src/detection/telegramListener.ts', () => ({
             startTelegramListener: vi.fn().mockResolvedValue({ stop: vi.fn() }),
         }));
         vi.doMock('../../src/infra/broadcast.ts', () => ({
