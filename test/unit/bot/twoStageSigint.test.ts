@@ -188,6 +188,9 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             // interval plus the one grace timer.
             const timersBefore = vi.getTimerCount() - 1;
             addedSigint[0]('SIGINT');
+            // Plan 27-20 (D-17): the grace timer is the timer registry's one named backstop.
+            const timers = await import('../../../src/infra/timers.ts');
+            expect(timers.armedBackstops()).toEqual(['shutdown.grace']);
             expect(apiServerCloseSpy).toHaveBeenCalledTimes(1);
             expect(
                 exitSpy.mock.calls.filter((call: unknown[]) => call[0] !== 0),

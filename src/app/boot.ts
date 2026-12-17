@@ -7,6 +7,7 @@ import { startApiServer } from '../api/server.ts';
 import { startTelegramListener, type TelegramListenerHandle } from '../detection/telegramListener.ts';
 import { log } from '../infra/botLog.ts';
 import { escalate } from '../infra/escalate.ts';
+import { every } from '../infra/timers.ts';
 import { dexWsSubscriberName } from '../detection/dexAlert.ts';
 import { v3LiquidityGate } from '../safety/liquidity.ts';
 import { reconcileBuyIntents, startBuyIntentWatchers } from '../execution/intents.ts';
@@ -114,8 +115,7 @@ export async function bootFromResume(
         });
     };
     runDryRunOutcomes();
-    const dryRunOutcomeTimer = setInterval(runDryRunOutcomes, DRY_RUN_OUTCOME_INTERVAL_MS);
-    if (dryRunOutcomeTimer.unref) dryRunOutcomeTimer.unref();
+    const dryRunOutcomeTimer = every('antirug.dry-run-outcomes', DRY_RUN_OUTCOME_INTERVAL_MS, runDryRunOutcomes, { unref: true });
     shutdown.resources.dryRunOutcomeTimer = dryRunOutcomeTimer;
     // D-12: the intents the boot pass left open are re-checked once per block from here on.
     startBuyIntentWatchers();

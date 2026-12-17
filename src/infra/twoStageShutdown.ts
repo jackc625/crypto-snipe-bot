@@ -25,6 +25,8 @@
 // fake timers (test/unit/bot/twoStageSigint.test.ts). The real cleanup body is
 // injected by `initMultiChainShutdownHandler`.
 
+import { backstop } from './timers.ts';
+
 /** Minimal logger surface the two-stage handler needs (matches pino child). */
 interface ShutdownLog {
     info: (obj: Record<string, unknown>, msg?: string) => void;
@@ -99,11 +101,12 @@ export function createTwoStageShutdown(opts: TwoStageShutdownOptions): TwoStageS
         // if the cleanup body itself parks the loop the grace timer is already
         // scheduled. `.unref()` so it never keeps the process alive on its own
         // (mirrors withTimeout.ts and the prior force-exit posture).
-        const graceTimer = setTimeout(() => {
+        // Plan 27-20 (D-17): it is the timer registry's named backstop 'shutdown.grace', always unref'd, which
+        // the cleanup's disposeAll leaves armed (a hung closeDb still exits) and the zero-timers check excludes.
+        backstop('shutdown.grace', graceMs, () => {
             shutdownLog.error({ graceMs }, 'Grace timeout elapsed — forcing exit');
             process.exit(1);
-        }, graceMs);
-        if (graceTimer.unref) graceTimer.unref();
+        });
 
         // Run the graceful cleanup body. It may call process.exit itself on a clean
         // completion; if it throws, rejects or parks, the armed grace timer above is the

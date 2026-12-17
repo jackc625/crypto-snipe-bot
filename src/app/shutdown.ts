@@ -13,6 +13,7 @@ import type { TelegramListenerHandle } from '../detection/telegramListener.ts';
 import { log } from '../infra/botLog.ts';
 import { alertErrorText } from '../infra/escalate.ts';
 import { setShutdownMachine, isShuttingDown, beginControlledShutdown } from '../infra/shutdownState.ts';
+import { clear, disposeAll, once, type TimerHandle } from '../infra/timers.ts';
 
 // ---------------------------------------------------------------------------
 // Phase 24 plan 24-06 (D-01, OD-6; AC-19 second half, AC-20): the process-level backstop and the
@@ -42,7 +43,7 @@ interface ShutdownResources {
     apiServer?: { close: () => void };
     telegramHandle?: TelegramListenerHandle;
     /** Plan 24-19 Task 10 (AUD-DASH-003): the dry-run outcome job's interval. */
-    dryRunOutcomeTimer?: ReturnType<typeof setInterval>;
+    dryRunOutcomeTimer?: TimerHandle;
 }
 
 export interface BootShutdown {
@@ -126,7 +127,7 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
     // Clear all timers across all chains (the started exit monitors with them)
     clearAllTimers();
     // Plan 24-19 Task 10 (AUD-DASH-003): the dry-run outcome job.
-    if (resources.dryRunOutcomeTimer) clearInterval(resources.dryRunOutcomeTimer);
+    if (resources.dryRunOutcomeTimer) clear(resources.dryRunOutcomeTimer);
     // Plan 24-25 Task 2 (AUD-BUY-045, CR-04, D-63): every HTTP DEX poller (their own intervals) and every
     // anti-rug HTTP poller stops before the cleanup waits on drains, so no launch is seen from here on; a
     // handler already past its claim is refused at its signature (isShuttingDown, refuseIfStoppedOrPaused).
@@ -156,6 +157,11 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
     }
 
     const closeAndExit = (): void => {
+        // Plan 27-20 (AC-42, D-17): every timer of the registry stops here, after the drains (the waits below
+        // have settled or reached their deadline) and before the database closes; a timer requested from here
+        // on is logged and not started. The armed 'shutdown.grace' backstop stays armed, so a hung closeDb
+        // still exits. The exit monitors' intervals were already cleared above (clearAllTimers), as before.
+        disposeAll();
         // Close database
         log.info({ op: 'shutdown.db' }, 'Closing database');
         closeDb();
@@ -202,10 +208,9 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
                 reject(e);
             }
         };
-        const deadline = setTimeout(() => proceed(true), deadlineMs);
-        if (deadline.unref) deadline.unref();
+        const deadline = once('shutdown.drain-deadline', deadlineMs, () => proceed(true), { unref: true });
         Promise.allSettled(waits).then(() => {
-            clearTimeout(deadline);
+            clear(deadline);
             proceed(false);
         });
     });

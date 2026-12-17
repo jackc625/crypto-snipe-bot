@@ -55,6 +55,7 @@ import '../api/server.ts';
 import '../detection/telegramListener.ts';
 import { log } from '../infra/botLog.ts';
 import { alertErrorText, escalate } from '../infra/escalate.ts';
+import { every } from '../infra/timers.ts';
 import { isShuttingDown, beginControlledShutdown } from '../infra/shutdownState.ts';
 import '../detection/dexAlert.ts';
 import '../safety/liquidity.ts';
@@ -215,23 +216,20 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // 5. Periodic MEV health check every 5 minutes (per D-07)
     // AUD-BUY-005 (D-01): a timer callback's rejection is dropped by setInterval; each chain's
     // step is contained, so one chain's failure neither ends the bot nor skips the other chains.
-    setInterval(
-        async () => {
-            for (const ctx of contexts) {
-                try {
-                    const strategy = createMevStrategy(ctx.chain);
-                    const healthy = await strategy.healthCheck();
-                    if (!healthy) {
-                        ctx.log.warn('MEV service unreachable during periodic check');
-                        await sendCtxAlert(ctx, 'MEV service unreachable -- snipes will be rejected');
-                    }
-                } catch (err) {
-                    escalate(ctx, 'mev.health-check.failed', err, 'PERIODIC MEV HEALTH CHECK FAILED: retried at the next check');
+    every('mev.health-check', 5 * 60 * 1000, async () => {
+        for (const ctx of contexts) {
+            try {
+                const strategy = createMevStrategy(ctx.chain);
+                const healthy = await strategy.healthCheck();
+                if (!healthy) {
+                    ctx.log.warn('MEV service unreachable during periodic check');
+                    await sendCtxAlert(ctx, 'MEV service unreachable -- snipes will be rejected');
                 }
+            } catch (err) {
+                escalate(ctx, 'mev.health-check.failed', err, 'PERIODIC MEV HEALTH CHECK FAILED: retried at the next check');
             }
-        },
-        5 * 60 * 1000,
-    );
+        }
+    });
 
     // Phase 20 / D-MID-RUN-CHECK / OPS-LIVE-02 — periodic wallet balance re-check.
     // Reuses the same setInterval pattern as the MEV health check above. On
@@ -254,7 +252,7 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     const midRunIntervalMs = midRunSec * 1000;
     // AUD-BUY-005 (D-01): as for the MEV health check, each chain's step is contained; a check that
     // throws (a failed read, a database error) is escalated and retried at the next interval.
-    setInterval(async () => {
+    every('wallet.mid-run-check', midRunIntervalMs, async () => {
         for (const ctx of contexts) {
             try {
                 const pchain = { ...ctx.chain, httpProvider: ctx.httpProvider, wallet: ctx.wallet };
@@ -278,7 +276,7 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
                 escalate(ctx, 'wallet.mid-run-check.failed', err, 'MID-RUN WALLET BALANCE CHECK FAILED: retried at the next interval');
             }
         }
-    }, midRunIntervalMs);
+    });
 
     // Plan 24-25 Task 3 (AUD-BUY-043, CR-01, D-01): from the reconciliation on, the boot arms positions
     // and starts buying, so a failure that escapes a step is no longer a failed start (main.ts

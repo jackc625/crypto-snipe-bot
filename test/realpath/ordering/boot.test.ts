@@ -308,9 +308,10 @@ async function pinShutdown(sc: Scenario, run: BootRun, armedToken?: string): Pro
     //     destroyed by teardown step 3, because the scenario context holds the same cached
     //     getProvider('eth') object the boot's context holds.
     expect(sc.ctx.httpProvider.destroyed).toBe(false);
-    //   - the two 5-minute intervals the boot leaves untracked (MEV health check, mid-run wallet
-    //     check) and the armed 8 s force-exit timer: fake timers, cleared by teardown step 2
-    //     (vi.clearAllTimers) before any of them fires.
+    //   - the armed 8 s force-exit timer, the timer registry's 'shutdown.grace' backstop (plan 27-20,
+    //     D-17): a fake timer, cleared by teardown step 2 (vi.clearAllTimers) before it fires. (Was: also
+    //     the two 5-minute intervals, MEV health check and mid-run wallet check; since plan 27-20 the
+    //     cleanup disposes them with every other registry timer before closeDb, test/realpath/shutdownTimers.test.ts.)
     //   - no WebSocket reconnect: the cleanup destroys the chain's WebSocket owner (Phase 24 plan
     //     24-07, D-38), so the destroyed socket's close starts nothing. (Was: each DEX listener and
     //     the anti-rug lifecycle saw the close and started its own reconnect loop, four warn lines,
