@@ -33,6 +33,7 @@ const BOT_MODULES = [
     '../../src/execution/buyFinality.ts',
     '../../src/execution/deliberateRecord.ts',
     '../../src/execution/intentCommon.ts',
+    '../../src/execution/deliberateBuy.ts',
 ]; // restructure-composition-list
 
 // prettier-ignore
@@ -51,7 +52,8 @@ export type BotModules = & typeof import('../../src/bot.ts')
     & typeof import('../../src/execution/submitBuy.ts')
     & typeof import('../../src/execution/buyFinality.ts')
     & typeof import('../../src/execution/deliberateRecord.ts')
-    & typeof import('../../src/execution/intentCommon.ts');
+    & typeof import('../../src/execution/intentCommon.ts')
+    & typeof import('../../src/execution/deliberateBuy.ts');
 
 export async function loadBotModules(): Promise<BotModules> {
     const view: Record<string, unknown> = {};
