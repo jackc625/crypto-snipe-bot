@@ -17,6 +17,7 @@ import { checkHoneypotCheckerCode } from './checks/checker.ts';
 import { checkAntiRugLiveGate } from './checks/antiRugGate.ts';
 import { validateCrossEnvRules } from './checks/crossEnv.ts';
 import { checkStaleData } from './checks/staleData.ts';
+import { once } from '../../infra/timers.ts';
 
 // ---------------------------------------------------------------------------
 // printPreflightSummary — Plan 20-05 CLI consumes the same grouping
@@ -223,7 +224,9 @@ export async function preflight(registry: PreflightRegistry): Promise<void> {
         const alertPromises = failed.map((r) =>
             Promise.race<void>([
                 sendTelegramAlert(`*PREFLIGHT FATAL* [${r.chain}] ${r.check}: ${r.reason ?? 'no reason'} — see ${REMEDIATION_DOC}`),
-                new Promise<void>((_, reject) => setTimeout(() => reject(new Error('Telegram alert timed out')), 5000)),
+                new Promise<void>((_, reject) => {
+                    once('preflight.alert-timeout', 5000, () => reject(new Error('Telegram alert timed out')));
+                }),
             ]).catch((err) =>
                 // Telegram failure (or timeout) must not mask the FATAL exit path.
                 log.warn({ err: errorText(err), chain: r.chain, check: r.check }, 'Telegram alert during preflight FATAL failed'),
