@@ -177,7 +177,7 @@ const FRAGMENTS = {
         ['envSpecs', 'chainEnvSpecs', 'envRules', 'envParse', 'crossKeyRules', 'envRead'].map((n) => `src/config/${n}.ts`),
     ],
     'tx-settle': ['src/submission/txSettle.ts', ['src/submission/settleTakeover.ts']],
-    provider: ['src/infra/providers/index.ts', ['src/infra/providers/wsOwner.ts']],
+    provider: ['src/infra/providers/index.ts', ['wsOwner', 'wsCommon', 'wsSubscribers', 'wsBackfill', 'wsHealth'].map((n) => `src/infra/providers/${n}.ts`)],
     'chain-registry': ['src/chain/index.ts', ['types', 'templates', 'allowlists', 'context', 'registry'].map((n) => `src/chain/${n}.ts`)],
     preflight: [
         'src/ops/preflight/index.ts',
