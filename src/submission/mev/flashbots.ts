@@ -38,6 +38,7 @@ import { boundedFetchRequest } from '../../infra/boundedRequest.ts';
 import { takeoverBidOrThrow } from './takeoverBid.ts';
 import { unrefDelay } from '../../infra/withTimeout.ts';
 import { log, waitForHead, waitPastTargetBlock, parseBuilders, bundleTargetBlocks, rawSendBundle } from './flashbotsBundle.ts';
+import { readEnvText, readTextAssumedSet, settingsEnv } from '../../config/envNumber.ts';
 export { waitForHead, waitPastTargetBlock, bundleTargetBlocks } from './flashbotsBundle.ts';
 
 export class FlashbotsMevStrategy implements MevStrategy {
@@ -52,7 +53,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
         this.relayUrl = mevConfig.relayUrl || 'https://relay.flashbots.net';
         this.network = mevConfig.network || 'mainnet';
         // Auth key from mevConfig (populated by chainRegistry from env) or direct env fallback
-        this.authKey = mevConfig.authKey || process.env.FLASHBOTS_AUTH_KEY!;
+        this.authKey = mevConfig.authKey || readTextAssumedSet('FLASHBOTS_AUTH_KEY');
     }
 
     async healthCheck(): Promise<boolean> {
@@ -143,7 +144,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
         // AUD-TX-010 (OD-55, D-17): priced by this send's leg (unset means a buy): the leg's tip ceiling,
         // and the eventual sell reserved only on a buy.
         // AUD-TX-016 (OD-55, D-17): and by this chain's own tip floor and step.
-        const cfg = buildReconcileConfig(process.env, sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', this.chain);
+        const cfg = buildReconcileConfig(settingsEnv(), sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', this.chain);
 
         // Plan 24-12 Task 11 (D-57, D-58; OD-17, OD-54; AUD-BUY-025's Flashbots taker): an exit acquisition
         // handed a takeover grant (BroadcastHandle.takeover) signs its bundle transaction on the lent nonce,
@@ -480,7 +481,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
             // builder-to-builder routing — never the public mempool (Pitfall 3).
             // Runs AFTER the reconcile hash is captured (WR-01): a mid-fanout relay error
             // now throws with the BroadcastHandle already populated.
-            const builders = parseBuilders(process.env.MEV_BUILDERS);
+            const builders = parseBuilders(readEnvText('MEV_BUILDERS'));
             const targetBlocks = bundleTargetBlocks();
             for (let i = 0; i < targetBlocks; i++) {
                 const tb = targetBlock + i; // targetBlock is already head+1

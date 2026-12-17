@@ -3,6 +3,7 @@ import { applyGasMultiplier, type StrategyChainConfig, type FeeLeg } from './typ
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
 import { log, type ReconcileLogger, buildReconcileConfig } from './reconcileConfig.ts';
+import { settingsEnv } from '../../config/envNumber.ts';
 
 // -----------------------------------------------------------------------------
 // The chain's fee market (Phase 24 plan 24-12, AUD-TX-007, OD-55, D-17; review L288@0b6e6a0).
@@ -144,7 +145,7 @@ export async function publicFeeOverrides(
     const feeData = await withTimeout(() => ctx.httpProvider.getFeeData(), rpcTimeoutMs(), `fee data (${ctx.chain.name})`);
     // AUD-TX-049 (IN-25, D-17): the node's priority fee is held at the leg's tip ceiling
     // (MEV_BUY_MAX_PRIORITY_FEE_GWEI or MEV_SELL_MAX_PRIORITY_FEE_GWEI), as every other send's tip is.
-    const tipCeilingWei = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, 1, leg, ctx.chain).maxPriorityFeeCeilingWei;
+    const tipCeilingWei = buildReconcileConfig(settingsEnv(), ctx.chain.gas.maxGasLimit, 1, leg, ctx.chain).maxPriorityFeeCeilingWei;
     const nodePriority = feeData.maxPriorityFeePerGas ?? 0n;
     const priority = nodePriority < tipCeilingWei ? nodePriority : tipCeilingWei;
     if (priority < nodePriority) {

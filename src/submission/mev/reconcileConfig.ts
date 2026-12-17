@@ -1,7 +1,7 @@
 import { type TransactionReceipt, parseUnits } from 'ethers';
 import type { BroadcastHandle as SharedBroadcastHandle, StrategyChainConfig } from './types.ts';
 import { logger } from '../../infra/logger.ts';
-import { ENV_NUMBER_SPECS, readEnvNumber } from '../../config/envNumber.ts';
+import { ENV_NUMBER_SPECS, readEnvNumber, readEnvText, settingsEnv } from '../../config/envNumber.ts';
 
 export const log = logger.child({ module: 'mev-reconciliation' });
 
@@ -120,7 +120,7 @@ export type BroadcastHandle = SharedBroadcastHandle;
  * clamps the final bid (Pitfall 5: try harder, never overspend). The former shared tip-cap key
  * was read nowhere and is deleted (AUD-TX-010); no key replaces it.
  *
- * @param env       env-like map (defaults to process.env).
+ * @param env       env-like map (defaults to the live process environment, settingsEnv()).
  * @param sellGasLimit the per-chain sell gas limit (ctx.chain.gas.maxGasLimit).
  * @param maxRetries  retry budget (defaults to 3, matching the strategy default).
  * @param leg         the send's leg (default 'buy').
@@ -129,7 +129,7 @@ export type BroadcastHandle = SharedBroadcastHandle;
  *                    a missing schedule throws (fail closed, never another chain's numbers).
  */
 export function buildReconcileConfig(
-    env: Record<string, string | undefined> = process.env,
+    env: Record<string, string | undefined> = settingsEnv(),
     sellGasLimit: bigint,
     maxRetries = 3,
     leg: 'buy' | 'sell' | 'antirug-sell' = 'buy',
@@ -151,7 +151,7 @@ export function buildReconcileConfig(
     const isSellLeg = leg === 'sell' || leg === 'antirug-sell';
     const ceilingGwei = isSellLeg ? readEnvNumber('MEV_SELL_MAX_PRIORITY_FEE_GWEI', env) : readEnvNumber('MEV_BUY_MAX_PRIORITY_FEE_GWEI', env);
     // AUD-TX-010: a sell reserves no gas for a further sell (it is the exit); a buy reserves its exit.
-    const reserveSellGas = isSellLeg ? false : parseBoolDefaultTrue(env.MEV_RESERVE_SELL_GAS);
+    const reserveSellGas = isSellLeg ? false : parseBoolDefaultTrue(readEnvText('MEV_RESERVE_SELL_GAS', env));
 
     // AUD-TX-021 (OD-55, D-17): the exit reserve counts the sell's priority fee at the sell tip ceiling.
     const sellPriorityReserveGwei = readEnvNumber('MEV_SELL_MAX_PRIORITY_FEE_GWEI', env);

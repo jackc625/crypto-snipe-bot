@@ -39,6 +39,7 @@ import { NonceLockError, currentNonceLockScope } from '../../infra/concurrency/n
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout, unrefDelay } from '../../infra/withTimeout.ts';
 import { log, cancelOnSigned } from './bloxrouteCancel.ts';
+import { readTextAssumedSet, settingsEnv } from '../../config/envNumber.ts';
 
 export class BloxrouteMevStrategy implements MevStrategy {
     readonly name = 'bloxroute-bsc';
@@ -50,7 +51,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
         this.chain = chain;
         this.endpoint = mevConfig.endpoint || 'https://api.blxrbdn.com';
         // Auth header from mevConfig (populated by chainRegistry from env) or direct env fallback
-        this.authHeader = mevConfig.authHeader || process.env.BLOXROUTE_AUTH_HEADER!;
+        this.authHeader = mevConfig.authHeader || readTextAssumedSet('BLOXROUTE_AUTH_HEADER');
     }
 
     async healthCheck(): Promise<boolean> {
@@ -145,7 +146,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
         // AUD-TX-010 (OD-55, D-17): priced by this send's leg (unset means a buy): the leg's tip ceiling,
         // and the eventual sell reserved only on a buy.
         // AUD-TX-016 (OD-55, D-17): and by this chain's own tip floor and step.
-        const cfg = buildReconcileConfig(process.env, sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', this.chain);
+        const cfg = buildReconcileConfig(settingsEnv(), sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', this.chain);
 
         // AUD-TX-018: the key of the leg's total ceiling, named if it blocks a same-nonce replacement.
         const gasCeilingKnob = gasPriceCeiling(this.chain, broadcast?.leg ?? 'buy').knob;

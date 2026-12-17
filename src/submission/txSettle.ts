@@ -67,6 +67,7 @@ import {
     type SettleOutcome,
     publicTxWaitMs,
 } from './settleTakeover.ts';
+import { settingsEnv } from '../config/envNumber.ts';
 export { TAKEOVER_ELIGIBLE_OPS, isTakeoverEligibleOp, takeoverPayloadOf, currentTakeover, settleTakeover, publicTxWaitMs } from './settleTakeover.ts';
 export type { SettleContext, SentTransaction, SettleOptions, TakeoverPayload, SettleOutcome } from './settleTakeover.ts';
 
@@ -457,7 +458,7 @@ export async function settleUnderLock(
             const c = gasPriceCeiling(ctx.chain, 'antirug-sell');
             return {
                 totalWei: c.wei,
-                tipWei: buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, 1, 'antirug-sell', ctx.chain).maxPriorityFeeCeilingWei,
+                tipWei: buildReconcileConfig(settingsEnv(), ctx.chain.gas.maxGasLimit, 1, 'antirug-sell', ctx.chain).maxPriorityFeeCeilingWei,
                 knob: c.knob,
             };
         } catch (err) {
@@ -805,7 +806,7 @@ export async function settleUnderLock(
         let tipCeilingWei: bigint;
         try {
             ceiling = gasPriceCeiling(ctx.chain, leg);
-            tipCeilingWei = buildReconcileConfig(process.env, ctx.chain.gas.maxGasLimit, 1, leg, ctx.chain).maxPriorityFeeCeilingWei;
+            tipCeilingWei = buildReconcileConfig(settingsEnv(), ctx.chain.gas.maxGasLimit, 1, leg, ctx.chain).maxPriorityFeeCeilingWei;
         } catch (err) {
             sink.error(
                 { op: 'tx.replace.config-failed', chain: ctx.chain.name, wallet, nonce, err },

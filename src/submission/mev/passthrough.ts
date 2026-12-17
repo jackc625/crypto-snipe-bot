@@ -38,6 +38,7 @@ import { logger } from '../../infra/logger.ts';
 import { takeoverBidOrThrow } from './takeoverBid.ts';
 import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
 import { NonceLockError } from '../../infra/concurrency/nonceAuthority.ts';
+import { settingsEnv } from '../../config/envNumber.ts';
 
 const log = logger.child({ module: 'mev-passthrough' });
 
@@ -131,7 +132,7 @@ export class PassthroughMevStrategy implements MevStrategy {
         // AUD-TX-010 (OD-55, D-17): priced by this send's leg (unset means a buy): the leg's tip ceiling,
         // and the eventual sell reserved only on a buy.
         // AUD-TX-016 (OD-55, D-17): and by this chain's own tip floor and step.
-        const cfg = buildReconcileConfig(process.env, sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', this.chain);
+        const cfg = buildReconcileConfig(settingsEnv(), sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', this.chain);
 
         // AUD-TX-018: the key of the leg's total ceiling, named if it blocks a same-nonce replacement.
         const gasCeilingKnob = gasPriceCeiling(this.chain, broadcast?.leg ?? 'buy').knob;
