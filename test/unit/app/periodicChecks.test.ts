@@ -294,8 +294,10 @@ class FakeSocket extends EventEmitter {
     onmessage: ((e: unknown) => void) | null = null;
     onerror: ((e: unknown) => void) | null = null;
     onclose: ((e: unknown) => void) | null = null;
-    constructor(readonly url: string) {
+    readonly url: string;
+    constructor(url: string) {
         super();
+        this.url = url;
         FakeSocket.instances.push(this);
     }
     open(): void {
