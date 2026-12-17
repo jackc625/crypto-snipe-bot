@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ENV_NUMBER_SPECS, isVitest, readEnvNumber, readEnvText, settingsEnv } from '../../../src/config/envNumber.ts';
+import { ENV_NUMBER_SPECS, isVitest, readEnvNumber, readEnvText, readTextAssumedSet, settingsEnv } from '../../../src/config/envNumber.ts';
 import { REPO_ROOT } from '../../helpers/sourceGraph.ts';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
@@ -43,6 +43,15 @@ describe('the config readers read process.env on every call (AC-30)', () => {
         expect(readEnvText('DASHBOARD_HOST')).toBe('second-host');
         delete process.env.DASHBOARD_HOST;
         expect(readEnvText('DASHBOARD_HOST')).toBeUndefined();
+    });
+
+    it('a setting an earlier check required is read per call, and an unset one reads as undefined, as the non-null assertion it replaces did', () => {
+        process.env.DASHBOARD_HOST = 'first-host';
+        expect(readTextAssumedSet('DASHBOARD_HOST')).toBe('first-host');
+        process.env.DASHBOARD_HOST = 'second-host';
+        expect(readTextAssumedSet('DASHBOARD_HOST')).toBe('second-host');
+        delete process.env.DASHBOARD_HOST;
+        expect(readTextAssumedSet('DASHBOARD_HOST')).toBeUndefined();
     });
 
     it('a numeric setting read twice returns both values, and a blank value reads as the default', () => {

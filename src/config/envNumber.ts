@@ -48,7 +48,7 @@ export { EnvNumberError, readEnvNumber, readOptionalEnvNumber, readChainEnvNumbe
 export { CROSS_KEY_RULES, crossKeyProblems } from './crossKeyRules.ts';
 export type { GlobalCrossKeyRule } from './crossKeyRules.ts';
 // Phase 27 plan 27-16 (QUAL-04, AC-26): the raw-text readers; every module outside src/config/ reads its settings through this surface.
-export { readEnvText, isVitest, settingsEnv } from './envRead.ts';
+export { readEnvText, readTextAssumedSet, isVitest, settingsEnv } from './envRead.ts';
 
 /**
  * Plan 24-09 Task 1 (AUD-DB-001, D-19, D-20): reads every key of ENV_NUMBER_SPECS once, so the boot

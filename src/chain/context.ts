@@ -2,6 +2,7 @@ import { ethers, WebSocketProvider } from 'ethers';
 import { logger } from '../infra/logger.ts';
 import { getProvider, getWsOwner, getWsProvider } from '../infra/providers/index.ts';
 import type { ChainConfig, ChainContext } from './types.ts';
+import { readTextAssumedSet } from '../config/envNumber.ts';
 
 /**
  * Create a ChainContext for a given chain config.
@@ -14,7 +15,7 @@ export function createChainContext(chain: ChainConfig): ChainContext {
     getWsProvider(chain.name, chain.wsRpcUrl, chain.chainId);
     const wsOwner = chain.wsRpcUrl ? getWsOwner(chain.name, chain.wsRpcUrl, chain.chainId) : null;
     wsOwner?.configure({ blockTimeMs: chain.blockTimeMs, readHead: () => httpProvider.getBlockNumber() });
-    const wallet = new ethers.Wallet(process.env.PRIVATE_KEY!, httpProvider);
+    const wallet = new ethers.Wallet(readTextAssumedSet('PRIVATE_KEY'), httpProvider);
     const chainLog = logger.child({ chain: chain.name });
 
     const ctx: ChainContext = {

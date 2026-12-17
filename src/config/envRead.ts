@@ -14,6 +14,16 @@ export function readEnvText(key: string, env: NodeJS.ProcessEnv = process.env): 
     return env[key];
 }
 
+/**
+ * A setting an earlier check has already required, as text: the boot's presence check (the schema's
+ * required settings), or the caller's own configured check just before the read. It does not check
+ * again: an unset key reads as undefined, exactly as the non-null assertion on a direct read it replaces did,
+ * so the missing-value behavior is unchanged (plan 27-16, AC-26).
+ */
+export function readTextAssumedSet(key: string, env: NodeJS.ProcessEnv = process.env): string {
+    return env[key] as string;
+}
+
 /** True while the process runs under Vitest: the test runner's VITEST flag, any non-empty value (the env loader's truthiness), read on this call. */
 export function isVitest(): boolean {
     return !!process.env.VITEST;

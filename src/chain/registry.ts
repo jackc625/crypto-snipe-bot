@@ -1,6 +1,6 @@
 import { ethers } from 'ethers';
 import { logger } from '../infra/logger.ts';
-import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, type ChainPrefix } from '../config/envNumber.ts';
+import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, readEnvText, settingsEnv, type ChainPrefix } from '../config/envNumber.ts';
 import type { HoneypotCheckerConfig } from '../safety/honeypot/types.ts';
 import type { AllowlistEntry, AntiRugConfig } from '../anti-rug/types.ts';
 import type { ChainConfig } from './types.ts';
@@ -70,7 +70,7 @@ function chainDefaultChecked(prefix: ChainPrefix, suffix: string, templateDefaul
  * Validates that all required env vars are set for enabled chains.
  */
 export function buildChainRegistry(): Map<string, ChainConfig> {
-    const enabledRaw = (process.env.ENABLED_CHAINS || 'eth')
+    const enabledRaw = (readEnvText('ENABLED_CHAINS') || 'eth')
         .split(',')
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean);
@@ -92,8 +92,8 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         const isEnabled = enabledRaw.includes(chainName);
 
         // Read per-chain env vars
-        const httpRpcUrl = process.env[template.httpRpcEnv] || '';
-        const wsRpcUrl = process.env[template.wsRpcEnv] || null;
+        const httpRpcUrl = readEnvText(template.httpRpcEnv) || '';
+        const wsRpcUrl = readEnvText(template.wsRpcEnv) || null;
         // Phase 24 plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): every per-chain risk and config
         // number goes through the one strict parser (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS).
         // Unset or empty means the template default (unchanged); a malformed or out-of-range value
@@ -125,7 +125,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         //     validated as whole bps in [0, 10000] (plan 24-09: through the parser,
         //     so `10.5` or `500bps` is refused, never read as 10 or 500). Default
         //     1000 (10%) per D-TAX-THRESHOLDS.
-        const honeypotCheckerAddress = process.env[`${template.envPrefix}_HONEYPOT_CHECKER_ADDRESS`] || template.defaultHoneypotCheckerAddress;
+        const honeypotCheckerAddress = readEnvText(`${template.envPrefix}_HONEYPOT_CHECKER_ADDRESS`) || template.defaultHoneypotCheckerAddress;
         const maxBuyTaxBps = chainDefaultChecked(prefix, 'MAX_BUY_TAX_BPS', template.defaultMaxBuyTaxBps);
         const maxSellTaxBps = chainDefaultChecked(prefix, 'MAX_SELL_TAX_BPS', template.defaultMaxSellTaxBps);
 
@@ -134,7 +134,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         // Pattern mirrors chainRegistry.ts:376-389 (Phase 18 max-buy-tax-bps
         // validator). Invalid env values FATAL-exit per T-19-02-04 mitigation.
         // -------------------------------------------------------------------
-        const antiRugLiveExecuteRaw = process.env[`${template.envPrefix}_ANTIRUG_LIVE_EXECUTE`];
+        const antiRugLiveExecuteRaw = readEnvText(`${template.envPrefix}_ANTIRUG_LIVE_EXECUTE`);
         // Strict 'true' match per D-LIVE-PER-CHAIN safety; any non-exact-'true'
         // string (including 'TRUE', '1', undefined) yields false → dry-run.
         const antiRugLiveExecute = antiRugLiveExecuteRaw === 'true';
@@ -161,7 +161,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         const priorityFeeStepWei = readChainGweiWei(prefix, 'PRIORITY_FEE_STEP_GWEI');
         const priorityFeeFloorWei = readChainGweiWei(prefix, 'PRIORITY_FEE_FLOOR_GWEI');
         for (const rule of CROSS_KEY_RULES) {
-            const message = rule.check(process.env, prefix);
+            const message = rule.check(settingsEnv(), prefix);
             if (message !== null) crossKeyMessages.push(message);
         }
         // The one cross-key rule the registry enforced, kept: the backfill ceiling is at least one chunk.
@@ -186,7 +186,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         //     V2 and V3 (kept for backward compatibility; a deprecation warn
         //     is logged at startup when set).
         const parseAllowlistExtra = (envKey: string): AllowlistEntry[] => {
-            const raw = process.env[envKey] ?? '';
+            const raw = readEnvText(envKey) ?? '';
             if (raw.trim().length === 0) return [];
             const out: AllowlistEntry[] = [];
             const tokens = raw
@@ -235,8 +235,8 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
 
         // For ETH, fall back to ALCHEMY_URL if ETH_RPC_URL is not set (backward compat)
         let resolvedHttpRpcUrl = httpRpcUrl;
-        if (chainName === 'eth' && !resolvedHttpRpcUrl && process.env.ALCHEMY_URL) {
-            resolvedHttpRpcUrl = process.env.ALCHEMY_URL;
+        if (chainName === 'eth' && !resolvedHttpRpcUrl && readEnvText('ALCHEMY_URL')) {
+            resolvedHttpRpcUrl = readEnvText('ALCHEMY_URL') as string;
         }
 
         // Validate required env vars for enabled chains
@@ -247,11 +247,11 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
             }
 
             // MEV auth validation
-            if (template.mevStrategy === 'flashbots' && !process.env.FLASHBOTS_AUTH_KEY) {
+            if (template.mevStrategy === 'flashbots' && !readEnvText('FLASHBOTS_AUTH_KEY')) {
                 log.fatal({ chain: chainName }, 'Missing FLASHBOTS_AUTH_KEY for Flashbots-enabled chain');
                 process.exit(1);
             }
-            if (template.mevStrategy === 'bloxroute' && !process.env.BLOXROUTE_AUTH_HEADER) {
+            if (template.mevStrategy === 'bloxroute' && !readEnvText('BLOXROUTE_AUTH_HEADER')) {
                 log.fatal({ chain: chainName }, 'Missing BLOXROUTE_AUTH_HEADER for bloXroute-enabled chain');
                 process.exit(1);
             }
@@ -279,11 +279,11 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
 
         // Build MEV config with dynamic auth keys
         const mevConfig: Record<string, string> = { ...template.staticMevConfig };
-        if (template.mevStrategy === 'flashbots' && process.env.FLASHBOTS_AUTH_KEY) {
-            mevConfig.authKey = process.env.FLASHBOTS_AUTH_KEY;
+        if (template.mevStrategy === 'flashbots' && readEnvText('FLASHBOTS_AUTH_KEY')) {
+            mevConfig.authKey = readEnvText('FLASHBOTS_AUTH_KEY') as string;
         }
-        if (template.mevStrategy === 'bloxroute' && process.env.BLOXROUTE_AUTH_HEADER) {
-            mevConfig.authHeader = process.env.BLOXROUTE_AUTH_HEADER;
+        if (template.mevStrategy === 'bloxroute' && readEnvText('BLOXROUTE_AUTH_HEADER')) {
+            mevConfig.authHeader = readEnvText('BLOXROUTE_AUTH_HEADER') as string;
         }
 
         const chainConfig: ChainConfig = {
