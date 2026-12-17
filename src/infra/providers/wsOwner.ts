@@ -8,7 +8,6 @@ import {
     WS_READY_STATE_OPEN,
     wsLog,
     type HeartbeatSocket,
-    type WsDetach,
     type WsEntry,
     type WsLifecycleEvent,
     type WsSubscriber,
@@ -17,7 +16,7 @@ import {
     type WsOwnerState,
 } from './wsCommon.ts';
 import { subscribeHeads, WS_HEALTH_MIN_STALE_MS, WS_HEARTBEAT_INTERVAL_MS } from './wsHealth.ts';
-import { runDetach } from './wsSubscribers.ts';
+import { attachEntry, detachEntry, emitLifecycle } from './wsSubscribers.ts';
 
 type WsModule = { WebSocket: new (url: string) => WsWebSocket };
 let wsModuleCache: WsModule | null = null;
@@ -307,56 +306,15 @@ export class ChainWsOwner {
     }
 
     #emit(event: Omit<WsLifecycleEvent, 'chain'>): void {
-        const full: WsLifecycleEvent = { ...event, chain: this.network };
-        for (const e of this.#s.entries) {
-            if (e.state !== 'active' || !e.sub.onLifecycle) continue;
-            try {
-                e.sub.onLifecycle(full);
-            } catch (err) {
-                wsLog.error(
-                    { chain: this.network, subscriber: e.sub.name, event: event.type, err: errText(err), op: 'ws.lifecycle.handler-failed' },
-                    'A WebSocket lifecycle handler threw (caught)',
-                );
-            }
-        }
+        emitLifecycle(this.#s, event);
     }
 
-    async #attachEntry(entry: WsEntry, provider: WebSocketProvider, gen: number, reconnect: boolean): Promise<void> {
-        let detach: WsDetach;
-        try {
-            detach = await entry.sub.attach(provider, { reconnect, generation: gen });
-        } catch (err) {
-            wsLog.error(
-                { chain: this.network, subscriber: entry.sub.name, generation: gen, err: errText(err), op: 'ws.attach.failed' },
-                'Attaching a WebSocket subscriber failed',
-            );
-            return;
-        }
-        if (gen !== this.#s.generation || this.#s.destroyed || entry.state !== 'active' || provider !== this.#s.current || !this.#s.entries.includes(entry)) {
-            wsLog.info(
-                {
-                    chain: this.network,
-                    subscriber: entry.sub.name,
-                    generation: gen,
-                    currentGeneration: this.#s.generation,
-                    state: entry.state,
-                    destroyed: this.#s.destroyed,
-                    op: 'ws.attach.stale',
-                },
-                'A subscriber attach completed for a replaced connection or a detached subscriber; detached at once',
-            );
-            await runDetach(detach, this.network, entry.sub.name);
-            return;
-        }
-        entry.detach = detach;
-        entry.generation = gen;
+    #attachEntry(entry: WsEntry, provider: WebSocketProvider, gen: number, reconnect: boolean): Promise<void> {
+        return attachEntry(this.#s, entry, provider, gen, reconnect);
     }
 
-    async #detachEntry(entry: WsEntry): Promise<void> {
-        const detach = entry.detach;
-        entry.detach = null;
-        entry.generation = null;
-        if (detach) await runDetach(detach, this.network, entry.sub.name);
+    #detachEntry(entry: WsEntry): Promise<void> {
+        return detachEntry(this.#s, entry);
     }
 
     /**
