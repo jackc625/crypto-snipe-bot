@@ -8,6 +8,10 @@
 // in-flight flag is cleared in finally. NAC-9: every await in a guarded tick is bounded, so a call
 // that never answers cannot silence its loop for good (the bound each await has is listed at its site).
 import type { ChainContext } from '../chain/index.ts';
+// The same specifiers the boot used for the wallet check's reads and writes (its tests mock them there).
+import { checkWalletBalance } from '../ops/preflight/index.ts';
+import { getPauseState, setPauseState, forceWalCheckpoint } from '../infra/db/index.ts';
+import { broadcast } from '../infra/broadcast.ts';
 import { rpcTimeoutMs } from '../infra/boundedRequest.ts';
 import { log } from '../infra/botLog.ts';
 import { escalate } from '../infra/escalate.ts';
@@ -57,4 +61,46 @@ function mevHealthTick(contexts: readonly ChainContext[]): () => Promise<void> {
 /** Starts the periodic MEV health check every 5 minutes (D-07) over `contexts`. */
 export function startMevHealthCheck(contexts: readonly ChainContext[]): TimerHandle {
     return every('mev.health-check', MEV_HEALTH_INTERVAL_MS, mevHealthTick(contexts));
+}
+
+/**
+ * One mid-run wallet balance re-check over `contexts` (Phase 20, D-MID-RUN-CHECK, OPS-LIVE-02), the
+ * floor formula shared with preflight (checkWalletBalance). On undercut: flip the global pause flag
+ * (paused_by 'preflight'), broadcast pause_state_change to the dashboard, a fatal log and a Telegram
+ * alert. Exit monitors keep running (D-PAUSE-SHAPE); the operator must refund and resume. T-20-04
+ * idempotence: when already paused, the database write, broadcast and alert are skipped, so a
+ * sustained undercut alerts once per pause cycle. AUD-BUY-005 (D-01): each chain's step is contained;
+ * a check that throws (a failed read, a database error) is escalated and retried at the next interval.
+ */
+function midRunWalletTick(contexts: readonly ChainContext[]): () => Promise<void> {
+    return async () => {
+        for (const ctx of contexts) {
+            try {
+                const pchain = { ...ctx.chain, httpProvider: ctx.httpProvider, wallet: ctx.wallet };
+                // eslint-disable-next-line @typescript-eslint/no-explicit-any
+                const result = await checkWalletBalance(pchain as any);
+                if (!result.passed) {
+                    // T-20-04 idempotence: skip duplicate alerts when already paused
+                    const currentPause = getPauseState.get() as { paused: number };
+                    if (currentPause.paused !== 1) {
+                        setPauseState.run(Math.floor(Date.now() / 1000), 'preflight', result.reason ?? 'wallet undercut');
+                        // CR-04: force WAL fsync so the auto-pause survives SIGKILL + restart.
+                        // Mid-run undercut is the most safety-critical pause path; if this write
+                        // is lost the bot restarts believing it can still buy with insufficient gas.
+                        forceWalCheckpoint();
+                        broadcast('pause_state_change', { paused: true, pausedBy: 'preflight', reason: result.reason });
+                        ctx.log.fatal({ ...result }, 'Mid-run wallet balance check failed; bot paused');
+                        await sendCtxAlert(ctx, `*BOT PAUSED* (wallet undercut) -- ${result.reason}`);
+                    }
+                }
+            } catch (err) {
+                escalate(ctx, 'wallet.mid-run-check.failed', err, 'MID-RUN WALLET BALANCE CHECK FAILED: retried at the next interval');
+            }
+        }
+    };
+}
+
+/** Starts the mid-run wallet balance re-check every `intervalMs` (MID_RUN_CHECK_INTERVAL_SEC) over `contexts`. */
+export function startMidRunWalletCheck(contexts: readonly ChainContext[], intervalMs: number): TimerHandle {
+    return every('wallet.mid-run-check', intervalMs, midRunWalletTick(contexts));
 }

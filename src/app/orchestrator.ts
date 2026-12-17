@@ -8,7 +8,7 @@ export { validateEnvVars as validateBootSettings } from '../config/requiredEnv.t
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
 import { sendTelegramAlert } from '../infra/notifier.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
-import { getPauseState, setPauseState, forceWalCheckpoint, claimOrCheckDbOwner } from '../infra/db/index.ts';
+import { claimOrCheckDbOwner } from '../infra/db/index.ts';
 // Plan 27-18 (D-08): the boot entry opens the database through this module, the one it loads after the lock.
 export { initDb } from '../infra/db/index.ts';
 // Plan 27-19 (D-08): and calls the risk, exit and API inits through it, after the database.
@@ -16,12 +16,9 @@ export { initRiskConfig } from '../risk/riskManager.ts';
 export { initExitConfig } from '../exit/exitEngine.ts';
 export { initApi } from '../api/init.ts';
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
-// creation; checkWalletBalance is reused inside the mid-run setInterval so the
+// creation; the mid-run wallet check (src/app/periodicChecks.ts) reuses its checkWalletBalance so the
 // floor formula lives in one place (D-BALANCE-FLOOR / W4 fix per Plan 20-02).
-import { preflight, checkWalletBalance } from '../ops/preflight/index.ts';
-// Phase 20 / OPS-LIVE-02 — mid-run undercut broadcasts pause_state_change so the
-// dashboard banner (Plan 20-05/06) reacts within one WS round-trip.
-import { broadcast } from '../infra/broadcast.ts';
+import { preflight } from '../ops/preflight/index.ts';
 import { logger } from '../infra/logger.ts';
 import { getProvider, getWallet } from '../infra/providers/index.ts';
 import '../infra/abis.ts';
@@ -42,7 +39,7 @@ import '../chain/positionRef.ts';
 // it is independently unit-testable). bot.ts owns the budget knob + install call
 // and re-exports the factory for callers/tests.
 import { makeExitWatchdog } from './exitWatchdog.ts';
-import { startMevHealthCheck } from './periodicChecks.ts';
+import { startMevHealthCheck, startMidRunWalletCheck } from './periodicChecks.ts';
 import '../infra/twoStageShutdown.ts';
 import { type ChainConfig, type ChainContext, buildChainRegistry, createChainContext, getEnabledChains } from '../chain/index.ts';
 import '../anti-rug/lpBaseline.ts';
@@ -55,8 +52,7 @@ import { assertEnvNumbers, assertEnvRules, readEnvNumber } from '../config/envNu
 import '../api/server.ts';
 import '../detection/telegramListener.ts';
 import { log } from '../infra/botLog.ts';
-import { alertErrorText, escalate } from '../infra/escalate.ts';
-import { every } from '../infra/timers.ts';
+import { alertErrorText } from '../infra/escalate.ts';
 import { isShuttingDown, beginControlledShutdown } from '../infra/shutdownState.ts';
 import '../detection/dexAlert.ts';
 import '../safety/liquidity.ts';
@@ -217,15 +213,8 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // 5. Periodic MEV health check every 5 minutes (per D-07); plan 27-21: src/app/periodicChecks.ts.
     startMevHealthCheck(contexts);
 
-    // Phase 20 / D-MID-RUN-CHECK / OPS-LIVE-02 — periodic wallet balance re-check.
-    // Reuses the same setInterval pattern as the MEV health check above. On
-    // undercut: flip global pause flag (paused_by='preflight') + broadcast
-    // pause_state_change to dashboard + Telegram alert + pino fatal log.
-    // Exit monitors keep running per D-PAUSE-SHAPE; operator must refund + resume.
-    //
-    // T-20-04 idempotence: the if-guard against currentPause.paused === 1
-    // skips the DB write + broadcast + alert so a sustained undercut does not
-    // flood the operator. One alert per pause-cycle (cleared on resume).
+    // Phase 20 / D-MID-RUN-CHECK / OPS-LIVE-02 — periodic wallet balance re-check; plan 27-21:
+    // src/app/periodicChecks.ts (the undercut pause, its idempotence and the alert are described there).
     // WR-07: validate MID_RUN_CHECK_INTERVAL_SEC. Previously bad values silently
     // misbehaved: 'abc' → NaN → setInterval(cb, NaN) → fires every event-loop tick,
     // hammering RPC + DB; '0' → '0'||'300' = '300' (incidental safe behavior but
@@ -236,33 +225,7 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // now means the default 300 instead of refusing.
     const midRunSec = readEnvNumber('MID_RUN_CHECK_INTERVAL_SEC');
     const midRunIntervalMs = midRunSec * 1000;
-    // AUD-BUY-005 (D-01): as for the MEV health check, each chain's step is contained; a check that
-    // throws (a failed read, a database error) is escalated and retried at the next interval.
-    every('wallet.mid-run-check', midRunIntervalMs, async () => {
-        for (const ctx of contexts) {
-            try {
-                const pchain = { ...ctx.chain, httpProvider: ctx.httpProvider, wallet: ctx.wallet };
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                const result = await checkWalletBalance(pchain as any);
-                if (!result.passed) {
-                    // T-20-04 idempotence: skip duplicate alerts when already paused
-                    const currentPause = getPauseState.get() as { paused: number };
-                    if (currentPause.paused !== 1) {
-                        setPauseState.run(Math.floor(Date.now() / 1000), 'preflight', result.reason ?? 'wallet undercut');
-                        // CR-04: force WAL fsync so the auto-pause survives SIGKILL + restart.
-                        // Mid-run undercut is the most safety-critical pause path; if this write
-                        // is lost the bot restarts believing it can still buy with insufficient gas.
-                        forceWalCheckpoint();
-                        broadcast('pause_state_change', { paused: true, pausedBy: 'preflight', reason: result.reason });
-                        ctx.log.fatal({ ...result }, 'Mid-run wallet balance check failed; bot paused');
-                        await sendCtxAlert(ctx, `*BOT PAUSED* (wallet undercut) -- ${result.reason}`);
-                    }
-                }
-            } catch (err) {
-                escalate(ctx, 'wallet.mid-run-check.failed', err, 'MID-RUN WALLET BALANCE CHECK FAILED: retried at the next interval');
-            }
-        }
-    });
+    startMidRunWalletCheck(contexts, midRunIntervalMs);
 
     // Plan 24-25 Task 3 (AUD-BUY-043, CR-01, D-01): from the reconciliation on, the boot arms positions
     // and starts buying, so a failure that escapes a step is no longer a failed start (main.ts
