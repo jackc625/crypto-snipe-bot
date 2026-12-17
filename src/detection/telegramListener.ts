@@ -9,7 +9,14 @@ import type { ChainContext } from '../chain/index.ts';
 import { handleAlphaDropForChain, type AlphaDropHandlers, type AlphaRoutingOutcome } from './alphaDrop.ts';
 import { isChainStopped } from '../chain/chainStop.ts';
 import { logger } from '../infra/logger.ts';
-import { readTelegramAllowMode, telegramListenerConfigured, type TelegramAllowMode } from '../config/envNumber.ts';
+import {
+    readEnvText,
+    readTelegramAllowMode,
+    readTextAssumedSet,
+    settingsEnv,
+    telegramListenerConfigured,
+    type TelegramAllowMode,
+} from '../config/envNumber.ts';
 
 const log = logger.child({ module: 'telegramListener' });
 
@@ -142,29 +149,30 @@ function telegramSourceAllowed(
  */
 export async function startTelegramListener(contexts: ChainContext[], opts: TelegramListenerOptions): Promise<TelegramListenerHandle> {
     // D-14: Missing env vars = graceful skip. The one predicate the TELEGRAM_ALLOW_MODE rule also uses.
-    if (!telegramListenerConfigured(process.env)) {
+    if (!telegramListenerConfigured(settingsEnv())) {
         log.warn('Telegram env vars missing, running in factory-event-only mode');
         return { client: null, connected: false };
     }
-    const apiId = process.env.TELEGRAM_API_ID!;
-    const apiHash = process.env.TELEGRAM_API_HASH!;
-    const session = process.env.TELEGRAM_SESSION!;
+    // Set and non-blank: telegramListenerConfigured just checked all three.
+    const apiId = readTextAssumedSet('TELEGRAM_API_ID');
+    const apiHash = readTextAssumedSet('TELEGRAM_API_HASH');
+    const session = readTextAssumedSet('TELEGRAM_SESSION');
 
     // D-10: an explicit allow mode, read before any connection; it throws (never caught below) when
     // missing or unknown, so the listener never starts with an inferred policy.
-    const allowMode = readTelegramAllowMode(process.env);
+    const allowMode = readTelegramAllowMode(settingsEnv());
     processedContracts.setCap(opts.processedCap ?? TELEGRAM_PROCESSED_CAP);
     lastTaken.setCap(opts.processedCap ?? TELEGRAM_PROCESSED_CAP);
 
     // Parse whitelists inside function (fresh each call)
     const allowedSenders = new Set(
-        (process.env.TELEGRAM_ALLOWED_SENDERS || '')
+        (readEnvText('TELEGRAM_ALLOWED_SENDERS') || '')
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean),
     );
     const allowedChannels = new Set(
-        (process.env.TELEGRAM_ALLOWED_CHANNELS || '')
+        (readEnvText('TELEGRAM_ALLOWED_CHANNELS') || '')
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean),
