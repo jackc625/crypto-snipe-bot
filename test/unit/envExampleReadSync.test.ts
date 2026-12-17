@@ -92,6 +92,21 @@ const UNRESOLVED_READS: ReadonlyArray<{ fn: string; expr: string; reason: string
     },
 ]);
 
+/**
+ * Phase 27 plan 27-15 (AC-27, D-05): computed reads in the config readers whose key is any setting the
+ * zod config schema defines, so their keys come from the schema. The keys are the keys of the spec
+ * literals the schema parts (src/config/schema/*.ts) pass to the field builders, read from the source
+ * text like every other key; a per-chain suffix is expanded over the chain prefixes.
+ */
+const SCHEMA_READS: ReadonlyArray<{ fn: string; expr: string; builders: string[] }> = Object.freeze([
+    { fn: 'readEnvNumber', expr: 'key', builders: ['numberFields'] },
+    { fn: 'readOptionalEnvNumber', expr: 'key', builders: ['numberFields'] },
+    { fn: 'readChainEnvSetting', expr: 'key', builders: ['chainNumberFields'] },
+    { fn: 'envRuleProblems', expr: 'rule.key', builders: ['ruleFields'] },
+    { fn: 'collectEnvProblems', expr: 'key', builders: ['numberFields', 'chainNumberFields'] },
+    { fn: 'collectEnvProblems', expr: 'rule.key', builders: ['ruleFields'] },
+]);
+
 // ---------------------------------------------------------------------------
 // The read scan
 // ---------------------------------------------------------------------------
@@ -742,11 +757,44 @@ function repoModules(): ScanModule[] {
     return out;
 }
 
+/** The keys of the spec literals passed to `builder` (a schema part's field builder) in the modules, per-chain builders expanded over the prefixes. */
+function schemaBuilderKeys(mods: ScanModule[], builder: string): string[] {
+    const out: string[] = [];
+    for (const m of mods) {
+        const visit = (n: ts.Node): void => {
+            if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === builder && n.arguments.length === 1) {
+                const arg = n.arguments[0];
+                if (ts.isObjectLiteralExpression(arg))
+                    for (const p of arg.properties) {
+                        const name = ts.isPropertyAssignment(p) ? propName(p.name) : null;
+                        if (name !== null) out.push(...(builder === 'chainNumberFields' ? CHAIN_PREFIXES.map((prefix) => `${prefix}_${name}`) : [name]));
+                    }
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(m.sf);
+    }
+    return out;
+}
+
+/** The scan with every SCHEMA_READS read resolved to the schema's keys (a SCHEMA_READS entry that resolves no key stays unresolved). */
+function resolveSchemaReads(mods: ScanModule[], scan: ReadScan): ReadScan {
+    const keys = new Map(scan.keys);
+    const unresolved: UnresolvedRead[] = [];
+    for (const u of scan.unresolved) {
+        const entry = SCHEMA_READS.find((s) => s.fn === u.fn && s.expr === u.expr);
+        const found = entry ? entry.builders.flatMap((b) => schemaBuilderKeys(mods, b)) : [];
+        if (found.length === 0) unresolved.push(u);
+        else for (const k of found) keys.set(k, [...(keys.get(k) ?? []), `${u.file}:${u.line}`]);
+    }
+    return { keys, unresolved };
+}
+
 let cached: Inventory | null = null;
 function inventory(): Inventory {
     if (cached) return cached;
     const mods = repoModules();
-    const scan = scanEnvReads(mods);
+    const scan = resolveSchemaReads(mods, scanEnvReads(mods));
     const deleted = registryKeys(mods, 'DELETED_ENV_KEYS', 'key');
     const readKeys = new Set([...scan.keys.keys()].filter((k) => !(k in NOT_SETTINGS) && !deleted.includes(k)));
     cached = { files: mods.map((m) => m.file), scan, deleted, readKeys };
@@ -920,6 +968,36 @@ describe('fixture: the read scan on inline source (it is able to fail)', () => {
             'FIXTURE_REQUIRED',
         ]);
         expect(scan.unresolved.map((u) => u.expr)).toEqual(['someRuntimeName()']);
+    });
+
+    // Plan 27-15 (AC-27): a reader whose key is any setting the schema defines reads the keys the schema
+    // parts pass to the field builders (a per-chain suffix over every prefix); with no schema part the
+    // read stays unresolved.
+    it('fixture: a schema reader resolves to the keys of the schema parts; without them it stays unresolved', () => {
+        const reader = [
+            'export function readEnvNumber(key: string, env: NodeJS.ProcessEnv = process.env): string | undefined { return env[key]; }',
+            'export function readChainEnvSetting(key: string, env: NodeJS.ProcessEnv = process.env): string | undefined { return env[key]; }',
+            'readEnvNumber(someRuntimeName());',
+            'readChainEnvSetting(otherRuntimeName());',
+        ].join('\n');
+        const parts = ['const N = numberFields({ FIXTURE_NUM: { default: 1 } });', 'const C = chainNumberFields({ FIXTURE_SUFFIX: { default: 1 } });'].join(
+            '\n',
+        );
+        const withSchema = fixtureModules({ 'r.ts': reader, 'p.ts': parts });
+        const resolved = resolveSchemaReads(withSchema, scanEnvReads(withSchema));
+        expect([...resolved.keys.keys()].sort()).toEqual([
+            'ARB_FIXTURE_SUFFIX',
+            'BASE_FIXTURE_SUFFIX',
+            'BSC_FIXTURE_SUFFIX',
+            'ETH_FIXTURE_SUFFIX',
+            'FIXTURE_NUM',
+        ]);
+        expect(resolved.unresolved).toEqual([]);
+        const withoutSchema = fixtureModules({ 'r.ts': reader });
+        expect(resolveSchemaReads(withoutSchema, scanEnvReads(withoutSchema)).unresolved.map((u) => `${u.fn} ${u.expr}`)).toEqual([
+            'readEnvNumber key',
+            'readChainEnvSetting key',
+        ]);
     });
 
     // 25-REVIEW IN-55: a call through an object counts only when that object really is the helper's
