@@ -125,7 +125,7 @@ describe('pollExitStrategy characterization (src/exit/pollStrategy.ts 189-405)',
             const fromLog = recordedLogs().length;
             sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
             await stepUntilTrue(() => opEntries('exit.monitor.legacy-rebaselined', fromLog).length > 0, { what: 'the legacy row re-baselined' });
-            await stepUntilTrue(() => opEntries('exit.baseline.rejected', fromLog).length > 0, { what: 'a 0 quote rejected', maxVirtualMs: 30_000 });
+            await stepUntilTrue(() => opEntries('exit.baseline.rejected', fromLog).length > 0, { what: 'a 0 quote rejected' });
             expect(decimalsFault.fired).toBe(1);
             expect(opEntries('exit.price.decimals-unknown', fromLog)).toHaveLength(1);
             expect(opEntries('exit.monitor.baselined', fromLog)).toEqual([]);
