@@ -1,6 +1,6 @@
 // test/unit/envBan.test.ts
-// Phase 27 plan 27-16 (QUAL-04, AC-26; D-12; threat T-27-31): the config module is the only reader
-// of process.env in src/. A unit test over the TypeScript AST (the TS 6 alias, as the signing census
+// Phase 27 plan 27-16 (QUAL-04, AC-26, AC-31; D-12; threats T-27-31, T-27-32): the config module is
+// the only reader of process.env in src/, and the only source of bot settings for scripts/. A unit test over the TypeScript AST (the TS 6 alias, as the signing census
 // uses), never a regex, so comments and strings do not count and every syntactic form does.
 //
 // src/ rule: in a src/ file outside the src/config/ directory, it fails naming file:line for
@@ -18,12 +18,24 @@
 // Non-empty guard (D-12): the walk scans at least 100 src/ files, and the same detector sees at least
 // one process.env reference under src/config/, so a broken walk or a detector that finds nothing
 // cannot pass.
+//
+// scripts/ rule (AC-31): a scripts/ file (every top-level scripts/*.ts and the folders below) may not
+// read a setting the config schema defines (src/config/schema.ts SCHEMA_ENTRIES, the key list) from
+// process.env; it reads it through the config readers. A read of a key the schema does not define (a
+// tool variable: CI, VITEST, CSB_RAIL_RUN_ID, ETH_FORK_RPC_URL, CAPTURE_ARCHIVE_RPC_URL, PATH and the
+// like) passes. A read is a key spelled in the code: process.env.KEY, process.env['KEY'], a key held in
+// a const string or a for-of variable over an array of strings, destructuring const { KEY } =
+// process.env, or KEY read from a local alias of process.env (a variable or parameter set to it, in its
+// own scope). A write and a delete are not reads; handing the whole object on (a child's env, a spread,
+// an argument) reads no key. A computed key the AST cannot resolve fails unless SCRIPT_UNRESOLVED names
+// it, with its reason. The walk must scan every top-level scripts/*.ts file and see at least one read.
 
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { REPO_ROOT } from '../helpers/sourceGraph.ts';
+import { SCHEMA_ENTRIES } from '../../src/config/schema.ts';
 
 /** The one directory of src/ that may read process.env (AC-26), as a repo-relative prefix. */
 const CONFIG_DIR = 'src/config/';
@@ -166,5 +178,141 @@ describe('AC-26: src/config/ is the only reader of process.env in src/ (D-12, AS
 
     it('no process.env.X! assertion outside src/config/', () => {
         expect(SRC_USES.filter((u) => !u.file.startsWith(CONFIG_DIR) && u.rule === 'process.env.X!').map(show)).toEqual([]);
+    });
+});
+
+// ---------------------------------------------------------------------------------------------
+// scripts/ rule (AC-31)
+// ---------------------------------------------------------------------------------------------
+
+/** Every setting the config schema defines: a script reads these only through the config readers. */
+const SCHEMA_KEYS: ReadonlySet<string> = new Set(SCHEMA_ENTRIES.map((e) => e.key));
+
+/** Computed process.env reads in scripts/ whose key the AST cannot resolve, by file and key expression, each with why it reads no setting. */
+const SCRIPT_UNRESOLVED: ReadonlyArray<{ file: string; expr: string; reason: string }> = [
+    {
+        file: 'scripts/check-recordings-compared.ts',
+        expr: 'process.env[k]',
+        reason: 'saves the case patch to restore it afterwards: TEMP, TMP, TMPDIR, CSB_RAIL_RUN_ID, CI and the recordings update switch, tool variables only',
+    },
+];
+
+interface ScriptRead {
+    file: string;
+    line: number;
+    /** The keys the read can name; null when the AST cannot resolve them. */
+    keys: string[] | null;
+    expr: string;
+}
+
+/** True when `n` is written or deleted, not read: the target of an assignment or of delete. */
+function isWriteOrDelete(n: ts.Node): boolean {
+    const p = n.parent;
+    if (ts.isDeleteExpression(p)) return true;
+    return (
+        ts.isBinaryExpression(p) &&
+        p.left === n &&
+        p.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
+        p.operatorToken.kind <= ts.SyntaxKind.LastAssignment
+    );
+}
+
+/** The keys a key expression names: a string, a const string, or a for-of variable over an array of strings; null when unresolved. */
+function resolveKeys(e: ts.Expression, sf: ts.SourceFile): string[] | null {
+    const x = unwrap(e);
+    if (ts.isStringLiteralLike(x)) return [x.text];
+    if (!ts.isIdentifier(x)) return null;
+    let found: string[] | null = null;
+    const visit = (n: ts.Node): void => {
+        if (found !== null) return;
+        if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === x.text) {
+            const list = n.parent;
+            if (ts.isVariableDeclarationList(list) && list.flags & ts.NodeFlags.Const && n.initializer && ts.isStringLiteralLike(unwrap(n.initializer)))
+                found = [(unwrap(n.initializer) as ts.StringLiteralLike).text];
+            else if (ts.isVariableDeclarationList(list) && ts.isForOfStatement(list.parent) && ts.isArrayLiteralExpression(unwrap(list.parent.expression))) {
+                const els = (unwrap(list.parent.expression) as ts.ArrayLiteralExpression).elements;
+                if (els.every((el) => ts.isStringLiteralLike(el))) found = els.map((el) => (el as ts.StringLiteralLike).text);
+            }
+        }
+        ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return found;
+}
+
+/** The scope a local alias of process.env lives in: a parameter's function, a variable's block or file. */
+function aliasScope(decl: ts.Node): ts.Node {
+    let n: ts.Node = decl.parent;
+    while (!ts.isSourceFile(n) && !ts.isBlock(n) && !ts.isFunctionLike(n)) n = n.parent;
+    return n;
+}
+
+/** Every keyed process.env read in one scripts/ file (see the header for what counts). */
+function scriptReads(file: string, sf: ts.SourceFile): ScriptRead[] {
+    const aliases = processAliases(sf);
+    const out: ScriptRead[] = [];
+    const add = (n: ts.Node, keys: string[] | null): void => {
+        out.push({ file, line: sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1, keys, expr: n.getText(sf).slice(0, 80) });
+    };
+    // A keyed read on `target` (process.env or an alias of it), when `access` reads a key from it.
+    const keyedRead = (target: ts.Node, access: ts.Node): void => {
+        if (ts.isPropertyAccessExpression(access) && access.expression === target && !isWriteOrDelete(access)) add(access, [access.name.text]);
+        else if (ts.isElementAccessExpression(access) && access.expression === target && !isWriteOrDelete(access))
+            add(access, resolveKeys(access.argumentExpression, sf));
+    };
+    const visit = (n: ts.Node): void => {
+        if (isProcessEnv(n, aliases)) {
+            const p = n.parent;
+            keyedRead(n, p);
+            // const { KEY } = process.env
+            if (ts.isVariableDeclaration(p) && p.initializer === n && ts.isObjectBindingPattern(p.name))
+                for (const el of p.name.elements) add(el, el.dotDotDotToken ? null : [nameText(el.propertyName ?? el.name) ?? '']);
+            // const env = process.env / (env = process.env) => ...: KEY read from the alias in its scope
+            if ((ts.isVariableDeclaration(p) || ts.isParameter(p)) && p.initializer === n && ts.isIdentifier(p.name)) {
+                const alias = p.name.text;
+                const inScope = (m: ts.Node): void => {
+                    if (ts.isIdentifier(m) && m.text === alias && m !== p.name) keyedRead(m, m.parent);
+                    ts.forEachChild(m, inScope);
+                };
+                inScope(aliasScope(p));
+            }
+        }
+        ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return out;
+}
+
+const SCRIPT_FILES = walk('scripts', true);
+const SCRIPT_READS = SCRIPT_FILES.flatMap((f) => scriptReads(f, parse(f)));
+
+describe('AC-31: scripts read bot settings only through the config readers (D-12, AST)', () => {
+    it('the walk scans every top-level scripts/*.ts file and sees keyed process.env reads (non-empty guard)', () => {
+        const topLevel = fs
+            .readdirSync(path.join(REPO_ROOT, 'scripts'), { withFileTypes: true })
+            .filter((e) => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.d.ts'))
+            .map((e) => `scripts/${e.name}`);
+        expect(topLevel.length).toBeGreaterThan(20);
+        expect(topLevel.filter((f) => !SCRIPT_FILES.includes(f))).toEqual([]);
+        expect(SCRIPT_READS.length).toBeGreaterThan(0);
+        expect(SCHEMA_KEYS.size).toBeGreaterThan(100);
+    });
+
+    it('no scripts/ file reads a schema setting from process.env', () => {
+        const bad = SCRIPT_READS.flatMap((r) => (r.keys ?? []).filter((k) => SCHEMA_KEYS.has(k)).map((k) => `${r.file}:${r.line} ${k} (${r.expr})`));
+        expect(bad).toEqual([]);
+    });
+
+    it('every computed read whose key the AST cannot resolve is named in SCRIPT_UNRESOLVED with a reason, and no entry is stale', () => {
+        const unresolved = SCRIPT_READS.filter((r) => r.keys === null);
+        const named = (r: ScriptRead): boolean => SCRIPT_UNRESOLVED.some((u) => u.file === r.file && r.expr.startsWith(u.expr));
+        expect(unresolved.filter((r) => !named(r)).map((r) => `${r.file}:${r.line} ${r.expr}`)).toEqual([]);
+        for (const u of SCRIPT_UNRESOLVED) {
+            expect(
+                unresolved.some((r) => r.file === u.file && r.expr.startsWith(u.expr)),
+                `${u.file} ${u.expr} still matches a read`,
+            ).toBe(true);
+            expect(u.reason.trim().split(/\s+/).length, `${u.file} ${u.expr}: a reason of at least 5 words`).toBeGreaterThanOrEqual(5);
+        }
     });
 });
