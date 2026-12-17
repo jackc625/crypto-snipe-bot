@@ -51,6 +51,14 @@ export function envTextMessage(key: string): string {
     return `${key} is not valid: expected text`;
 }
 
+/**
+ * Plan 27-17 (AC-28, NAC-8; OD-63, AUD-DB-011): ETH_RPC_URL and its alias ALCHEMY_URL both set to
+ * different values. Names the keys only: an RPC URL can carry an API key.
+ */
+export function ethRpcAliasConflictMessage(): string {
+    return 'ETH_RPC_URL and its alias ALCHEMY_URL are both set, to different values; the bot and every script use ETH_RPC_URL. Remove ALCHEMY_URL from .env (or give it the same value)';
+}
+
 // ---------------------------------------------------------------------------
 // Non-numeric rule keys (EnvRuleError, envRuleProblems)
 // ---------------------------------------------------------------------------

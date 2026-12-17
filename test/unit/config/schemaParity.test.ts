@@ -268,16 +268,34 @@ describe('the rule key and the cross-key rules as schema-level checks, with toda
     );
 });
 
-describe('the required-key list as schema parts: the env list, the boot presence check and the text settings (27-15 Task 3)', () => {
-    const textKeys = TODAY.requiredEnvVars.filter(
-        (e) =>
-            !Object.prototype.hasOwnProperty.call(ENV_NUMBER_SPECS, e.name) &&
-            !Object.keys(CHAIN_ENV_NUMBER_SPECS).some((s) => CHAIN_PREFIXES.some((p) => e.name === `${p}_${s}`)),
-    );
+/**
+ * Plan 27-17 (AC-28, OD-63, AUD-DB-011): the one change OD-63 makes to the required-key list (the fixture
+ * keeps the list as it was): ALCHEMY_URL is no longer required on its own, it is the alias of ETH_RPC_URL,
+ * which is required when eth is enabled; both descriptions say so.
+ */
+const OD63_TEXT_CHANGES: Readonly<Record<string, { required: boolean; description: string }>> = {
+    ALCHEMY_URL: { required: false, description: 'Alias of ETH_RPC_URL (legacy name): read only when ETH_RPC_URL is unset' },
+    ETH_RPC_URL: { required: false, description: 'Ethereum HTTP RPC URL (required when eth is enabled; ALCHEMY_URL is its alias)' },
+};
+const afterOd63 = <T extends { name: string; required: boolean; description: string }>(e: T): T => ({ ...e, ...(OD63_TEXT_CHANGES[e.name] ?? {}) });
 
-    it('the boot checks exactly today’s required keys, in today’s order, each with today’s description', () => {
-        expect(REQUIRED_SETTINGS).toEqual(TODAY.requiredEnvVars.filter((e) => e.required).map((e) => ({ name: e.name, description: e.description })));
-        expect(REQUIRED_SETTINGS.map((r) => r.name)).toContain('ALCHEMY_URL');
+describe('the required-key list as schema parts: the env list, the boot presence check and the text settings (27-15 Task 3)', () => {
+    const textKeys = TODAY.requiredEnvVars
+        .map(afterOd63)
+        .filter(
+            (e) =>
+                !Object.prototype.hasOwnProperty.call(ENV_NUMBER_SPECS, e.name) &&
+                !Object.keys(CHAIN_ENV_NUMBER_SPECS).some((s) => CHAIN_PREFIXES.some((p) => e.name === `${p}_${s}`)),
+        );
+
+    it('the boot checks exactly today’s required keys, in today’s order, each with today’s description (ALCHEMY_URL no longer, OD-63)', () => {
+        expect(REQUIRED_SETTINGS).toEqual(
+            TODAY.requiredEnvVars
+                .map(afterOd63)
+                .filter((e) => e.required)
+                .map((e) => ({ name: e.name, description: e.description })),
+        );
+        expect(REQUIRED_SETTINGS.map((r) => r.name)).not.toContain('ALCHEMY_URL');
     });
 
     it('every key the required-key list named is a schema setting; each text key keeps its required flag and description and is marked secret by its name', () => {

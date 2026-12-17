@@ -1,6 +1,6 @@
 import type { PreflightResult } from '../../../risk/checkResult.ts';
 import { REMEDIATION_DOC } from '../common.ts';
-import { readEnvText } from '../../../config/envNumber.ts';
+import { readEnvText, resolveEthRpcUrl } from '../../../config/envNumber.ts';
 
 // The literal DASHBOARD_API_KEY value shipped in .env.example:73. Must match
 // byte-for-byte so the cross-env rule below FATAL-rejects a bot that boots on
@@ -72,14 +72,18 @@ export function validateCrossEnvRules(): PreflightResult[] {
         base: 'BASE_RPC_URL',
         arb: 'ARB_RPC_URL',
     };
+    // Phase 27 plan 27-17 (AC-28, OD-63, AUD-DB-011): eth's URL is ETH_RPC_URL or its alias ALCHEMY_URL
+    // (resolveEthRpcUrl, the registry's resolver), so an ALCHEMY_URL-only setup the registry accepts
+    // passes here too.
     for (const chainName of enabledChains) {
         const envKey = rpcEnvMap[chainName];
-        if (envKey && !readEnvText(envKey)) {
+        const set = chainName === 'eth' ? resolveEthRpcUrl() !== undefined : !!readEnvText(envKey);
+        if (envKey && !set) {
             results.push({
                 chain: 'global',
                 check: 'cross-env-rule',
                 passed: false,
-                reason: `${chainName} is in ENABLED_CHAINS but ${envKey} is not set`,
+                reason: `${chainName} is in ENABLED_CHAINS but ${envKey} is not set${chainName === 'eth' ? ' (nor its alias ALCHEMY_URL)' : ''}`,
                 details: { rule: 'per-chain-rpc-url', chainName, envKey },
             });
         }

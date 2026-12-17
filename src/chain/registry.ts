@@ -1,6 +1,16 @@
 import { ethers } from 'ethers';
 import { logger } from '../infra/logger.ts';
-import { CROSS_KEY_RULES, readChainEnvNumber, readChainEnvSetting, readChainGweiWei, readEnvText, settingsEnv, type ChainPrefix } from '../config/envNumber.ts';
+import {
+    CROSS_KEY_RULES,
+    enabledChainNames,
+    readChainEnvNumber,
+    readChainEnvSetting,
+    readChainGweiWei,
+    readEnvText,
+    resolveEthRpcUrl,
+    settingsEnv,
+    type ChainPrefix,
+} from '../config/envNumber.ts';
 import type { HoneypotCheckerConfig } from '../safety/honeypot/types.ts';
 import type { AllowlistEntry, AntiRugConfig } from '../anti-rug/types.ts';
 import type { ChainConfig } from './types.ts';
@@ -70,10 +80,7 @@ function chainDefaultChecked(prefix: ChainPrefix, suffix: string, templateDefaul
  * Validates that all required env vars are set for enabled chains.
  */
 export function buildChainRegistry(): Map<string, ChainConfig> {
-    const enabledRaw = (readEnvText('ENABLED_CHAINS') || 'eth')
-        .split(',')
-        .map((s) => s.trim().toLowerCase())
-        .filter(Boolean);
+    const enabledRaw = enabledChainNames(settingsEnv());
 
     // Validate chain names
     for (const name of enabledRaw) {
@@ -233,11 +240,9 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         const antiRugAllowlistExtraV2 = [...antiRugAllowlistExtraUnified, ...parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA_V2`)];
         const antiRugAllowlistExtraV3 = [...antiRugAllowlistExtraUnified, ...parseAllowlistExtra(`${template.envPrefix}_ANTIRUG_ALLOWLIST_EXTRA_V3`)];
 
-        // For ETH, fall back to ALCHEMY_URL if ETH_RPC_URL is not set (backward compat)
-        let resolvedHttpRpcUrl = httpRpcUrl;
-        if (chainName === 'eth' && !resolvedHttpRpcUrl && readEnvText('ALCHEMY_URL')) {
-            resolvedHttpRpcUrl = readEnvText('ALCHEMY_URL') as string;
-        }
+        // Phase 27 plan 27-17 (AC-28, OD-63, AUD-DB-011): eth's URL comes from the one resolver:
+        // ETH_RPC_URL, or its alias ALCHEMY_URL when ETH_RPC_URL is unset or blank.
+        const resolvedHttpRpcUrl = chainName === 'eth' ? (resolveEthRpcUrl() ?? '') : httpRpcUrl;
 
         // Validate required env vars for enabled chains
         if (isEnabled) {

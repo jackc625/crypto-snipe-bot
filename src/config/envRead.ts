@@ -24,6 +24,32 @@ export function readTextAssumedSet(key: string, env: NodeJS.ProcessEnv = process
     return env[key] as string;
 }
 
+/** D-19: unset, '' and whitespace-only all mean "not set" (moved here from envParse.ts in plan 27-17). */
+export function isUnset(raw: string | undefined): raw is undefined {
+    return raw === undefined || raw.trim() === '';
+}
+
+/**
+ * Phase 27 plan 27-17 (AC-28, OD-63, AUD-DB-011): a setting that has an alias: the key's text when it
+ * is set, else the alias's text when that is set, else undefined (blank means unset for both, D-19).
+ * Both keys are read on every call, whichever one gives the value.
+ */
+export function readEnvTextWithAlias(key: string, alias: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+    const primary = env[key];
+    const fallback = env[alias];
+    if (!isUnset(primary)) return primary;
+    return isUnset(fallback) ? undefined : fallback;
+}
+
+/**
+ * Phase 27 plan 27-17 (AC-28, OD-63, AUD-DB-011): the eth HTTP RPC URL, the one resolver every reader
+ * uses (the chain registry, the preflight and the scripts): ETH_RPC_URL, or its alias ALCHEMY_URL when
+ * ETH_RPC_URL is unset or blank. When both are set and differ, ETH_RPC_URL wins (the preflight warns).
+ */
+export function resolveEthRpcUrl(env: NodeJS.ProcessEnv = process.env): string | undefined {
+    return readEnvTextWithAlias('ETH_RPC_URL', 'ALCHEMY_URL', env);
+}
+
 /** True while the process runs under Vitest: the test runner's VITEST flag, any non-empty value (the env loader's truthiness), read on this call. */
 export function isVitest(): boolean {
     return !!process.env.VITEST;

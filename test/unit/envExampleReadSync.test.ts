@@ -86,6 +86,19 @@ const UNRESOLVED_READS: ReadonlyArray<{ fn: string; expr: string; reason: string
         reason: 'shows the values of a GLOBAL_CROSS_KEY_RULES problem; those keys are ENV_NUMBER_SPECS keys, all read by assertEnvNumbers',
     },
     {
+        // Plan 27-17 (AC-28, OD-63): the alias reader is called with literals by resolveEthRpcUrl
+        // (ETH_RPC_URL, ALCHEMY_URL; resolved there) and with a schema key and its alias by the boot's
+        // presence check (missingRequiredSettings), whose one aliased key is that same pair.
+        fn: 'readEnvTextWithAlias',
+        expr: 'key',
+        reason: 'a schema text key with an alias: ETH_RPC_URL, read with literals by resolveEthRpcUrl and resolved there',
+    },
+    {
+        fn: 'readEnvTextWithAlias',
+        expr: 'alias',
+        reason: "a schema text key's alias: ALCHEMY_URL, read with literals by resolveEthRpcUrl and resolved there",
+    },
+    {
         fn: 'withProcess',
         expr: 'k',
         reason: 'saves a test-tool patch of TEMP, TMP, TMPDIR and the run-id switches to restore it afterwards, never as a setting',
@@ -97,7 +110,8 @@ const UNRESOLVED_READS: ReadonlyArray<{ fn: string; expr: string; reason: string
  * zod config schema defines, so their keys come from the schema. The keys are the keys of the spec
  * literals the schema parts (src/config/schema/*.ts) pass to the field builders, read from the source
  * text like every other key; a per-chain suffix is expanded over the chain prefixes. The boot's presence
- * check (validateEnvVars) reads only the text settings marked `required: true` (requiredOnly).
+ * check (missingRequiredSettings since plan 27-17) reads only the text settings marked `required: true`
+ * or carrying a `requiredWhen` rule (requiredOnly).
  */
 const SCHEMA_READS: ReadonlyArray<{ fn: string; expr: string; builders: string[]; requiredOnly?: true }> = Object.freeze([
     { fn: 'readEnvNumber', expr: 'key', builders: ['numberFields'] },
@@ -106,7 +120,7 @@ const SCHEMA_READS: ReadonlyArray<{ fn: string; expr: string; builders: string[]
     { fn: 'envRuleProblems', expr: 'rule.key', builders: ['ruleFields'] },
     { fn: 'collectEnvProblems', expr: 'key', builders: ['numberFields', 'chainNumberFields'] },
     { fn: 'collectEnvProblems', expr: 'rule.key', builders: ['ruleFields'] },
-    { fn: 'validateEnvVars', expr: 'spec.name', builders: ['stringFields'], requiredOnly: true },
+    { fn: 'missingRequiredSettings', expr: 'key', builders: ['stringFields'], requiredOnly: true },
 ]);
 
 // ---------------------------------------------------------------------------
@@ -762,7 +776,7 @@ function repoModules(): ScanModule[] {
 /**
  * The keys of the spec literals passed to `builder` (a schema part's field builder) in the modules,
  * per-chain builders expanded over the prefixes; with `requiredOnly`, only the entries whose own
- * object literal says `required: true`.
+ * object literal says `required: true` or carries a `requiredWhen` rule (plan 27-17).
  */
 function schemaBuilderKeys(mods: ScanModule[], builder: string, requiredOnly = false): string[] {
     const out: string[] = [];
@@ -777,7 +791,10 @@ function schemaBuilderKeys(mods: ScanModule[], builder: string, requiredOnly = f
                             ts.isPropertyAssignment(p) &&
                             ts.isObjectLiteralExpression(p.initializer) &&
                             p.initializer.properties.some(
-                                (q) => ts.isPropertyAssignment(q) && propName(q.name) === 'required' && q.initializer.kind === ts.SyntaxKind.TrueKeyword,
+                                (q) =>
+                                    ts.isPropertyAssignment(q) &&
+                                    ((propName(q.name) === 'required' && q.initializer.kind === ts.SyntaxKind.TrueKeyword) ||
+                                        propName(q.name) === 'requiredWhen'),
                             );
                         if (name !== null && (!requiredOnly || required))
                             out.push(...(builder === 'chainNumberFields' ? CHAIN_PREFIXES.map((prefix) => `${prefix}_${name}`) : [name]));
@@ -985,19 +1002,20 @@ describe('fixture: the read scan on inline source (it is able to fail)', () => {
 
     // Plan 27-15 (AC-27): a reader whose key is any setting the schema defines reads the keys the schema
     // parts pass to the field builders (a per-chain suffix over every prefix); with no schema part the
-    // read stays unresolved.
+    // read stays unresolved. Plan 27-17: the presence check is missingRequiredSettings, and a key with a
+    // requiredWhen rule counts as required.
     it('fixture: a schema reader resolves to the keys of the schema parts (the presence check to the required ones only); without them it stays unresolved', () => {
         const reader = [
             'export function readEnvNumber(key: string, env: NodeJS.ProcessEnv = process.env): string | undefined { return env[key]; }',
             'export function readChainEnvSetting(key: string, env: NodeJS.ProcessEnv = process.env): string | undefined { return env[key]; }',
             'readEnvNumber(someRuntimeName());',
             'readChainEnvSetting(otherRuntimeName());',
-            'export function validateEnvVars(): void { for (const spec of requiredList()) if (!process.env[spec.name]) throw new Error(spec.name); }',
+            'export function missingRequiredSettings(env: NodeJS.ProcessEnv = process.env): string[] { const out: string[] = []; for (const { key } of requiredList()) if (!env[key]) out.push(key); return out; }',
         ].join('\n');
         const parts = [
             'const N = numberFields({ FIXTURE_NUM: { default: 1 } });',
             'const C = chainNumberFields({ FIXTURE_SUFFIX: { default: 1 } });',
-            'const T = stringFields({ FIXTURE_REQUIRED_TEXT: { required: true }, FIXTURE_OPTIONAL_TEXT: { required: false } });',
+            'const T = stringFields({ FIXTURE_REQUIRED_TEXT: { required: true }, FIXTURE_WHEN_TEXT: { required: false, requiredWhen: () => true }, FIXTURE_OPTIONAL_TEXT: { required: false } });',
         ].join('\n');
         const withSchema = fixtureModules({ 'r.ts': reader, 'p.ts': parts });
         const resolved = resolveSchemaReads(withSchema, scanEnvReads(withSchema));
@@ -1008,13 +1026,14 @@ describe('fixture: the read scan on inline source (it is able to fail)', () => {
             'ETH_FIXTURE_SUFFIX',
             'FIXTURE_NUM',
             'FIXTURE_REQUIRED_TEXT',
+            'FIXTURE_WHEN_TEXT',
         ]);
         expect(resolved.unresolved).toEqual([]);
         const withoutSchema = fixtureModules({ 'r.ts': reader });
         expect(resolveSchemaReads(withoutSchema, scanEnvReads(withoutSchema)).unresolved.map((u) => `${u.fn} ${u.expr}`)).toEqual([
             'readEnvNumber key',
             'readChainEnvSetting key',
-            'validateEnvVars spec.name',
+            'missingRequiredSettings key',
         ]);
     });
 

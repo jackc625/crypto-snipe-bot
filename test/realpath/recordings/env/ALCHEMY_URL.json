@@ -13,71 +13,13 @@
       }
     },
     "empty": {
-      "changes": {
-        "config": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {},
-              "fields": {
-                "missing": [
-                  "ALCHEMY_URL: Alchemy RPC endpoint URL (legacy, use ETH_RPC_URL instead)"
-                ]
-              },
-              "level": "fatal",
-              "msg": "Missing required environment variables"
-            }
-          ],
-          "value": {
-            "$absent": true
-          }
-        },
-        "registry": {
-          "code": 1,
-          "from": "config",
-          "kind": "exit",
-          "logs": [],
-          "value": {
-            "$absent": true
-          }
-        }
-      },
+      "changes": {},
       "env": {
         "ALCHEMY_URL": ""
       }
     },
     "unset": {
-      "changes": {
-        "config": {
-          "code": 1,
-          "kind": "exit",
-          "logs": [
-            {
-              "bindings": {},
-              "fields": {
-                "missing": [
-                  "ALCHEMY_URL: Alchemy RPC endpoint URL (legacy, use ETH_RPC_URL instead)"
-                ]
-              },
-              "level": "fatal",
-              "msg": "Missing required environment variables"
-            }
-          ],
-          "value": {
-            "$absent": true
-          }
-        },
-        "registry": {
-          "code": 1,
-          "from": "config",
-          "kind": "exit",
-          "logs": [],
-          "value": {
-            "$absent": true
-          }
-        }
-      },
+      "changes": {},
       "env": {
         "ALCHEMY_URL": {
           "$unset": true

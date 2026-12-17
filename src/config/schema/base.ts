@@ -53,8 +53,27 @@ export interface EnvRuleKey {
 export interface EnvStringSpec {
     /** The boot's presence check refuses a missing or empty value (validateEnvVars). */
     required: boolean;
+    /**
+     * Plan 27-17 (AC-27, AC-28, OD-63): when a key that is not always required is required (for example
+     * ETH_RPC_URL: eth is enabled). The boot's presence check refuses it then, unless its alias is set.
+     */
+    requiredWhen?: (env: NodeJS.ProcessEnv) => boolean;
+    /** Plan 27-17 (AC-28, OD-63): the older key read as this one when this one is unset or blank (ETH_RPC_URL: ALCHEMY_URL). */
+    alias?: string;
     type: 'text' | 'url' | 'list' | 'flag' | 'choice';
     description: string;
+}
+
+/**
+ * The enabled chain names, as the chain registry reads ENABLED_CHAINS: unset or '' means eth; each
+ * comma-separated name trimmed and lowercased; empty names dropped. Plan 27-17 (AC-28): the registry
+ * and the eth RPC URL's required-when rule share it, so they cannot disagree on whether eth is enabled.
+ */
+export function enabledChainNames(env: NodeJS.ProcessEnv = process.env): string[] {
+    return (env.ENABLED_CHAINS || 'eth')
+        .split(',')
+        .map((s) => s.trim().toLowerCase())
+        .filter(Boolean);
 }
 
 /** The chain prefixes of `<PREFIX>_<SUFFIX>` keys (src/chainRegistry.ts templates). */

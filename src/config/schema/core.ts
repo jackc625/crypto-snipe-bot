@@ -2,16 +2,26 @@
 //
 // Phase 27 plan 27-15 (QUAL-04, D-05): the schema part for the core settings: the wallet key, the RPC
 // endpoints, the enabled chains, logging, the database path and the network. Required flags and
-// descriptions are carried unchanged from the required-key list (ALCHEMY_URL is still required here;
-// 27-17 makes it the alias of ETH_RPC_URL under OD-63).
+// descriptions are carried unchanged from the required-key list.
+//
+// Phase 27 plan 27-17 (AC-28, OD-63, AUD-DB-011): ETH_RPC_URL is the documented key, required when eth
+// is enabled, and ALCHEMY_URL is its alias (no longer required on its own): the boot refuses only when
+// eth is enabled and neither is set, and every reader takes the value from resolveEthRpcUrl.
 
+import { enabledChainNames } from './base.ts';
 import { stringFields } from './fields.ts';
 
 export const CORE_STRINGS = stringFields({
     PRIVATE_KEY: { required: true, type: 'text', description: 'Wallet private key for signing transactions' },
-    ALCHEMY_URL: { required: true, type: 'url', description: 'Alchemy RPC endpoint URL (legacy, use ETH_RPC_URL instead)' },
+    ALCHEMY_URL: { required: false, type: 'url', description: 'Alias of ETH_RPC_URL (legacy name): read only when ETH_RPC_URL is unset' },
     ENABLED_CHAINS: { required: false, type: 'list', description: 'Comma-separated enabled chains: eth,bsc,base,arb (default: eth)' },
-    ETH_RPC_URL: { required: false, type: 'url', description: 'Ethereum HTTP RPC URL (required if eth enabled)' },
+    ETH_RPC_URL: {
+        required: false,
+        requiredWhen: (env) => enabledChainNames(env).includes('eth'),
+        alias: 'ALCHEMY_URL',
+        type: 'url',
+        description: 'Ethereum HTTP RPC URL (required when eth is enabled; ALCHEMY_URL is its alias)',
+    },
     ETH_WS_URL: { required: false, type: 'url', description: 'Ethereum WebSocket RPC URL' },
     BSC_RPC_URL: { required: false, type: 'url', description: 'BSC HTTP RPC URL (required if bsc enabled)' },
     BSC_WS_URL: { required: false, type: 'url', description: 'BSC WebSocket RPC URL' },

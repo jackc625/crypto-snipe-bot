@@ -32,12 +32,14 @@ import { type EnvNumberSpec, CHAIN_PREFIXES, isSecretSettingName } from './schem
 import { ENV_NUMBER_SPECS } from './envSpecs.ts';
 import { ENV_RULE_KEYS, envRuleProblems } from './envRules.ts';
 import { CHAIN_ENV_NUMBER_SPECS } from './chainEnvSpecs.ts';
-import { EnvNumberError, isUnset, readEnvNumber, readOptionalEnvNumber, readChainEnvSetting } from './envParse.ts';
+import { EnvNumberError, readEnvNumber, readOptionalEnvNumber, readChainEnvSetting } from './envParse.ts';
+import { isUnset } from './envRead.ts';
 import { CROSS_KEY_RULES, type GlobalCrossKeyRule, EnvCrossKeyError, GLOBAL_CROSS_KEY_RULES, globalCrossKeyProblems } from './crossKeyRules.ts';
 import { backfillCeilingProblem, trailingRangeProblem } from './schema/rules.ts';
-export { CHAIN_PREFIXES, isSecretSettingName } from './schema/base.ts';
+import { ethRpcAliasConflictMessage } from './errors.ts';
+export { CHAIN_PREFIXES, enabledChainNames, isSecretSettingName } from './schema/base.ts';
 export type { EnvNumberSpec, ChainEnvNumberSpec, ChainPrefix } from './schema/base.ts';
-export { ENV_NUMBER_SPECS, REQUIRED_SETTINGS } from './envSpecs.ts';
+export { ENV_NUMBER_SPECS, REQUIRED_SETTINGS, missingRequiredSettings } from './envSpecs.ts';
 export { trailingRangeProblem } from './schema/rules.ts';
 export { ENV_RULE_KEYS, EnvRuleError, envRuleProblems, assertEnvRules, readTelegramAllowMode } from './envRules.ts';
 export { telegramListenerConfigured } from './schema/telegram.ts';
@@ -48,7 +50,7 @@ export { EnvNumberError, readEnvNumber, readOptionalEnvNumber, readChainEnvNumbe
 export { CROSS_KEY_RULES, crossKeyProblems } from './crossKeyRules.ts';
 export type { GlobalCrossKeyRule } from './crossKeyRules.ts';
 // Phase 27 plan 27-16 (QUAL-04, AC-26): the raw-text readers; every module outside src/config/ reads its settings through this surface.
-export { readEnvText, readTextAssumedSet, isVitest, settingsEnv } from './envRead.ts';
+export { readEnvText, readTextAssumedSet, isVitest, settingsEnv, resolveEthRpcUrl } from './envRead.ts';
 
 /**
  * Plan 24-09 Task 1 (AUD-DB-001, D-19, D-20): reads every key of ENV_NUMBER_SPECS once, so the boot
@@ -133,6 +135,8 @@ function shownValue(key: string, raw: string | undefined): string {
  *     assertEnvNumbers, skipped when one of its keys already has a per-key error;
  *   - the boot's two other cross-key checks (TRAILING_MIN_PCT <= TRAILING_MAX_PCT, and each prefix's
  *     anti-rug backfill ceiling >= its chunk), with the boot's messages;
+ *   - ETH_RPC_URL and its alias ALCHEMY_URL both set and different: a warning naming both keys and
+ *     neither value (plan 27-17, AC-28, NAC-8);
  *   - every DELETED_ENV_KEYS key still set: a warning.
  * `effective` lists every registered key with the value in effect; a secret-named key shows only
  * set or unset.
@@ -225,6 +229,14 @@ export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvPro
         pairCheck(`${prefix}_ANTIRUG_BACKFILL_CAP_BLOCKS`, `${prefix}_ANTIRUG_MAX_BACKFILL_BLOCKS`, (cap, ceiling) =>
             backfillCeilingProblem(prefix, cap, ceiling),
         );
+    }
+
+    // Plan 27-17 (AC-28, NAC-8; OD-63, AUD-DB-011): ETH_RPC_URL and its alias ALCHEMY_URL both set and
+    // different: the bot and every script use ETH_RPC_URL (resolveEthRpcUrl); one warning, by key name.
+    const ethRpc = env.ETH_RPC_URL;
+    const ethRpcAlias = env.ALCHEMY_URL;
+    if (!isUnset(ethRpc) && !isUnset(ethRpcAlias) && ethRpc.trim() !== ethRpcAlias.trim()) {
+        warnings.push({ key: 'ETH_RPC_URL', message: ethRpcAliasConflictMessage() });
     }
 
     for (const d of DELETED_ENV_KEYS) {

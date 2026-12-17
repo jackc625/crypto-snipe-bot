@@ -1,13 +1,14 @@
 // src/config.ts
 import { logger } from '../infra/logger.ts';
-import { readEnvNumber, trailingRangeProblem } from './envNumber.ts';
+import { readEnvNumber, resolveEthRpcUrl, trailingRangeProblem } from './envNumber.ts';
 import './requiredEnv.ts';
 
 // Legacy single-chain RPC map -- being replaced by ChainConfig in chainRegistry.ts.
-// ETH_RPC_URL takes priority over ALCHEMY_URL when set.
+// Plan 27-17 (AC-28, OD-63, AUD-DB-011): the eth URL through the one resolver (ETH_RPC_URL, else its
+// alias ALCHEMY_URL); assumed set, as the non-null assertion it replaces assumed.
 export const rpc = {
-    sepolia: process.env.ETH_RPC_URL || process.env.ALCHEMY_URL!,
-    mainnet: process.env.ETH_RPC_URL || process.env.ALCHEMY_URL!,
+    sepolia: resolveEthRpcUrl() as string,
+    mainnet: resolveEthRpcUrl() as string,
     bsc: process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org/',
 };
 

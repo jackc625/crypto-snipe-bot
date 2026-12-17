@@ -63,7 +63,7 @@ import { ethers } from 'ethers';
 
 import { logger } from '../src/infra/logger.ts';
 import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, PAIR_ABI, ERC20_ABI } from '../src/infra/abis.ts';
-import { readEnvText } from '../src/config/envNumber.ts';
+import { resolveEthRpcUrl } from '../src/config/envNumber.ts';
 
 const log = logger.child({ module: 'capture-launch' });
 
@@ -177,7 +177,7 @@ function parseArgs(argv: string[]): CliArgs {
 
 /**
  * Resolve the archive RPC endpoint. Precedence: CAPTURE_ARCHIVE_RPC_URL ->
- * ETH_FORK_RPC_URL -> ETH_RPC_URL -> ALCHEMY_URL. Skips obvious placeholder
+ * ETH_FORK_RPC_URL -> ETH_RPC_URL (or its alias ALCHEMY_URL when ETH_RPC_URL is unset). Skips obvious placeholder
  * keys (e.g. ".../v2/YOUR_KEY") so a placeholder ALCHEMY_URL does not mask a
  * real archive key set elsewhere.
  */
@@ -189,8 +189,8 @@ function resolveArchiveRpcUrl(): string {
     const candidates: Array<[string, string | undefined]> = [
         ['CAPTURE_ARCHIVE_RPC_URL', process.env.CAPTURE_ARCHIVE_RPC_URL],
         ['ETH_FORK_RPC_URL', process.env.ETH_FORK_RPC_URL],
-        ['ETH_RPC_URL', readEnvText('ETH_RPC_URL')],
-        ['ALCHEMY_URL', readEnvText('ALCHEMY_URL')],
+        // Plan 27-17 (AC-28, OD-63): ETH_RPC_URL, or its alias ALCHEMY_URL, through the one resolver.
+        ['ETH_RPC_URL (or its alias ALCHEMY_URL)', resolveEthRpcUrl()],
     ];
     for (const [name, url] of candidates) {
         if (isReal(url)) {

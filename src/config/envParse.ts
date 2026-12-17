@@ -5,6 +5,7 @@ import { settingField } from './schema.ts';
 import { shownErrorValue } from './errors.ts';
 import { ENV_NUMBER_SPECS } from './envSpecs.ts';
 import { CHAIN_ENV_NUMBER_SPECS } from './chainEnvSpecs.ts';
+import { isUnset } from './envRead.ts';
 
 /** A numeric setting the operator gave that the bot refuses. */
 export class EnvNumberError extends Error {
@@ -21,8 +22,6 @@ export class EnvNumberError extends Error {
         this.value = shownErrorValue(key, value);
     }
 }
-
-export const isUnset = (raw: string | undefined): raw is undefined => raw === undefined || raw.trim() === '';
 
 function specFor<T extends EnvNumberSpec>(key: string, specs: Readonly<Record<string, T>>): T {
     const spec = Object.prototype.hasOwnProperty.call(specs, key) ? specs[key] : undefined;
