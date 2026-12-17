@@ -34,6 +34,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { botAlphaDropHandlers, deliverTelegramMessage, telegramHandlerCount } from '../harness/telegram.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { bootRefusal } from './fixtures/AUD-DB-001-limits.ts';
 
 /** A sender and a chat that are on no allowlist in any case below. */
 const STRANGER = { senderId: 987654321, chatId: '-1009876543210' };
@@ -131,29 +132,62 @@ async function decisions(mode: string, senders: string, channels: string): Promi
     return out;
 }
 
-/** The boot's refusal: the real in-process startMultiChainBot, then the listener's own start. */
+/** `overrides` applied to process.env (undefined deletes the key); returns the function that restores the saved values. */
+function applyEnv(overrides: Record<string, string | undefined>): () => void {
+    const saved = Object.fromEntries(Object.keys(overrides).map((k) => [k, process.env[k]]));
+    const set = (values: Record<string, string | undefined>): void => {
+        for (const [k, v] of Object.entries(values)) {
+            if (v === undefined) delete process.env[k];
+            else process.env[k] = v;
+        }
+    };
+    set(overrides);
+    return () => set(saved);
+}
+
+/**
+ * The boot's refusal, at each of its checks. Plan 27-22 (OD-63): since 27-17 the boot's settings
+ * validation (src/config/requiredEnv.ts validateEnvVars, which the boot entry runs after its modules load
+ * and the harness's loadGraph runs since 27-19) checks the rule keys with the rest of the config schema,
+ * so a bad TELEGRAM_ALLOW_MODE is refused there first: one fatal 'Invalid environment variables' line
+ * whose entry is `message`, then exit 1, recognised by the AUD-DB-001 fixture's bootRefusal (any other
+ * failure or exit is rethrown). The real in-process startMultiChainBot and the listener's own start keep
+ * their own refusal; both read process.env when called, so they are read on a scenario built under the
+ * test env's valid mode with `overrides` then applied.
+ */
 async function expectRefusal(overrides: Record<string, string | undefined>, message: string): Promise<void> {
-    const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides });
-    const bootErr = (await sc.graph.bot.startMultiChainBot().then(
-        () => null,
-        (e: unknown) => e,
-    )) as { name?: string; code?: string; key?: string; message?: string } | null;
-    expect(bootErr, 'the in-process boot refused').not.toBeNull();
-    expect({ name: bootErr!.name, code: bootErr!.code, key: bootErr!.key, message: bootErr!.message }).toEqual({
-        name: 'EnvRuleError',
-        code: 'ENV_RULE_INVALID',
-        key: 'TELEGRAM_ALLOW_MODE',
-        message,
-    });
-    for (const v of ['sender', 'channel', 'both', 'either']) expect(bootErr!.message).toContain(v);
-    // Before preflight: no chain was asked anything.
+    const refused = await bootRefusal(() => createScenario({ chain: 'eth', dexType: 'v2', overrides }), ['TELEGRAM_ALLOW_MODE']);
+    expect(refused, 'the boot settings validation refused').toBe(message);
+    for (const v of ['sender', 'channel', 'both', 'either']) expect(refused).toContain(v);
+    // Before preflight (the refused boot's own log list: createScenario starts a new one).
     expect(recordedLogs().some((l) => /preflight/i.test(l.msg ?? ''))).toBe(false);
-    expect(sc.node.callLog).toHaveLength(0);
-    // The listener's own start refuses the same way, before it connects or registers a handler.
-    await expect(sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) })).rejects.toThrow(message);
-    expect(telegramHandlerCount()).toBe(0);
-    await expect(deliverTelegramMessage({ text: `gem ${sc.token}`, ...SOURCES['listed-both'] })).rejects.toThrow('no Telegram handler registered');
-    expect(sc.node.submitted).toHaveLength(0);
+
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+    const restore = applyEnv(overrides);
+    try {
+        const bootErr = (await sc.graph.bot.startMultiChainBot().then(
+            () => null,
+            (e: unknown) => e,
+        )) as { name?: string; code?: string; key?: string; message?: string } | null;
+        expect(bootErr, 'the in-process boot refused').not.toBeNull();
+        expect({ name: bootErr!.name, code: bootErr!.code, key: bootErr!.key, message: bootErr!.message }).toEqual({
+            name: 'EnvRuleError',
+            code: 'ENV_RULE_INVALID',
+            key: 'TELEGRAM_ALLOW_MODE',
+            message,
+        });
+        for (const v of ['sender', 'channel', 'both', 'either']) expect(bootErr!.message).toContain(v);
+        // Before preflight: no chain was asked anything.
+        expect(recordedLogs().some((l) => /preflight/i.test(l.msg ?? ''))).toBe(false);
+        expect(sc.node.callLog).toHaveLength(0);
+        // The listener's own start refuses the same way, before it connects or registers a handler.
+        await expect(sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) })).rejects.toThrow(message);
+        expect(telegramHandlerCount()).toBe(0);
+        await expect(deliverTelegramMessage({ text: `gem ${sc.token}`, ...SOURCES['listed-both'] })).rejects.toThrow('no Telegram handler registered');
+        expect(sc.node.submitted).toHaveLength(0);
+    } finally {
+        restore();
+    }
 }
 
 const REQUIRED = 'TELEGRAM_ALLOW_MODE is required: set it to sender, channel, both or either (see .env.example)';
@@ -264,20 +298,23 @@ describe('AUD-BUY-006: the Telegram allowlist accepts every source unless both l
     it('listener not configured (D-10: required only then): a missing TELEGRAM_ALLOW_MODE does not refuse; the listener is skipped', async () => {
         // src/config.ts still lists the three listener keys as required at its load, so the scenario
         // is built with them set and the listener is then un-configured for the two reads below (both
-        // read process.env at call time).
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { TELEGRAM_ALLOW_MODE: undefined } });
-        const saved = process.env.TELEGRAM_SESSION;
+        // read process.env at call time). Plan 27-22 (OD-63): since 27-17 the boot's settings validation
+        // (run by the harness's loadGraph since 27-19) refuses a configured listener with no mode, so the
+        // scenario is built under the test env's mode and TELEGRAM_ALLOW_MODE is removed with the session.
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const restore = applyEnv({ TELEGRAM_ALLOW_MODE: undefined, TELEGRAM_SESSION: '' });
         try {
-            process.env.TELEGRAM_SESSION = '';
-            // The boot's own rule check (assertEnvRules, run by startMultiChainBot before preflight) passes.
-            const { assertEnvRules } = await import('../../../src/config/envNumber.ts');
+            // The boot's own rule check (assertEnvRules, run by startMultiChainBot before preflight) passes,
+            // and so does the settings validation's schema check for the key.
+            const { assertEnvRules, invalidSettings, settingsEnv } = await import('../../../src/config/envNumber.ts');
             expect(() => assertEnvRules(process.env)).not.toThrow();
+            expect(invalidSettings(settingsEnv()).filter((m) => m.includes('TELEGRAM_ALLOW_MODE'))).toEqual([]);
             const handle = await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
             expect(handle).toEqual({ client: null, connected: false });
             expect(telegramHandlerCount()).toBe(0);
             expect(logged('Telegram env vars missing, running in factory-event-only mode')).toHaveLength(1);
         } finally {
-            process.env.TELEGRAM_SESSION = saved;
+            restore();
         }
     });
 });
