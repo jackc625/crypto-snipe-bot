@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-14-PLAN.md
-last_updated: "2026-12-17T06:23:11.422Z"
+stopped_at: Completed 27-15-PLAN.md
+last_updated: "2026-12-17T07:05:01.564Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: fd854fe820040ea6e41a4b0cf895688ffea817dd
+state_head: dd2941aa5c142e514d665a757e8894ad7c97b462
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 149
+  completed_plans: 150
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 15 of 35
+Plan: 16 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -281,11 +281,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P12 | 54min | 3 tasks | 61 files |
 | Phase 27 P13 | 38 min | 3 tasks | 57 files |
 | Phase 27 P14 | 49 min | 3 tasks | 19 files |
+| Phase 27 P15 | 35min | 3 tasks | 35 files |
 
 ## Session
 
-**Last session:** 2026-12-17T06:23:10.291Z
-**Stopped at:** Completed 27-14-PLAN.md
+**Last session:** 2026-12-17T07:05:00.408Z
+**Stopped at:** Completed 27-15-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -427,6 +428,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-14: steps fence is two rules (steps-fence, steps-fence-other-importers) because dependency-cruiser's safe-regex refuses the one-regex form; meaning unchanged (D-36)
 - [Phase 27]: 27-14: AC-3 found 6 duplicate function bodies (27-14-F1..F6); each removed in its own refactor commit into the lowest shared domain (unrefDelay in infra/withTimeout.ts, refusal in dbPath.ts, lock parsers in lockShare.ts, takeoverBidOrThrow in submission/mev/takeoverBid.ts)
 - [Phase 27]: 27-14: W2 gate GATE_FAIL=0 on the first run at 1c5801e8: 2712/2712, 158 recordings equal, census 17/15/17, manifest 16
+- [Phase 27]: 27-15: the zod config schema (src/config/schema.ts, 13 parts under src/config/schema/) defines every setting once; ENV_NUMBER_SPECS, CHAIN_ENV_NUMBER_SPECS, ENV_RULE_KEYS and REQUIRED_SETTINGS are derived from SCHEMA_ENTRIES, and multi-key rules live once in schema/rules.ts (predicate + builder text)
+- [Phase 27]: 27-15: zod field issues stay continuable (no abort): an aborted field issue makes zod skip every schema-level check; schema checks skip only when one of their own keys has an issue (refine when)
+- [Phase 27]: 27-15: importing src/config/schema.ts from outside the envNumber group moves the schema modules out of the D-37 parser group that envNumberScan, envSentinel and the env matrix rely on; requiredEnv.ts reads REQUIRED_SETTINGS via the envNumber surface for that reason (27-16 must plan for it)
 
 ### Blockers
 None

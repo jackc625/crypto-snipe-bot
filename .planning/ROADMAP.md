@@ -580,7 +580,7 @@ Plans:
 **Conventions**: D-NONCE-AUTHORITY-ALL (nonceAuthority identity is preserved, the R-SIGN rule makes it structural, and decomposed money-path functions keep every signing call inside `withNonceLock`); D-ROLLBACK (no shims, no `bot.ts` stub, no fallback to import-time init); D-STOP-THE-LINE (a capital bug exposed by a move is not fixed inside the move commit; it is re-surfaced and may spawn a decimal phase); D-ENV-EXAMPLE [USER-BINDING] (the config module becomes the source of truth for the env reference).
 **Operator decisions**: Decided 2026-12-15 (SPEC interview, recorded in plan 27-01): the poll-overlap card OD-80 (candidate #21; D-26, skip-in-flight, the D-33 skip rule for every repeating async loop) and OD-12 (D-24, decompose; money-path functions only after the AC-15 list is approved). OD-63 is decided typed-schema (D-25; implemented per D-05 to D-07).
 **Research flag**: No (standard mechanics; re-measure line ranges and function sizes at plan time).
-**Plans:** 14/35 plans executed (gate waves W1-W4 plus close; frontmatter waves 1-34)
+**Plans:** 15/35 plans executed (gate waves W1-W4 plus close; frontmatter waves 1-34)
 
 Plans:
 **Wave 1**
@@ -624,7 +624,7 @@ Plans:
 - [x] 27-14-PLAN.md — domain-layout test, dependency rules blocking in CI with failing fixtures, census signer set, W2 gate
 
 **Wave 14** *(blocked on Wave 13 completion)*
-- [ ] 27-15-PLAN.md — config schema on zod 4.6.7 with today's values and refusal text
+- [x] 27-15-PLAN.md — config schema on zod 4.6.7 with today's values and refusal text
 
 **Wave 15** *(blocked on Wave 14 completion)*
 - [ ] 27-16-PLAN.md — process.env only in src/config/, scripts through config, env ban, env-recording generator on the schema
@@ -872,7 +872,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | 24. Capital-Safety Fixes | 31/31 | Complete    | 2026-12-08 |
 | 25. Behavior-Neutral Cleanup & Dependencies | 26/26 | Complete    | 2026-12-10 |
 | 26. Toolchain & ESM | 16/16 | Complete    | 2026-12-14 |
-| 27. Domain Restructure & Runtime Seams | 14/35 | In Progress | - |
+| 27. Domain Restructure & Runtime Seams | 15/35 | In Progress | - |
 | 28. Lint-Zero & Real-Path Test Quality | 0/TBD | Not started | - |
 | 29. Remaining Findings, Relay Client & Dashboard | 0/TBD | Not started | - |
 | 30. Hardhat 3 & ETH Checker Redeploy | 0/TBD | Not started | - |
