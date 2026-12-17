@@ -78,6 +78,65 @@ export async function startHttpPollingListener(ctx: ChainContext, dex: DexConfig
     await poller.start();
 }
 
+function dispatchFactoryEvent(
+    ctx: ChainContext,
+    dex: DexConfig,
+    v3: boolean,
+    evaluated: ReturnType<typeof boundedKeySet>,
+    args: ReadonlyArray<unknown>,
+    blockNumber: number,
+    from: 'head' | 'rescan',
+): void {
+    if (v3) {
+        const pool = String(args[4]);
+        const poolKey = pool.toLowerCase();
+        if (evaluated.has(poolKey)) return;
+        evaluated.add(poolKey);
+        const feeTier = Number(args[2]); // fee is the 3rd arg
+        if (from === 'rescan') ctx.log.info({ op: 'dex.rescan.found', dex: dex.name, pool, feeTier }, 'Factory rescan found a pool the head read missed');
+        // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pool.
+        contain(
+            handleNewV3PoolForChain(ctx, dex as DexConfigV3, String(args[0]), String(args[1]), feeTier, pool, blockNumber),
+            ctx,
+            'dex.v3.pool-handler-failed',
+            `V3 POOL HANDLER FAILED for pool ${pool} on ${dex.name}: the pool was skipped, polling continues`,
+            { dex: dex.name, pool, feeTier },
+        );
+        return;
+    }
+    const pair = String(args[2]);
+    const pairKey = pair.toLowerCase();
+    if (evaluated.has(pairKey)) return;
+    evaluated.add(pairKey);
+    if (from === 'rescan') ctx.log.info({ op: 'dex.rescan.found', dex: dex.name, pair }, 'Factory rescan found a pair the head read missed');
+    // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pair.
+    contain(
+        handleNewPairForChain(ctx, dex as DexConfigV2, String(args[0]), String(args[1]), pair),
+        ctx,
+        'dex.v2.pair-handler-failed',
+        `V2 PAIR HANDLER FAILED for pair ${pair} on ${dex.name}: the pair was skipped, polling continues`,
+        { dex: dex.name, pair },
+    );
+}
+
+function reportHeadGapTooLarge(ctx: ChainContext, dex: DexConfig, before: number, currentBlock: number, missed: number): void {
+    ctx.log.error(
+        {
+            dex: dex.name,
+            fromBlock: before + 1,
+            toBlock: currentBlock,
+            missed,
+            maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks,
+            op: 'dex.poll.gap-too-large',
+        },
+        'HTTP poll catch-up skipped: the gap is longer than the backfill bound',
+    );
+    dexAlertQuietly(
+        ctx,
+        `*[DEX GAP]* ${dex.name} on ${ctx.chain.name} missed ${missed} blocks (${before + 1}-${currentBlock}) while the RPC was unreachable; launches in that window were not replayed`,
+    );
+}
+
 /**
  * The HTTP poller of one DEX (V2 PairCreated or V3 PoolCreated).
  *
@@ -114,38 +173,8 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
     let rescanFloor = 0;
     let polling = false;
 
-    const dispatch = (args: ReadonlyArray<unknown>, blockNumber: number, from: 'head' | 'rescan'): void => {
-        if (v3) {
-            const pool = String(args[4]);
-            const poolKey = pool.toLowerCase();
-            if (evaluated.has(poolKey)) return;
-            evaluated.add(poolKey);
-            const feeTier = Number(args[2]); // fee is the 3rd arg
-            if (from === 'rescan') ctx.log.info({ op: 'dex.rescan.found', dex: dex.name, pool, feeTier }, 'Factory rescan found a pool the head read missed');
-            // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pool.
-            contain(
-                handleNewV3PoolForChain(ctx, dex as DexConfigV3, String(args[0]), String(args[1]), feeTier, pool, blockNumber),
-                ctx,
-                'dex.v3.pool-handler-failed',
-                `V3 POOL HANDLER FAILED for pool ${pool} on ${dex.name}: the pool was skipped, polling continues`,
-                { dex: dex.name, pool, feeTier },
-            );
-            return;
-        }
-        const pair = String(args[2]);
-        const pairKey = pair.toLowerCase();
-        if (evaluated.has(pairKey)) return;
-        evaluated.add(pairKey);
-        if (from === 'rescan') ctx.log.info({ op: 'dex.rescan.found', dex: dex.name, pair }, 'Factory rescan found a pair the head read missed');
-        // AUD-BUY-005 (D-01): un-awaited dispatch, contained per pair.
-        contain(
-            handleNewPairForChain(ctx, dex as DexConfigV2, String(args[0]), String(args[1]), pair),
-            ctx,
-            'dex.v2.pair-handler-failed',
-            `V2 PAIR HANDLER FAILED for pair ${pair} on ${dex.name}: the pair was skipped, polling continues`,
-            { dex: dex.name, pair },
-        );
-    };
+    const dispatch = (args: ReadonlyArray<unknown>, blockNumber: number, from: 'head' | 'rescan'): void =>
+        dispatchFactoryEvent(ctx, dex, v3, evaluated, args, blockNumber, from);
 
     const tick = async (gen: number): Promise<void> => {
         if (polling) {
@@ -184,21 +213,7 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
             const before = lastBlock;
             const missed = currentBlock - before;
             if (missed > ctx.chain.antiRug.maxBackfillBlocks) {
-                ctx.log.error(
-                    {
-                        dex: dex.name,
-                        fromBlock: before + 1,
-                        toBlock: currentBlock,
-                        missed,
-                        maxBackfillBlocks: ctx.chain.antiRug.maxBackfillBlocks,
-                        op: 'dex.poll.gap-too-large',
-                    },
-                    'HTTP poll catch-up skipped: the gap is longer than the backfill bound',
-                );
-                dexAlertQuietly(
-                    ctx,
-                    `*[DEX GAP]* ${dex.name} on ${ctx.chain.name} missed ${missed} blocks (${before + 1}-${currentBlock}) while the RPC was unreachable; launches in that window were not replayed`,
-                );
+                reportHeadGapTooLarge(ctx, dex, before, currentBlock, missed);
                 lastBlock = currentBlock;
                 return;
             }
