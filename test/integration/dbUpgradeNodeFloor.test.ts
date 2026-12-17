@@ -96,14 +96,15 @@ describe('db-upgrade Node floor (AC-41)', () => {
         expect(loaded).toContain('scripts/db-upgrade.ts');
         expect(loaded).toContain('scripts/lib/nodeFloor.ts');
         expect(loaded).toContain('src/config/loadLegacyLogOrder.ts');
-        // Nothing but its env loader (src/env/) and the two floor modules ran before the refusal, not even
-        // the script's own body.
+        // Nothing but its env loader (the three modules move(27-06) took from src/env/ to src/config/) and the
+        // two floor modules ran before the refusal, not even the script's own body.
         const evaluatedLine = r.stdout.split(/\r?\n/).find((l) => l.startsWith('EVALUATED '));
         expect(evaluatedLine, `the child printed the modules that ran:\n${out}`).toBeDefined();
         const evaluated = JSON.parse(evaluatedLine!.slice('EVALUATED '.length)) as string[];
         const floor = ['scripts/lib/nodeFloor.ts', 'scripts/lib/requireNodeFloor.ts'];
         expect(evaluated).toEqual(expect.arrayContaining([...floor, 'src/config/loadLegacyLogOrder.ts']));
-        const others = evaluated.filter((m) => !floor.includes(m) && !m.startsWith('src/env/'));
+        const envLoader = ['src/config/load.ts', 'src/config/loadEnv.ts', 'src/config/loadLegacyLogOrder.ts'];
+        const others = evaluated.filter((m) => !floor.includes(m) && !envLoader.includes(m));
         expect(others, `modules that ran before the refusal:\n${out}`).toEqual([]);
     });
 });
