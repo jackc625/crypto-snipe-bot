@@ -43,6 +43,19 @@ export function envNumberMessage(key: string, value: string, spec: EnvNumberSpec
 // Text settings
 // ---------------------------------------------------------------------------
 
+/** Plan 27-17 (AC-28, AC-29): a required setting that is missing, as the preflight's settings stage names it (key and description, never a value). */
+export function envRequiredMessage(key: string, description: string): string {
+    return `${key} is required: ${description}`;
+}
+
+/**
+ * Plan 27-17 (AC-29, NAC-8; OD-63, AUD-DB-016): a text setting whose value does not have its format:
+ * the key, the value (for a secret-named key only that it is set) and what was expected.
+ */
+export function envTextFormatMessage(key: string, value: string, expected: string): string {
+    return `${key} (${setText(key, value)}) is not valid: expected ${expected}`;
+}
+
 /**
  * A text setting given a value that is not text. .env only ever holds text, so only a caller passing
  * its own object can reach this; the text names the key and never the value (NAC-8).

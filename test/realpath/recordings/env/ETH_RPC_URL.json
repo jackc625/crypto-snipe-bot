@@ -3,20 +3,31 @@
     "0": {
       "changes": {
         "config": {
-          "value": {
-            "CONFIG": {
-              "rpc": {
-                "mainnet": "0",
-                "sepolia": "0"
-              }
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "ETH_RPC_URL (set, value not shown) is not valid: expected an http:// or https:// URL"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
           }
         },
         "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
           "value": {
-            "eth": {
-              "httpRpcUrl": "0"
-            }
+            "$absent": true
           }
         }
       },
@@ -27,20 +38,31 @@
     "abc": {
       "changes": {
         "config": {
-          "value": {
-            "CONFIG": {
-              "rpc": {
-                "mainnet": "abc",
-                "sepolia": "abc"
-              }
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "ETH_RPC_URL (set, value not shown) is not valid: expected an http:// or https:// URL"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
           }
         },
         "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
           "value": {
-            "eth": {
-              "httpRpcUrl": "abc"
-            }
+            "$absent": true
           }
         }
       },

@@ -3,19 +3,31 @@
     "0": {
       "changes": {
         "config": {
-          "value": {
-            "CONFIG": {
-              "rpc": {
-                "bsc": "0"
-              }
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "BSC_RPC_URL (set, value not shown) is not valid: expected an http:// or https:// URL"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
           }
         },
         "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
           "value": {
-            "bsc": {
-              "httpRpcUrl": "0"
-            }
+            "$absent": true
           }
         }
       },
@@ -26,19 +38,31 @@
     "abc": {
       "changes": {
         "config": {
-          "value": {
-            "CONFIG": {
-              "rpc": {
-                "bsc": "abc"
-              }
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "BSC_RPC_URL (set, value not shown) is not valid: expected an http:// or https:// URL"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
           }
         },
         "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
           "value": {
-            "bsc": {
-              "httpRpcUrl": "abc"
-            }
+            "$absent": true
           }
         }
       },

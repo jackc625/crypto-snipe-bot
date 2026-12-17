@@ -670,11 +670,19 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
 
     it('AC-28 and the non-finite form: an exit and a NaN are recorded as data', async () => {
         const b = baseline as Baseline;
-        // A value that makes parsing exit is the result, not a failure.
+        // A value that makes parsing exit is the result, not a failure. Phase 27 plan 27-17 (AC-29,
+        // OD-63): the config module's boot validation runs the whole schema, so a malformed value of any
+        // setting exits there, with one fatal line listing the refusals in the builders' words, and the
+        // registry, which imports it, carries the same exit.
+        /** The refusals the config module's fatal 'Invalid environment variables' line lists. */
+        const invalidListed = (o: CaseOutcome): string[] =>
+            o.config.logs
+                .filter((l) => l.level === 'fatal' && l.msg === 'Invalid environment variables')
+                .flatMap((l) => (l.fields as { invalid: string[] }).invalid);
         const chains = doc((await evaluateCase(b.list, { name: 'ENABLED_CHAINS', value: 'abc' }, b.found)).outcome) as CaseOutcome;
-        expect(chains.registry.kind).toBe('exit');
-        expect((chains.registry as { code: unknown }).code).toBe(1);
-        expect(chains.registry.logs.map((l) => `${l.level} ${String(l.msg)}`)).toContain('fatal Unknown chain name in ENABLED_CHAINS');
+        expect(chains.config).toMatchObject({ kind: 'exit', code: 1 });
+        expect(invalidListed(chains)).toEqual(['ENABLED_CHAINS (set to abc) is not valid: expected comma-separated chain names from eth, bsc, base, arb']);
+        expect(chains.registry).toEqual({ kind: 'exit', code: 1, from: 'config', logs: [] });
         // A config exit ends the registry's load too (it imports the config module); the risk gate parses on.
         const key = doc((await evaluateCase(b.list, { name: 'PRIVATE_KEY', value: undefined }, b.found)).outcome) as CaseOutcome;
         expect(key.config).toMatchObject({ kind: 'exit', code: 1 });
@@ -682,11 +690,12 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         expect(key.registry).toEqual({ kind: 'exit', code: 1, from: 'config', logs: [] });
         expect(key.risk.kind).toBe('ok');
         // A malformed exit setting refuses the config module's load (plan 24-09 Task 4, AUD-EXIT-016,
-        // D-22; before it, abc parsed to NaN), and the registry, which imports it, carries the same
-        // error. A value that is NaN is still the distinct $nonFinite object (the serializer's form).
+        // D-22; before it, abc parsed to NaN; since plan 27-17 the boot validation's exit, same text),
+        // and the registry, which imports it, carries the same exit. A value that is NaN is still the
+        // distinct $nonFinite object (the serializer's form).
         const trailing = doc((await evaluateCase(b.list, { name: 'TRAILING_STOP_PCT', value: 'abc' }, b.found)).outcome) as CaseOutcome;
-        expect(trailing.config.kind).toBe('threw');
-        expect(JSON.stringify((trailing.config as { error: unknown }).error)).toContain('TRAILING_STOP_PCT (set to abc) is not valid');
+        expect(trailing.config).toMatchObject({ kind: 'exit', code: 1 });
+        expect(invalidListed(trailing).join('\n')).toContain('TRAILING_STOP_PCT (set to abc) is not valid');
         expect(doc({ v: Number.NaN })).toEqual({ v: { $nonFinite: 'NaN' } });
         // A malformed risk limit refuses the risk gate's load, naming the key and its range (plan
         // 24-09 Task 1, AUD-DB-001, D-19; before it, abc parsed to NaN and the rule never fired).

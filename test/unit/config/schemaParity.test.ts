@@ -262,7 +262,9 @@ describe('the rule key and the cross-key rules as schema-level checks, with toda
                 thrown = (err as Error).message;
             }
             expect(thrown).toBe(c.assertEnvNumbers);
-            expect(collectEnvProblems(c.env).errors).toEqual(c.collectEnvProblemsErrors);
+            // Plan 27-17 (AC-28, AC-29): the settings stage also names a missing required key, so the
+            // case's env (cross-key keys only) is read with the required keys present.
+            expect(collectEnvProblems({ ...REQUIRED_PRESENT, ...c.env }).errors).toEqual(c.collectEnvProblemsErrors);
             expect(schemaProblems(c.env)).toEqual(c.collectEnvProblemsErrors.map((e) => e.message));
         },
     );
@@ -276,6 +278,19 @@ describe('the rule key and the cross-key rules as schema-level checks, with toda
 const OD63_TEXT_CHANGES: Readonly<Record<string, { required: boolean; description: string }>> = {
     ALCHEMY_URL: { required: false, description: 'Alias of ETH_RPC_URL (legacy name): read only when ETH_RPC_URL is unset' },
     ETH_RPC_URL: { required: false, description: 'Ethereum HTTP RPC URL (required when eth is enabled; ALCHEMY_URL is its alias)' },
+};
+/** Plan 27-17: every key the boot's presence check requires (eth enabled by default), each with a valid value. */
+const REQUIRED_PRESENT: NodeJS.ProcessEnv = {
+    PRIVATE_KEY: `0x${'1'.repeat(64)}`,
+    ETH_RPC_URL: 'http://127.0.0.1:1',
+    TELEGRAM_BOT_TOKEN: 'fixture-token',
+    TELEGRAM_CHAT_ID: '1',
+    TELEGRAM_API_ID: '1',
+    TELEGRAM_API_HASH: 'fixture-hash',
+    TELEGRAM_SESSION: 'fixture-session',
+    DASHBOARD_API_KEY: 'fixture-dashboard-key-0123456789',
+    // The three Telegram listener keys above make TELEGRAM_ALLOW_MODE required (a case's own value wins).
+    TELEGRAM_ALLOW_MODE: 'either',
 };
 const afterOd63 = <T extends { name: string; required: boolean; description: string }>(e: T): T => ({ ...e, ...(OD63_TEXT_CHANGES[e.name] ?? {}) });
 

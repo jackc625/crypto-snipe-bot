@@ -64,16 +64,27 @@ export const MEV_NUMBERS = numberFields({
 });
 
 export const MEV_STRINGS = stringFields({
-    FLASHBOTS_AUTH_KEY: { required: false, type: 'text', description: 'Flashbots authentication signing key (required when eth chain enabled)' },
+    FLASHBOTS_AUTH_KEY: {
+        required: false,
+        format: 'privateKey',
+        type: 'text',
+        description: 'Flashbots authentication signing key (required when eth chain enabled)',
+    },
     BLOXROUTE_AUTH_HEADER: { required: false, type: 'text', description: 'bloXroute auth header for BSC MEV protection' },
     MEV_RESERVE_SELL_GAS: {
         required: false,
+        format: 'choice',
+        allowed: ['true', 'false'],
+        match: 'trimmedLowercase',
         type: 'flag',
         description:
             "When true, a buy's affordability bound reserves the eventual sell (maxGasLimit x (buffered base fee + the sell tip ceiling), + the L1 data fee on Base) so the exit can submit; sells reserve nothing (default: true)",
     },
     MEV_SELL_COINBASE_BRIBE_ENABLED: {
         required: false,
+        format: 'choice',
+        allowed: ['true', 'false'],
+        match: 'trimmedLowercase',
         type: 'flag',
         description:
             'RESERVED / NOT-YET-WIRED (IN-01, 21.2-13): a coinbase-bribe exit bundle is not implemented — this knob is read NOWHERE in src/ and has NO effect today. The public-mempool fallback is the guaranteed inclusion lever (Finding A). Left registered for a future plan; do not rely on it. (default: false)',
@@ -86,6 +97,9 @@ export const MEV_STRINGS = stringFields({
     },
     MEV_BUY_COINBASE_BRIBE_ENABLED: {
         required: false,
+        format: 'choice',
+        allowed: ['true', 'false'],
+        match: 'trimmedLowercase',
         type: 'flag',
         description:
             'RESERVED / NOT-YET-WIRED (D-QUALITY-FIRST §Q5): a coinbase-bribe buy bundle is not implemented — this knob is read NOWHERE in src/ and has NO effect today. Multi-builder fanout is the guaranteed-private inclusion lever. Left registered for a future plan; do not rely on it. (default: false)',

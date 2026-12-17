@@ -55,7 +55,7 @@ const REQUIRED_ENV: Record<string, string> = {
     ALCHEMY_URL: 'https://eth-rpc.example.com',
     TELEGRAM_BOT_TOKEN: 'test-bot-token',
     TELEGRAM_CHAT_ID: 'test-chat-id',
-    TELEGRAM_API_ID: 'test-api-id',
+    TELEGRAM_API_ID: '12345',
     TELEGRAM_API_HASH: 'test-api-hash',
     TELEGRAM_SESSION: 'test-session-string',
     DASHBOARD_API_KEY: 'test-dashboard-key',
@@ -326,12 +326,19 @@ describe('MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy
     // Plan 24-23 Task 4 (AUD-DB-033, WR-34): old -> new. "a malformed/negative value falls back to 25"
     // -> "a malformed/negative value is refused, naming the key" (the one strict parser; the boot and
     // the preflight's settings stage refuse it before any send).
+    // Phase 27 plan 27-17 (AC-29, OD-63): the boot's schema validation now refuses a malformed value
+    // when the config module loads, so the modules load first (valid env) and the reader is then
+    // called on the malformed value: its own refusal, unchanged.
     it('(c) a malformed/negative MEV_BUY_MAX_PRIORITY_FEE_GWEI is refused, naming the key (never a silent 25)', async () => {
+        await loadReconcileConfig('buy');
+        const { buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
+        const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain.ts');
+        const build = () => buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, 'buy', STRATEGY_CHAIN.eth);
         setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', '-7');
-        await expect(loadReconcileConfig('buy')).rejects.toThrow(/MEV_BUY_MAX_PRIORITY_FEE_GWEI \(set to -7\) is not valid/);
+        expect(build).toThrow(/MEV_BUY_MAX_PRIORITY_FEE_GWEI \(set to -7\) is not valid/);
 
         setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', 'not-a-number');
-        await expect(loadReconcileConfig('buy')).rejects.toThrow(/MEV_BUY_MAX_PRIORITY_FEE_GWEI \(set to not-a-number\) is not valid/);
+        expect(build).toThrow(/MEV_BUY_MAX_PRIORITY_FEE_GWEI \(set to not-a-number\) is not valid/);
     });
 
     it('the default leg (no leg arg) is the BUY leg — the 3 existing strategy callers read the 25-gwei buy ceiling', async () => {

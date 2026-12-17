@@ -3,10 +3,31 @@
     "0": {
       "changes": {
         "config": {
-          "value": {
-            "CONFIG": {
-              "partialSellTargets": "0"
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "Invalid PARTIAL_SELL_TARGETS entry: \"0\" (expected <multiple above 1>x:<whole percent from 1 to 99>, for example 2x:50)"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },
@@ -17,10 +38,31 @@
     "abc": {
       "changes": {
         "config": {
-          "value": {
-            "CONFIG": {
-              "partialSellTargets": "abc"
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "Invalid PARTIAL_SELL_TARGETS entry: \"abc\" (expected <multiple above 1>x:<whole percent from 1 to 99>, for example 2x:50)"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },

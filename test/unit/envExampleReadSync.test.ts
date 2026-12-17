@@ -88,7 +88,7 @@ const UNRESOLVED_READS: ReadonlyArray<{ fn: string; expr: string; reason: string
     {
         // Plan 27-17 (AC-28, OD-63): the alias reader is called with literals by resolveEthRpcUrl
         // (ETH_RPC_URL, ALCHEMY_URL; resolved there) and with a schema key and its alias by the boot's
-        // presence check (missingRequiredSettings), whose one aliased key is that same pair.
+        // presence check (missingRequiredKeys), whose one aliased key is that same pair.
         fn: 'readEnvTextWithAlias',
         expr: 'key',
         reason: 'a schema text key with an alias: ETH_RPC_URL, read with literals by resolveEthRpcUrl and resolved there',
@@ -110,7 +110,7 @@ const UNRESOLVED_READS: ReadonlyArray<{ fn: string; expr: string; reason: string
  * zod config schema defines, so their keys come from the schema. The keys are the keys of the spec
  * literals the schema parts (src/config/schema/*.ts) pass to the field builders, read from the source
  * text like every other key; a per-chain suffix is expanded over the chain prefixes. The boot's presence
- * check (missingRequiredSettings since plan 27-17) reads only the text settings marked `required: true`
+ * check (missingRequiredKeys since plan 27-17) reads only the text settings marked `required: true`
  * or carrying a `requiredWhen` rule (requiredOnly).
  */
 const SCHEMA_READS: ReadonlyArray<{ fn: string; expr: string; builders: string[]; requiredOnly?: true }> = Object.freeze([
@@ -120,7 +120,9 @@ const SCHEMA_READS: ReadonlyArray<{ fn: string; expr: string; builders: string[]
     { fn: 'envRuleProblems', expr: 'rule.key', builders: ['ruleFields'] },
     { fn: 'collectEnvProblems', expr: 'key', builders: ['numberFields', 'chainNumberFields'] },
     { fn: 'collectEnvProblems', expr: 'rule.key', builders: ['ruleFields'] },
-    { fn: 'missingRequiredSettings', expr: 'key', builders: ['stringFields'], requiredOnly: true },
+    { fn: 'missingRequiredKeys', expr: 'key', builders: ['stringFields'], requiredOnly: true },
+    // Plan 27-17 (AC-29): the preflight's settings stage judges every set text setting against its format.
+    { fn: 'collectEnvProblems', expr: 'e.key', builders: ['stringFields'] },
 ]);
 
 // ---------------------------------------------------------------------------
@@ -1002,7 +1004,7 @@ describe('fixture: the read scan on inline source (it is able to fail)', () => {
 
     // Plan 27-15 (AC-27): a reader whose key is any setting the schema defines reads the keys the schema
     // parts pass to the field builders (a per-chain suffix over every prefix); with no schema part the
-    // read stays unresolved. Plan 27-17: the presence check is missingRequiredSettings, and a key with a
+    // read stays unresolved. Plan 27-17: the presence check is missingRequiredKeys, and a key with a
     // requiredWhen rule counts as required.
     it('fixture: a schema reader resolves to the keys of the schema parts (the presence check to the required ones only); without them it stays unresolved', () => {
         const reader = [
@@ -1010,7 +1012,7 @@ describe('fixture: the read scan on inline source (it is able to fail)', () => {
             'export function readChainEnvSetting(key: string, env: NodeJS.ProcessEnv = process.env): string | undefined { return env[key]; }',
             'readEnvNumber(someRuntimeName());',
             'readChainEnvSetting(otherRuntimeName());',
-            'export function missingRequiredSettings(env: NodeJS.ProcessEnv = process.env): string[] { const out: string[] = []; for (const { key } of requiredList()) if (!env[key]) out.push(key); return out; }',
+            'export function missingRequiredKeys(env: NodeJS.ProcessEnv = process.env): string[] { const out: string[] = []; for (const { key } of requiredList()) if (!env[key]) out.push(key); return out; }',
         ].join('\n');
         const parts = [
             'const N = numberFields({ FIXTURE_NUM: { default: 1 } });',
@@ -1033,7 +1035,7 @@ describe('fixture: the read scan on inline source (it is able to fail)', () => {
         expect(resolveSchemaReads(withoutSchema, scanEnvReads(withoutSchema)).unresolved.map((u) => `${u.fn} ${u.expr}`)).toEqual([
             'readEnvNumber key',
             'readChainEnvSetting key',
-            'missingRequiredSettings key',
+            'missingRequiredKeys key',
         ]);
     });
 

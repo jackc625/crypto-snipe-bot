@@ -46,9 +46,25 @@ export interface EnvRuleKey {
 }
 
 /**
+ * Plan 27-17 (AC-29, OD-63, AUD-DB-016): what a text setting's value must look like, judged as its
+ * reader uses it (src/config/schema/fields.ts textProblem):
+ *   httpUrl            an http: or https: URL (an HTTP RPC endpoint, the dashboard URL);
+ *   wsUrl              a ws:, wss:, http: or https: URL (a WebSocket endpoint; the ws library turns http(s) into ws(s));
+ *   privateKey         32 bytes of hex, 0x optional (ethers' Wallet adds the 0x);
+ *   address            0x and 40 hex digits;
+ *   addressList        comma-separated addresses, each 0x and 40 hex digits;
+ *   chainList          comma-separated chain names, each eth, bsc, base or arb (the registry's parse);
+ *   positiveInteger    a whole number above 0;
+ *   partialSellTargets the partial-sell tiers parsePartialSellTargets accepts;
+ *   choice             one of `allowed`, compared exactly, lowercased, or trimmed and lowercased, as the reader compares.
+ * A text setting with no format is free text: any non-blank value is used as it is.
+ */
+export type EnvTextFormat = 'httpUrl' | 'wsUrl' | 'privateKey' | 'address' | 'addressList' | 'chainList' | 'positiveInteger' | 'partialSellTargets' | 'choice';
+
+/**
  * Plan 27-15 (D-05): a setting read as text (a secret, a URL, a list, a flag or a choice), as the
  * required-key list carried it: whether the boot refuses to start without it, and its description.
- * The type says what the text holds; the schema accepts any text for it today (27-17 adds the checks).
+ * The type says what the text holds; plan 27-17 adds the format the value must have (AC-29).
  */
 export interface EnvStringSpec {
     /** The boot's presence check refuses a missing or empty value (validateEnvVars). */
@@ -61,6 +77,12 @@ export interface EnvStringSpec {
     /** Plan 27-17 (AC-28, OD-63): the older key read as this one when this one is unset or blank (ETH_RPC_URL: ALCHEMY_URL). */
     alias?: string;
     type: 'text' | 'url' | 'list' | 'flag' | 'choice';
+    /** Plan 27-17 (AC-29): the format a set value must have; none means free text. */
+    format?: EnvTextFormat;
+    /** For a choice: the allowed values. */
+    allowed?: string[];
+    /** For a choice: how the value is compared, as its reader compares it. */
+    match?: 'exact' | 'lowercase' | 'trimmedLowercase';
     description: string;
 }
 
@@ -87,6 +109,48 @@ export type ChainPrefix = (typeof CHAIN_PREFIXES)[number];
  */
 export function isSecretSettingName(name: string): boolean {
     return /(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE|SESSION|HASH|AUTH|MNEMONIC)(?:_|$)/.test(name) || /_URL$/.test(name);
+}
+
+// ---------------------------------------------------------------------------
+// Partial-sell targets (moved here from src/exit/config.ts in plan 27-17, so the schema checks the
+// value with the same parser the exit engine uses; src/exit/config.ts re-exports both)
+// ---------------------------------------------------------------------------
+
+export interface PartialTier {
+    multiple: number; // e.g., 2.0 for "2x"
+    percent: number; // e.g., 50 for "50%"
+}
+
+/**
+ * Parse PARTIAL_SELL_TARGETS env var string like "2x:50,5x:25" into PartialTier[].
+ * Returns empty array if empty/undefined. Throws on invalid format or total >= 100%.
+ * Per D-06: Parsed at startup.
+ */
+export function parsePartialSellTargets(envVal: string | undefined): PartialTier[] {
+    if (!envVal || envVal.trim() === '') return [];
+
+    // Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): each entry must be exactly
+    // <multiple>x:<percent> (the whole entry, so `2abc:50` or `2x:50pct` is refused instead of read as
+    // 2 and 50), the multiple above 1 (a tier at 1x or below sells at the first tick) and the percent
+    // a whole number from 1 to 99.
+    const tiers = envVal.split(',').map((entry) => {
+        const m = /^(\d+(?:\.\d+)?)x?:(\d+)$/.exec(entry.trim());
+        const multiple = m ? Number(m[1]) : NaN;
+        const percent = m ? Number(m[2]) : NaN;
+        if (!m || !Number.isFinite(multiple) || multiple <= 1 || !Number.isInteger(percent) || percent < 1 || percent > 99) {
+            throw new Error(`Invalid PARTIAL_SELL_TARGETS entry: "${entry}" (expected <multiple above 1>x:<whole percent from 1 to 99>, for example 2x:50)`);
+        }
+        return { multiple, percent };
+    });
+
+    // Validate: total percentage < 100 (Pitfall 7 from research)
+    const totalPct = tiers.reduce((sum, t) => sum + t.percent, 0);
+    if (totalPct >= 100) {
+        throw new Error(`PARTIAL_SELL_TARGETS total percentage (${totalPct}%) must be < 100%`);
+    }
+
+    // Sort by multiple ascending for deterministic evaluation (D-08: gap sell)
+    return tiers.sort((a, b) => a.multiple - b.multiple);
 }
 
 // ---------------------------------------------------------------------------

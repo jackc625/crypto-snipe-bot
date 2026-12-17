@@ -16,89 +16,113 @@ import { stringFields } from './fields.ts';
 export const ANTI_RUG_STRINGS = stringFields({
     ETH_ANTIRUG_LIVE_EXECUTE: {
         required: false,
+        format: 'choice',
+        allowed: ['true', 'false'],
+        match: 'exact',
         type: 'flag',
         description:
             'Anti-rug live-execute flag for ETH (default: false → dry-run; flip to true ONLY after 7-day dry-run with 0 confirmed false positives per D-LIVE-GATE)',
     },
     ETH_ANTIRUG_ALLOWLIST_EXTRA: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description:
             'DEPRECATED unified V2+V3 locker overlay for ETH (default: empty; prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2-only lockers in the V3 allowlist or vice versa; deprecation warn fires at startup when set)',
     },
     ETH_ANTIRUG_ALLOWLIST_EXTRA_V2: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description: 'V2-only locker checksummed addresses for ETH (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)',
     },
     ETH_ANTIRUG_ALLOWLIST_EXTRA_V3: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description: 'V3-only locker checksummed addresses for ETH (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)',
     },
     BSC_ANTIRUG_LIVE_EXECUTE: {
         required: false,
+        format: 'choice',
+        allowed: ['true', 'false'],
+        match: 'exact',
         type: 'flag',
         description:
             'Anti-rug live-execute flag for BSC (default: false → dry-run; flip to true ONLY after 7-day dry-run with 0 confirmed false positives per D-LIVE-GATE)',
     },
     BSC_ANTIRUG_ALLOWLIST_EXTRA: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description:
             'DEPRECATED unified V2+V3 locker overlay for BSC (default: empty; prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2-only lockers in the V3 allowlist or vice versa; deprecation warn fires at startup when set)',
     },
     BSC_ANTIRUG_ALLOWLIST_EXTRA_V2: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description: 'V2-only locker checksummed addresses for BSC (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)',
     },
     BSC_ANTIRUG_ALLOWLIST_EXTRA_V3: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description: 'V3-only locker checksummed addresses for BSC (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)',
     },
     BASE_ANTIRUG_LIVE_EXECUTE: {
         required: false,
+        format: 'choice',
+        allowed: ['true', 'false'],
+        match: 'exact',
         type: 'flag',
         description:
             'Anti-rug live-execute flag for Base (default: false → dry-run; flip to true ONLY after 7-day dry-run with 0 confirmed false positives per D-LIVE-GATE)',
     },
     BASE_ANTIRUG_ALLOWLIST_EXTRA: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description:
             'DEPRECATED unified V2+V3 locker overlay for Base (default: empty; prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2-only lockers in the V3 allowlist or vice versa; deprecation warn fires at startup when set)',
     },
     BASE_ANTIRUG_ALLOWLIST_EXTRA_V2: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description: 'V2-only locker checksummed addresses for Base (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)',
     },
     BASE_ANTIRUG_ALLOWLIST_EXTRA_V3: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description: 'V3-only locker checksummed addresses for Base (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)',
     },
     ARB_ANTIRUG_LIVE_EXECUTE: {
         required: false,
+        format: 'choice',
+        allowed: ['true', 'false'],
+        match: 'exact',
         type: 'flag',
         description:
             'Anti-rug live-execute flag for Arbitrum (default: false → dry-run; flip to true ONLY after 7-day dry-run with 0 confirmed false positives per D-LIVE-GATE)',
     },
     ARB_ANTIRUG_ALLOWLIST_EXTRA: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description:
             'DEPRECATED unified V2+V3 locker overlay for Arbitrum (default: empty; prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2-only lockers in the V3 allowlist or vice versa; deprecation warn fires at startup when set)',
     },
     ARB_ANTIRUG_ALLOWLIST_EXTRA_V2: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description: 'V2-only locker checksummed addresses for Arbitrum (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)',
     },
     ARB_ANTIRUG_ALLOWLIST_EXTRA_V3: {
         required: false,
+        format: 'addressList',
         type: 'list',
         description: 'V3-only locker checksummed addresses for Arbitrum (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)',
     },

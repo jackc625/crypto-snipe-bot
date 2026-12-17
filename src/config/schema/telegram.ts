@@ -41,7 +41,7 @@ export const TELEGRAM_RULES = ruleFields({
 export const TELEGRAM_STRINGS = stringFields({
     TELEGRAM_BOT_TOKEN: { required: true, type: 'text', description: 'Telegram bot token for alerts' },
     TELEGRAM_CHAT_ID: { required: true, type: 'text', description: 'Telegram chat ID for alerts' },
-    TELEGRAM_API_ID: { required: true, type: 'text', description: 'Telegram API ID for listener' },
+    TELEGRAM_API_ID: { required: true, format: 'positiveInteger', type: 'text', description: 'Telegram API ID for listener' },
     TELEGRAM_API_HASH: { required: true, type: 'text', description: 'Telegram API hash for listener' },
     TELEGRAM_SESSION: { required: true, type: 'text', description: 'Telegram session string' },
     TELEGRAM_ALLOWED_SENDERS: { required: false, type: 'list', description: 'Comma-separated allowed Telegram sender IDs' },

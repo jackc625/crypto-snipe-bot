@@ -29,17 +29,18 @@
 // (test/unit/rails/envExampleSync.test.ts keeps the two key sets equal).
 
 import { type EnvNumberSpec, CHAIN_PREFIXES, isSecretSettingName } from './schema/base.ts';
-import { ENV_NUMBER_SPECS } from './envSpecs.ts';
+import { ENV_NUMBER_SPECS, missingRequiredKeys } from './envSpecs.ts';
 import { ENV_RULE_KEYS, envRuleProblems } from './envRules.ts';
 import { CHAIN_ENV_NUMBER_SPECS } from './chainEnvSpecs.ts';
 import { EnvNumberError, readEnvNumber, readOptionalEnvNumber, readChainEnvSetting } from './envParse.ts';
 import { isUnset } from './envRead.ts';
 import { CROSS_KEY_RULES, type GlobalCrossKeyRule, EnvCrossKeyError, GLOBAL_CROSS_KEY_RULES, globalCrossKeyProblems } from './crossKeyRules.ts';
 import { backfillCeilingProblem, trailingRangeProblem } from './schema/rules.ts';
-import { ethRpcAliasConflictMessage } from './errors.ts';
-export { CHAIN_PREFIXES, enabledChainNames, isSecretSettingName } from './schema/base.ts';
-export type { EnvNumberSpec, ChainEnvNumberSpec, ChainPrefix } from './schema/base.ts';
-export { ENV_NUMBER_SPECS, REQUIRED_SETTINGS, missingRequiredSettings } from './envSpecs.ts';
+import { envRequiredMessage, ethRpcAliasConflictMessage } from './errors.ts';
+import { SCHEMA_ENTRIES, settingField } from './schema.ts';
+export { CHAIN_PREFIXES, enabledChainNames, isSecretSettingName, parsePartialSellTargets } from './schema/base.ts';
+export type { EnvNumberSpec, ChainEnvNumberSpec, ChainPrefix, PartialTier } from './schema/base.ts';
+export { ENV_NUMBER_SPECS, REQUIRED_SETTINGS, invalidSettings, missingRequiredSettings } from './envSpecs.ts';
 export { trailingRangeProblem } from './schema/rules.ts';
 export { ENV_RULE_KEYS, EnvRuleError, envRuleProblems, assertEnvRules, readTelegramAllowMode } from './envRules.ts';
 export { telegramListenerConfigured } from './schema/telegram.ts';
@@ -127,6 +128,8 @@ function shownValue(key: string, raw: string | undefined): string {
  *   - every ENV_NUMBER_SPECS key and every CHAIN_ENV_NUMBER_SPECS suffix of every prefix, through
  *     the same parser the bot uses (empty means the default; a malformed or out-of-range value is an
  *     error carrying the parser's message, which names the key, the range and the default);
+ *   - the boot's presence check: every required key that is missing (plan 27-17);
+ *   - every set text setting against its schema format (plan 27-17, AC-29);
  *   - every ENV_RULE_KEYS entry (a required key that is missing, for example TELEGRAM_ALLOW_MODE when
  *     the Telegram listener is configured, names the key and its allowed values);
  *   - every CROSS_KEY_RULES entry on each prefix, on the effective values, skipped for a prefix
@@ -146,6 +149,11 @@ export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvPro
     const warnings: Array<{ key: string; message: string }> = [];
     const effective: EnvEffectiveValue[] = [];
     const secretOr = (key: string, text: string): string => (isSecretSettingName(key) ? 'set' : text);
+
+    // Plan 27-17 (AC-28, AC-29; OD-63): the boot's presence check (an always-required key unset or '',
+    // ETH_RPC_URL with neither it nor its alias set while eth is enabled), named here before any
+    // runtime module loads.
+    for (const m of missingRequiredKeys(env)) errors.push({ key: m.key, value: '', message: envRequiredMessage(m.key, m.description) });
 
     for (const [key, spec] of Object.entries(ENV_NUMBER_SPECS)) {
         const raw = env[key];
@@ -182,6 +190,15 @@ export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvPro
     }
 
     for (const p of envRuleProblems(env)) errors.push({ key: p.key, value: shownValue(p.key, env[p.key]), message: p.message });
+    // Plan 27-17 (AC-29, NAC-8; OD-63, AUD-DB-016): every set text setting against its schema field
+    // (its format); the field's refusal names the key and never a secret-named key's value.
+    for (const e of SCHEMA_ENTRIES) {
+        if (e.meta.kind !== 'string') continue;
+        const raw = env[e.key];
+        if (isUnset(raw)) continue;
+        const r = settingField(e.key)!.safeParse(raw);
+        if (!r.success) errors.push({ key: e.key, value: shownValue(e.key, raw), message: r.error.issues[0].message });
+    }
     for (const rule of ENV_RULE_KEYS) {
         const raw = env[rule.key];
         const set = !isUnset(raw);

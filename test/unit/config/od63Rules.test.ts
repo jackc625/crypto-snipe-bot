@@ -187,8 +187,8 @@ const FREE_TEXT: Readonly<Record<string, string>> = {
 const KEYS = SCHEMA_ENTRIES.map((e) => e.key);
 const isSecret = (key: string): boolean => config.isSecretSettingName(key);
 
-/** A refusal that names `key` as the key it is about (the builders start every message with the key). */
-const namesKey = (key: string) => (message: string) => message.startsWith(`${key} `);
+/** A refusal that names `key` (as a whole name: ETH_RPC_URL does not name RPC_URL). Most builders start with the key; the partial-sell parser keeps its own words (D-06). */
+const namesKey = (key: string) => (message: string) => new RegExp(`(^|[^A-Z0-9_])${key}([^A-Z0-9_]|$)`).test(message);
 
 /** The value a blank numeric key reads as: its default (a per-chain key: its chain's default). */
 function defaultOf(key: string): number | null | undefined {

@@ -1,13 +1,71 @@
 {
   "cases": {
     "0": {
-      "changes": {},
+      "changes": {
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "ALCHEMY_URL (set, value not shown) is not valid: expected an http:// or https:// URL"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
+          }
+        }
+      },
       "env": {
         "ALCHEMY_URL": "0"
       }
     },
     "abc": {
-      "changes": {},
+      "changes": {
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "ALCHEMY_URL (set, value not shown) is not valid: expected an http:// or https:// URL"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
+          }
+        }
+      },
       "env": {
         "ALCHEMY_URL": "abc"
       }

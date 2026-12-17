@@ -34,7 +34,8 @@ const REQUIRED_ENV = {
     ALCHEMY_URL: 'https://eth-rpc.example.com',
     TELEGRAM_BOT_TOKEN: 'test-bot-token',
     TELEGRAM_CHAT_ID: 'test-chat-id',
-    TELEGRAM_API_ID: 'test-api-id',
+    // Plan 27-17 (AC-29, OD-63): a Telegram API ID is a whole number (the listener parseInts it).
+    TELEGRAM_API_ID: '12345',
     TELEGRAM_API_HASH: 'test-api-hash',
     TELEGRAM_SESSION: 'test-session-string',
     DASHBOARD_API_KEY: 'test-dashboard-key',
@@ -98,20 +99,33 @@ describe('STOP_LOSS_PCT env var', () => {
     // Phase 24 plan 24-09 Task 4 (AUD-EXIT-016, OD-46, D-22): the old case "defaults to 25 when
     // STOP_LOSS_PCT is non-numeric" pinned the fail-open fallback; its counterpart: the load refuses,
     // naming the key and its range (and 0, which sells at entry, is refused too).
+    // Phase 27 plan 27-17 (AC-29, OD-63): the boot's schema validation refuses first, with the same
+    // text in one fatal line ('Invalid environment variables'), then exit 1.
     it('refuses to load when STOP_LOSS_PCT is non-numeric or 0, naming the key', async () => {
         setEnv('STOP_LOSS_PCT', 'abc');
-        await expect(import('../../src/config/legacy.ts')).rejects.toThrow(
-            'STOP_LOSS_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent)',
+        await expect(import('../../src/config/legacy.ts')).rejects.toThrow('process.exit called');
+        expect(mockFatal).toHaveBeenCalledWith(
+            { invalid: ['STOP_LOSS_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 25'] },
+            'Invalid environment variables',
         );
         vi.resetModules();
+        mockFatal.mockClear();
         setEnv('STOP_LOSS_PCT', '0');
-        await expect(import('../../src/config/legacy.ts')).rejects.toThrow('STOP_LOSS_PCT (set to 0) is not valid');
+        await expect(import('../../src/config/legacy.ts')).rejects.toThrow('process.exit called');
+        expect(mockFatal).toHaveBeenCalledWith(
+            { invalid: [expect.stringContaining('STOP_LOSS_PCT (set to 0) is not valid')] },
+            'Invalid environment variables',
+        );
     });
 
     it('refuses TRAILING_MIN_PCT above TRAILING_MAX_PCT, naming both keys', async () => {
         setEnv('TRAILING_MIN_PCT', '30');
         setEnv('TRAILING_MAX_PCT', '20');
-        await expect(import('../../src/config/legacy.ts')).rejects.toThrow('TRAILING_MIN_PCT (30) must not exceed TRAILING_MAX_PCT (20)');
+        await expect(import('../../src/config/legacy.ts')).rejects.toThrow('process.exit called');
+        expect(mockFatal).toHaveBeenCalledWith(
+            { invalid: [expect.stringContaining('TRAILING_MIN_PCT (30) must not exceed TRAILING_MAX_PCT (20)')] },
+            'Invalid environment variables',
+        );
     });
 
     it('an empty STOP_LOSS_PCT means the default 25 (D-19)', async () => {

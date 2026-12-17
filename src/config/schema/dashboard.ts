@@ -30,12 +30,16 @@ export const DASHBOARD_STRINGS = stringFields({
     },
     DASHBOARD_TRUST_PROXY_PROTO: {
         required: false,
+        format: 'choice',
+        allowed: ['0', '1'],
+        match: 'exact',
         type: 'flag',
         description:
             'Set to 1 ONLY behind a TLS-terminating reverse proxy: trusts X-Forwarded-Proto so the CORS same-origin check sees the browser-facing https scheme instead of the plain-http proxy->bot hop. Default off = scheme read from the real socket. Does NOT enable Express `trust proxy` or trust any other forwarded header',
     },
     DASHBOARD_URL: {
         required: false,
+        format: 'httpUrl',
         type: 'url',
         description: 'Dashboard URL for operator CLI scripts (default: derived from DASHBOARD_HOST:DASHBOARD_PORT, e.g. http://127.0.0.1:8080)',
     },

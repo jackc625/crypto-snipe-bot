@@ -2,11 +2,32 @@
   "cases": {
     "0": {
       "changes": {
-        "registry": {
-          "value": {
-            "bsc": {
-              "wsRpcUrl": "0"
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "BSC_WS_URL (set, value not shown) is not valid: expected a ws://, wss://, http:// or https:// URL"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },
@@ -16,11 +37,32 @@
     },
     "abc": {
       "changes": {
-        "registry": {
-          "value": {
-            "bsc": {
-              "wsRpcUrl": "abc"
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "BSC_WS_URL (set, value not shown) is not valid: expected a ws://, wss://, http:// or https:// URL"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },

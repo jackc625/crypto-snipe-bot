@@ -107,7 +107,9 @@ beforeEach(() => {
     // Baseline env required for buildChainRegistry to succeed for eth.
     process.env.ENABLED_CHAINS = 'eth';
     process.env.ETH_RPC_URL = 'https://eth-rpc.example.com';
-    process.env.FLASHBOTS_AUTH_KEY = 'test-flashbots-key';
+    // Plan 27-17 (AC-29, OD-63): the Flashbots auth key is a signing key (64 hex digits); the boot's
+    // schema validation refuses any other text.
+    process.env.FLASHBOTS_AUTH_KEY = `0x${'f'.repeat(64)}`;
     process.env.PRIVATE_KEY = '0x' + '1'.repeat(64);
 
     // Clear all anti-rug overlay keys so each test starts from defaults.

@@ -9,15 +9,12 @@
             {
               "bindings": {},
               "fields": {
-                "network": "0",
-                "validNetworks": [
-                  "sepolia",
-                  "mainnet",
-                  "bsc"
+                "invalid": [
+                  "NETWORK (set to 0) is not valid: set it to sepolia, mainnet or bsc (see .env.example)"
                 ]
               },
               "level": "fatal",
-              "msg": "Unsupported network"
+              "msg": "Invalid environment variables"
             }
           ],
           "value": {
@@ -47,15 +44,12 @@
             {
               "bindings": {},
               "fields": {
-                "network": "abc",
-                "validNetworks": [
-                  "sepolia",
-                  "mainnet",
-                  "bsc"
+                "invalid": [
+                  "NETWORK (set to abc) is not valid: set it to sepolia, mainnet or bsc (see .env.example)"
                 ]
               },
               "level": "fatal",
-              "msg": "Unsupported network"
+              "msg": "Invalid environment variables"
             }
           ],
           "value": {

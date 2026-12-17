@@ -142,5 +142,10 @@ export const EXIT_NUMBERS = numberFields({
 });
 
 export const EXIT_STRINGS = stringFields({
-    PARTIAL_SELL_TARGETS: { required: false, type: 'list', description: 'Partial sell tiers, e.g. "2x:50,5x:25" (default: empty = no partial sells)' },
+    PARTIAL_SELL_TARGETS: {
+        required: false,
+        format: 'partialSellTargets',
+        type: 'list',
+        description: 'Partial sell tiers, e.g. "2x:50,5x:25" (default: empty = no partial sells)',
+    },
 });

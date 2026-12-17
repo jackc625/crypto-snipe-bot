@@ -16,15 +16,29 @@
     },
     "abc": {
       "changes": {
-        "registry": {
-          "error": {
-            "$error": {
-              "code": "ENV_NUMBER_INVALID",
-              "message": "ETH_GAS_BUFFER (set to abc) is not valid: expected number from 0 to 1000, at most 18 decimals (native units); leave it empty to use the default 0.005",
-              "name": "EnvNumberError"
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "ETH_GAS_BUFFER (set to abc) is not valid: expected number from 0 to 1000, at most 18 decimals (native units); leave it empty to use the default 0.005"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
-          },
-          "kind": "threw",
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
           "logs": [],
           "value": {
             "$absent": true

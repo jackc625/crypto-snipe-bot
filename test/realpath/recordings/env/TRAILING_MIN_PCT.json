@@ -3,28 +3,28 @@
     "0": {
       "changes": {
         "config": {
-          "error": {
-            "$error": {
-              "code": "ENV_NUMBER_INVALID",
-              "message": "TRAILING_MIN_PCT (set to 0) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 5",
-              "name": "EnvNumberError"
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "TRAILING_MIN_PCT (set to 0) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 5"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
-          },
-          "kind": "threw",
+          ],
           "value": {
             "$absent": true
           }
         },
         "registry": {
-          "error": {
-            "$error": {
-              "code": "ENV_NUMBER_INVALID",
-              "message": "TRAILING_MIN_PCT (set to 0) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 5",
-              "name": "EnvNumberError"
-            }
-          },
+          "code": 1,
           "from": "config",
-          "kind": "threw",
+          "kind": "exit",
           "logs": [],
           "value": {
             "$absent": true
@@ -38,28 +38,28 @@
     "abc": {
       "changes": {
         "config": {
-          "error": {
-            "$error": {
-              "code": "ENV_NUMBER_INVALID",
-              "message": "TRAILING_MIN_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 5",
-              "name": "EnvNumberError"
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "TRAILING_MIN_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 5"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
-          },
-          "kind": "threw",
+          ],
           "value": {
             "$absent": true
           }
         },
         "registry": {
-          "error": {
-            "$error": {
-              "code": "ENV_NUMBER_INVALID",
-              "message": "TRAILING_MIN_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 5",
-              "name": "EnvNumberError"
-            }
-          },
+          "code": 1,
           "from": "config",
-          "kind": "threw",
+          "kind": "exit",
           "logs": [],
           "value": {
             "$absent": true

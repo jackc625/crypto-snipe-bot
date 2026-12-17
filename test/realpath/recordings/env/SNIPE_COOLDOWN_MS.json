@@ -24,6 +24,34 @@
     },
     "abc": {
       "changes": {
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "SNIPE_COOLDOWN_MS (set to abc) is not valid: expected integer from 0 to 86400000 (ms); leave it empty to use the default 30000"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
+          }
+        },
         "risk": {
           "error": {
             "$error": {
