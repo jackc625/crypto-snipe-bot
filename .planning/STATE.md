@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-15-PLAN.md
-last_updated: "2026-12-17T07:05:01.564Z"
+stopped_at: Completed 27-16-PLAN.md
+last_updated: "2026-12-17T07:48:15.101Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: dd2941aa5c142e514d665a757e8894ad7c97b462
+state_head: 377a350110fe99e9c5bf88de6d5042fc49db39a3
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 150
+  completed_plans: 151
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 16 of 35
+Plan: 17 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -282,11 +282,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P13 | 38 min | 3 tasks | 57 files |
 | Phase 27 P14 | 49 min | 3 tasks | 19 files |
 | Phase 27 P15 | 35min | 3 tasks | 35 files |
+| Phase 27 P16 | 39 min | 3 tasks | 46 files |
 
 ## Session
 
-**Last session:** 2026-12-17T07:05:00.408Z
-**Stopped at:** Completed 27-15-PLAN.md
+**Last session:** 2026-12-17T07:48:13.915Z
+**Stopped at:** Completed 27-16-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -431,6 +432,10 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-15: the zod config schema (src/config/schema.ts, 13 parts under src/config/schema/) defines every setting once; ENV_NUMBER_SPECS, CHAIN_ENV_NUMBER_SPECS, ENV_RULE_KEYS and REQUIRED_SETTINGS are derived from SCHEMA_ENTRIES, and multi-key rules live once in schema/rules.ts (predicate + builder text)
 - [Phase 27]: 27-15: zod field issues stay continuable (no abort): an aborted field issue makes zod skip every schema-level check; schema checks skip only when one of their own keys has an issue (refine when)
 - [Phase 27]: 27-15: importing src/config/schema.ts from outside the envNumber group moves the schema modules out of the D-37 parser group that envNumberScan, envSentinel and the env matrix rely on; requiredEnv.ts reads REQUIRED_SETTINGS via the envNumber surface for that reason (27-16 must plan for it)
+- [Phase 27]: 27-16: config text readers (readEnvText, readTextAssumedSet, isVitest, settingsEnv) live in src/config/envRead.ts, a piece of the env-number split re-exported by envNumber.ts, so env-matrix attribution and the parser group hold
+- [Phase 27]: 27-16: process.env.X! becomes readTextAssumedSet(key), same missing-value behavior; whole-map readers get settingsEnv(), the live process.env per call
+- [Phase 27]: 27-16: src/app/main.ts takes its env map from loadedEnv() in src/config/loadEnv.ts (NAC-6: nothing but floor, loader and lock before the lock); 27-19 replaces it with the config init
+- [Phase 27]: 27-16: F-27-16-01 fixed: DASHBOARD_HOST, NODE_ENV and the four *_HONEYPOT_CHECKER_ADDRESS added to the schema; AC-27 check names five non-setting tool keys
 
 ### Blockers
 None
