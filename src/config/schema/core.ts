@@ -22,4 +22,26 @@ export const CORE_STRINGS = stringFields({
     LOG_LEVEL: { required: false, type: 'choice', description: 'Logging level: debug, info, warn, error (default: info)' },
     DB_PATH: { required: false, type: 'text', description: 'SQLite database file path (default: ./data/bot.db)' },
     NETWORK: { required: false, type: 'choice', description: 'Target network: sepolia (default), mainnet (legacy)' },
+    // Phase 27 plan 27-16 (F-27-16-01, AC-27): the chain registry reads these overrides; .env.example
+    // documents them, and 27-15 left them out of the schema. Descriptions as .env.example gives them.
+    ETH_HONEYPOT_CHECKER_ADDRESS: {
+        required: false,
+        type: 'text',
+        description: 'override of the committed ETH HoneypotChecker address (default: unset = the committed address)',
+    },
+    BSC_HONEYPOT_CHECKER_ADDRESS: {
+        required: false,
+        type: 'text',
+        description: 'BSC HoneypotChecker address (default: unset = none committed, so an enabled bsc refuses to start)',
+    },
+    BASE_HONEYPOT_CHECKER_ADDRESS: {
+        required: false,
+        type: 'text',
+        description: 'Base HoneypotChecker address (default: unset = none committed, so an enabled base refuses to start)',
+    },
+    ARB_HONEYPOT_CHECKER_ADDRESS: {
+        required: false,
+        type: 'text',
+        description: 'Arbitrum HoneypotChecker address (default: unset = none committed, so an enabled arb refuses to start)',
+    },
 });

@@ -39,4 +39,12 @@ export const DASHBOARD_STRINGS = stringFields({
         type: 'url',
         description: 'Dashboard URL for operator CLI scripts (default: derived from DASHBOARD_HOST:DASHBOARD_PORT, e.g. http://127.0.0.1:8080)',
     },
+    // Phase 27 plan 27-16 (F-27-16-01, AC-27): the dashboard server and the pause/resume scripts read
+    // these; .env.example documents them, and 27-15 left them out of the schema.
+    DASHBOARD_HOST: { required: false, type: 'text', description: 'address the dashboard API server binds to (default: 127.0.0.1)' },
+    NODE_ENV: {
+        required: false,
+        type: 'choice',
+        description: 'production gives the dashboard login cookie the Secure flag (default: unset = not production)',
+    },
 });

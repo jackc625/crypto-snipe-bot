@@ -52,6 +52,27 @@ interface TodayFixture {
     }>;
 }
 
+const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
+
+/** Phase 27 plan 27-16 (F-27-16-01, AC-27): text settings the bot reads that 27-15 left out of the schema; 27-16 adds them. */
+const ADDED_BY_27_16: readonly string[] = [
+    'ETH_HONEYPOT_CHECKER_ADDRESS',
+    'BSC_HONEYPOT_CHECKER_ADDRESS',
+    'BASE_HONEYPOT_CHECKER_ADDRESS',
+    'ARB_HONEYPOT_CHECKER_ADDRESS',
+    'DASHBOARD_HOST',
+    'NODE_ENV',
+];
+
+/** The .env.example keys that are not bot settings, each with the tool that reads it (27-16, AC-27). */
+const NOT_BOT_SETTINGS: Readonly<Record<string, string>> = {
+    DEPLOY_PRIVATE_KEY: 'the contracts deploy wallet key, read by the Hardhat config and the deploy script only',
+    SEPOLIA_RPC_URL: 'the Sepolia endpoint of the contracts Hardhat config, never read by the bot',
+    ETHERSCAN_API_KEY: 'the contract verification key of the Hardhat config and the HoneypotChecker audit script',
+    ETH_FORK_RPC_URL: 'the archive endpoint of the fork tests and the fork capture tools, never read by the bot',
+    CAPTURE_ARCHIVE_RPC_URL: 'the archive endpoint of the launch capture tool, never read by the bot',
+};
+
 const TODAY = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'envSpecs.today.json'), 'utf8')) as TodayFixture;
 
 /** The schema field's result for one raw value: the parsed value, or every issue message. */
@@ -275,7 +296,26 @@ describe('the required-key list as schema parts: the env list, the boot presence
             SCHEMA_ENTRIES.filter((e) => e.meta.kind === 'string')
                 .map((e) => e.key)
                 .sort(),
-        ).toEqual(textKeys.map((e) => e.name).sort());
+        ).toEqual([...textKeys.map((e) => e.name), ...ADDED_BY_27_16].sort());
+    });
+
+    // Phase 27 plan 27-16 (F-27-16-01, AC-27): the schema lists every setting the bot reads. A key
+    // .env.example lists is either a schema setting or one of the tool keys below, which the bot never
+    // reads. 27-15 had left six settings the bot reads out of the schema (ADDED_BY_27_16).
+    it('every key .env.example lists is a schema setting, apart from the deploy, verification and capture tool keys (AC-27)', () => {
+        const listed = new Set<string>();
+        for (const line of fs.readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8').split(/\r?\n/)) {
+            const m = /^#?\s*([A-Z][A-Z0-9_]*)=/.exec(line);
+            if (m) listed.add(m[1]);
+        }
+        expect(listed.size).toBeGreaterThan(100);
+        const schema = new Set(SCHEMA_ENTRIES.map((e) => e.key));
+        expect([...listed].filter((k) => !schema.has(k) && !Object.prototype.hasOwnProperty.call(NOT_BOT_SETTINGS, k))).toEqual([]);
+        // Each tool key is still listed (a stale entry fails) and is not a schema setting.
+        for (const k of Object.keys(NOT_BOT_SETTINGS)) {
+            expect(listed.has(k), `${k} is listed in .env.example`).toBe(true);
+            expect(schema.has(k), `${k} is not a schema setting`).toBe(false);
+        }
     });
 
     it('a malformed value of a secret text key (private key, API key, RPC URL, Telegram credential) is refused naming the key, never the value (NAC-8)', () => {
