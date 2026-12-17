@@ -12,13 +12,18 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { settingField } from '../../../src/config/schema.ts';
+import { ENV_SCHEMA, settingField } from '../../../src/config/schema.ts';
 import { numberField } from '../../../src/config/schema/fields.ts';
 import {
     CHAIN_ENV_NUMBER_SPECS,
     CHAIN_PREFIXES,
     ENV_NUMBER_SPECS,
+    ENV_RULE_KEYS,
     EnvNumberError,
+    assertEnvNumbers,
+    collectEnvProblems,
+    crossKeyProblems,
+    envRuleProblems,
     readChainEnvSetting,
     readEnvNumber,
     readOptionalEnvNumber,
@@ -33,6 +38,15 @@ interface TodayFixture {
     chainPrefixes: string[];
     envNumberSpecs: Array<{ key: string; spec: EnvNumberSpec }>;
     chainEnvNumberSpecs: Array<{ suffix: string; spec: ChainEnvNumberSpec }>;
+    ruleKeys: Array<{ key: string; requiredLabel?: string; allowed?: string[]; description: string; hasRequiredWhen: boolean }>;
+    ruleOutcomes: Array<{ name: string; env: Record<string, string>; problems: Array<{ key: string; message: string; label?: string }> }>;
+    crossKeyOutcomes: Array<{
+        name: string;
+        env: Record<string, string>;
+        crossKeyProblems: string[];
+        assertEnvNumbers: string | null;
+        collectEnvProblemsErrors: Array<{ key: string; value: string; message: string }>;
+    }>;
 }
 
 const TODAY = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'envSpecs.today.json'), 'utf8')) as TodayFixture;
@@ -43,6 +57,12 @@ function viaSchema(key: string, raw: string | undefined): Outcome {
     if (field === undefined) throw new Error(`${key} is not a field of ENV_SCHEMA`);
     const r = field.safeParse(raw);
     return r.success ? { value: r.data as number | null } : { refused: r.error.issues.map((i) => i.message) };
+}
+
+/** Every refusal the whole schema gives one env, in order: field refusals, then the rule and cross-key checks. */
+function schemaProblems(env: Record<string, string>): string[] {
+    const r = ENV_SCHEMA.safeParse(env);
+    return r.success ? [] : r.error.issues.map((i) => i.message);
 }
 
 /** An env reader's result for the same raw value: the value, or the EnvNumberError message. */
@@ -184,6 +204,44 @@ describe('every CHAIN_ENV_NUMBER_SPECS key of every prefix on the schema, with t
         );
         expect(TODAY.envNumberSpecs.length + chainCases.length).toBe(34 + 21 * 4);
     });
+});
+
+describe('the rule key and the cross-key rules as schema-level checks, with today’s problems and text (27-15 Task 2)', () => {
+    it('ENV_RULE_KEYS holds today’s rule keys with today’s label, allowed values, description and a requiredWhen', () => {
+        expect(
+            ENV_RULE_KEYS.map((r) => ({
+                key: r.key,
+                requiredLabel: r.requiredLabel,
+                allowed: r.allowed,
+                description: r.description,
+                hasRequiredWhen: typeof r.requiredWhen === 'function',
+            })),
+        ).toEqual(TODAY.ruleKeys);
+    });
+
+    it.each(TODAY.ruleOutcomes.map((c) => [c.name, c] as const))(
+        'rule case %s: envRuleProblems and the whole-schema parse give today’s problems',
+        (_name, c) => {
+            expect(envRuleProblems(c.env)).toEqual(c.problems);
+            expect(schemaProblems(c.env)).toEqual(c.problems.map((p) => p.message));
+        },
+    );
+
+    it.each(TODAY.crossKeyOutcomes.map((c) => [c.name, c] as const))(
+        'cross-key case %s: the boot, the preflight and the whole-schema parse give today’s text',
+        (_name, c) => {
+            expect(crossKeyProblems(c.env)).toEqual(c.crossKeyProblems);
+            let thrown: string | null = null;
+            try {
+                assertEnvNumbers(c.env);
+            } catch (err) {
+                thrown = (err as Error).message;
+            }
+            expect(thrown).toBe(c.assertEnvNumbers);
+            expect(collectEnvProblems(c.env).errors).toEqual(c.collectEnvProblemsErrors);
+            expect(schemaProblems(c.env)).toEqual(c.collectEnvProblemsErrors.map((e) => e.message));
+        },
+    );
 });
 
 describe('no refusal of a secret-named key carries its value (NAC-8, T-27-29)', () => {

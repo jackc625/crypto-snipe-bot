@@ -14,10 +14,20 @@
 //     replaced by the default;
 //   - a refusal is one issue whose text comes from the shared builder (src/config/errors.ts), the
 //     text EnvNumberError carries (D-06). zod's reportInput stays off, so an issue holds no input.
+//     The issue is continuable (no abort): an aborted field issue would stop every schema-level
+//     check, while the preflight still judges the checks whose own keys are valid.
 
 import * as z from 'zod';
-import { CHAIN_PREFIXES, type ChainEnvNumberSpec, type ChainPrefix, type EnvNumberSpec } from './base.ts';
-import { envNumberMessage } from '../errors.ts';
+import {
+    CHAIN_PREFIXES,
+    type ChainEnvNumberSpec,
+    type ChainPrefix,
+    type EnvNumberSpec,
+    type EnvRuleKey,
+    type EnvStringSpec,
+    isSecretSettingName,
+} from './base.ts';
+import { envNumberMessage, envRuleInvalidMessage } from '../errors.ts';
 
 /** D-19: unset, '' and whitespace-only all mean "not set"; anything else passes through untouched. */
 function blankToUndefined(value: unknown): unknown {
@@ -48,7 +58,6 @@ export function numberField(key: string, spec: EnvNumberSpec, defaultShown: numb
         .string()
         .refine((raw) => acceptsNumber(raw.trim(), spec), {
             error: (issue) => envNumberMessage(key, String(issue.input), spec, defaultShown),
-            abort: true,
         })
         .transform((raw) => Number(raw.trim()));
     return z.preprocess(blankToUndefined, present.optional()).transform((value): number | null => value ?? defaultShown);
@@ -57,7 +66,11 @@ export function numberField(key: string, spec: EnvNumberSpec, defaultShown: numb
 type NumberField = ReturnType<typeof numberField>;
 
 /** What the merged schema knows about each field beyond its parse: its kind and spec data. */
-export type EnvFieldMeta = { kind: 'number'; spec: EnvNumberSpec } | { kind: 'chainNumber'; prefix: ChainPrefix; suffix: string; spec: ChainEnvNumberSpec };
+export type EnvFieldMeta =
+    | { kind: 'number'; spec: EnvNumberSpec }
+    | { kind: 'chainNumber'; prefix: ChainPrefix; suffix: string; spec: ChainEnvNumberSpec }
+    | { kind: 'rule'; rule: EnvRuleKey }
+    | { kind: 'string'; spec: EnvStringSpec; secret: boolean };
 
 /** Every registered setting's metadata, keyed by its zod field. */
 export const ENV_FIELDS = z.registry<EnvFieldMeta>();
@@ -89,5 +102,42 @@ export function chainNumberFields<K extends string>(specs: Record<K, ChainEnvNum
             out[key] = numberField(key, spec, def).register(ENV_FIELDS, { kind: 'chainNumber', prefix, suffix, spec });
         }
     }
+    return out;
+}
+
+/**
+ * A rule key (EnvRuleKey) as a zod field: blank reads as undefined (whether it is then required is a
+ * schema-level check, src/config/schema/rules.ts); a set value must be one of the allowed values
+ * (trimmed, lowercase) and reads as that value; a refusal's text comes from envRuleInvalidMessage.
+ */
+export function ruleField(rule: EnvRuleKey) {
+    const allowed = rule.allowed;
+    const present = z
+        .string()
+        .refine((raw) => allowed === undefined || allowed.includes(raw.trim().toLowerCase()), {
+            error: (issue) => envRuleInvalidMessage(rule.key, String(issue.input), allowed),
+        })
+        .transform((raw) => (allowed === undefined ? raw : raw.trim().toLowerCase()));
+    return z.preprocess(blankToUndefined, present.optional());
+}
+
+/** A schema part's rule keys as zod fields, in the order given, each registered with its rule. */
+export function ruleFields<K extends string>(rules: Record<K, EnvRuleKey & { key: K }>): Record<K, ReturnType<typeof ruleField>> {
+    const out = {} as Record<K, ReturnType<typeof ruleField>>;
+    for (const key of Object.keys(rules) as K[]) out[key] = ruleField(rules[key]).register(ENV_FIELDS, { kind: 'rule', rule: rules[key] });
+    return out;
+}
+
+/**
+ * A schema part's text settings as zod fields, in the order given: blank reads as undefined (D-19),
+ * any other text is the value. Each is registered with its spec and whether its name marks it secret
+ * (isSecretSettingName), so nothing that lists settings prints a secret's value.
+ */
+export function stringFields<K extends string>(specs: Record<K, EnvStringSpec>) {
+    const out = {} as Record<K, z.ZodType<string | undefined, unknown>>;
+    for (const key of Object.keys(specs) as K[])
+        out[key] = z
+            .preprocess(blankToUndefined, z.string().optional())
+            .register(ENV_FIELDS, { kind: 'string', spec: specs[key], secret: isSecretSettingName(key) });
     return out;
 }

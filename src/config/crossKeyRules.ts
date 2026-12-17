@@ -1,6 +1,6 @@
 import { CHAIN_PREFIXES, type ChainPrefix } from './schema/base.ts';
 import { EnvNumberError, readEnvNumber, readChainGweiWei } from './envParse.ts';
-import { gasCeilingMessage, staleThresholdMessage, watchdogBudgetMessage } from './errors.ts';
+import { gasCeilingProblem, staleThresholdProblem, watchdogBudgetProblem } from './schema/rules.ts';
 
 /** A rule over several keys of one chain prefix: a message naming the keys and values, or null. */
 export interface CrossKeyRule {
@@ -18,9 +18,8 @@ export interface CrossKeyRule {
  */
 export const CROSS_KEY_RULES: ReadonlyArray<CrossKeyRule> = Object.freeze([
     {
-        // D-17 makes the anti-rug ceiling the higher one, and D-57's takeover bids 12.5% above a
-        // transaction that may sit at the routine ceiling; with a smaller margin the takeover could never
-        // fit and an anti-rug sell would wait behind a ceiling-stuck buy. Compared exactly in wei.
+        // The anti-rug ceiling at least 1.125 x the routine one, compared exactly in wei (the rule and its
+        // reasons: src/config/schema/rules.ts gasCeilingProblem, which the whole-schema parse also runs).
         keys: ['MAX_GAS_PRICE_GWEI', 'ANTIRUG_MAX_GAS_PRICE_GWEI'],
         check(env: NodeJS.ProcessEnv, prefix: ChainPrefix): string | null {
             let routineWei: bigint;
@@ -32,8 +31,7 @@ export const CROSS_KEY_RULES: ReadonlyArray<CrossKeyRule> = Object.freeze([
                 if (err instanceof EnvNumberError) return null;
                 throw err;
             }
-            if (8n * antiRugWei >= 9n * routineWei) return null;
-            return gasCeilingMessage(prefix, antiRugWei, routineWei);
+            return gasCeilingProblem(prefix, routineWei, antiRugWei);
         },
     },
 ]);
@@ -88,30 +86,25 @@ function effectiveValues(env: NodeJS.ProcessEnv, keys: string[]): number[] | nul
  */
 export const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.freeze([
     {
-        // 1. The exit watchdog covers one confirm window plus one RPC bound: an exit abandoned at a
-        // shorter budget can never land (CR-17). `>=` because the defaults are exactly
-        // 60000 = 45000 + 15000. Plan 24-27 (CR-07) sizes each exit's own budget from its ladder and
-        // keeps WATCHDOG_BUDGET_MS as the floor under it; this rule keeps that floor valid.
+        // 1. The exit watchdog covers one confirm window plus one RPC bound (CR-17; the rule and its
+        // reasons: src/config/schema/rules.ts watchdogBudgetProblem).
         keys: ['WATCHDOG_BUDGET_MS', 'MEV_CONFIRM_WINDOW_MS', 'RPC_TIMEOUT_MS'],
         check(env: NodeJS.ProcessEnv): string | null {
             const v = effectiveValues(env, ['WATCHDOG_BUDGET_MS', 'MEV_CONFIRM_WINDOW_MS', 'RPC_TIMEOUT_MS']);
             if (v === null) return null;
             const [watchdog, window, rpc] = v;
-            if (watchdog >= window + rpc) return null;
-            return watchdogBudgetMessage(watchdog, window, rpc);
+            return watchdogBudgetProblem(watchdog, window, rpc);
         },
     },
     {
         // 2. Plan 24-23 Task 4 (AUD-DB-037 / 24-REVIEW.md IN-29): the stale-position warn threshold is
-        // at most the error threshold; reversed, checkStaleData reports a stale row only at the error
-        // level and only after the warn threshold, so the warn tier is silently lost. Equal is allowed.
+        // at most the error threshold (the rule and its reasons: src/config/schema/rules.ts staleThresholdProblem).
         keys: ['STALE_WARN_SEC', 'STALE_ERROR_SEC'],
         check(env: NodeJS.ProcessEnv): string | null {
             const v = effectiveValues(env, ['STALE_WARN_SEC', 'STALE_ERROR_SEC']);
             if (v === null) return null;
             const [warn, error] = v;
-            if (warn <= error) return null;
-            return staleThresholdMessage(warn, error);
+            return staleThresholdProblem(warn, error);
         },
     },
 ]);

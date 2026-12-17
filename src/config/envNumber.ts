@@ -34,13 +34,15 @@ import { ENV_RULE_KEYS, envRuleProblems } from './envRules.ts';
 import { CHAIN_ENV_NUMBER_SPECS } from './chainEnvSpecs.ts';
 import { EnvNumberError, isUnset, readEnvNumber, readOptionalEnvNumber, readChainEnvSetting } from './envParse.ts';
 import { CROSS_KEY_RULES, type GlobalCrossKeyRule, EnvCrossKeyError, GLOBAL_CROSS_KEY_RULES, globalCrossKeyProblems } from './crossKeyRules.ts';
-import { backfillCeilingMessage, trailingRangeMessage } from './errors.ts';
+import { backfillCeilingProblem, trailingRangeProblem } from './schema/rules.ts';
 export { CHAIN_PREFIXES, isSecretSettingName } from './schema/base.ts';
 export type { EnvNumberSpec, ChainEnvNumberSpec, ChainPrefix } from './schema/base.ts';
 export { ENV_NUMBER_SPECS } from './envSpecs.ts';
-export { trailingRangeMessage } from './errors.ts';
-export { telegramListenerConfigured, ENV_RULE_KEYS, EnvRuleError, envRuleProblems, assertEnvRules, readTelegramAllowMode } from './envRules.ts';
-export type { EnvRuleKey, TelegramAllowMode } from './envRules.ts';
+export { trailingRangeProblem } from './schema/rules.ts';
+export { ENV_RULE_KEYS, EnvRuleError, envRuleProblems, assertEnvRules, readTelegramAllowMode } from './envRules.ts';
+export { telegramListenerConfigured } from './schema/telegram.ts';
+export type { TelegramAllowMode } from './schema/telegram.ts';
+export type { EnvRuleKey } from './schema/base.ts';
 export { CHAIN_ENV_NUMBER_SPECS } from './chainEnvSpecs.ts';
 export { EnvNumberError, readEnvNumber, readOptionalEnvNumber, readChainEnvNumber, readChainEnvSetting, readChainGweiWei } from './envParse.ts';
 export { CROSS_KEY_RULES, crossKeyProblems } from './crossKeyRules.ts';
@@ -216,10 +218,10 @@ export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvPro
         const m = message(va, vb);
         if (m !== null) errors.push({ key: `${a} + ${b}`, value: `${a} ${va}, ${b} ${vb}`, message: m });
     };
-    pairCheck('TRAILING_MIN_PCT', 'TRAILING_MAX_PCT', (min, max) => (min > max ? trailingRangeMessage(min, max) : null));
+    pairCheck('TRAILING_MIN_PCT', 'TRAILING_MAX_PCT', trailingRangeProblem);
     for (const prefix of CHAIN_PREFIXES) {
         pairCheck(`${prefix}_ANTIRUG_BACKFILL_CAP_BLOCKS`, `${prefix}_ANTIRUG_MAX_BACKFILL_BLOCKS`, (cap, ceiling) =>
-            ceiling < cap ? backfillCeilingMessage(prefix, cap, ceiling) : null,
+            backfillCeilingProblem(prefix, cap, ceiling),
         );
     }
 

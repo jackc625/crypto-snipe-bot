@@ -1,6 +1,6 @@
 // src/config.ts
 import { logger } from '../infra/logger.ts';
-import { readEnvNumber, trailingRangeMessage } from './envNumber.ts';
+import { readEnvNumber, trailingRangeProblem } from './envNumber.ts';
 import './requiredEnv.ts';
 
 // Legacy single-chain RPC map -- being replaced by ChainConfig in chainRegistry.ts.
@@ -31,9 +31,8 @@ if (!validNetworks.includes(networkInput)) {
 function trailingMaxChecked(): number {
     const min = readEnvNumber('TRAILING_MIN_PCT');
     const max = readEnvNumber('TRAILING_MAX_PCT');
-    if (min > max) {
-        throw new Error(trailingRangeMessage(min, max));
-    }
+    const problem = trailingRangeProblem(min, max);
+    if (problem !== null) throw new Error(problem);
     return max;
 }
 

@@ -1,48 +1,15 @@
-import { envRuleErrorMessage, envRuleInvalidMessage, envRuleRequiredMessage } from './errors.ts';
-
-/** A non-numeric key a new rule reads (for example 24-11's TELEGRAM_ALLOW_MODE). */
-export interface EnvRuleKey {
-    key: string;
-    /** When the key is required (for example: the Telegram listener is configured). */
-    requiredWhen?: (env: NodeJS.ProcessEnv) => boolean;
-    /** The bracketed label .env.example shows for a required key, for example "REQUIRED when the Telegram listener is configured". */
-    requiredLabel?: string;
-    /** The allowed values, each of which .env.example must name. */
-    allowed?: string[];
-    description: string;
-}
+import { envRuleErrorMessage, envRuleRequiredMessage } from './errors.ts';
+import type { EnvRuleKey } from './schema/base.ts';
+import { ruleField } from './schema/fields.ts';
+import type { TelegramAllowMode } from './schema/telegram.ts';
+import { SCHEMA_ENTRIES, settingField } from './schema.ts';
 
 // ---------------------------------------------------------------------------
 // Non-numeric rule keys (plan 24-11 Task 1, AUD-BUY-006, OD-16, D-10)
 // ---------------------------------------------------------------------------
 
-/**
- * True exactly when the Telegram alpha listener is configured: TELEGRAM_API_ID, TELEGRAM_API_HASH
- * and TELEGRAM_SESSION all set and not blank. src/telegramListener.ts startTelegramListener uses
- * this same function for its own skip check, so the TELEGRAM_ALLOW_MODE rule and the listener can
- * never disagree. TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID belong to the alert notifier and say
- * nothing about the listener. Pure and dependency-free (preflight stage 1 loads this module with no
- * Telegram client, logger or notifier).
- */
-export function telegramListenerConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-    return [env.TELEGRAM_API_ID, env.TELEGRAM_API_HASH, env.TELEGRAM_SESSION].every((v) => typeof v === 'string' && v.trim() !== '');
-}
-
-/** The Telegram allow modes (D-10): nothing is inferred from which allowlists are set. */
-const TELEGRAM_ALLOW_MODES = Object.freeze(['sender', 'channel', 'both', 'either'] as const);
-export type TelegramAllowMode = (typeof TELEGRAM_ALLOW_MODES)[number];
-
-/** Every non-numeric key a rule reads. */
-export const ENV_RULE_KEYS: ReadonlyArray<EnvRuleKey> = Object.freeze([
-    Object.freeze({
-        key: 'TELEGRAM_ALLOW_MODE',
-        requiredWhen: telegramListenerConfigured,
-        requiredLabel: 'REQUIRED when the Telegram listener is configured',
-        allowed: [...TELEGRAM_ALLOW_MODES],
-        description:
-            'how the Telegram listener matches message sources against its allowlists: sender (the sender list must contain the sender), channel (the channel list must contain the chat), both (both lists must match) or either (one list matches); a list the mode uses that is empty allows no one',
-    }),
-]);
+/** Every non-numeric key a rule reads: the zod schema's rule keys, in the schema's order (plan 27-15, D-05). */
+export const ENV_RULE_KEYS: ReadonlyArray<EnvRuleKey> = Object.freeze(SCHEMA_ENTRIES.flatMap((e) => (e.meta.kind === 'rule' ? [e.meta.rule] : [])));
 
 /** A non-numeric rule key the operator gave (or left out) that the bot refuses. */
 export class EnvRuleError extends Error {
@@ -63,6 +30,8 @@ export class EnvRuleError extends Error {
  * problem with the given env for the given rules. A required key (its requiredWhen is true) that is
  * unset or blank is a problem; a set value that is not one of the allowed values (trimmed, lowercase)
  * is a problem whether or not the key is required. Messages never start as a `KEY=` line (AC-26).
+ * Plan 27-15 (D-05, D-06): a set value is judged by its zod field (the schema's own for a shipped rule
+ * key, one built from the rule otherwise), and every message comes from the shared builders.
  */
 export function envRuleProblems(
     env: NodeJS.ProcessEnv = process.env,
@@ -80,9 +49,8 @@ export function envRuleProblems(
                 });
             continue;
         }
-        if (rule.allowed && !rule.allowed.includes(raw.trim().toLowerCase())) {
-            out.push({ key: rule.key, message: envRuleInvalidMessage(rule.key, raw, rule.allowed) });
-        }
+        const r = ((rules === ENV_RULE_KEYS ? settingField(rule.key) : undefined) ?? ruleField(rule)).safeParse(raw);
+        if (!r.success) out.push({ key: rule.key, message: r.error.issues[0].message });
     }
     return out;
 }

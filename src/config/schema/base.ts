@@ -33,6 +33,30 @@ export interface ChainEnvNumberSpec extends EnvNumberSpec {
     defaults?: { eth: number | null; bsc: number | null; base: number | null; arb: number | null };
 }
 
+/** A non-numeric key a new rule reads (for example 24-11's TELEGRAM_ALLOW_MODE). */
+export interface EnvRuleKey {
+    key: string;
+    /** When the key is required (for example: the Telegram listener is configured). */
+    requiredWhen?: (env: NodeJS.ProcessEnv) => boolean;
+    /** The bracketed label .env.example shows for a required key, for example "REQUIRED when the Telegram listener is configured". */
+    requiredLabel?: string;
+    /** The allowed values, each of which .env.example must name. */
+    allowed?: string[];
+    description: string;
+}
+
+/**
+ * Plan 27-15 (D-05): a setting read as text (a secret, a URL, a list, a flag or a choice), as the
+ * required-key list carried it: whether the boot refuses to start without it, and its description.
+ * The type says what the text holds; the schema accepts any text for it today (27-17 adds the checks).
+ */
+export interface EnvStringSpec {
+    /** The boot's presence check refuses a missing or empty value (validateEnvVars). */
+    required: boolean;
+    type: 'text' | 'url' | 'list' | 'flag' | 'choice';
+    description: string;
+}
+
 /** The chain prefixes of `<PREFIX>_<SUFFIX>` keys (src/chainRegistry.ts templates). */
 export const CHAIN_PREFIXES = ['ETH', 'BSC', 'BASE', 'ARB'] as const;
 export type ChainPrefix = (typeof CHAIN_PREFIXES)[number];
