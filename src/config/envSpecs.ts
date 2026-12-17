@@ -9,3 +9,14 @@ import { SCHEMA_ENTRIES } from './schema.ts';
 export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.freeze(
     Object.fromEntries(SCHEMA_ENTRIES.flatMap((e) => (e.meta.kind === 'number' ? [[e.key, e.meta.spec] as const] : []))),
 );
+
+/**
+ * Plan 27-15 (D-05, STRUCT-02): the settings the boot refuses to start without, in the schema's order,
+ * each with its description: the schema's text settings marked required (the required-key list's
+ * `required: true` entries, unchanged). The boot's presence check (src/config/requiredEnv.ts) reads it.
+ */
+export const REQUIRED_SETTINGS: ReadonlyArray<Readonly<{ name: string; description: string }>> = Object.freeze(
+    SCHEMA_ENTRIES.flatMap((e) =>
+        e.meta.kind === 'string' && e.meta.spec.required ? [Object.freeze({ name: e.key, description: e.meta.spec.description })] : [],
+    ),
+);

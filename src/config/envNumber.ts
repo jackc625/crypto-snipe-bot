@@ -37,7 +37,7 @@ import { CROSS_KEY_RULES, type GlobalCrossKeyRule, EnvCrossKeyError, GLOBAL_CROS
 import { backfillCeilingProblem, trailingRangeProblem } from './schema/rules.ts';
 export { CHAIN_PREFIXES, isSecretSettingName } from './schema/base.ts';
 export type { EnvNumberSpec, ChainEnvNumberSpec, ChainPrefix } from './schema/base.ts';
-export { ENV_NUMBER_SPECS } from './envSpecs.ts';
+export { ENV_NUMBER_SPECS, REQUIRED_SETTINGS } from './envSpecs.ts';
 export { trailingRangeProblem } from './schema/rules.ts';
 export { ENV_RULE_KEYS, EnvRuleError, envRuleProblems, assertEnvRules, readTelegramAllowMode } from './envRules.ts';
 export { telegramListenerConfigured } from './schema/telegram.ts';

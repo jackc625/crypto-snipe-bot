@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { ENV_SCHEMA, settingField } from '../../../src/config/schema.ts';
+import { ENV_SCHEMA, SCHEMA_ENTRIES, settingField } from '../../../src/config/schema.ts';
 import { numberField } from '../../../src/config/schema/fields.ts';
 import {
     CHAIN_ENV_NUMBER_SPECS,
@@ -20,10 +20,12 @@ import {
     ENV_NUMBER_SPECS,
     ENV_RULE_KEYS,
     EnvNumberError,
+    REQUIRED_SETTINGS,
     assertEnvNumbers,
     collectEnvProblems,
     crossKeyProblems,
     envRuleProblems,
+    isSecretSettingName,
     readChainEnvSetting,
     readEnvNumber,
     readOptionalEnvNumber,
@@ -38,6 +40,7 @@ interface TodayFixture {
     chainPrefixes: string[];
     envNumberSpecs: Array<{ key: string; spec: EnvNumberSpec }>;
     chainEnvNumberSpecs: Array<{ suffix: string; spec: ChainEnvNumberSpec }>;
+    requiredEnvVars: Array<{ name: string; required: boolean; description: string }>;
     ruleKeys: Array<{ key: string; requiredLabel?: string; allowed?: string[]; description: string; hasRequiredWhen: boolean }>;
     ruleOutcomes: Array<{ name: string; env: Record<string, string>; problems: Array<{ key: string; message: string; label?: string }> }>;
     crossKeyOutcomes: Array<{
@@ -242,6 +245,57 @@ describe('the rule key and the cross-key rules as schema-level checks, with toda
             expect(schemaProblems(c.env)).toEqual(c.collectEnvProblemsErrors.map((e) => e.message));
         },
     );
+});
+
+describe('the required-key list as schema parts: the env list, the boot presence check and the text settings (27-15 Task 3)', () => {
+    const textKeys = TODAY.requiredEnvVars.filter(
+        (e) =>
+            !Object.prototype.hasOwnProperty.call(ENV_NUMBER_SPECS, e.name) &&
+            !Object.keys(CHAIN_ENV_NUMBER_SPECS).some((s) => CHAIN_PREFIXES.some((p) => e.name === `${p}_${s}`)),
+    );
+
+    it('the boot checks exactly today’s required keys, in today’s order, each with today’s description', () => {
+        expect(REQUIRED_SETTINGS).toEqual(TODAY.requiredEnvVars.filter((e) => e.required).map((e) => ({ name: e.name, description: e.description })));
+        expect(REQUIRED_SETTINGS.map((r) => r.name)).toContain('ALCHEMY_URL');
+    });
+
+    it('every key the required-key list named is a schema setting; each text key keeps its required flag and description and is marked secret by its name', () => {
+        const entries = new Map(SCHEMA_ENTRIES.map((e) => [e.key, e.meta]));
+        expect(TODAY.requiredEnvVars.filter((e) => !entries.has(e.name)).map((e) => e.name)).toEqual([]);
+        expect(textKeys).toHaveLength(48);
+        for (const e of textKeys) {
+            const meta = entries.get(e.name);
+            expect(meta, e.name).toEqual({
+                kind: 'string',
+                spec: expect.objectContaining({ required: e.required, description: e.description }),
+                secret: isSecretSettingName(e.name),
+            });
+        }
+        expect(
+            SCHEMA_ENTRIES.filter((e) => e.meta.kind === 'string')
+                .map((e) => e.key)
+                .sort(),
+        ).toEqual(textKeys.map((e) => e.name).sort());
+    });
+
+    it('a malformed value of a secret text key (private key, API key, RPC URL, Telegram credential) is refused naming the key, never the value (NAC-8)', () => {
+        const secrets: Record<string, unknown> = {
+            PRIVATE_KEY: 74_198_352_610_457,
+            DASHBOARD_API_KEY: 90_210_334_871,
+            ETH_RPC_URL: ['https://fixture-rpc.invalid/k3y-7Q2'],
+            TELEGRAM_BOT_TOKEN: { token: 'tg-fixture-0xDEADBEEF' },
+        };
+        const r = ENV_SCHEMA.safeParse(secrets);
+        expect(r.success).toBe(false);
+        const issues = r.error!.issues;
+        expect(issues.map((i) => i.path[0]).sort()).toEqual(Object.keys(secrets).sort());
+        for (const i of issues) {
+            expect('input' in i, String(i.path[0])).toBe(false);
+            expect(i.message, String(i.path[0])).toContain(String(i.path[0]));
+        }
+        const shown = JSON.stringify(issues) + r.error!.message;
+        for (const fragment of ['74198352610457', '90210334871', 'k3y-7Q2', '0xDEADBEEF']) expect(shown).not.toContain(fragment);
+    });
 });
 
 describe('no refusal of a secret-named key carries its value (NAC-8, T-27-29)', () => {

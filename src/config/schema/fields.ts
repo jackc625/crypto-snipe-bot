@@ -27,7 +27,7 @@ import {
     type EnvStringSpec,
     isSecretSettingName,
 } from './base.ts';
-import { envNumberMessage, envRuleInvalidMessage } from '../errors.ts';
+import { envNumberMessage, envRuleInvalidMessage, envTextMessage } from '../errors.ts';
 
 /** D-19: unset, '' and whitespace-only all mean "not set"; anything else passes through untouched. */
 function blankToUndefined(value: unknown): unknown {
@@ -130,14 +130,15 @@ export function ruleFields<K extends string>(rules: Record<K, EnvRuleKey & { key
 
 /**
  * A schema part's text settings as zod fields, in the order given: blank reads as undefined (D-19),
- * any other text is the value. Each is registered with its spec and whether its name marks it secret
- * (isSecretSettingName), so nothing that lists settings prints a secret's value.
+ * any other text is the value (a value that is not text is refused naming only the key). Each is
+ * registered with its spec and whether its name marks it secret (isSecretSettingName), so nothing that
+ * lists settings prints a secret's value.
  */
 export function stringFields<K extends string>(specs: Record<K, EnvStringSpec>) {
     const out = {} as Record<K, z.ZodType<string | undefined, unknown>>;
     for (const key of Object.keys(specs) as K[])
         out[key] = z
-            .preprocess(blankToUndefined, z.string().optional())
+            .preprocess(blankToUndefined, z.string({ error: () => envTextMessage(key) }).optional())
             .register(ENV_FIELDS, { kind: 'string', spec: specs[key], secret: isSecretSettingName(key) });
     return out;
 }

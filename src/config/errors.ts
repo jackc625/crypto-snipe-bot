@@ -40,6 +40,18 @@ export function envNumberMessage(key: string, value: string, spec: EnvNumberSpec
 }
 
 // ---------------------------------------------------------------------------
+// Text settings
+// ---------------------------------------------------------------------------
+
+/**
+ * A text setting given a value that is not text. .env only ever holds text, so only a caller passing
+ * its own object can reach this; the text names the key and never the value (NAC-8).
+ */
+export function envTextMessage(key: string): string {
+    return `${key} is not valid: expected text`;
+}
+
+// ---------------------------------------------------------------------------
 // Non-numeric rule keys (EnvRuleError, envRuleProblems)
 // ---------------------------------------------------------------------------
 

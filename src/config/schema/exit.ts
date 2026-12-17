@@ -2,9 +2,10 @@
 //
 // Phase 27 plan 27-15 (QUAL-04, D-05): the schema part for the exit settings (the watchdog budget, the
 // stops, the sell fallbacks and the liquidity-lock floor). Spec values and their comments are carried
-// unchanged from the env-number spec table (NAC-7).
+// unchanged from the env-number spec table (NAC-7); PARTIAL_SELL_TARGETS keeps its required flag and
+// description from the required-key list.
 
-import { numberFields } from './fields.ts';
+import { numberFields, stringFields } from './fields.ts';
 
 // The watchdog budget sits ahead of the MEV keys in the schema's (today's) order, so it is its own export.
 export const EXIT_WATCHDOG_NUMBERS = numberFields({
@@ -138,4 +139,8 @@ export const EXIT_NUMBERS = numberFields({
         unit: 'percent',
         description: 'minimum share of the LP supply held in active locks or burned, summed across lock providers; burn addresses count as locked',
     },
+});
+
+export const EXIT_STRINGS = stringFields({
+    PARTIAL_SELL_TARGETS: { required: false, type: 'list', description: 'Partial sell tiers, e.g. "2x:50,5x:25" (default: empty = no partial sells)' },
 });

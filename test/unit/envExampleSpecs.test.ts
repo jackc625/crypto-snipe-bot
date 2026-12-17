@@ -8,6 +8,10 @@
 // and every allowed value. The checker is run on the real file and on inline fixtures, so the gate
 // is shown able to fail. Read with fs only (no dotenv into process.env, no git).
 //
+// Phase 27 plan 27-15 (AC-27, D-05): the keys and what each must show come from the merged zod config
+// schema (src/config/schema.ts SCHEMA_ENTRIES, its numeric, per-chain and rule settings), the one
+// place every setting is defined; the checks and their expected values are unchanged.
+//
 // Word counting rule (plan check round 1): take the comment text after `#`, remove every bracketed
 // tag such as [OPTIONAL] or [REQUIRED when ...] and the (default: ...) clause, trim, split on
 // whitespace; each non-empty piece is one word.
@@ -15,11 +19,11 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { SCHEMA_ENTRIES } from '../../src/config/schema.ts';
 import {
     CHAIN_ENV_NUMBER_SPECS,
     CHAIN_PREFIXES,
     CROSS_KEY_RULES,
-    ENV_NUMBER_SPECS,
     ENV_RULE_KEYS,
     crossKeyProblems,
     envRuleProblems,
@@ -36,16 +40,16 @@ interface Documented {
     rule?: EnvRuleKey;
 }
 
-/** Every key the parser and the new rules read, with what .env.example must show for it. */
+/** Every key the parser and the new rules read, with what .env.example must show for it: the schema's numeric, per-chain and rule settings. */
 function documentedKeys(): Documented[] {
     const out: Documented[] = [];
-    for (const [key, spec] of Object.entries(ENV_NUMBER_SPECS)) out.push({ key, numeric: { ...spec, defaultShown: spec.default } });
-    for (const [suffix, spec] of Object.entries(CHAIN_ENV_NUMBER_SPECS))
-        for (const prefix of CHAIN_PREFIXES) {
-            const chain = prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb';
-            out.push({ key: `${prefix}_${suffix}`, numeric: { ...spec, defaultShown: spec.defaults ? spec.defaults[chain] : spec.default } });
-        }
-    for (const rule of ENV_RULE_KEYS) out.push({ key: rule.key, rule });
+    for (const { key, meta } of SCHEMA_ENTRIES) {
+        if (meta.kind === 'number') out.push({ key, numeric: { ...meta.spec, defaultShown: meta.spec.default } });
+        else if (meta.kind === 'chainNumber') {
+            const chain = meta.prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb';
+            out.push({ key, numeric: { ...meta.spec, defaultShown: meta.spec.defaults ? meta.spec.defaults[chain] : meta.spec.default } });
+        } else if (meta.kind === 'rule') out.push({ key, rule: meta.rule });
+    }
     return out;
 }
 

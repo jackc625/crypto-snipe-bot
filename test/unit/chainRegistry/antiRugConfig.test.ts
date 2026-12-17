@@ -375,10 +375,13 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
 // `required` and `description` of required entries:
 //   - Test 20 is behavior: with every <CHAIN>_ANTIRUG_* variable unset, the real config
 //     module loads with no fatal exit, so no anti-rug variable is required.
-//   - Tests 19 and 21 protect list contents no runtime code reads, so they find the one
-//     REQUIRED_ENV_VARS declaration by a directory walk of src/ (test/helpers/sourceGraph.ts)
-//     and read its array literal. None or more than one declaration fails, so a rename or a
-//     second list fails loudly. Only entries of that array count.
+//   - Tests 19 and 21 protect list contents no runtime code reads. Plan 27-15 (STRUCT-02, AC-27)
+//     replaced the REQUIRED_ENV_VARS array with the zod config schema, so they find the one
+//     module declaring the schema's env list (SCHEMA_ENTRIES) by a directory walk of src/
+//     (test/helpers/sourceGraph.ts), and read every setting the schema parts pass to its field
+//     builders (numberFields, chainNumberFields over every chain prefix, ruleFields, stringFields),
+//     with its description literal. None or more than one env-list declaration fails, so a rename
+//     or a second list fails loudly.
 
 interface EnvSpecEntry {
     name: string;
@@ -392,34 +395,44 @@ function literalText(node: ts.Expression | undefined): string | null {
 }
 
 let envSpecCache: { files: string[]; entries: EnvSpecEntry[] } | undefined;
-/** The entries of the one REQUIRED_ENV_VARS array declared under src/, found by symbol. */
+const SCHEMA_BUILDERS = ['numberFields', 'chainNumberFields', 'ruleFields', 'stringFields'];
+const SCHEMA_CHAIN_PREFIXES = ['ETH', 'BSC', 'BASE', 'ARB'];
+/** Every setting of the config schema declared under src/ (its parts' field-builder literals), and the modules declaring its env list, found by symbol. */
 function requiredEnvVarEntries(): { files: string[]; entries: EnvSpecEntry[] } {
     if (envSpecCache) return envSpecCache;
-    const decls: { file: string; decl: ts.VariableDeclaration }[] = [];
+    const files: string[] = [];
+    const entries: EnvSpecEntry[] = [];
     for (const mod of loadRepoModules(['src']).values()) {
         const visit = (node: ts.Node): void => {
-            if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'REQUIRED_ENV_VARS') {
-                decls.push({ file: mod.file, decl: node });
+            if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'SCHEMA_ENTRIES') files.push(mod.file);
+            if (
+                ts.isCallExpression(node) &&
+                ts.isIdentifier(node.expression) &&
+                SCHEMA_BUILDERS.includes(node.expression.text) &&
+                node.arguments.length === 1 &&
+                ts.isObjectLiteralExpression(node.arguments[0])
+            ) {
+                const perChain = node.expression.text === 'chainNumberFields';
+                for (const p of node.arguments[0].properties) {
+                    if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name)) continue;
+                    let init: ts.Expression = p.initializer;
+                    // A rule key is written Object.freeze({ ... }).
+                    if (ts.isCallExpression(init) && init.arguments.length === 1) init = init.arguments[0];
+                    const spec = ts.isObjectLiteralExpression(init) ? init : undefined;
+                    const description = literalText(
+                        spec?.properties.find(
+                            (q): q is ts.PropertyAssignment => ts.isPropertyAssignment(q) && ts.isIdentifier(q.name) && q.name.text === 'description',
+                        )?.initializer,
+                    );
+                    const suffix = p.name.text;
+                    for (const name of perChain ? SCHEMA_CHAIN_PREFIXES.map((prefix) => `${prefix}_${suffix}`) : [suffix]) entries.push({ name, description });
+                }
             }
             ts.forEachChild(node, visit);
         };
         visit(mod.sf);
     }
-    const entries: EnvSpecEntry[] = [];
-    if (decls.length === 1) {
-        const init = decls[0].decl.initializer;
-        if (init && ts.isArrayLiteralExpression(init)) {
-            for (const el of init.elements) {
-                if (!ts.isObjectLiteralExpression(el)) continue;
-                const prop = (key: string) =>
-                    el.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === key)
-                        ?.initializer;
-                const name = literalText(prop('name'));
-                if (name !== null) entries.push({ name, description: literalText(prop('description')) });
-            }
-        }
-    }
-    envSpecCache = { files: decls.map((d) => d.file), entries };
+    envSpecCache = { files, entries };
     return envSpecCache;
 }
 
