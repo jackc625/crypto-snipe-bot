@@ -2,10 +2,20 @@ import { createRequire } from 'node:module';
 import { ethers, WebSocketProvider, type WebSocketLike } from 'ethers';
 import type WsWebSocket from 'ws';
 import { readEnvNumber } from '../../config/envNumber.ts';
-import { logger } from '../logger.ts';
 import { clear, every, once } from '../timers.ts';
-
-const wsLog = logger.child({ module: 'wsOwner' });
+import {
+    errText,
+    WS_READY_STATE_OPEN,
+    wsLog,
+    type HeartbeatSocket,
+    type WsDetach,
+    type WsEntry,
+    type WsLifecycleEvent,
+    type WsSubscriber,
+    type WsSubscriberState,
+} from './wsCommon.ts';
+import { subscribeHeads, WS_HEALTH_MIN_STALE_MS, WS_HEARTBEAT_INTERVAL_MS } from './wsHealth.ts';
+import { runDetach } from './wsSubscribers.ts';
 
 type WsModule = { WebSocket: new (url: string) => WsWebSocket };
 let wsModuleCache: WsModule | null = null;
@@ -26,16 +36,6 @@ function wsModule(): WsModule {
 /** Reconnect backoff (copied from the reconnect loops it replaces): 1 s doubling to 60 s. */
 const WS_RECONNECT_BASE_MS = 1_000;
 const WS_RECONNECT_MAX_MS = 60_000;
-/** The heartbeat interval (moved from the anti-rug detector's setupHeartbeat): ping, and terminate on a missed pong. */
-const WS_HEARTBEAT_INTERVAL_MS = 30_000;
-/**
- * The block-stream health check runs every max(3 x the chain's block time, this) ms. The floor keeps
- * a fast chain (Arbitrum 250 ms) from probing several times a second.
- */
-const WS_HEALTH_MIN_STALE_MS = 30_000;
-/** The WebSocket readyState of an open socket (WHATWG values, which ws uses: CONNECTING 0, OPEN 1, CLOSING 2, CLOSED 3). */
-const WS_READY_STATE_OPEN = 1;
-
 /**
  * The delay before reconnect attempt `attempt` (1, 2, ...): 1 s doubling to 60 s, with jitter that
  * only shortens it (to between 80% and 100% of the step), so no attempt is ever later than the old
@@ -45,72 +45,6 @@ const WS_READY_STATE_OPEN = 1;
 export function wsReconnectDelayMs(attempt: number, random: () => number = Math.random): number {
     const step = Math.min(WS_RECONNECT_BASE_MS * 2 ** Math.max(0, attempt - 1), WS_RECONNECT_MAX_MS);
     return Math.round(step * (0.8 + 0.2 * random()));
-}
-
-function errText(err: unknown): string {
-    return err instanceof Error ? err.message : String(err);
-}
-
-/** What a subscriber hears about its chain's WebSocket connection (D-38). */
-export interface WsLifecycleEvent {
-    /**
-     * disconnected: the connection was lost (or the first one never opened); the owner reconnects.
-     * attempt-failed: one reconnect attempt failed ('error' or 'close' before 'open', or no 'open'
-     * within RPC_TIMEOUT_MS). reconnected: a new connection opened and every active subscriber was
-     * re-attached on it. heartbeat: a heartbeat tick found the socket alive (every 30 s).
-     */
-    type: 'disconnected' | 'attempt-failed' | 'reconnected' | 'heartbeat';
-    chain: string;
-    /** Failed attempts so far in this disconnect window (on 'reconnected': the attempts it took, the successful one included). */
-    attempts: number;
-    /** Milliseconds since the connection was lost (0 while connected). */
-    disconnectedMs: number;
-    /** The time of the last pong of the current socket (heartbeat events), as Date.now(). */
-    lastPongAt?: number;
-}
-
-/** Undo one attach (remove the listeners it added). Errors are caught and logged by the owner. */
-type WsDetach = () => void | Promise<void>;
-
-/** A consumer of a chain's WebSocket: the DEX listeners and anti-rug (D-38). */
-export interface WsSubscriber {
-    /** Unique per owner; registering the same name again replaces the earlier subscriber in place. */
-    readonly name: string;
-    readonly kind: 'dex' | 'antirug';
-    /**
-     * Add this subscriber's listeners to `provider` and return how to remove them. `reconnect` is
-     * true when the owner re-attaches it on a new connection after a reconnect.
-     */
-    attach(provider: WebSocketProvider, info: { reconnect: boolean; generation: number }): WsDetach | Promise<WsDetach>;
-    /** After a reconnect: replay what the subscriber missed in blocks [fromBlock, toBlock] (the last live block + 1 to the head). */
-    backfill?(fromBlock: number, toBlock: number): Promise<void>;
-    /** Lifecycle events; called synchronously, so a handler never delays the reconnect (D-33: alerts are not awaited). */
-    onLifecycle?(event: WsLifecycleEvent): void;
-}
-
-export type WsSubscriberState = 'active' | 'paused' | 'unregistered';
-
-interface WsEntry {
-    sub: WsSubscriber;
-    state: WsSubscriberState;
-    detach: WsDetach | null;
-    generation: number | null;
-    /**
-     * Plan 24-24 Task 5 (AUD-TX-035, IN-17): the head this subscriber's last successful backfill read
-     * through (null before the first), and the first block of a window it still owes: a reconnect
-     * backfill that threw, whose head read failed, or that a new drop cut short. An owed window is read
-     * again on the next heartbeat (and by the next reconnect backfill) until it succeeds; no alert (D-33).
-     */
-    backfilledThrough: number | null;
-    owedFrom: number | null;
-}
-
-/** The parts of the ws socket the owner's heartbeat uses (ws 8: ping/pong frames, terminate). */
-interface HeartbeatSocket {
-    readonly readyState: number;
-    on(event: 'pong', handler: () => void): void;
-    ping(): void;
-    terminate(): void;
 }
 
 type OpenOutcome = 'open' | 'error' | 'close' | 'timeout' | 'destroyed';
@@ -883,47 +817,6 @@ export class ChainWsOwner {
                 'The WebSocket health check failed (it runs again next interval)',
             );
         }
-    }
-}
-
-/**
- * The owner's own block stream: one eth_subscribe newHeads on the socket, registered with the
- * provider's subscription dispatch directly rather than as an ethers 'block' listener, so (a) its
- * request has a rejection handler (an ethers listener's eth_subscribe still queued when the provider
- * is destroyed rejects with no handler, an unhandledRejection) and (b) the dashboard Stop route's
- * removeAllListeners() does not remove the owner's health signal. It lives as long as the socket;
- * a new connection subscribes again.
- */
-function subscribeHeads(provider: WebSocketProvider, onBlock: (n: unknown) => void, network: string): void {
-    const socketProvider = provider as unknown as {
-        send(method: string, params: unknown[]): Promise<unknown>;
-        _register(id: unknown, subscriber: { _handleMessage(message: unknown): void }): void;
-        destroyed: boolean;
-    };
-    if (typeof socketProvider.send !== 'function' || typeof socketProvider._register !== 'function') return;
-    void Promise.resolve()
-        .then(() => socketProvider.send('eth_subscribe', ['newHeads']))
-        .then((id) => {
-            if (socketProvider.destroyed) return;
-            socketProvider._register(id, {
-                _handleMessage: (message: unknown) => {
-                    const number = (message as { number?: unknown } | null)?.number;
-                    if (typeof number === 'string') onBlock(parseInt(number, 16));
-                    else if (typeof number === 'number') onBlock(number);
-                },
-            });
-        })
-        .catch((err: unknown) => {
-            if (socketProvider.destroyed) return;
-            wsLog.warn({ chain: network, err: errText(err), op: 'ws.health.subscribe-failed' }, 'Subscribing to new blocks failed');
-        });
-}
-
-async function runDetach(detach: WsDetach, network: string, name: string): Promise<void> {
-    try {
-        await detach();
-    } catch (err) {
-        wsLog.warn({ chain: network, subscriber: name, err: errText(err), op: 'ws.detach.failed' }, 'Detaching a WebSocket subscriber failed (ignored)');
     }
 }
 
