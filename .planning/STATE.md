@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-21-PLAN.md
-last_updated: "2026-12-17T12:09:46.560Z"
+stopped_at: Completed 27-22-PLAN.md
+last_updated: "2026-12-17T13:57:37.976Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 896eb067e434dfbbb4077bb355bec2b2f07648eb
+state_head: e7e14b5519a2dba31361c59c4a5326f337cf85c3
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 156
+  completed_plans: 157
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 22 of 35
+Plan: 23 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -288,11 +288,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P19 | 71min | 3 tasks | 74 files |
 | Phase 27 P20 | 35min | 3 tasks | 50 files |
 | Phase 27 P21 | 91 min | 3 tasks | 20 files |
+| Phase 27 P22 | 70min | 2 tasks | 7 files |
 
 ## Session
 
-**Last session:** 2026-12-17T12:09:45.383Z
-**Stopped at:** Completed 27-21-PLAN.md
+**Last session:** 2026-12-17T13:57:36.763Z
+**Stopped at:** Completed 27-22-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -457,6 +458,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-21: A6 per await: MEV healthCheck gets a new RPC_TIMEOUT_MS bound; wallet getBalance and the WS head read keep the HTTP provider's existing RPC_TIMEOUT_MS transport bound (no new bound); alerts keep the notifier's bound
 - [Phase 27]: 27-21: D-22 reuse is the broadcast's option only (reuseExitQuotes); GET /api/positions quotes as before; lastQuote is { pricePerToken, decimals, at } read through exitEngine.ts (rule M11)
 - [Phase 27]: 27-21: the WS health check's in-flight flag is per socket generation; the AC-36 ban is type-aware and was committed failing on the broadcast as its guard's test
+- [Phase 27]: D-38: restructure judge accepts exactly 040589e on test/realpath/ordering/boot.test.ts, only while its code tokens are unchanged with comments removed; rule strict everywhere else
+- [Phase 27]: 27-22: three triage tests lagging OD-63's boot settings validation (AUD-ANTIRUG-038, AUD-ANTIRUG-017, AUD-BUY-006) fixed in test commits via bootRefusal / valid setup; no assertion weakened; W3 gate GATE_FAIL=0 on run 2
 
 ### Blockers
 None
