@@ -41,7 +41,7 @@ vi.mock('../../../src/infra/notifier.ts', async () => {
 // heavy bot.ts import graph by design, D-QUALITY-FIRST). bot.ts re-exports it and
 // owns the WATCHDOG_BUDGET_MS knob + install call; this test validates the
 // primitive directly.
-import { makeExitWatchdog } from '../../../src/utils/exitWatchdog.ts';
+import { makeExitWatchdog } from '../../../src/app/exitWatchdog.ts';
 import type { ExitWorkItem } from '../../../src/exit/exitEngine.ts';
 
 function buildItem(overrides: Partial<ExitWorkItem> = {}): ExitWorkItem {

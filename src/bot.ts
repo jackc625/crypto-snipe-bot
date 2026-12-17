@@ -44,7 +44,7 @@ import { positionKey, tradeRef } from './chain/positionRef.ts';
 // primitive in its own helper module (kept out of the heavy bot.ts import graph so
 // it is independently unit-testable). bot.ts owns the budget knob + install call
 // and re-exports the factory for callers/tests.
-import { makeExitWatchdog } from './utils/exitWatchdog.ts';
+import { makeExitWatchdog } from './app/exitWatchdog.ts';
 // Phase 26 plan 26-03 (AC-47): the two-stage SIGINT/SIGTERM state machine is its own module, so the Ctrl+C
 // proof can load the handler without the bot; re-exported for callers/tests.
 import { createTwoStageShutdown, type ShutdownBegin, type TwoStageShutdown } from './infra/twoStageShutdown.ts';
@@ -78,8 +78,8 @@ import { handleNewPairForChain } from './execution/snipeV2.ts';
 import { handleNewV3PoolForChain } from './execution/snipeV3.ts';
 import { startDexListener, dexWsSubscriber } from './detection/dexListener.ts';
 
-export { makeExitWatchdog } from './utils/exitWatchdog.ts';
-export type { ExitWatchdogOptions } from './utils/exitWatchdog.ts';
+export { makeExitWatchdog } from './app/exitWatchdog.ts';
+export type { ExitWatchdogOptions } from './app/exitWatchdog.ts';
 export { createTwoStageShutdown } from './infra/twoStageShutdown.ts';
 export type { ShutdownBegin, TwoStageShutdown, TwoStageShutdownOptions } from './infra/twoStageShutdown.ts';
 

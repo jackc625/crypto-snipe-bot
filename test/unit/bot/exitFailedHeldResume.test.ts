@@ -195,7 +195,7 @@ vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     releaseSellLock: vi.fn(),
     registerExitMonitor: vi.fn(),
 }));
-vi.mock('../../../src/utils/exitWatchdog.ts', () => ({ makeExitWatchdog: vi.fn() }));
+vi.mock('../../../src/app/exitWatchdog.ts', () => ({ makeExitWatchdog: vi.fn() }));
 vi.mock('../../../src/chain/index.ts', async () => {
     const actual = await vi.importActual<typeof import('../../../src/chain/index.ts')>('../../../src/chain/index.ts');
     return { ...actual, buildChainRegistry: vi.fn(), createChainContext: vi.fn(), getEnabledChains: vi.fn().mockReturnValue([]) };
