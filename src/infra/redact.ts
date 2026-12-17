@@ -3,8 +3,9 @@
 // Phase 24 plan 24-14 (R13, D-50, OD-57; AUD-DB-009, AUD-DB-010): secret redaction for text that
 // goes to a log line or a Telegram message on the operator's path (a failed alert, a failed
 // preflight check). Logger-level redaction, the log audit and key rotation are Phase 29's (D-50);
-// this module is what the two sites call. It is dependency-free (no logger, no env loading), so
-// the preflight settings stage can load it before any runtime module.
+// this module is what the two sites call. It imports only the config readers (no logger, no env
+// loading), so the preflight settings stage can load it before any runtime module. Its default env
+// map is the live process environment, from the config module (plan 27-16, AC-26), read per call.
 //
 //   redactUrl(text)            every URL found in the text loses its userinfo, and every path
 //                              segment, query value and fragment that is not a known non-secret
@@ -20,6 +21,8 @@
 //                              the bare key ("invalid project id <key>") is redacted too.
 //
 // Both functions never throw: a URL that cannot be split is replaced whole after its host.
+
+import { settingsEnv } from '../config/envNumber.ts';
 
 const MASK = '***';
 
@@ -201,7 +204,7 @@ function valueForms(value: string): string[] {
  * isSecretEnvName names is registered (see MIN_SECRET_VALUE_LENGTH); a long hex value registers its
  * 0x and bare forms; each form also in its percent-encoded and percent-decoded forms.
  */
-export function knownSecretValues(env: NodeJS.ProcessEnv = process.env): string[] {
+export function knownSecretValues(env: NodeJS.ProcessEnv = settingsEnv()): string[] {
     const found = new Set<string>();
     for (const [name, raw] of Object.entries(env)) {
         if (typeof raw !== 'string') continue;
@@ -226,7 +229,7 @@ export function knownSecretValues(env: NodeJS.ProcessEnv = process.env): string[
  * Replace every configured secret value (raw, percent-encoded or percent-decoded, any letter case)
  * found anywhere in `text` with ***. Never throws.
  */
-export function redactKnownSecrets(text: string, env: NodeJS.ProcessEnv = process.env): string {
+export function redactKnownSecrets(text: string, env: NodeJS.ProcessEnv = settingsEnv()): string {
     let out = typeof text === 'string' ? text : String(text);
     for (const secret of knownSecretValues(env)) {
         out = out.replace(new RegExp(escapeRegExp(secret), 'gi'), MASK);
@@ -235,6 +238,6 @@ export function redactKnownSecrets(text: string, env: NodeJS.ProcessEnv = proces
 }
 
 /** Both passes: the URL rule, then the configured secrets. What every operator-path message uses. */
-export function redactText(text: string, env: NodeJS.ProcessEnv = process.env): string {
+export function redactText(text: string, env: NodeJS.ProcessEnv = settingsEnv()): string {
     return redactKnownSecrets(redactUrl(text), env);
 }

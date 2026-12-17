@@ -1,6 +1,6 @@
 // src/utils/db.ts
 // SQLite database singleton with WAL mode, schema migrations, and prepared statements.
-// Reads DB_PATH directly from process.env to avoid circular dependency with config.ts.
+// connection.ts reads DB_PATH (and VITEST) at load through the config readers (plan 27-16, AC-26).
 export { db, runInTransaction, normalizeLegacyMainnetRows, closeDb, getDbFilePath, forceWalCheckpoint, claimOrCheckDbOwner } from './connection.ts';
 export type { DbOwnerResult } from './connection.ts';
 export {

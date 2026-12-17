@@ -16,7 +16,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ENV_NUMBER_SPECS, isVitest, readEnvNumber, readEnvText } from '../../../src/config/envNumber.ts';
+import { ENV_NUMBER_SPECS, isVitest, readEnvNumber, readEnvText, settingsEnv } from '../../../src/config/envNumber.ts';
 import { REPO_ROOT } from '../../helpers/sourceGraph.ts';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 
@@ -63,6 +63,13 @@ describe('the config readers read process.env on every call (AC-30)', () => {
         expect(isVitest()).toBe(false);
         process.env.VITEST = '0';
         expect(isVitest()).toBe(true);
+    });
+
+    it('the env map the map readers get is the live process environment, so a key changed after the call is read as changed', () => {
+        const env = settingsEnv();
+        expect(env).toBe(process.env);
+        process.env.DASHBOARD_HOST = 'after-the-call';
+        expect(readEnvText('DASHBOARD_HOST', env)).toBe('after-the-call');
     });
 });
 

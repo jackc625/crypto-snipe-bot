@@ -3,7 +3,7 @@ import { logger } from './logger.ts';
 import { broadcast } from './broadcast.ts';
 import type { ChainContext } from '../chain/index.ts';
 import { redactText } from './redact.ts';
-import { readEnvNumber } from '../config/envNumber.ts';
+import { isVitest, readEnvNumber, readEnvText } from '../config/envNumber.ts';
 
 /**
  * Plan 24-17 Task 4 (AUD-EXIT-021, OD-38, D-33): every Telegram request is bounded by RPC_TIMEOUT_MS
@@ -15,7 +15,7 @@ function telegramTimeoutMs(): number {
 
 const log = logger.child({ module: 'notifier' });
 
-const TELEGRAM_API = `https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage`;
+const TELEGRAM_API = `https://api.telegram.org/bot${readEnvText('TELEGRAM_BOT_TOKEN')}/sendMessage`;
 
 /**
  * Phase 24 plan 24-14 (AUD-DB-009, OD-57, D-50): what a failed Telegram send logs. The request URL
@@ -71,7 +71,7 @@ function inferCategory(message: string): 'trade' | 'risk' | 'system' | 'error' {
  * in railed test processes; the message never carries the bot token.
  */
 function refuseUnderVitest(): void {
-    if (!process.env.VITEST) return;
+    if (!isVitest()) return;
     const ledger = (globalThis as Record<symbol, unknown>)[Symbol.for('crypto-snipe-bot.railLedger')] as
         { append(entry: { kind: string; target: string }): void } | undefined;
     ledger?.append({ kind: 'notifier-refused', target: 'telegram' });
@@ -114,7 +114,7 @@ async function postTelegram(message: string): Promise<void> {
         await axios.post(
             TELEGRAM_API,
             {
-                chat_id: process.env.TELEGRAM_CHAT_ID,
+                chat_id: readEnvText('TELEGRAM_CHAT_ID'),
                 text,
                 parse_mode: 'Markdown',
             },
@@ -133,7 +133,7 @@ async function postTelegram(message: string): Promise<void> {
             await axios.post(
                 TELEGRAM_API,
                 {
-                    chat_id: process.env.TELEGRAM_CHAT_ID,
+                    chat_id: readEnvText('TELEGRAM_CHAT_ID'),
                     text,
                 },
                 { timeout: telegramTimeoutMs() },
@@ -145,7 +145,7 @@ async function postTelegram(message: string): Promise<void> {
 }
 
 export async function sendTelegramAlert(message: string) {
-    if (!process.env.TELEGRAM_CHAT_ID || !process.env.TELEGRAM_BOT_TOKEN) {
+    if (!readEnvText('TELEGRAM_CHAT_ID') || !readEnvText('TELEGRAM_BOT_TOKEN')) {
         log.warn('Telegram alert skipped: missing chat ID or bot token');
         return;
     }
@@ -175,7 +175,7 @@ export async function sendChainAlert(chainDisplayName: string, message: string) 
  * Broadcasts to WebSocket with chain name and inferred severity/category.
  */
 export async function sendCtxAlert(ctx: ChainContext, message: string) {
-    if (!process.env.TELEGRAM_CHAT_ID || !process.env.TELEGRAM_BOT_TOKEN) {
+    if (!readEnvText('TELEGRAM_CHAT_ID') || !readEnvText('TELEGRAM_BOT_TOKEN')) {
         log.warn('Telegram alert skipped: missing chat ID or bot token');
     } else {
         await postTelegram(`${ctx.chain.displayName} ${message}`);

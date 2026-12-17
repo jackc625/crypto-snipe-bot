@@ -18,3 +18,12 @@ export function readEnvText(key: string, env: NodeJS.ProcessEnv = process.env): 
 export function isVitest(): boolean {
     return !!process.env.VITEST;
 }
+
+/**
+ * The live process environment, for a reader that takes a whole env map (the secret redaction scans
+ * every name; the rule checks and the reconcile settings read several keys from one map): the object
+ * itself, read as it is when the reader reads it, never a copy.
+ */
+export function settingsEnv(): NodeJS.ProcessEnv {
+    return process.env;
+}
