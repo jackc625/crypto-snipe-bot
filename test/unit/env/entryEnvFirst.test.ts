@@ -34,7 +34,7 @@ type Variant = 'plain' | 'legacy-log-order';
 /** D-03 (25-RESEARCH.md "D-03 Inventory"): every entry point that loads .env, with the variant that keeps its LOG_LEVEL behavior. */
 const ENV_ENTRIES: Readonly<Record<string, Variant>> = {
     // The logger read LOG_LEVEL before the old first .env load, so .env's LOG_LEVEL was ignored: held back.
-    'src/main.ts': 'legacy-log-order',
+    'src/app/main.ts': 'legacy-log-order',
     'scripts/pause.ts': 'legacy-log-order',
     'scripts/resume.ts': 'legacy-log-order',
     'scripts/db-init.ts': 'legacy-log-order',
@@ -279,7 +279,7 @@ describe('every env-loading entry imports the shared loader first; env-free scri
             const m = mods.get(file);
             expect(m, `${file} exists`).toBeDefined();
             // src/main.ts only: the bot's Node floor comes before the env entry module.
-            const expected = file === 'src/main.ts' ? [moduleExporting(mods, 'BOT_NODE_FLOOR').file, entry[variant].file] : [entry[variant].file];
+            const expected = file === 'src/app/main.ts' ? [moduleExporting(mods, 'BOT_NODE_FLOOR').file, entry[variant].file] : [entry[variant].file];
             const leading = m!.sf.statements.slice(0, expected.length).map((first) => {
                 expect(ts.isImportDeclaration(first), `${file}: the first statement is an import`).toBe(true);
                 const decl = first as ts.ImportDeclaration;

@@ -42,7 +42,7 @@ function main(): void {
     if (args.length !== 3) usage(`expected exactly 3 arguments <chain> <tokenAddress> <amountEth>, got ${args.length}`);
     const [chain, token, amount] = args;
     const root = path.resolve(import.meta.dirname, '..');
-    const mainEntry = path.join(root, 'src', 'main.ts');
+    const mainEntry = path.join(root, 'src', 'app', 'main.ts');
     const child = spawn(process.execPath, [mainEntry, '--deliberate-buy', '--chain', chain, '--token', token, '--amount', amount], {
         cwd: root,
         stdio: 'inherit',

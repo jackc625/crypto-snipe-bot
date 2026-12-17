@@ -420,7 +420,7 @@ const ENTRY_TEST_6_BASE = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only
 const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) importing any module but the boot entry starts nothing: only the entry reads import.meta.main, and no module calls the start at load`;
 const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) the Node floor, the boot entry first import, loads only Node built-ins; neither boot file calls console`;
 /** Plan 27-13 (D-20): the bot's Node floor, whose rows mutate (5) and (6). */
-const NODE_FLOOR_FILE = 'src/guards/nodeFloor.ts';
+const NODE_FLOOR_FILE = 'src/app/nodeFloor.ts';
 const NODE_FLOOR_DECL = "export const BOT_NODE_FLOOR = '26.15.0';";
 // Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
 const MAIN_LOCK_IMPORT =
@@ -441,7 +441,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     ).map(([short, spec]) =>
         entryRow({
             name: `main-imports-${short}`,
-            file: 'src/main.ts',
+            file: 'src/app/main.ts',
             edits: [{ find: MAIN_LOCK_IMPORT, replace: `${MAIN_LOCK_IMPORT}\nimport '${spec}.ts';` }],
             reach: 'child',
             expected: [ENTRY_TEST_4],
@@ -456,7 +456,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     entryRow({
         name: 'main-starts-before-lock',
         only: '\\(1\\) starts the bot',
-        file: 'src/main.ts',
+        file: 'src/app/main.ts',
         // Plan 24-06 (D-01): runMain starts the bot through observeStart on the line after the lock;
         // the mutation is unchanged, the start moved before the lock acquisition.
         // Plan 24-31 Task 2 (D-636): the lock is now followed by the older-build lock check and the
@@ -502,7 +502,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     }),
     entryRow({
         name: 'main-calls-console',
-        file: 'src/main.ts',
+        file: 'src/app/main.ts',
         edits: [{ find: 'process.stderr.write(refusalText(err));', replace: 'console.error(refusalText(err));' }],
         reach: 'worker',
         expected: [ENTRY_TEST_6],

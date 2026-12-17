@@ -118,7 +118,7 @@ async function main(): Promise<void> {
     process.env.ETH_WS_URL = '';
     process.env.DB_PATH = ':memory:';
 
-    await import('../../../../src/main.ts');
+    await import('../../../../src/app/main.ts');
     await loadBotModules();
     const reg = await import('../../../../src/chain/index.ts');
     const cfg = reg.buildChainRegistry().get('eth');

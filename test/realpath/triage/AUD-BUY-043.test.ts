@@ -35,7 +35,7 @@
 // which the AC-02 mock gate permits; it records the code and returns.
 
 import { describe, expect, it, vi } from 'vitest';
-import { escalateStartupFailure, observeStart } from '../../../src/main.ts';
+import { escalateStartupFailure, observeStart } from '../../../src/app/main.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world.ts';

@@ -219,7 +219,7 @@ async function main(): Promise<void> {
     // Imported only after the checks above: db.ts opens the file at import.
     const db = await import('../../../src/infra/db/index.ts');
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
-    if (mode === 'drain') await import('../../../src/main.ts');
+    if (mode === 'drain') await import('../../../src/app/main.ts');
     const bot = await loadBotModules();
     // The handler is the real src/bot.ts export, never a copy: the module this import resolved is
     // src/bot.ts in this repository, and the function is the one that file defines.

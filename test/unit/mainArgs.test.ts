@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { getAddress, parseEther } from 'ethers';
-import { bootDbPath, parseMainArgs } from '../../src/main.ts';
+import { bootDbPath, parseMainArgs } from '../../src/app/main.ts';
 import { resolveDbPath } from '../../src/infra/db/dbPath.ts';
 import { findRepoRoot } from '../../src/infra/repoRoot.ts';
 

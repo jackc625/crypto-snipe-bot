@@ -92,7 +92,7 @@ async function main(): Promise<void> {
 
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a
     // computed one). Neither runMain nor startMultiChainBot is called: the bot stays off.
-    await import('../../../../src/main.ts');
+    await import('../../../../src/app/main.ts');
     const bot = await loadBotModules();
     const reg = await import('../../../../src/chain/index.ts');
     const registry = reg.buildChainRegistry();

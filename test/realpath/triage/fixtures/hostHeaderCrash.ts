@@ -84,7 +84,7 @@ async function main(): Promise<void> {
     process.env.DASHBOARD_PORT = String(port);
     process.env.DASHBOARD_HOST = '127.0.0.1';
 
-    await import('../../../../src/main.ts');
+    await import('../../../../src/app/main.ts');
     await loadBotModules();
     const reg = await import('../../../../src/chain/index.ts');
     const cfg = reg.buildChainRegistry().get('eth');

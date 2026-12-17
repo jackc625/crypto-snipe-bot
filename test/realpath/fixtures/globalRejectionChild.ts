@@ -131,7 +131,7 @@ async function main(): Promise<void> {
     say(`UNHANDLED_LISTENERS_BEFORE ${process.listenerCount('unhandledRejection')}`);
     say(`UNCAUGHT_LISTENERS_BEFORE ${process.listenerCount('uncaughtException')}`);
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a computed one).
-    await import('../../../src/main.ts');
+    await import('../../../src/app/main.ts');
     const bot = await loadBotModules();
     const broadcaster = await import('../../../src/infra/broadcast.ts');
     const exitManager = await import('../../../src/infra/concurrency/exitManager.ts');

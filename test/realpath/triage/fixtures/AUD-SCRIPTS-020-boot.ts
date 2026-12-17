@@ -24,7 +24,7 @@
 // not flush before process.exit.
 
 import * as fs from 'fs';
-import { runMain } from '../../../../src/main.ts';
+import { runMain } from '../../../../src/app/main.ts';
 import { legacyPerUserLockDirs } from '../../../../src/infra/processLock.ts';
 
 function say(line: string): void {

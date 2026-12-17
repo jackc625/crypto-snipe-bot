@@ -93,7 +93,7 @@ describe('duplicate-load guard: normal boot shape', () => {
         () => {
             // The boot order. The six modules follow by name, so a load of each after its dependents is
             // shown to give back the copy the bot already has.
-            const paths = ['src/main.ts', 'src/bot.ts', ...GUARDED_MODULES.map((m) => m.relPath)];
+            const paths = ['src/app/main.ts', 'src/bot.ts', ...GUARDED_MODULES.map((m) => m.relPath)];
             const { line, registered, detail } = runProbe('single', paths);
             expect(line, detail).toBe('LOADED_ONCE');
             expect(registered, detail).toEqual(['antiRugDetector', 'antiRugRegistry', 'chainStop', 'exitEngine', 'exitManager', 'nonceAuthority']);

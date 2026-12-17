@@ -120,7 +120,7 @@ async function main(): Promise<void> {
     process.env.DB_PATH = ':memory:';
     process.env.ETH_MIN_LIQUIDITY = '0.5';
 
-    await import('../../../../src/main.ts');
+    await import('../../../../src/app/main.ts');
     const bot = await loadBotModules();
     const reg = await import('../../../../src/chain/index.ts');
     const dbm = await import('../../../../src/infra/db/index.ts');
@@ -211,7 +211,7 @@ async function mainV2(mode: Mode): Promise<void> {
     process.env.ETH_WS_URL = chain.wsUrl;
     process.env.DB_PATH = ':memory:';
 
-    await import('../../../../src/main.ts');
+    await import('../../../../src/app/main.ts');
     const bot = await loadBotModules();
     const reg = await import('../../../../src/chain/index.ts');
     const dbm = await import('../../../../src/infra/db/index.ts');

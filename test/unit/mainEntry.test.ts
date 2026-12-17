@@ -14,7 +14,7 @@ import { isBuiltin } from 'node:module';
 import * as ts from 'typescript';
 import { killProcessTree, readSentinels, spawnRailedChild, spawnRailedChildAsync } from '../rails/spawnRailedChild.ts';
 import { consoleCallCount, loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../helpers/sourceGraph.ts';
-import { runMain } from '../../src/main.ts';
+import { runMain } from '../../src/app/main.ts';
 import { acquireProcessLock, tryAcquireThenRelease } from '../../src/infra/processLock.ts';
 
 const CHILD_TEST_TIMEOUT_MS = 120_000;
