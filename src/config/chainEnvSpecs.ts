@@ -1,4 +1,4 @@
-import type { ChainEnvNumberSpec } from './envSpecs.ts';
+import type { ChainEnvNumberSpec } from './schema/base.ts';
 
 /** Every per-chain numeric key, by suffix (empty until a fix registers one). */
 export const CHAIN_ENV_NUMBER_SPECS: Readonly<Record<string, ChainEnvNumberSpec>> = Object.freeze({

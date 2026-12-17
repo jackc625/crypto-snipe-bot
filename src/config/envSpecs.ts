@@ -1,33 +1,5 @@
-/** One numeric setting: its documented default and the range the bot enforces. */
-export interface EnvNumberSpec {
-    /** The documented default, or null for an optional key that has no numeric default. */
-    default: number | null;
-    /** Required when default is null: what unset means, in plain words (for example "uses per-chain snipeAmount"). */
-    unsetText?: string;
-    min: number;
-    max: number;
-    integer: boolean;
-    allowZero: boolean;
-    /** The unit shown in the error, for example "ms" or "ETH". */
-    unit: string;
-    /**
-     * Most digits allowed after the decimal point (plan 24-09 Task 1): native-currency amounts the
-     * bot passes to ethers parseEther as text carry 18, the most parseEther accepts, so a value that
-     * would throw inside a buy is refused at boot instead.
-     */
-    maxDecimals?: number;
-    /** The one-line description, as .env.example carries it. */
-    description: string;
-}
-
-/** A per-chain setting `<PREFIX>_<SUFFIX>`: the spec, with per-chain defaults where they differ. */
-export interface ChainEnvNumberSpec extends EnvNumberSpec {
-    defaults?: { eth: number | null; bsc: number | null; base: number | null; arb: number | null };
-}
-
-/** The chain prefixes of `<PREFIX>_<SUFFIX>` keys (src/chainRegistry.ts templates). */
-export const CHAIN_PREFIXES = ['ETH', 'BSC', 'BASE', 'ARB'] as const;
-export type ChainPrefix = (typeof CHAIN_PREFIXES)[number];
+import type { EnvNumberSpec } from './schema/base.ts';
+import { SCHEMA_NUMBER_SPECS } from './schema.ts';
 
 /**
  * Every numeric key read through the parser, by full key. Each fix that moves a consumer adds its
@@ -48,18 +20,8 @@ export const ENV_NUMBER_SPECS: Readonly<Record<string, EnvNumberSpec>> = Object.
         unit: 'ms',
         description: 'two-stage SIGINT grace period (ms) before force-exit',
     },
-    // Plan 24-05 (AUD-TX-008, OD-54, D-04): read by src/utils/provider.ts for every HTTP provider
-    // request and every relay request on the signing path. The default is the documented 15000;
-    // 1 s to 2 min keeps a value that is neither instant nor longer than any confirm window.
-    RPC_TIMEOUT_MS: {
-        default: 15000,
-        min: 1000,
-        max: 120000,
-        integer: true,
-        allowZero: false,
-        unit: 'ms',
-        description: 'wall-clock bound on every RPC and relay call; a timed-out call is reconciled from chain truth, it never releases the nonce lock early',
-    },
+    // Phase 27 plan 27-15: defined in the schema (src/config/schema/runtime.ts).
+    RPC_TIMEOUT_MS: SCHEMA_NUMBER_SPECS.RPC_TIMEOUT_MS,
     // Plan 24-05 (AUD-TX-003, OD-17, D-06): read by src/utils/nonceAuthority.ts at every queued
     // acquire (and once at boot, so a bad value refuses to start). Sized in 24-FIX-PROTOCOL.md
     // section 11: the longest legitimate routine hold is about 384 s (4 buy attempts), so 450 s fails

@@ -1,0 +1,1669 @@
+{
+    "about": "Frozen from the pre-27-15 code (commit 0c41886b tree) by a one-off generator: the numeric spec tables in order, the rule keys, the REQUIRED_ENV_VARS list, and the rule and cross-key outcomes of fixed cases. The schema parity test (schemaParity.test.ts) compares the zod schema against it (D-05, D-06, NAC-7).",
+    "chainPrefixes": ["ETH", "BSC", "BASE", "ARB"],
+    "envNumberSpecs": [
+        {
+            "key": "SIGINT_GRACE_MS",
+            "spec": {
+                "default": 8000,
+                "min": 1,
+                "max": 2147483647,
+                "integer": true,
+                "allowZero": false,
+                "unit": "ms",
+                "description": "two-stage SIGINT grace period (ms) before force-exit"
+            }
+        },
+        {
+            "key": "RPC_TIMEOUT_MS",
+            "spec": {
+                "default": 15000,
+                "min": 1000,
+                "max": 120000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "ms",
+                "description": "wall-clock bound on every RPC and relay call; a timed-out call is reconciled from chain truth, it never releases the nonce lock early"
+            }
+        },
+        {
+            "key": "NONCE_LOCK_WAIT_MS",
+            "spec": {
+                "default": 450000,
+                "min": 400000,
+                "max": 3600000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "ms",
+                "description": "longest a routine signing op waits for the wallet nonce lock; at the bound it is dropped (never runs later) and alerted"
+            }
+        },
+        {
+            "key": "NONCE_LOCK_PRIORITY_WAIT_MS",
+            "spec": {
+                "default": 150000,
+                "min": 120000,
+                "max": 3600000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "ms",
+                "description": "longest an anti-rug signing op waits for the wallet nonce lock; at the bound it is dropped (never runs later) and alerted"
+            }
+        },
+        {
+            "key": "PUBLIC_TX_WAIT_MS",
+            "spec": {
+                "default": 60000,
+                "min": 5000,
+                "max": 600000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "ms",
+                "description": "how long a public transaction may stay unmined inside the wallet lock before it is resent on the same nonce at a higher fee (capped by the gas ceilings); the lock is kept until the nonce settles"
+            }
+        },
+        {
+            "key": "MAX_OPEN_POSITIONS",
+            "spec": {
+                "default": 10,
+                "min": 0,
+                "max": 1000,
+                "integer": true,
+                "allowZero": true,
+                "unit": "positions",
+                "description": "most positions held open at once across all chains; 0 stops every new buy"
+            }
+        },
+        {
+            "key": "MAX_TOTAL_EXPOSURE",
+            "spec": {
+                "default": 10,
+                "min": 0,
+                "max": 1000000,
+                "integer": false,
+                "allowZero": true,
+                "unit": "native units",
+                "description": "most native currency held in open positions at once, compared per native currency (ETH chains eth, base, arb share one total, BNB bsc has its own); a buy that would pass it is refused"
+            }
+        },
+        {
+            "key": "DAILY_LOSS_PCT",
+            "spec": {
+                "default": 10,
+                "min": 0,
+                "max": 100,
+                "integer": false,
+                "allowZero": false,
+                "unit": "percent",
+                "description": "daily-loss breaker: new buys on a chain stop once its 24 h realized loss reaches this percent of the chain max capital"
+            }
+        },
+        {
+            "key": "SNIPE_COOLDOWN_MS",
+            "spec": {
+                "default": 30000,
+                "min": 0,
+                "max": 86400000,
+                "integer": true,
+                "allowZero": true,
+                "unit": "ms",
+                "description": "least time between two buys on one chain; 0 means no cooldown"
+            }
+        },
+        {
+            "key": "MAX_POSITION_SIZE",
+            "spec": {
+                "default": null,
+                "unsetText": "uses per-chain snipeAmount",
+                "min": 0,
+                "max": 1000,
+                "integer": false,
+                "allowZero": false,
+                "unit": "native units",
+                "description": "hard cap on native currency per buy; a buy above it is refused, never reduced"
+            }
+        },
+        {
+            "key": "DASHBOARD_PORT",
+            "spec": {
+                "default": 8080,
+                "min": 0,
+                "max": 65535,
+                "integer": true,
+                "allowZero": true,
+                "unit": "port",
+                "description": "dashboard API port; 0 lets the OS pick a free port (the start log shows the port bound)"
+            }
+        },
+        {
+            "key": "MID_RUN_CHECK_INTERVAL_SEC",
+            "spec": {
+                "default": 300,
+                "min": 10,
+                "max": 2147483,
+                "integer": false,
+                "allowZero": false,
+                "unit": "s",
+                "description": "periodic mid-run wallet re-check interval in seconds"
+            }
+        },
+        {
+            "key": "STALE_WARN_SEC",
+            "spec": {
+                "default": 120,
+                "min": 0,
+                "max": 31536000,
+                "integer": false,
+                "allowZero": false,
+                "unit": "s",
+                "description": "stale-position warn threshold in seconds"
+            }
+        },
+        {
+            "key": "STALE_ERROR_SEC",
+            "spec": {
+                "default": 600,
+                "min": 0,
+                "max": 31536000,
+                "integer": false,
+                "allowZero": false,
+                "unit": "s",
+                "description": "stale-position error threshold in seconds"
+            }
+        },
+        {
+            "key": "EXIT_GATE_SELL_GAS_BUFFER",
+            "spec": {
+                "default": 2,
+                "min": 0,
+                "max": 100,
+                "integer": false,
+                "allowZero": false,
+                "unit": "x base fee",
+                "description": "multiplier on base fee when reserving worst-case public-exit gas for the buy-time affordability gate"
+            }
+        },
+        {
+            "key": "DELIBERATE_BUY_GAS_BUFFER",
+            "spec": {
+                "default": 2,
+                "min": 0,
+                "max": 100,
+                "integer": false,
+                "allowZero": false,
+                "unit": "x base fee",
+                "description": "multiplier on base fee when reserving worst-case deliberate-buy gas for the entry-affordability gate"
+            }
+        },
+        {
+            "key": "DELIBERATE_BUY_SLIPPAGE_PCT",
+            "spec": {
+                "default": 5,
+                "min": 0,
+                "max": 100,
+                "integer": false,
+                "allowZero": false,
+                "unit": "percent",
+                "description": "slippage (%) for the deliberate PUBLIC buy; reuses the configured buy slippage CONFIG.slippagePercent"
+            }
+        },
+        {
+            "key": "DELIBERATE_BUY_PRIVATE_ATTEMPTS",
+            "spec": {
+                "default": 2,
+                "min": 1,
+                "max": 10,
+                "integer": true,
+                "allowZero": false,
+                "unit": "attempts",
+                "description": "private submission budget for the explicit deliberate buy before the public fallback"
+            }
+        },
+        {
+            "key": "WATCHDOG_BUDGET_MS",
+            "spec": {
+                "default": 60000,
+                "min": 50000,
+                "max": 2147483647,
+                "integer": true,
+                "allowZero": false,
+                "unit": "ms",
+                "description": "floor (ms) under each exit watchdog, which gives the exit up at the longer of this and its own ladder bound; at least MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS (one confirm window plus one RPC bound)"
+            }
+        },
+        {
+            "key": "MEV_CONFIRM_WINDOW_MS",
+            "spec": {
+                "default": 45000,
+                "min": 1,
+                "max": 2147483647,
+                "integer": true,
+                "allowZero": false,
+                "unit": "ms",
+                "description": "bounded confirm-window (ms) to poll receipt+nonce before declaring a bundle genuinely not-landed (~3-4 ETH blocks)"
+            }
+        },
+        {
+            "key": "MEV_CONFIRM_POLL_MS",
+            "spec": {
+                "default": 4000,
+                "min": 1,
+                "max": 2147483647,
+                "integer": true,
+                "allowZero": false,
+                "unit": "ms",
+                "description": "poll interval (ms) within the confirm-window"
+            }
+        },
+        {
+            "key": "MEV_SELL_MAX_PRIORITY_FEE_GWEI",
+            "spec": {
+                "default": 25,
+                "min": 0,
+                "max": 100000,
+                "integer": false,
+                "allowZero": false,
+                "maxDecimals": 9,
+                "unit": "gwei",
+                "description": "independent SELL-leg priority-fee ceiling (gwei), decoupled from the buy ceiling, still affordability-clamped"
+            }
+        },
+        {
+            "key": "MEV_BUY_MAX_PRIORITY_FEE_GWEI",
+            "spec": {
+                "default": 25,
+                "min": 0,
+                "max": 100000,
+                "integer": false,
+                "allowZero": false,
+                "maxDecimals": 9,
+                "unit": "gwei",
+                "description": "BUY-leg priority-fee ceiling (gwei), independent of the sell legs' MEV_SELL_MAX_PRIORITY_FEE_GWEI; still affordability-clamped"
+            }
+        },
+        {
+            "key": "MEV_BUY_TARGET_BLOCKS",
+            "spec": {
+                "default": 3,
+                "min": 1,
+                "max": 8,
+                "integer": true,
+                "allowZero": false,
+                "unit": "blocks",
+                "description": "number of consecutive blocks (block+1 .. block+N) the SAME signed-once bundle is targeted at, to widen builder coverage"
+            }
+        },
+        {
+            "key": "TRAILING_STOP_PCT",
+            "spec": {
+                "default": 15,
+                "min": 0,
+                "max": 99,
+                "integer": false,
+                "allowZero": false,
+                "unit": "percent",
+                "description": "trailing stop pullback percent from the peak; active from 2x"
+            }
+        },
+        {
+            "key": "TRAILING_MIN_PCT",
+            "spec": {
+                "default": 5,
+                "min": 0,
+                "max": 99,
+                "integer": false,
+                "allowZero": false,
+                "unit": "percent",
+                "description": "minimum trailing stop percent after volatility and urgency adjustment"
+            }
+        },
+        {
+            "key": "TRAILING_MAX_PCT",
+            "spec": {
+                "default": 40,
+                "min": 0,
+                "max": 99,
+                "integer": false,
+                "allowZero": false,
+                "unit": "percent",
+                "description": "maximum trailing stop percent after volatility adjustment"
+            }
+        },
+        {
+            "key": "STOP_LOSS_PCT",
+            "spec": {
+                "default": 25,
+                "min": 0,
+                "max": 99,
+                "integer": false,
+                "allowZero": false,
+                "unit": "percent",
+                "description": "fixed stop-loss percent below entry, active before trailing activates"
+            }
+        },
+        {
+            "key": "MEV_SELL_FALLBACK_ATTEMPTS",
+            "spec": {
+                "default": 2,
+                "min": 0,
+                "max": 10,
+                "integer": true,
+                "allowZero": true,
+                "unit": "attempts",
+                "description": "routine private sell attempts before the public-mempool fallback"
+            }
+        },
+        {
+            "key": "MEV_SELL_ANTIRUG_SLIPPAGE_PCT",
+            "spec": {
+                "default": 15,
+                "min": 0.01,
+                "max": 99,
+                "integer": false,
+                "allowZero": false,
+                "unit": "percent",
+                "description": "public-fallback slippage percent for anti-rug exits (at least 10 at use), and both legs of Emergency Sell All as set"
+            }
+        },
+        {
+            "key": "EXIT_DUST_THRESHOLD_BPS",
+            "spec": {
+                "default": 1,
+                "min": 0,
+                "max": 100,
+                "integer": true,
+                "allowZero": true,
+                "unit": "bps",
+                "description": "dust threshold in basis points of the original token amount; at or under it a balance is a genuine close"
+            }
+        },
+        {
+            "key": "EXIT_ROUTINE_MAX_FAILURES",
+            "spec": {
+                "default": 5,
+                "min": 1,
+                "max": 1000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "failures",
+                "description": "consecutive routine failed exits before routine retries pause and alert"
+            }
+        },
+        {
+            "key": "EXIT_NULL_QUOTE_ALERT_COUNT",
+            "spec": {
+                "default": 6,
+                "min": 1,
+                "max": 1000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "polls",
+                "description": "consecutive exit polls without a usable quote before one alert; covers the price probe (D-29) and the sell quote (D-28)"
+            }
+        },
+        {
+            "key": "LP_LOCK_MIN_PCT",
+            "spec": {
+                "default": 80,
+                "min": 1,
+                "max": 100,
+                "integer": true,
+                "allowZero": false,
+                "unit": "percent",
+                "description": "minimum share of the LP supply held in active locks or burned, summed across lock providers; burn addresses count as locked"
+            }
+        }
+    ],
+    "chainEnvNumberSpecs": [
+        {
+            "suffix": "CONFIRM_DEPTH",
+            "spec": {
+                "default": 3,
+                "min": 1,
+                "max": 64,
+                "integer": true,
+                "allowZero": false,
+                "unit": "blocks",
+                "description": "confirmation depth: a reported inclusion is re-checked once the head reaches inclusion + depth - 1; a reorged-out buy or sell is repaired and alerted"
+            }
+        },
+        {
+            "suffix": "FACTORY_RESCAN_BLOCKS",
+            "spec": {
+                "default": 3,
+                "defaults": {
+                    "eth": 3,
+                    "bsc": 12,
+                    "base": 18,
+                    "arb": 144
+                },
+                "min": 0,
+                "max": 200,
+                "integer": true,
+                "allowZero": true,
+                "unit": "blocks",
+                "description": "blocks each factory poll also re-reads behind the head, so a launch the head read missed is evaluated once"
+            }
+        },
+        {
+            "suffix": "SNIPE_AMOUNT",
+            "spec": {
+                "default": 0.01,
+                "defaults": {
+                    "eth": 0.01,
+                    "bsc": 0.05,
+                    "base": 0.005,
+                    "arb": 0.005
+                },
+                "min": 0,
+                "max": 1000,
+                "integer": false,
+                "allowZero": false,
+                "maxDecimals": 18,
+                "unit": "native units",
+                "description": "native currency per buy on this chain"
+            }
+        },
+        {
+            "suffix": "MAX_CAPITAL",
+            "spec": {
+                "default": 1,
+                "defaults": {
+                    "eth": 1,
+                    "bsc": 5,
+                    "base": 0.5,
+                    "arb": 0.5
+                },
+                "min": 0,
+                "max": 1000000,
+                "integer": false,
+                "allowZero": false,
+                "maxDecimals": 18,
+                "unit": "native units",
+                "description": "max native currency deployed on this chain; also the base of the daily-loss limit"
+            }
+        },
+        {
+            "suffix": "MIN_LIQUIDITY",
+            "spec": {
+                "default": 0.5,
+                "defaults": {
+                    "eth": 0.5,
+                    "bsc": 1,
+                    "base": 0.1,
+                    "arb": 0.1
+                },
+                "min": 0,
+                "max": 1000000,
+                "integer": false,
+                "allowZero": false,
+                "maxDecimals": 18,
+                "unit": "native units",
+                "description": "minimum pool liquidity in native units for a V3 launch to be bought"
+            }
+        },
+        {
+            "suffix": "GAS_BUFFER",
+            "spec": {
+                "default": 0.005,
+                "defaults": {
+                    "eth": 0.005,
+                    "bsc": 0.003,
+                    "base": 0.0005,
+                    "arb": 0.0005
+                },
+                "min": 0,
+                "max": 1000,
+                "integer": false,
+                "allowZero": true,
+                "maxDecimals": 18,
+                "unit": "native units",
+                "description": "preflight wallet-floor gas buffer in native units"
+            }
+        },
+        {
+            "suffix": "BLOCK_AGE_TOLERANCE_SEC",
+            "spec": {
+                "default": 300,
+                "defaults": {
+                    "eth": 300,
+                    "bsc": 60,
+                    "base": 30,
+                    "arb": 30
+                },
+                "min": 0,
+                "max": 1000000000000,
+                "integer": false,
+                "allowZero": false,
+                "unit": "s",
+                "description": "preflight block-age tolerance in seconds; an older RPC head fails preflight"
+            }
+        },
+        {
+            "suffix": "MAX_BUY_TAX_BPS",
+            "spec": {
+                "default": 1000,
+                "min": 0,
+                "max": 10000,
+                "integer": true,
+                "allowZero": true,
+                "unit": "bps",
+                "description": "max buy tax in basis points the buy gate accepts"
+            }
+        },
+        {
+            "suffix": "MAX_SELL_TAX_BPS",
+            "spec": {
+                "default": 1000,
+                "min": 0,
+                "max": 10000,
+                "integer": true,
+                "allowZero": true,
+                "unit": "bps",
+                "description": "max sell tax in basis points the buy gate accepts"
+            }
+        },
+        {
+            "suffix": "ANTIRUG_LP_REMOVAL_PCT",
+            "spec": {
+                "default": 50,
+                "min": 0,
+                "max": 99,
+                "integer": false,
+                "allowZero": false,
+                "unit": "percent",
+                "description": "signal 1: percent of LP removed vs baseline that trips the threshold"
+            }
+        },
+        {
+            "suffix": "ANTIRUG_CONFIRM_BLOCKS",
+            "spec": {
+                "default": 1,
+                "min": 1,
+                "max": 1000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "blocks",
+                "description": "confirm-after-N-blocks before an anti-rug exit fires"
+            }
+        },
+        {
+            "suffix": "ANTIRUG_CIRCUIT_BREAKER_TRIGGERS",
+            "spec": {
+                "default": 3,
+                "min": 1,
+                "max": 1000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "exits",
+                "description": "circuit breaker trips after N anti-rug exits within its window"
+            }
+        },
+        {
+            "suffix": "ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS",
+            "spec": {
+                "default": 1,
+                "min": 1,
+                "max": 168,
+                "integer": true,
+                "allowZero": false,
+                "unit": "hours",
+                "description": "circuit breaker rolling window in whole hours"
+            }
+        },
+        {
+            "suffix": "ANTIRUG_GAS_MULTIPLIER",
+            "spec": {
+                "default": 2,
+                "min": 1,
+                "max": 5,
+                "integer": false,
+                "allowZero": false,
+                "unit": "x fee",
+                "description": "multiplier on EIP-1559 fee fields when the exit reason is anti-rug"
+            }
+        },
+        {
+            "suffix": "MAX_GAS_PRICE_GWEI",
+            "spec": {
+                "default": 100,
+                "defaults": {
+                    "eth": 100,
+                    "bsc": 20,
+                    "base": 5,
+                    "arb": 5
+                },
+                "min": 0,
+                "max": 100000,
+                "integer": false,
+                "allowZero": false,
+                "maxDecimals": 9,
+                "unit": "gwei",
+                "description": "total gas-price ceiling of a buy or routine sell: maxFeePerGas (legacy gasPrice) never above it; a send whose base fee is above it is not sent and is alerted"
+            }
+        },
+        {
+            "suffix": "ANTIRUG_MAX_GAS_PRICE_GWEI",
+            "spec": {
+                "default": 300,
+                "defaults": {
+                    "eth": 300,
+                    "bsc": 60,
+                    "base": 15,
+                    "arb": 15
+                },
+                "min": 0,
+                "max": 100000,
+                "integer": false,
+                "allowZero": false,
+                "maxDecimals": 9,
+                "unit": "gwei",
+                "description": "total gas-price ceiling of an anti-rug sell, at least 1.125 x MAX_GAS_PRICE_GWEI (an anti-rug takeover bids 12.5% above a transaction at the routine ceiling)"
+            }
+        },
+        {
+            "suffix": "PRIORITY_FEE_STEP_GWEI",
+            "spec": {
+                "default": 1,
+                "defaults": {
+                    "eth": 1,
+                    "bsc": 0.1,
+                    "base": 0.01,
+                    "arb": 0.01
+                },
+                "min": 0,
+                "max": 1000,
+                "integer": false,
+                "allowZero": false,
+                "maxDecimals": 9,
+                "unit": "gwei",
+                "description": "tip added per retry of a send through the chain strategy (attempt n bids FLOOR + n x STEP, or the market tip if higher), clamped by the ceilings and the affordability bound"
+            }
+        },
+        {
+            "suffix": "PRIORITY_FEE_FLOOR_GWEI",
+            "spec": {
+                "default": 1,
+                "defaults": {
+                    "eth": 1,
+                    "bsc": 0.1,
+                    "base": 0.01,
+                    "arb": 0.01
+                },
+                "min": 0,
+                "max": 1000,
+                "integer": false,
+                "allowZero": false,
+                "maxDecimals": 9,
+                "unit": "gwei",
+                "description": "tip of the first attempt of a send through the chain strategy (or the market tip if higher), clamped by the ceilings and the affordability bound"
+            }
+        },
+        {
+            "suffix": "ANTIRUG_BACKFILL_CAP_BLOCKS",
+            "spec": {
+                "default": 500,
+                "defaults": {
+                    "eth": 10,
+                    "bsc": 500,
+                    "base": 500,
+                    "arb": 500
+                },
+                "min": 1,
+                "max": 100000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "blocks",
+                "description": "max blocks per getLogs call of the anti-rug backfill"
+            }
+        },
+        {
+            "suffix": "ANTIRUG_MAX_BACKFILL_BLOCKS",
+            "spec": {
+                "default": 7200,
+                "min": 1,
+                "max": 10000000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "blocks",
+                "description": "hard ceiling of the anti-rug backfill; a longer gap fires the gap alert for manual review"
+            }
+        },
+        {
+            "suffix": "ANTIRUG_RETRY_BLOCKS",
+            "spec": {
+                "default": 25,
+                "defaults": {
+                    "eth": 25,
+                    "bsc": 100,
+                    "base": 150,
+                    "arb": 1000
+                },
+                "min": 1,
+                "max": 1000,
+                "integer": true,
+                "allowZero": false,
+                "unit": "blocks",
+                "description": "blocks a failed anti-rug escape is retried for (one attempt per block while the position is held), then an alert"
+            }
+        }
+    ],
+    "ruleKeys": [
+        {
+            "key": "TELEGRAM_ALLOW_MODE",
+            "requiredLabel": "REQUIRED when the Telegram listener is configured",
+            "allowed": ["sender", "channel", "both", "either"],
+            "description": "how the Telegram listener matches message sources against its allowlists: sender (the sender list must contain the sender), channel (the channel list must contain the chat), both (both lists must match) or either (one list matches); a list the mode uses that is empty allows no one",
+            "hasRequiredWhen": true
+        }
+    ],
+    "requiredEnvVars": [
+        {
+            "name": "PRIVATE_KEY",
+            "required": true,
+            "description": "Wallet private key for signing transactions"
+        },
+        {
+            "name": "ALCHEMY_URL",
+            "required": true,
+            "description": "Alchemy RPC endpoint URL (legacy, use ETH_RPC_URL instead)"
+        },
+        {
+            "name": "TELEGRAM_BOT_TOKEN",
+            "required": true,
+            "description": "Telegram bot token for alerts"
+        },
+        {
+            "name": "TELEGRAM_CHAT_ID",
+            "required": true,
+            "description": "Telegram chat ID for alerts"
+        },
+        {
+            "name": "TELEGRAM_API_ID",
+            "required": true,
+            "description": "Telegram API ID for listener"
+        },
+        {
+            "name": "TELEGRAM_API_HASH",
+            "required": true,
+            "description": "Telegram API hash for listener"
+        },
+        {
+            "name": "TELEGRAM_SESSION",
+            "required": true,
+            "description": "Telegram session string"
+        },
+        {
+            "name": "FLASHBOTS_AUTH_KEY",
+            "required": false,
+            "description": "Flashbots authentication signing key (required when eth chain enabled)"
+        },
+        {
+            "name": "TELEGRAM_ALLOWED_SENDERS",
+            "required": false,
+            "description": "Comma-separated allowed Telegram sender IDs"
+        },
+        {
+            "name": "TELEGRAM_ALLOWED_CHANNELS",
+            "required": false,
+            "description": "Comma-separated allowed Telegram channel/group IDs"
+        },
+        {
+            "name": "DASHBOARD_API_KEY",
+            "required": true,
+            "description": "Dashboard login API key (required; dashboard server starts unconditionally)"
+        },
+        {
+            "name": "DASHBOARD_ALLOWED_ORIGINS",
+            "required": false,
+            "description": "Comma-separated EXTRA browser origins allowed to call the dashboard API (CORS). Empty default = same-origin works (the SPA served by the bot at DASHBOARD_HOST:DASHBOARD_PORT); set ONLY for cross-origin/remote dashboards"
+        },
+        {
+            "name": "DASHBOARD_TRUST_PROXY_PROTO",
+            "required": false,
+            "description": "Set to 1 ONLY behind a TLS-terminating reverse proxy: trusts X-Forwarded-Proto so the CORS same-origin check sees the browser-facing https scheme instead of the plain-http proxy->bot hop. Default off = scheme read from the real socket. Does NOT enable Express `trust proxy` or trust any other forwarded header"
+        },
+        {
+            "name": "ENABLED_CHAINS",
+            "required": false,
+            "description": "Comma-separated enabled chains: eth,bsc,base,arb (default: eth)"
+        },
+        {
+            "name": "ETH_RPC_URL",
+            "required": false,
+            "description": "Ethereum HTTP RPC URL (required if eth enabled)"
+        },
+        {
+            "name": "ETH_WS_URL",
+            "required": false,
+            "description": "Ethereum WebSocket RPC URL"
+        },
+        {
+            "name": "BSC_RPC_URL",
+            "required": false,
+            "description": "BSC HTTP RPC URL (required if bsc enabled)"
+        },
+        {
+            "name": "BSC_WS_URL",
+            "required": false,
+            "description": "BSC WebSocket RPC URL"
+        },
+        {
+            "name": "BASE_RPC_URL",
+            "required": false,
+            "description": "Base HTTP RPC URL (required if base enabled)"
+        },
+        {
+            "name": "BASE_WS_URL",
+            "required": false,
+            "description": "Base WebSocket RPC URL"
+        },
+        {
+            "name": "ARB_RPC_URL",
+            "required": false,
+            "description": "Arbitrum HTTP RPC URL (required if arb enabled)"
+        },
+        {
+            "name": "ARB_WS_URL",
+            "required": false,
+            "description": "Arbitrum WebSocket RPC URL"
+        },
+        {
+            "name": "BLOXROUTE_AUTH_HEADER",
+            "required": false,
+            "description": "bloXroute auth header for BSC MEV protection"
+        },
+        {
+            "name": "ETH_SNIPE_AMOUNT",
+            "required": false,
+            "description": "ETH snipe amount per trade (default: 0.01)"
+        },
+        {
+            "name": "ETH_MAX_CAPITAL",
+            "required": false,
+            "description": "ETH max capital deployment (default: 1.0)"
+        },
+        {
+            "name": "BSC_SNIPE_AMOUNT",
+            "required": false,
+            "description": "BSC snipe amount in BNB (default: 0.05)"
+        },
+        {
+            "name": "BSC_MAX_CAPITAL",
+            "required": false,
+            "description": "BSC max capital in BNB (default: 5.0)"
+        },
+        {
+            "name": "BASE_SNIPE_AMOUNT",
+            "required": false,
+            "description": "Base snipe amount in ETH (default: 0.005)"
+        },
+        {
+            "name": "BASE_MAX_CAPITAL",
+            "required": false,
+            "description": "Base max capital in ETH (default: 0.5)"
+        },
+        {
+            "name": "ARB_SNIPE_AMOUNT",
+            "required": false,
+            "description": "Arbitrum snipe amount in ETH (default: 0.005)"
+        },
+        {
+            "name": "ARB_MAX_CAPITAL",
+            "required": false,
+            "description": "Arbitrum max capital in ETH (default: 0.5)"
+        },
+        {
+            "name": "LOG_LEVEL",
+            "required": false,
+            "description": "Logging level: debug, info, warn, error (default: info)"
+        },
+        {
+            "name": "DB_PATH",
+            "required": false,
+            "description": "SQLite database file path (default: ./data/bot.db)"
+        },
+        {
+            "name": "NETWORK",
+            "required": false,
+            "description": "Target network: sepolia (default), mainnet (legacy)"
+        },
+        {
+            "name": "MAX_OPEN_POSITIONS",
+            "required": false,
+            "description": "Max concurrent open positions across all chains (default: 10)"
+        },
+        {
+            "name": "MAX_TOTAL_EXPOSURE",
+            "required": false,
+            "description": "Max native currency held in open positions, compared per native currency: ETH chains (eth, base, arb) share one total, BNB (bsc) has its own (default: 10.0)"
+        },
+        {
+            "name": "DAILY_LOSS_PCT",
+            "required": false,
+            "description": "Daily loss limit as percentage of per-chain maxCapital (default: 10)"
+        },
+        {
+            "name": "SNIPE_COOLDOWN_MS",
+            "required": false,
+            "description": "Cooldown between snipes per chain in milliseconds (default: 30000)"
+        },
+        {
+            "name": "MAX_POSITION_SIZE",
+            "required": false,
+            "description": "Hard cap on native currency per snipe trade (default: uses chain snipeAmount)"
+        },
+        {
+            "name": "TRAILING_STOP_PCT",
+            "required": false,
+            "description": "Trailing stop pullback percentage from peak (default: 15)"
+        },
+        {
+            "name": "TRAILING_MIN_PCT",
+            "required": false,
+            "description": "Minimum trailing stop percentage after volatility/urgency adjustment (default: 5)"
+        },
+        {
+            "name": "TRAILING_MAX_PCT",
+            "required": false,
+            "description": "Maximum trailing stop percentage after volatility adjustment (default: 40)"
+        },
+        {
+            "name": "PARTIAL_SELL_TARGETS",
+            "required": false,
+            "description": "Partial sell tiers, e.g. \"2x:50,5x:25\" (default: empty = no partial sells)"
+        },
+        {
+            "name": "STOP_LOSS_PCT",
+            "required": false,
+            "description": "Fixed stop-loss percentage below entry, active before trailing activates (default: 25)"
+        },
+        {
+            "name": "ETH_ANTIRUG_LIVE_EXECUTE",
+            "required": false,
+            "description": "Anti-rug live-execute flag for ETH (default: false → dry-run; flip to true ONLY after 7-day dry-run with 0 confirmed false positives per D-LIVE-GATE)"
+        },
+        {
+            "name": "ETH_ANTIRUG_LP_REMOVAL_PCT",
+            "required": false,
+            "description": "Anti-rug LP-removal-pct trigger threshold for ETH (default: 50; signal 1 fires when >this pct of LP removed vs baseline)"
+        },
+        {
+            "name": "ETH_ANTIRUG_CONFIRM_BLOCKS",
+            "required": false,
+            "description": "Anti-rug confirm-after-N-blocks delay before exit fires on ETH (default: 1; higher values for reorg-volatile chains)"
+        },
+        {
+            "name": "ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS",
+            "required": false,
+            "description": "Anti-rug circuit-breaker trigger threshold for ETH (default: 3; CB trips after N triggers within window)"
+        },
+        {
+            "name": "ETH_ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS",
+            "required": false,
+            "description": "Anti-rug circuit-breaker rolling window in hours for ETH (default: 1)"
+        },
+        {
+            "name": "ETH_ANTIRUG_GAS_MULTIPLIER",
+            "required": false,
+            "description": "Anti-rug exit gas multiplier for ETH (default: 2.0; applied to EIP-1559 fields when reason=anti-rug)"
+        },
+        {
+            "name": "ETH_ANTIRUG_BACKFILL_CAP_BLOCKS",
+            "required": false,
+            "description": "Anti-rug per-getLogs-call block-range cap for ETH (default: 10 Alchemy-free-tier safe per 19-RESEARCH.md CRITICAL #1)"
+        },
+        {
+            "name": "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS",
+            "required": false,
+            "description": "Anti-rug hard ceiling on backfill window for ETH; gap > this fires [GAP DETECTED] (default: 7200 = ~1 day on ETH)"
+        },
+        {
+            "name": "ETH_ANTIRUG_ALLOWLIST_EXTRA",
+            "required": false,
+            "description": "DEPRECATED unified V2+V3 locker overlay for ETH (default: empty; prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2-only lockers in the V3 allowlist or vice versa; deprecation warn fires at startup when set)"
+        },
+        {
+            "name": "ETH_ANTIRUG_ALLOWLIST_EXTRA_V2",
+            "required": false,
+            "description": "V2-only locker checksummed addresses for ETH (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)"
+        },
+        {
+            "name": "ETH_ANTIRUG_ALLOWLIST_EXTRA_V3",
+            "required": false,
+            "description": "V3-only locker checksummed addresses for ETH (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)"
+        },
+        {
+            "name": "BSC_ANTIRUG_LIVE_EXECUTE",
+            "required": false,
+            "description": "Anti-rug live-execute flag for BSC (default: false → dry-run; flip to true ONLY after 7-day dry-run with 0 confirmed false positives per D-LIVE-GATE)"
+        },
+        {
+            "name": "BSC_ANTIRUG_LP_REMOVAL_PCT",
+            "required": false,
+            "description": "Anti-rug LP-removal-pct trigger threshold for BSC (default: 50; signal 1 fires when >this pct of LP removed vs baseline)"
+        },
+        {
+            "name": "BSC_ANTIRUG_CONFIRM_BLOCKS",
+            "required": false,
+            "description": "Anti-rug confirm-after-N-blocks delay before exit fires on BSC (default: 1; higher values for reorg-volatile chains)"
+        },
+        {
+            "name": "BSC_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS",
+            "required": false,
+            "description": "Anti-rug circuit-breaker trigger threshold for BSC (default: 3; CB trips after N triggers within window)"
+        },
+        {
+            "name": "BSC_ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS",
+            "required": false,
+            "description": "Anti-rug circuit-breaker rolling window in hours for BSC (default: 1)"
+        },
+        {
+            "name": "BSC_ANTIRUG_GAS_MULTIPLIER",
+            "required": false,
+            "description": "Anti-rug exit gas multiplier for BSC (default: 2.0; applied to EIP-1559 fields when reason=anti-rug)"
+        },
+        {
+            "name": "BSC_ANTIRUG_BACKFILL_CAP_BLOCKS",
+            "required": false,
+            "description": "Anti-rug per-getLogs-call block-range cap for BSC (default: 500 conservative for public BSC RPC / Chainstack)"
+        },
+        {
+            "name": "BSC_ANTIRUG_MAX_BACKFILL_BLOCKS",
+            "required": false,
+            "description": "Anti-rug hard ceiling on backfill window for BSC; gap > this fires [GAP DETECTED] (default: 7200)"
+        },
+        {
+            "name": "BSC_ANTIRUG_ALLOWLIST_EXTRA",
+            "required": false,
+            "description": "DEPRECATED unified V2+V3 locker overlay for BSC (default: empty; prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2-only lockers in the V3 allowlist or vice versa; deprecation warn fires at startup when set)"
+        },
+        {
+            "name": "BSC_ANTIRUG_ALLOWLIST_EXTRA_V2",
+            "required": false,
+            "description": "V2-only locker checksummed addresses for BSC (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)"
+        },
+        {
+            "name": "BSC_ANTIRUG_ALLOWLIST_EXTRA_V3",
+            "required": false,
+            "description": "V3-only locker checksummed addresses for BSC (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)"
+        },
+        {
+            "name": "BASE_ANTIRUG_LIVE_EXECUTE",
+            "required": false,
+            "description": "Anti-rug live-execute flag for Base (default: false → dry-run; flip to true ONLY after 7-day dry-run with 0 confirmed false positives per D-LIVE-GATE)"
+        },
+        {
+            "name": "BASE_ANTIRUG_LP_REMOVAL_PCT",
+            "required": false,
+            "description": "Anti-rug LP-removal-pct trigger threshold for Base (default: 50; signal 1 fires when >this pct of LP removed vs baseline)"
+        },
+        {
+            "name": "BASE_ANTIRUG_CONFIRM_BLOCKS",
+            "required": false,
+            "description": "Anti-rug confirm-after-N-blocks delay before exit fires on Base (default: 1; higher values for reorg-volatile chains)"
+        },
+        {
+            "name": "BASE_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS",
+            "required": false,
+            "description": "Anti-rug circuit-breaker trigger threshold for Base (default: 3; CB trips after N triggers within window)"
+        },
+        {
+            "name": "BASE_ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS",
+            "required": false,
+            "description": "Anti-rug circuit-breaker rolling window in hours for Base (default: 1)"
+        },
+        {
+            "name": "BASE_ANTIRUG_GAS_MULTIPLIER",
+            "required": false,
+            "description": "Anti-rug exit gas multiplier for Base (default: 2.0; applied to EIP-1559 fields when reason=anti-rug)"
+        },
+        {
+            "name": "BASE_ANTIRUG_BACKFILL_CAP_BLOCKS",
+            "required": false,
+            "description": "Anti-rug per-getLogs-call block-range cap for Base (default: 500 conservative for public Base RPC)"
+        },
+        {
+            "name": "BASE_ANTIRUG_MAX_BACKFILL_BLOCKS",
+            "required": false,
+            "description": "Anti-rug hard ceiling on backfill window for Base; gap > this fires [GAP DETECTED] (default: 7200)"
+        },
+        {
+            "name": "BASE_ANTIRUG_ALLOWLIST_EXTRA",
+            "required": false,
+            "description": "DEPRECATED unified V2+V3 locker overlay for Base (default: empty; prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2-only lockers in the V3 allowlist or vice versa; deprecation warn fires at startup when set)"
+        },
+        {
+            "name": "BASE_ANTIRUG_ALLOWLIST_EXTRA_V2",
+            "required": false,
+            "description": "V2-only locker checksummed addresses for Base (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)"
+        },
+        {
+            "name": "BASE_ANTIRUG_ALLOWLIST_EXTRA_V3",
+            "required": false,
+            "description": "V3-only locker checksummed addresses for Base (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)"
+        },
+        {
+            "name": "ARB_ANTIRUG_LIVE_EXECUTE",
+            "required": false,
+            "description": "Anti-rug live-execute flag for Arbitrum (default: false → dry-run; flip to true ONLY after 7-day dry-run with 0 confirmed false positives per D-LIVE-GATE)"
+        },
+        {
+            "name": "ARB_ANTIRUG_LP_REMOVAL_PCT",
+            "required": false,
+            "description": "Anti-rug LP-removal-pct trigger threshold for Arbitrum (default: 50; signal 1 fires when >this pct of LP removed vs baseline)"
+        },
+        {
+            "name": "ARB_ANTIRUG_CONFIRM_BLOCKS",
+            "required": false,
+            "description": "Anti-rug confirm-after-N-blocks delay before exit fires on Arbitrum (default: 1; higher values for reorg-volatile chains)"
+        },
+        {
+            "name": "ARB_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS",
+            "required": false,
+            "description": "Anti-rug circuit-breaker trigger threshold for Arbitrum (default: 3; CB trips after N triggers within window)"
+        },
+        {
+            "name": "ARB_ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS",
+            "required": false,
+            "description": "Anti-rug circuit-breaker rolling window in hours for Arbitrum (default: 1)"
+        },
+        {
+            "name": "ARB_ANTIRUG_GAS_MULTIPLIER",
+            "required": false,
+            "description": "Anti-rug exit gas multiplier for Arbitrum (default: 2.0; applied to EIP-1559 fields when reason=anti-rug)"
+        },
+        {
+            "name": "ARB_ANTIRUG_BACKFILL_CAP_BLOCKS",
+            "required": false,
+            "description": "Anti-rug per-getLogs-call block-range cap for Arbitrum (default: 500 conservative for public Arb RPC)"
+        },
+        {
+            "name": "ARB_ANTIRUG_MAX_BACKFILL_BLOCKS",
+            "required": false,
+            "description": "Anti-rug hard ceiling on backfill window for Arbitrum; gap > this fires [GAP DETECTED] (default: 7200)"
+        },
+        {
+            "name": "ARB_ANTIRUG_ALLOWLIST_EXTRA",
+            "required": false,
+            "description": "DEPRECATED unified V2+V3 locker overlay for Arbitrum (default: empty; prefer per-pool-type ALLOWLIST_EXTRA_V2 / ALLOWLIST_EXTRA_V3 to avoid placing V2-only lockers in the V3 allowlist or vice versa; deprecation warn fires at startup when set)"
+        },
+        {
+            "name": "ARB_ANTIRUG_ALLOWLIST_EXTRA_V2",
+            "required": false,
+            "description": "V2-only locker checksummed addresses for Arbitrum (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)"
+        },
+        {
+            "name": "ARB_ANTIRUG_ALLOWLIST_EXTRA_V3",
+            "required": false,
+            "description": "V3-only locker checksummed addresses for Arbitrum (operator overlay; preferred over the deprecated unified ALLOWLIST_EXTRA)"
+        },
+        {
+            "name": "ETH_GAS_BUFFER",
+            "required": false,
+            "description": "Per-chain gas buffer added to preflight wallet-balance floor for ETH (native units, default: 0.005)"
+        },
+        {
+            "name": "BSC_GAS_BUFFER",
+            "required": false,
+            "description": "Per-chain gas buffer added to preflight wallet-balance floor for BSC (native units, default: 0.003)"
+        },
+        {
+            "name": "BASE_GAS_BUFFER",
+            "required": false,
+            "description": "Per-chain gas buffer added to preflight wallet-balance floor for Base (native units, default: 0.0005)"
+        },
+        {
+            "name": "ARB_GAS_BUFFER",
+            "required": false,
+            "description": "Per-chain gas buffer added to preflight wallet-balance floor for Arbitrum (native units, default: 0.0005)"
+        },
+        {
+            "name": "ETH_BLOCK_AGE_TOLERANCE_SEC",
+            "required": false,
+            "description": "Preflight RPC block-age tolerance in seconds for ETH (default: 300; FATAL when (now - block.timestamp) > this)"
+        },
+        {
+            "name": "BSC_BLOCK_AGE_TOLERANCE_SEC",
+            "required": false,
+            "description": "Preflight RPC block-age tolerance in seconds for BSC (default: 60)"
+        },
+        {
+            "name": "BASE_BLOCK_AGE_TOLERANCE_SEC",
+            "required": false,
+            "description": "Preflight RPC block-age tolerance in seconds for Base (default: 30)"
+        },
+        {
+            "name": "ARB_BLOCK_AGE_TOLERANCE_SEC",
+            "required": false,
+            "description": "Preflight RPC block-age tolerance in seconds for Arbitrum (default: 30)"
+        },
+        {
+            "name": "MID_RUN_CHECK_INTERVAL_SEC",
+            "required": false,
+            "description": "Periodic mid-run wallet re-check interval in seconds (default: 300 = 5 min)"
+        },
+        {
+            "name": "STALE_WARN_SEC",
+            "required": false,
+            "description": "Stale-position warn-threshold age in seconds (default: 120 = 2 min)"
+        },
+        {
+            "name": "STALE_ERROR_SEC",
+            "required": false,
+            "description": "Stale-position error-threshold age in seconds (default: 600 = 10 min)"
+        },
+        {
+            "name": "DASHBOARD_URL",
+            "required": false,
+            "description": "Dashboard URL for operator CLI scripts (default: derived from DASHBOARD_HOST:DASHBOARD_PORT, e.g. http://127.0.0.1:8080)"
+        },
+        {
+            "name": "MEV_CONFIRM_WINDOW_MS",
+            "required": false,
+            "description": "Bounded confirm-window (ms) to poll receipt+nonce before declaring a bundle genuinely not-landed (~3-4 ETH blocks; generous per D-QUALITY-FIRST) (default: 45000)"
+        },
+        {
+            "name": "MEV_CONFIRM_POLL_MS",
+            "required": false,
+            "description": "Poll interval (ms) within the confirm-window (default: 4000)"
+        },
+        {
+            "name": "MEV_RESERVE_SELL_GAS",
+            "required": false,
+            "description": "When true, a buy's affordability bound reserves the eventual sell (maxGasLimit x (buffered base fee + the sell tip ceiling), + the L1 data fee on Base) so the exit can submit; sells reserve nothing (default: true)"
+        },
+        {
+            "name": "RPC_TIMEOUT_MS",
+            "required": false,
+            "description": "Wall-clock bound (ms) on every RPC and relay call and every WebSocket opening handshake; a timed-out call is reconciled from chain truth, it never releases the nonce lock early, and a WebSocket that has not opened in time is terminated and retried by the chain WebSocket owner (AUD-ANTIRUG-008, D-38). Read through src/utils/envNumber.ts by src/utils/provider.ts (AUD-TX-008). (default: 15000)"
+        },
+        {
+            "name": "WATCHDOG_BUDGET_MS",
+            "required": false,
+            "description": "Floor (ms) under each exit watchdog: an exit is given up at the longer of this and its own ladder bound (AUD-EXIT-032). Finding B. (default: 60000)"
+        },
+        {
+            "name": "SIGINT_GRACE_MS",
+            "required": false,
+            "description": "Two-stage SIGINT grace period (ms) before force-exit. Finding B. (default: 8000)"
+        },
+        {
+            "name": "MEV_SELL_MAX_PRIORITY_FEE_GWEI",
+            "required": false,
+            "description": "Independent SELL-leg priority-fee ceiling (gwei), decoupled from the buy ceiling, still affordability-clamped. Finding A. (default: 25)"
+        },
+        {
+            "name": "MEV_SELL_COINBASE_BRIBE_ENABLED",
+            "required": false,
+            "description": "RESERVED / NOT-YET-WIRED (IN-01, 21.2-13): a coinbase-bribe exit bundle is not implemented — this knob is read NOWHERE in src/ and has NO effect today. The public-mempool fallback is the guaranteed inclusion lever (Finding A). Left registered for a future plan; do not rely on it. (default: false)"
+        },
+        {
+            "name": "EXIT_GATE_SELL_GAS_BUFFER",
+            "required": false,
+            "description": "Multiplier on base fee when reserving worst-case public-exit gas for the buy-time affordability gate. Finding A. (default: 2.0)"
+        },
+        {
+            "name": "MEV_SELL_FALLBACK_ATTEMPTS",
+            "required": false,
+            "description": "Routine (non-anti-rug) private sell attempts before the public-mempool fallback; anti-rug uses 0-1. Finding A. (default: 2)"
+        },
+        {
+            "name": "MEV_SELL_ANTIRUG_SLIPPAGE_PCT",
+            "required": false,
+            "description": "WIDER public-fallback slippage (%) for anti-rug exits to maximize landing while liquidity drains (never below 10 for anti-rug); routine fallbacks reuse the configured exit slippage; Emergency Sell All uses it as set on both legs (AUD-EXIT-045, D-48); at least 0.01. Finding A. (default: 15)"
+        },
+        {
+            "name": "EXIT_DUST_THRESHOLD_BPS",
+            "required": false,
+            "description": "Dust threshold (basis points of the original token amount) at/under which a re-fetched balanceOf is treated as a GENUINE close → teardown; above it the position is STILL HELD → keep anti-rug + re-arm the poll timer. Relative + a tiny absolute floor. Finding D. (default: 1 = 0.01%)"
+        },
+        {
+            "name": "EXIT_ROUTINE_MAX_FAILURES",
+            "required": false,
+            "description": "Consecutive ROUTINE (non-anti-rug) failed-exit count after which routine retries pause + hard-alert; anti-rug emergency exits ALWAYS bypass the pause and fire. Finding D. (default: 5)"
+        },
+        {
+            "name": "MEV_BUILDERS",
+            "required": false,
+            "description": "Per D-PRIVATE-INCLUSION-HARDEN multi-builder fanout: comma-separated registered builder name-tags for the raw eth_sendBundle `builders` field (private builder-to-builder routing, NOT public-mempool exposure). beaverbuild.org + Titan must always be present. (default: flashbots,f1b.io,rsync,beaverbuild.org,builder0x69,Titan,EigenPhi,Gambit Labs,payload,Loki,JetBuilder,tbuilder,bobthebuilder,BTCS,bloXroute,Blockbeelder,Quasar,Eureka,Bombora)"
+        },
+        {
+            "name": "MEV_BUY_TARGET_BLOCKS",
+            "required": false,
+            "description": "Per D-PRIVATE-INCLUSION-HARDEN multi-block targeting: number of consecutive blocks (block+1 .. block+N) the SAME signed-once bundle is targeted at, to widen builder coverage. (default: 3)"
+        },
+        {
+            "name": "MEV_BUY_MAX_PRIORITY_FEE_GWEI",
+            "required": false,
+            "description": "Per D-PRIVATE-INCLUSION-HARDEN BUY-leg priority-fee ceiling (gwei), independent of MEV_SELL_MAX_PRIORITY_FEE_GWEI (the sell legs' ceiling); still affordability-clamped (try harder, never overspend). (default: 25)"
+        },
+        {
+            "name": "DELIBERATE_BUY_PRIVATE_ATTEMPTS",
+            "required": false,
+            "description": "Per D-DELIBERATE-PRIVATE-FIRST: private submission budget for the explicit deliberate/capture buy before the public fallback (maps to maxRetries = budget - 1). (default: 2)"
+        },
+        {
+            "name": "DELIBERATE_BUY_SLIPPAGE_PCT",
+            "required": false,
+            "description": "Per D-DELIBERATE-PRIVATE-FIRST public leg: slippage (%) for the deliberate public buy; reuses the configured buy slippage (CONFIG.slippagePercent). (default: 5)"
+        },
+        {
+            "name": "DELIBERATE_BUY_GAS_BUFFER",
+            "required": false,
+            "description": "Per D-BUY-AFFORDABILITY-EXTEND mode-aware reserve: multiplier on base fee when reserving worst-case deliberate-buy gas for the entry-affordability gate. (default: 2.0)"
+        },
+        {
+            "name": "MEV_BUY_COINBASE_BRIBE_ENABLED",
+            "required": false,
+            "description": "RESERVED / NOT-YET-WIRED (D-QUALITY-FIRST §Q5): a coinbase-bribe buy bundle is not implemented — this knob is read NOWHERE in src/ and has NO effect today. Multi-builder fanout is the guaranteed-private inclusion lever. Left registered for a future plan; do not rely on it. (default: false)"
+        }
+    ],
+    "ruleOutcomes": [
+        {
+            "name": "empty env",
+            "env": {},
+            "problems": []
+        },
+        {
+            "name": "listener, no mode",
+            "env": {
+                "TELEGRAM_API_ID": "12345",
+                "TELEGRAM_API_HASH": "fixture-hash",
+                "TELEGRAM_SESSION": "fixture-session"
+            },
+            "problems": [
+                {
+                    "key": "TELEGRAM_ALLOW_MODE",
+                    "message": "TELEGRAM_ALLOW_MODE is required: set it to sender, channel, both or either (see .env.example)",
+                    "label": "REQUIRED when the Telegram listener is configured"
+                }
+            ]
+        },
+        {
+            "name": "listener, blank mode",
+            "env": {
+                "TELEGRAM_API_ID": "12345",
+                "TELEGRAM_API_HASH": "fixture-hash",
+                "TELEGRAM_SESSION": "fixture-session",
+                "TELEGRAM_ALLOW_MODE": "   "
+            },
+            "problems": [
+                {
+                    "key": "TELEGRAM_ALLOW_MODE",
+                    "message": "TELEGRAM_ALLOW_MODE is required: set it to sender, channel, both or either (see .env.example)",
+                    "label": "REQUIRED when the Telegram listener is configured"
+                }
+            ]
+        },
+        {
+            "name": "listener, mode Either",
+            "env": {
+                "TELEGRAM_API_ID": "12345",
+                "TELEGRAM_API_HASH": "fixture-hash",
+                "TELEGRAM_SESSION": "fixture-session",
+                "TELEGRAM_ALLOW_MODE": " Either "
+            },
+            "problems": []
+        },
+        {
+            "name": "listener, mode all",
+            "env": {
+                "TELEGRAM_API_ID": "12345",
+                "TELEGRAM_API_HASH": "fixture-hash",
+                "TELEGRAM_SESSION": "fixture-session",
+                "TELEGRAM_ALLOW_MODE": "all"
+            },
+            "problems": [
+                {
+                    "key": "TELEGRAM_ALLOW_MODE",
+                    "message": "TELEGRAM_ALLOW_MODE (set to all) is not valid: set it to sender, channel, both or either (see .env.example)"
+                }
+            ]
+        },
+        {
+            "name": "no listener, mode all",
+            "env": {
+                "TELEGRAM_ALLOW_MODE": "all"
+            },
+            "problems": [
+                {
+                    "key": "TELEGRAM_ALLOW_MODE",
+                    "message": "TELEGRAM_ALLOW_MODE (set to all) is not valid: set it to sender, channel, both or either (see .env.example)"
+                }
+            ]
+        },
+        {
+            "name": "listener with blank session, no mode",
+            "env": {
+                "TELEGRAM_API_ID": "12345",
+                "TELEGRAM_API_HASH": "fixture-hash",
+                "TELEGRAM_SESSION": ""
+            },
+            "problems": []
+        }
+    ],
+    "crossKeyOutcomes": [
+        {
+            "name": "defaults",
+            "env": {},
+            "crossKeyProblems": [],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": []
+        },
+        {
+            "name": "ETH anti-rug ceiling below 1.125x",
+            "env": {
+                "ETH_MAX_GAS_PRICE_GWEI": "100",
+                "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "112.4"
+            },
+            "crossKeyProblems": [
+                "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI (112.4 gwei) must be at least 1.125 x ETH_MAX_GAS_PRICE_GWEI (100 gwei), that is at least 112.5 gwei: an anti-rug takeover bids 12.5% above a transaction that may sit at the routine ceiling, so with a smaller margin it could never be sent"
+            ],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "ETH_MAX_GAS_PRICE_GWEI + ETH_ANTIRUG_MAX_GAS_PRICE_GWEI",
+                    "value": "ETH_MAX_GAS_PRICE_GWEI 100, ETH_ANTIRUG_MAX_GAS_PRICE_GWEI 112.4",
+                    "message": "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI (112.4 gwei) must be at least 1.125 x ETH_MAX_GAS_PRICE_GWEI (100 gwei), that is at least 112.5 gwei: an anti-rug takeover bids 12.5% above a transaction that may sit at the routine ceiling, so with a smaller margin it could never be sent"
+                }
+            ]
+        },
+        {
+            "name": "ETH anti-rug ceiling exactly 1.125x",
+            "env": {
+                "ETH_MAX_GAS_PRICE_GWEI": "100",
+                "ETH_ANTIRUG_MAX_GAS_PRICE_GWEI": "112.5"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": []
+        },
+        {
+            "name": "BSC fine decimals below",
+            "env": {
+                "BSC_MAX_GAS_PRICE_GWEI": "0.000000009",
+                "BSC_ANTIRUG_MAX_GAS_PRICE_GWEI": "0.00000001"
+            },
+            "crossKeyProblems": [
+                "BSC_ANTIRUG_MAX_GAS_PRICE_GWEI (0.00000001 gwei) must be at least 1.125 x BSC_MAX_GAS_PRICE_GWEI (0.000000009 gwei), that is at least 0.000000011 gwei: an anti-rug takeover bids 12.5% above a transaction that may sit at the routine ceiling, so with a smaller margin it could never be sent"
+            ],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "BSC_MAX_GAS_PRICE_GWEI + BSC_ANTIRUG_MAX_GAS_PRICE_GWEI",
+                    "value": "BSC_MAX_GAS_PRICE_GWEI 0.000000009, BSC_ANTIRUG_MAX_GAS_PRICE_GWEI 0.00000001",
+                    "message": "BSC_ANTIRUG_MAX_GAS_PRICE_GWEI (0.00000001 gwei) must be at least 1.125 x BSC_MAX_GAS_PRICE_GWEI (0.000000009 gwei), that is at least 0.000000011 gwei: an anti-rug takeover bids 12.5% above a transaction that may sit at the routine ceiling, so with a smaller margin it could never be sent"
+                }
+            ]
+        },
+        {
+            "name": "BASE routine above default anti-rug",
+            "env": {
+                "BASE_MAX_GAS_PRICE_GWEI": "14"
+            },
+            "crossKeyProblems": [
+                "BASE_ANTIRUG_MAX_GAS_PRICE_GWEI (15 gwei) must be at least 1.125 x BASE_MAX_GAS_PRICE_GWEI (14 gwei), that is at least 15.75 gwei: an anti-rug takeover bids 12.5% above a transaction that may sit at the routine ceiling, so with a smaller margin it could never be sent"
+            ],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "BASE_MAX_GAS_PRICE_GWEI + BASE_ANTIRUG_MAX_GAS_PRICE_GWEI",
+                    "value": "BASE_MAX_GAS_PRICE_GWEI 14, BASE_ANTIRUG_MAX_GAS_PRICE_GWEI (default)",
+                    "message": "BASE_ANTIRUG_MAX_GAS_PRICE_GWEI (15 gwei) must be at least 1.125 x BASE_MAX_GAS_PRICE_GWEI (14 gwei), that is at least 15.75 gwei: an anti-rug takeover bids 12.5% above a transaction that may sit at the routine ceiling, so with a smaller margin it could never be sent"
+                }
+            ]
+        },
+        {
+            "name": "ARB malformed routine (rule skipped)",
+            "env": {
+                "ARB_MAX_GAS_PRICE_GWEI": "abc",
+                "ARB_ANTIRUG_MAX_GAS_PRICE_GWEI": "1"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "ARB_MAX_GAS_PRICE_GWEI",
+                    "value": "abc",
+                    "message": "ARB_MAX_GAS_PRICE_GWEI (set to abc) is not valid: expected number from 0 to 100000, not 0, at most 9 decimals (gwei); leave it empty to use the default 5"
+                }
+            ]
+        },
+        {
+            "name": "watchdog below window + rpc",
+            "env": {
+                "WATCHDOG_BUDGET_MS": "59999"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": "WATCHDOG_BUDGET_MS (59999 ms) must be at least MEV_CONFIRM_WINDOW_MS (45000 ms) + RPC_TIMEOUT_MS (15000 ms) = 60000 ms: an exit is abandoned at its watchdog budget, so a budget shorter than one confirm window plus one RPC bound can never sell",
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "WATCHDOG_BUDGET_MS + MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS",
+                    "value": "WATCHDOG_BUDGET_MS 59999, MEV_CONFIRM_WINDOW_MS (default), RPC_TIMEOUT_MS (default)",
+                    "message": "WATCHDOG_BUDGET_MS (59999 ms) must be at least MEV_CONFIRM_WINDOW_MS (45000 ms) + RPC_TIMEOUT_MS (15000 ms) = 60000 ms: an exit is abandoned at its watchdog budget, so a budget shorter than one confirm window plus one RPC bound can never sell"
+                }
+            ]
+        },
+        {
+            "name": "watchdog equal window + rpc",
+            "env": {
+                "WATCHDOG_BUDGET_MS": "60000"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": []
+        },
+        {
+            "name": "watchdog with malformed rpc (rule skipped)",
+            "env": {
+                "WATCHDOG_BUDGET_MS": "50000",
+                "RPC_TIMEOUT_MS": "abc"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": "RPC_TIMEOUT_MS (set to abc) is not valid: expected integer from 1000 to 120000 (ms); leave it empty to use the default 15000",
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "RPC_TIMEOUT_MS",
+                    "value": "abc",
+                    "message": "RPC_TIMEOUT_MS (set to abc) is not valid: expected integer from 1000 to 120000 (ms); leave it empty to use the default 15000"
+                }
+            ]
+        },
+        {
+            "name": "stale warn above error",
+            "env": {
+                "STALE_WARN_SEC": "700"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": "STALE_WARN_SEC (700 s) must not exceed STALE_ERROR_SEC (600 s): with the warn threshold above the error threshold a stale position is never reported at the warn level",
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "STALE_WARN_SEC + STALE_ERROR_SEC",
+                    "value": "STALE_WARN_SEC 700, STALE_ERROR_SEC (default)",
+                    "message": "STALE_WARN_SEC (700 s) must not exceed STALE_ERROR_SEC (600 s): with the warn threshold above the error threshold a stale position is never reported at the warn level"
+                }
+            ]
+        },
+        {
+            "name": "stale warn equal error",
+            "env": {
+                "STALE_WARN_SEC": "600",
+                "STALE_ERROR_SEC": "600"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": []
+        },
+        {
+            "name": "watchdog and stale both failing",
+            "env": {
+                "WATCHDOG_BUDGET_MS": "50000",
+                "STALE_WARN_SEC": "601"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": "WATCHDOG_BUDGET_MS (50000 ms) must be at least MEV_CONFIRM_WINDOW_MS (45000 ms) + RPC_TIMEOUT_MS (15000 ms) = 60000 ms: an exit is abandoned at its watchdog budget, so a budget shorter than one confirm window plus one RPC bound can never sell",
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "WATCHDOG_BUDGET_MS + MEV_CONFIRM_WINDOW_MS + RPC_TIMEOUT_MS",
+                    "value": "WATCHDOG_BUDGET_MS 50000, MEV_CONFIRM_WINDOW_MS (default), RPC_TIMEOUT_MS (default)",
+                    "message": "WATCHDOG_BUDGET_MS (50000 ms) must be at least MEV_CONFIRM_WINDOW_MS (45000 ms) + RPC_TIMEOUT_MS (15000 ms) = 60000 ms: an exit is abandoned at its watchdog budget, so a budget shorter than one confirm window plus one RPC bound can never sell"
+                },
+                {
+                    "key": "STALE_WARN_SEC + STALE_ERROR_SEC",
+                    "value": "STALE_WARN_SEC 601, STALE_ERROR_SEC (default)",
+                    "message": "STALE_WARN_SEC (601 s) must not exceed STALE_ERROR_SEC (600 s): with the warn threshold above the error threshold a stale position is never reported at the warn level"
+                }
+            ]
+        },
+        {
+            "name": "trailing min above max",
+            "env": {
+                "TRAILING_MIN_PCT": "41"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "TRAILING_MIN_PCT + TRAILING_MAX_PCT",
+                    "value": "TRAILING_MIN_PCT 41, TRAILING_MAX_PCT 40",
+                    "message": "TRAILING_MIN_PCT (41) must not exceed TRAILING_MAX_PCT (40): the effective trailing stop is clamped into [min, max]"
+                }
+            ]
+        },
+        {
+            "name": "ETH backfill ceiling below cap",
+            "env": {
+                "ETH_ANTIRUG_BACKFILL_CAP_BLOCKS": "100",
+                "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS": "99"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "ETH_ANTIRUG_BACKFILL_CAP_BLOCKS + ETH_ANTIRUG_MAX_BACKFILL_BLOCKS",
+                    "value": "ETH_ANTIRUG_BACKFILL_CAP_BLOCKS 100, ETH_ANTIRUG_MAX_BACKFILL_BLOCKS 99",
+                    "message": "ETH_ANTIRUG_MAX_BACKFILL_BLOCKS (99) must be at least ETH_ANTIRUG_BACKFILL_CAP_BLOCKS (100): the backfill ceiling must hold one getLogs chunk"
+                }
+            ]
+        },
+        {
+            "name": "TELEGRAM_ALLOW_MODE invalid with listener",
+            "env": {
+                "TELEGRAM_API_ID": "1",
+                "TELEGRAM_API_HASH": "h",
+                "TELEGRAM_SESSION": "s",
+                "TELEGRAM_ALLOW_MODE": "all"
+            },
+            "crossKeyProblems": [],
+            "assertEnvNumbers": null,
+            "collectEnvProblemsErrors": [
+                {
+                    "key": "TELEGRAM_ALLOW_MODE",
+                    "value": "all",
+                    "message": "TELEGRAM_ALLOW_MODE (set to all) is not valid: set it to sender, channel, both or either (see .env.example)"
+                }
+            ]
+        }
+    ]
+}

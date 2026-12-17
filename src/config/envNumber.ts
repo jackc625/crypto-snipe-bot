@@ -28,13 +28,17 @@
 // description (AC-62; test/unit/envExampleSpecs.test.ts enforces it), and in test/.env.test
 // (test/unit/rails/envExampleSync.test.ts keeps the two key sets equal).
 
-import { type EnvNumberSpec, CHAIN_PREFIXES, ENV_NUMBER_SPECS } from './envSpecs.ts';
+import { type EnvNumberSpec, CHAIN_PREFIXES, isSecretSettingName } from './schema/base.ts';
+import { ENV_NUMBER_SPECS } from './envSpecs.ts';
 import { ENV_RULE_KEYS, envRuleProblems } from './envRules.ts';
 import { CHAIN_ENV_NUMBER_SPECS } from './chainEnvSpecs.ts';
 import { EnvNumberError, isUnset, readEnvNumber, readOptionalEnvNumber, readChainEnvSetting } from './envParse.ts';
 import { CROSS_KEY_RULES, type GlobalCrossKeyRule, EnvCrossKeyError, GLOBAL_CROSS_KEY_RULES, globalCrossKeyProblems } from './crossKeyRules.ts';
-export { CHAIN_PREFIXES, ENV_NUMBER_SPECS } from './envSpecs.ts';
-export type { EnvNumberSpec, ChainEnvNumberSpec, ChainPrefix } from './envSpecs.ts';
+import { backfillCeilingMessage, trailingRangeMessage } from './errors.ts';
+export { CHAIN_PREFIXES, isSecretSettingName } from './schema/base.ts';
+export type { EnvNumberSpec, ChainEnvNumberSpec, ChainPrefix } from './schema/base.ts';
+export { ENV_NUMBER_SPECS } from './envSpecs.ts';
+export { trailingRangeMessage } from './errors.ts';
 export { telegramListenerConfigured, ENV_RULE_KEYS, EnvRuleError, envRuleProblems, assertEnvRules, readTelegramAllowMode } from './envRules.ts';
 export type { EnvRuleKey, TelegramAllowMode } from './envRules.ts';
 export { CHAIN_ENV_NUMBER_SPECS } from './chainEnvSpecs.ts';
@@ -80,15 +84,6 @@ const DELETED_ENV_KEYS: ReadonlyArray<{ key: string; replacedBy: string; ruling:
 
 /** Per-chain suffixes whose value the operator confirms at the R10 preflight (D-17 money settings). */
 const CONFIRM_SUFFIXES: ReadonlySet<string> = new Set(['MAX_GAS_PRICE_GWEI', 'ANTIRUG_MAX_GAS_PRICE_GWEI']);
-
-/**
- * Whether a key's value must never be printed (shown only as set or unset). The same rule as
- * src/utils/redact.ts isSecretEnvName, kept here so this module stays import-free; a unit case
- * checks the two agree on every key of .env.example.
- */
-export function isSecretSettingName(name: string): boolean {
-    return /(?:^|_)(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE|SESSION|HASH|AUTH|MNEMONIC)(?:_|$)/.test(name) || /_URL$/.test(name);
-}
 
 interface EnvProblem {
     /** The key, or for a cross-key rule the keys it reads, joined with ' + '. */
@@ -221,14 +216,10 @@ export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvPro
         const m = message(va, vb);
         if (m !== null) errors.push({ key: `${a} + ${b}`, value: `${a} ${va}, ${b} ${vb}`, message: m });
     };
-    pairCheck('TRAILING_MIN_PCT', 'TRAILING_MAX_PCT', (min, max) =>
-        min > max ? `TRAILING_MIN_PCT (${min}) must not exceed TRAILING_MAX_PCT (${max}): the effective trailing stop is clamped into [min, max]` : null,
-    );
+    pairCheck('TRAILING_MIN_PCT', 'TRAILING_MAX_PCT', (min, max) => (min > max ? trailingRangeMessage(min, max) : null));
     for (const prefix of CHAIN_PREFIXES) {
         pairCheck(`${prefix}_ANTIRUG_BACKFILL_CAP_BLOCKS`, `${prefix}_ANTIRUG_MAX_BACKFILL_BLOCKS`, (cap, ceiling) =>
-            ceiling < cap
-                ? `${prefix}_ANTIRUG_MAX_BACKFILL_BLOCKS (${ceiling}) must be at least ${prefix}_ANTIRUG_BACKFILL_CAP_BLOCKS (${cap}): the backfill ceiling must hold one getLogs chunk`
-                : null,
+            ceiling < cap ? backfillCeilingMessage(prefix, cap, ceiling) : null,
         );
     }
 

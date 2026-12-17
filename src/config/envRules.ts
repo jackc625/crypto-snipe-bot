@@ -1,3 +1,5 @@
+import { envRuleErrorMessage, envRuleInvalidMessage, envRuleRequiredMessage } from './errors.ts';
+
 /** A non-numeric key a new rule reads (for example 24-11's TELEGRAM_ALLOW_MODE). */
 export interface EnvRuleKey {
     key: string;
@@ -49,16 +51,11 @@ export class EnvRuleError extends Error {
     readonly problems: ReadonlyArray<{ key: string; message: string }>;
 
     constructor(problems: ReadonlyArray<{ key: string; message: string }>) {
-        super(problems.map((p) => p.message).join('; '));
+        super(envRuleErrorMessage(problems));
         this.name = 'EnvRuleError';
         this.key = problems[0]?.key ?? '';
         this.problems = problems;
     }
-}
-
-/** "sender, channel, both or either". */
-function listAllowed(values: ReadonlyArray<string>): string {
-    return values.length <= 1 ? values.join('') : `${values.slice(0, -1).join(', ')} or ${values[values.length - 1]}`;
 }
 
 /**
@@ -74,14 +71,17 @@ export function envRuleProblems(
     const out: Array<{ key: string; message: string; label?: string }> = [];
     for (const rule of rules) {
         const raw = env[rule.key];
-        const allowedText = rule.allowed ? `set it to ${listAllowed(rule.allowed)} (see .env.example)` : 'see .env.example';
         if (raw === undefined || raw.trim() === '') {
             if (rule.requiredWhen?.(env))
-                out.push({ key: rule.key, message: `${rule.key} is required: ${allowedText}`, ...(rule.requiredLabel ? { label: rule.requiredLabel } : {}) });
+                out.push({
+                    key: rule.key,
+                    message: envRuleRequiredMessage(rule.key, rule.allowed),
+                    ...(rule.requiredLabel ? { label: rule.requiredLabel } : {}),
+                });
             continue;
         }
         if (rule.allowed && !rule.allowed.includes(raw.trim().toLowerCase())) {
-            out.push({ key: rule.key, message: `${rule.key} (set to ${raw}) is not valid: ${allowedText}` });
+            out.push({ key: rule.key, message: envRuleInvalidMessage(rule.key, raw, rule.allowed) });
         }
     }
     return out;

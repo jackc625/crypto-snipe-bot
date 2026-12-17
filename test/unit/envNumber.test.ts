@@ -16,10 +16,19 @@ import {
 } from '../../src/config/envNumber.ts';
 
 const SPECS: Record<string, EnvNumberSpec> = {
-    INT_KEY: { default: 5, min: 0, max: 100, integer: true, allowZero: true, unit: 'units', description: 'fixture integer key' },
-    NUM_KEY: { default: 1.5, min: 0, max: 10, integer: false, allowZero: true, unit: 'ETH', description: 'fixture number key' },
-    POS_KEY: { default: 3, min: 0, max: 10, integer: true, allowZero: false, unit: 'blocks', description: 'fixture positive key' },
-    OPT_KEY: { default: null, unsetText: 'no extra cap', min: 0, max: 100, integer: false, allowZero: false, unit: 'ETH', description: 'fixture optional key' },
+    INT_SETTING: { default: 5, min: 0, max: 100, integer: true, allowZero: true, unit: 'units', description: 'fixture integer key' },
+    NUM_SETTING: { default: 1.5, min: 0, max: 10, integer: false, allowZero: true, unit: 'ETH', description: 'fixture number key' },
+    POS_SETTING: { default: 3, min: 0, max: 10, integer: true, allowZero: false, unit: 'blocks', description: 'fixture positive key' },
+    OPT_SETTING: {
+        default: null,
+        unsetText: 'no extra cap',
+        min: 0,
+        max: 100,
+        integer: false,
+        allowZero: false,
+        unit: 'ETH',
+        description: 'fixture optional key',
+    },
 };
 
 const CHAIN_SPECS: Record<string, ChainEnvNumberSpec> = {
@@ -56,34 +65,34 @@ function refused(key: string, value: string, range: string): EnvNumberError {
 }
 
 describe('readEnvNumber: empty means the documented default (D-19)', () => {
-    it('unset gives the default', () => expect(read('INT_KEY', undefined)).toBe(5));
-    it("'' gives the default", () => expect(read('INT_KEY', '')).toBe(5));
-    it('whitespace-only gives the default', () => expect(read('INT_KEY', '  ')).toBe(5));
+    it('unset gives the default', () => expect(read('INT_SETTING', undefined)).toBe(5));
+    it("'' gives the default", () => expect(read('INT_SETTING', '')).toBe(5));
+    it('whitespace-only gives the default', () => expect(read('INT_SETTING', '  ')).toBe(5));
 });
 
 describe('readEnvNumber: a present value must be the whole decimal string, in range (AC-31)', () => {
-    it("'10' reads 10", () => expect(read('INT_KEY', '10')).toBe(10));
-    it("' 7 ' is trimmed and reads 7", () => expect(read('INT_KEY', ' 7 ')).toBe(7));
-    it("'10.5' on a number spec reads 10.5", () => expect(readEnvNumber('NUM_KEY', { NUM_KEY: '2.25' }, SPECS)).toBe(2.25));
-    it("'10.5' on an integer spec is refused", () => refused('INT_KEY', '10.5', 'expected integer from 0 to 100 (units)'));
-    it("'abc' is refused", () => refused('INT_KEY', 'abc', 'from 0 to 100'));
-    it("'ten' is refused", () => refused('INT_KEY', 'ten', 'from 0 to 100'));
-    it("'10abc' is refused (never read as 10)", () => refused('INT_KEY', '10abc', 'from 0 to 100'));
-    it("'NaN' is refused", () => refused('NUM_KEY', 'NaN', 'expected number from 0 to 10 (ETH)'));
-    it("'Infinity' is refused", () => refused('NUM_KEY', 'Infinity', 'from 0 to 10'));
-    it("'60s' is refused (never read as 60)", () => refused('INT_KEY', '60s', 'from 0 to 100'));
-    it("'1e3' is refused", () => refused('INT_KEY', '1e3', 'from 0 to 100'));
-    it("'0x10' is refused", () => refused('INT_KEY', '0x10', 'from 0 to 100'));
-    it("'-1' with min 0 is refused", () => refused('INT_KEY', '-1', 'from 0 to 100'));
-    it("'0' with allowZero false is refused", () => refused('POS_KEY', '0', 'expected integer from 0 to 10, not 0 (blocks)'));
-    it('the max boundary is accepted', () => expect(read('INT_KEY', '100')).toBe(100));
-    it('max + 1 is refused', () => refused('INT_KEY', '101', 'from 0 to 100'));
+    it("'10' reads 10", () => expect(read('INT_SETTING', '10')).toBe(10));
+    it("' 7 ' is trimmed and reads 7", () => expect(read('INT_SETTING', ' 7 ')).toBe(7));
+    it("'10.5' on a number spec reads 10.5", () => expect(readEnvNumber('NUM_SETTING', { NUM_SETTING: '2.25' }, SPECS)).toBe(2.25));
+    it("'10.5' on an integer spec is refused", () => refused('INT_SETTING', '10.5', 'expected integer from 0 to 100 (units)'));
+    it("'abc' is refused", () => refused('INT_SETTING', 'abc', 'from 0 to 100'));
+    it("'ten' is refused", () => refused('INT_SETTING', 'ten', 'from 0 to 100'));
+    it("'10abc' is refused (never read as 10)", () => refused('INT_SETTING', '10abc', 'from 0 to 100'));
+    it("'NaN' is refused", () => refused('NUM_SETTING', 'NaN', 'expected number from 0 to 10 (ETH)'));
+    it("'Infinity' is refused", () => refused('NUM_SETTING', 'Infinity', 'from 0 to 10'));
+    it("'60s' is refused (never read as 60)", () => refused('INT_SETTING', '60s', 'from 0 to 100'));
+    it("'1e3' is refused", () => refused('INT_SETTING', '1e3', 'from 0 to 100'));
+    it("'0x10' is refused", () => refused('INT_SETTING', '0x10', 'from 0 to 100'));
+    it("'-1' with min 0 is refused", () => refused('INT_SETTING', '-1', 'from 0 to 100'));
+    it("'0' with allowZero false is refused", () => refused('POS_SETTING', '0', 'expected integer from 0 to 10, not 0 (blocks)'));
+    it('the max boundary is accepted', () => expect(read('INT_SETTING', '100')).toBe(100));
+    it('max + 1 is refused', () => refused('INT_SETTING', '101', 'from 0 to 100'));
     it('the error names the default to fall back to', () =>
-        expect(refused('INT_KEY', 'abc', 'from 0 to 100').message).toContain('leave it empty to use the default 5'));
+        expect(refused('INT_SETTING', 'abc', 'from 0 to 100').message).toContain('leave it empty to use the default 5'));
 });
 
 describe('readOptionalEnvNumber: an optional key with no numeric default (review L221)', () => {
-    const opt = (value: string | undefined) => readOptionalEnvNumber('OPT_KEY', value === undefined ? {} : { OPT_KEY: value }, SPECS);
+    const opt = (value: string | undefined) => readOptionalEnvNumber('OPT_SETTING', value === undefined ? {} : { OPT_SETTING: value }, SPECS);
     it('unset gives null (no invented default)', () => expect(opt(undefined)).toBeNull());
     it("'' gives null", () => expect(opt('')).toBeNull());
     it('whitespace-only gives null', () => expect(opt('  ')).toBeNull());
@@ -97,20 +106,20 @@ describe('readOptionalEnvNumber: an optional key with no numeric default (review
         }
         expect(caught).toBeInstanceOf(EnvNumberError);
         expect((caught as Error).message).toBe(
-            'OPT_KEY (set to abc) is not valid: expected number from 0 to 100, not 0 (ETH); leave it empty to use the default no extra cap',
+            'OPT_SETTING (set to abc) is not valid: expected number from 0 to 100, not 0 (ETH); leave it empty to use the default no extra cap',
         );
     });
 });
 
 describe('programming errors (never an operator value problem)', () => {
     it('readEnvNumber on a default: null spec throws, naming readOptionalEnvNumber', () => {
-        expect(() => readEnvNumber('OPT_KEY', {}, SPECS)).toThrow(/has no numeric default; read it with readOptionalEnvNumber/);
+        expect(() => readEnvNumber('OPT_SETTING', {}, SPECS)).toThrow(/has no numeric default; read it with readOptionalEnvNumber/);
     });
     it('an unregistered key throws', () => {
         expect(() => readEnvNumber('NOT_A_KEY', {}, SPECS)).toThrow(/NOT_A_KEY is not a registered numeric setting/);
     });
     it('readOptionalEnvNumber on a defaulted spec throws', () => {
-        expect(() => readOptionalEnvNumber('INT_KEY', {}, SPECS)).toThrow(/has a numeric default/);
+        expect(() => readOptionalEnvNumber('INT_SETTING', {}, SPECS)).toThrow(/has a numeric default/);
     });
 });
 
@@ -168,9 +177,9 @@ describe('readChainEnvSetting, maxDecimals and assertEnvNumbers (plan 24-09 Task
         expect(readChainEnvNumber('ARB', 'AMOUNT', { ARB_AMOUNT: '0.2' }, AMOUNT)).toBe(0.2);
     });
     it('assertEnvNumbers reads every key of the table: all valid passes, one malformed key throws naming it', () => {
-        expect(() => assertEnvNumbers({ INT_KEY: '7', OPT_KEY: '' }, SPECS)).not.toThrow();
-        expect(() => assertEnvNumbers({ POS_KEY: '0' }, SPECS)).toThrow(/^POS_KEY \(set to 0\) is not valid/);
-        expect(() => assertEnvNumbers({ OPT_KEY: 'ten' }, SPECS)).toThrow(/^OPT_KEY \(set to ten\) is not valid/);
+        expect(() => assertEnvNumbers({ INT_SETTING: '7', OPT_SETTING: '' }, SPECS)).not.toThrow();
+        expect(() => assertEnvNumbers({ POS_SETTING: '0' }, SPECS)).toThrow(/^POS_SETTING \(set to 0\) is not valid/);
+        expect(() => assertEnvNumbers({ OPT_SETTING: 'ten' }, SPECS)).toThrow(/^OPT_SETTING \(set to ten\) is not valid/);
     });
     it('the real table: every key reads its default on an empty environment', () => {
         expect(() => assertEnvNumbers({})).not.toThrow();

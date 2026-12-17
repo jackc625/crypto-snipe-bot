@@ -1,0 +1,73 @@
+// src/config/schema/fields.ts
+//
+// Phase 27 plan 27-15 (QUAL-04; D-05, D-06, D-19): how one setting becomes a zod field. The schema
+// parts (src/config/schema/*.ts) hand their spec data to these builders, which carry every spec value
+// unchanged into the field and register it in ENV_FIELDS, so the merged schema (src/config/schema.ts)
+// can list every key with its spec.
+//
+// Rules each field keeps (24-FIX-PROTOCOL.md section 6, D-19):
+//   - undefined, '' and whitespace-only mean the documented default: blankToUndefined runs first, and
+//     zod's number coercion is never used (it reads '' as 0);
+//   - anything else must match the WHOLE trimmed string as a decimal number (integer-only for an
+//     integer spec), within maxDecimals, finite (a safe integer for an integer spec), not 0 unless
+//     allowZero, and inside [min, max]; anything else is refused, never read as a prefix and never
+//     replaced by the default;
+//   - a refusal is one issue whose text comes from the shared builder (src/config/errors.ts), the
+//     text EnvNumberError carries (D-06). zod's reportInput stays off, so an issue holds no input.
+
+import * as z from 'zod';
+import type { EnvNumberSpec } from './base.ts';
+import { envNumberMessage } from '../errors.ts';
+
+/** D-19: unset, '' and whitespace-only all mean "not set"; anything else passes through untouched. */
+function blankToUndefined(value: unknown): unknown {
+    return typeof value === 'string' && value.trim() === '' ? undefined : value;
+}
+
+const INTEGER_RE = /^-?\d+$/;
+const DECIMAL_RE = /^-?\d+(\.\d+)?$/;
+
+/** Whether a present, trimmed value is accepted by its spec (the strict parse, plan 24-02 Task 9). */
+function acceptsNumber(text: string, spec: EnvNumberSpec): boolean {
+    if (!(spec.integer ? INTEGER_RE : DECIMAL_RE).test(text)) return false;
+    if (spec.maxDecimals !== undefined && (text.split('.')[1] ?? '').length > spec.maxDecimals) return false;
+    const n = Number(text);
+    if (!Number.isFinite(n)) return false;
+    if (spec.integer && !Number.isSafeInteger(n)) return false;
+    if (!spec.allowZero && n === 0) return false;
+    return n >= spec.min && n <= spec.max;
+}
+
+/**
+ * One numeric setting as a zod field: blank reads as `defaultShown` (null for an optional key with no
+ * numeric default), a present value is parsed strictly against `spec`, and a refusal's text names the
+ * key, the value (never a secret-named key's value), the range and `defaultShown`.
+ */
+export function numberField(key: string, spec: EnvNumberSpec, defaultShown: number | null) {
+    const present = z
+        .string()
+        .refine((raw) => acceptsNumber(raw.trim(), spec), {
+            error: (issue) => envNumberMessage(key, String(issue.input), spec, defaultShown),
+            abort: true,
+        })
+        .transform((raw) => Number(raw.trim()));
+    return z.preprocess(blankToUndefined, present.optional()).transform((value): number | null => value ?? defaultShown);
+}
+
+type NumberField = ReturnType<typeof numberField>;
+
+/** What the merged schema knows about each field beyond its parse: its kind and spec data. */
+export type EnvFieldMeta = { kind: 'number'; spec: EnvNumberSpec };
+
+/** Every registered setting's metadata, keyed by its zod field. */
+export const ENV_FIELDS = z.registry<EnvFieldMeta>();
+
+/** A schema part's numeric keys as zod fields, in the order given, each registered with its spec. */
+export function numberFields<K extends string>(specs: Record<K, EnvNumberSpec>): Record<K, NumberField> {
+    const out = {} as Record<K, NumberField>;
+    for (const key of Object.keys(specs) as K[]) {
+        const spec = specs[key];
+        out[key] = numberField(key, spec, spec.default).register(ENV_FIELDS, { kind: 'number', spec });
+    }
+    return out;
+}

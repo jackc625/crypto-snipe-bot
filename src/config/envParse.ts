@@ -1,43 +1,25 @@
-import { type EnvNumberSpec, type ChainEnvNumberSpec, CHAIN_PREFIXES, type ChainPrefix, ENV_NUMBER_SPECS } from './envSpecs.ts';
+import type { ZodType } from 'zod';
+import { type EnvNumberSpec, type ChainEnvNumberSpec, CHAIN_PREFIXES, type ChainPrefix, gweiTextToWei } from './schema/base.ts';
+import { numberField } from './schema/fields.ts';
+import { settingField } from './schema.ts';
+import { shownErrorValue } from './errors.ts';
+import { ENV_NUMBER_SPECS } from './envSpecs.ts';
 import { CHAIN_ENV_NUMBER_SPECS } from './chainEnvSpecs.ts';
 
 /** A numeric setting the operator gave that the bot refuses. */
 export class EnvNumberError extends Error {
     readonly code = 'ENV_NUMBER_INVALID' as const;
     readonly key: string;
+    /** The operator's value, or 'set' for a secret-named key (NAC-8). */
     readonly value: string;
 
-    constructor(key: string, value: string, spec: EnvNumberSpec, defaultShown: number | null) {
-        const kind = spec.integer ? 'integer' : 'number';
-        const zero = !spec.allowZero && spec.min <= 0 && spec.max >= 0 ? ', not 0' : '';
-        const decimals = spec.maxDecimals !== undefined && !spec.integer ? `, at most ${spec.maxDecimals} decimals` : '';
-        const def = defaultShown !== null ? String(defaultShown) : (spec.unsetText ?? 'none');
-        // Plan 24-09 Task 1: the message never starts as a `.env`-style `KEY=` line, so a refusal can
-        // be recorded in the env snapshot without tripping its secret-line guard (AC-26).
-        super(
-            `${key} (set to ${value}) is not valid: expected ${kind} from ${spec.min} to ${spec.max}${zero}${decimals} (${spec.unit}); leave it empty to use the default ${def}`,
-        );
+    /** `message` is the zod field's refusal, built by envNumberMessage (src/config/errors.ts, D-06). */
+    constructor(key: string, value: string, message: string) {
+        super(message);
         this.name = 'EnvNumberError';
         this.key = key;
-        this.value = value;
+        this.value = shownErrorValue(key, value);
     }
-}
-
-const INTEGER_RE = /^-?\d+$/;
-const DECIMAL_RE = /^-?\d+(\.\d+)?$/;
-
-/** Parses one present value against its spec, or throws EnvNumberError. `raw` is never empty here. */
-function parseValue(key: string, raw: string, spec: EnvNumberSpec, defaultShown: number | null): number {
-    const t = raw.trim();
-    const fail = () => new EnvNumberError(key, raw, spec, defaultShown);
-    if (!(spec.integer ? INTEGER_RE : DECIMAL_RE).test(t)) throw fail();
-    if (spec.maxDecimals !== undefined && (t.split('.')[1] ?? '').length > spec.maxDecimals) throw fail();
-    const n = Number(t);
-    if (!Number.isFinite(n)) throw fail();
-    if (spec.integer && !Number.isSafeInteger(n)) throw fail();
-    if (!spec.allowZero && n === 0) throw fail();
-    if (n < spec.min || n > spec.max) throw fail();
-    return n;
 }
 
 export const isUnset = (raw: string | undefined): raw is undefined => raw === undefined || raw.trim() === '';
@@ -48,13 +30,24 @@ function specFor<T extends EnvNumberSpec>(key: string, specs: Readonly<Record<st
     return spec;
 }
 
+/**
+ * Plan 27-15 (D-05, D-06): one raw value through its zod field. A key of the shipped tables is read
+ * through the merged schema's own field; a caller's own spec table gets a field built from its spec
+ * by the same builder. Returns the parsed value (the default when blank), or throws EnvNumberError
+ * carrying the field's refusal text.
+ */
+function parseSetting(key: string, raw: string | undefined, schemaField: ZodType | undefined, spec: EnvNumberSpec, defaultShown: number | null): number | null {
+    const r = (schemaField ?? numberField(key, spec, defaultShown)).safeParse(raw);
+    if (r.success) return r.data as number | null;
+    throw new EnvNumberError(key, raw ?? '', r.error.issues[0].message);
+}
+
 /** Reads a numeric key that has a documented default. Unset, '' or whitespace -> the default (D-19). */
 export function readEnvNumber(key: string, env: NodeJS.ProcessEnv = process.env, specs: Readonly<Record<string, EnvNumberSpec>> = ENV_NUMBER_SPECS): number {
     const spec = specFor(key, specs);
     if (spec.default === null) throw new Error(`envNumber: ${key} has no numeric default; read it with readOptionalEnvNumber`);
     const raw = env[key];
-    if (isUnset(raw)) return spec.default;
-    return parseValue(key, raw, spec, spec.default);
+    return parseSetting(key, raw, specs === ENV_NUMBER_SPECS ? settingField(key) : undefined, spec, spec.default) as number;
 }
 
 /** Reads an optional numeric key with no numeric default (default: null). Unset, '' or whitespace -> null; a malformed value still throws. */
@@ -66,8 +59,7 @@ export function readOptionalEnvNumber(
     const spec = specFor(key, specs);
     if (spec.default !== null) throw new Error(`envNumber: ${key} has a numeric default (${spec.default}); read it with readEnvNumber`);
     const raw = env[key];
-    if (isUnset(raw)) return null;
-    return parseValue(key, raw, spec, null);
+    return parseSetting(key, raw, specs === ENV_NUMBER_SPECS ? settingField(key) : undefined, spec, null);
 }
 
 /** Reads `<PREFIX>_<SUFFIX>` with the chain's default (spec.defaults[chain], else spec.default). */
@@ -100,29 +92,13 @@ export function readChainEnvSetting(
     const key = `${prefix}_${suffix}`;
     if (def === null) throw new Error(`envNumber: ${key} has no numeric default for ${chainKey}`);
     const raw = env[key];
-    if (isUnset(raw)) return { value: def, text: null };
-    return { value: parseValue(key, raw, spec, def), text: raw.trim() };
+    const value = parseSetting(key, raw, specs === CHAIN_ENV_NUMBER_SPECS ? settingField(key) : undefined, spec, def) as number;
+    return { value, text: isUnset(raw) ? null : raw.trim() };
 }
 
 // ---------------------------------------------------------------------------
-// Gas-price ceilings in wei, and the cross-key rules (plan 24-12 Task 5, AUD-TX-019, OD-55, D-17)
+// Gas-price ceilings in wei (plan 24-12 Task 5, AUD-TX-019, OD-55, D-17)
 // ---------------------------------------------------------------------------
-
-const GWEI_TEXT_RE = /^(\d+)(?:\.(\d{1,9}))?$/;
-
-/** Exact gwei text (at most 9 decimals, no exponent) to wei. Throws on anything else. */
-function gweiTextToWei(text: string): bigint {
-    const m = GWEI_TEXT_RE.exec(text.trim());
-    if (!m) throw new Error(`envNumber: ${JSON.stringify(text)} is not a gwei amount with at most 9 decimals`);
-    return BigInt(m[1]) * 1_000_000_000n + BigInt((m[2] ?? '').padEnd(9, '0'));
-}
-
-/** Wei as gwei text, exact, trailing zeros trimmed (100000000000n -> "100", 1500000000n -> "1.5"). */
-export function weiToGweiText(wei: bigint): string {
-    const whole = wei / 1_000_000_000n;
-    const frac = (wei % 1_000_000_000n).toString().padStart(9, '0').replace(/0+$/, '');
-    return frac ? `${whole}.${frac}` : whole.toString();
-}
 
 /**
  * `<PREFIX>_<SUFFIX>` of a gwei setting, in wei: the operator's accepted text, else the chain default,

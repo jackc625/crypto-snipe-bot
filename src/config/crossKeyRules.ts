@@ -1,5 +1,6 @@
-import { CHAIN_PREFIXES, type ChainPrefix } from './envSpecs.ts';
-import { EnvNumberError, readEnvNumber, weiToGweiText, readChainGweiWei } from './envParse.ts';
+import { CHAIN_PREFIXES, type ChainPrefix } from './schema/base.ts';
+import { EnvNumberError, readEnvNumber, readChainGweiWei } from './envParse.ts';
+import { gasCeilingMessage, staleThresholdMessage, watchdogBudgetMessage } from './errors.ts';
 
 /** A rule over several keys of one chain prefix: a message naming the keys and values, or null. */
 export interface CrossKeyRule {
@@ -32,12 +33,7 @@ export const CROSS_KEY_RULES: ReadonlyArray<CrossKeyRule> = Object.freeze([
                 throw err;
             }
             if (8n * antiRugWei >= 9n * routineWei) return null;
-            const leastWei = (9n * routineWei + 7n) / 8n;
-            return (
-                `${prefix}_ANTIRUG_MAX_GAS_PRICE_GWEI (${weiToGweiText(antiRugWei)} gwei) must be at least 1.125 x ${prefix}_MAX_GAS_PRICE_GWEI ` +
-                `(${weiToGweiText(routineWei)} gwei), that is at least ${weiToGweiText(leastWei)} gwei: an anti-rug takeover bids 12.5% above a ` +
-                `transaction that may sit at the routine ceiling, so with a smaller margin it could never be sent`
-            );
+            return gasCeilingMessage(prefix, antiRugWei, routineWei);
         },
     },
 ]);
@@ -102,10 +98,7 @@ export const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.
             if (v === null) return null;
             const [watchdog, window, rpc] = v;
             if (watchdog >= window + rpc) return null;
-            return (
-                `WATCHDOG_BUDGET_MS (${watchdog} ms) must be at least MEV_CONFIRM_WINDOW_MS (${window} ms) + RPC_TIMEOUT_MS (${rpc} ms) = ${window + rpc} ms: ` +
-                `an exit is abandoned at its watchdog budget, so a budget shorter than one confirm window plus one RPC bound can never sell`
-            );
+            return watchdogBudgetMessage(watchdog, window, rpc);
         },
     },
     {
@@ -118,7 +111,7 @@ export const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.
             if (v === null) return null;
             const [warn, error] = v;
             if (warn <= error) return null;
-            return `STALE_WARN_SEC (${warn} s) must not exceed STALE_ERROR_SEC (${error} s): with the warn threshold above the error threshold a stale position is never reported at the warn level`;
+            return staleThresholdMessage(warn, error);
         },
     },
 ]);
