@@ -57,6 +57,7 @@ const PAIR = new Interface([
  */
 async function refillLiquidity(sc: Scenario, pull: LiquidityPull, before: { weth: bigint; token: bigint; supply: bigint }): Promise<number> {
     const { node, reserves, pair, token, weth } = sc;
+    const router = (sc as Scenario<'v2'>).dex.routerAddress;
     const deployer = new Wallet(ethers.id(`realpath.deployer.${sc.chain}`));
     const addWeth = before.weth - reserves.weth;
     const addToken = before.token - reserves.token;
@@ -64,7 +65,7 @@ async function refillLiquidity(sc: Scenario, pull: LiquidityPull, before: { weth
     const raw = await deployer.signTransaction({
         chainId: node.chainId,
         nonce: node.minedCount(deployer.address),
-        to: sc.dex.routerAddress,
+        to: router,
         value: addWeth,
         gasLimit: 4_000_000n,
         type: 2,
@@ -81,7 +82,7 @@ async function refillLiquidity(sc: Scenario, pull: LiquidityPull, before: { weth
     const [a0, a1] = wethIs0 ? [addWeth, addToken] : [addToken, addWeth];
     const mintLp = PAIR.encodeEventLog('Transfer', [ZeroAddress, pull.deployer, pull.liquidity]);
     const sync = PAIR.encodeEventLog('Sync', [r0, r1]);
-    const mint = PAIR.encodeEventLog('Mint', [sc.dex.routerAddress, a0, a1]);
+    const mint = PAIR.encodeEventLog('Mint', [router, a0, a1]);
     return node.mine({
         include: [hash],
         logs: [mintLp, sync, mint].map((e) => ({ address: pair, topics: e.topics, data: e.data, transactionHash: hash })),

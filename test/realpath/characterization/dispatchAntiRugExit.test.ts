@@ -45,7 +45,7 @@ async function circuitBreaker(): Promise<CircuitBreakerModule> {
 }
 
 /** An unsafe verdict as the detector's rules give it (three signals tripped). */
-function unsafe(sc: Scenario): Parameters<ExitTriggerModule['dispatchAntiRugExit']>[5] {
+function unsafe(sc: Scenario): Extract<Parameters<ExitTriggerModule['dispatchAntiRugExit']>[5], { verdict: 'unsafe' }> {
     return {
         verdict: 'unsafe',
         reason: 'three-signal-trigger',
