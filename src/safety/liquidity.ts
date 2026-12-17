@@ -2,6 +2,7 @@ import { ethers, Contract } from 'ethers';
 import { V3_POOL_ABI, V3_QUOTER_V2_ABI } from '../infra/abis.ts';
 import type { DexConfigV3, ChainContext } from '../chain/index.ts';
 import type { MintSocketProvider } from '../infra/providers/socketTypes.ts';
+import { clear, once } from '../infra/timers.ts';
 
 // ---------------------------------------------------------------------------
 // V3 helper functions (QuoterV2 pricing, liquidity wait, min liquidity check)
@@ -33,14 +34,14 @@ export async function waitForLiquidity(ctx: ChainContext, poolAddress: string, b
         const finish = (hasLiquidity: boolean): void => {
             if (settled) return;
             settled = true;
-            clearTimeout(timeout);
+            clear(timeout);
             stopWatch?.(); // Pitfall 7: prevent stale callbacks
             resolve(hasLiquidity);
         };
-        const timeout = setTimeout(() => {
+        const timeout = once('safety.mint-wait', 30_000, () => {
             ctx.log.info({ pool: poolAddress }, 'Mint timeout (30s), dropping opportunity');
             finish(false);
-        }, 30_000);
+        });
 
         watchPoolMints(ctx, poolAddress, () => {
             if (settled) return;
