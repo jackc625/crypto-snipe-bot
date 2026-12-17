@@ -284,6 +284,7 @@ export async function resumeExitMonitor(
 }
 
 // Plan 27-10 REFACTOR R1 (D-32; named import-time exception E5): bind the monitor re-arm the sell paths
-// call (armResumeExitMonitor, armStartExitMonitor). It stores two function references and does no I/O;
-// it comes after registerSingleton, so a refused second copy cannot rebind.
+// call (armResumeExitMonitor, armStartExitMonitor). It stores two function references and does no I/O.
+// It runs once, when this module loads; a second copy of the exit surface that registerSingleton refuses
+// (the identity test's ?realpath-second-copy) reuses this already-loaded module, so it cannot rebind.
 bindExitMonitorArm({ resumeExitMonitor, startExitMonitor });
