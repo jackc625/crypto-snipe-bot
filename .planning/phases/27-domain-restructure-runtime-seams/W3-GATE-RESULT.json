@@ -1,0 +1,219 @@
+{
+  "wave": "W3",
+  "head": "0fa1361f2a7f21d2a66d94c51393a548f5405bb9",
+  "node": "v26.15.0",
+  "started": "2026-12-17T13:35:22Z",
+  "finished": "2026-12-17T13:55:04Z",
+  "steps": [
+    {
+      "name": "node --version",
+      "command": "node --version",
+      "exit": 0
+    },
+    {
+      "name": "npm run typecheck",
+      "command": "npm run typecheck",
+      "exit": 0
+    },
+    {
+      "name": "full railed suite",
+      "command": "node scripts/verify-prod-untouched.ts --require-ledger --expect-projects unit,integration,realpath --report /tmp/27-W3/vitest.json -- node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath --reporter=verbose --reporter=json --outputFile.json=/tmp/27-W3/vitest.json",
+      "exit": 0
+    },
+    {
+      "name": "invariant-tests",
+      "command": "node /tmp/27-W3/invariant-tests.cjs /tmp/27-W3/vitest.json .planning/phases/27-domain-restructure-runtime-seams/27-INVARIANT-BASELINE.json /tmp/27-W3/invariant-tests.json",
+      "exit": 0
+    },
+    {
+      "name": "check-recordings-compared --run-log",
+      "command": "node scripts/check-recordings-compared.ts --run-log /tmp/27-W3/vitest.log",
+      "exit": 0
+    },
+    {
+      "name": "check-realpath-mocks",
+      "command": "node scripts/check-realpath-mocks.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-vi-mock-paths",
+      "command": "node scripts/check-vi-mock-paths.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-signing-census",
+      "command": "node scripts/check-signing-census.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-signing-census --check-floor-history",
+      "command": "node scripts/check-signing-census.ts --check-floor-history",
+      "exit": 0
+    },
+    {
+      "name": "check-commit-taxonomy",
+      "command": "node scripts/check-commit-taxonomy.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-restructure-commit --phase 27",
+      "command": "node scripts/check-restructure-commit.ts --phase 27",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:smoke",
+      "command": "npm run check:smoke",
+      "exit": 0
+    },
+    {
+      "name": "check.ts --stage triage",
+      "command": "node .planning/audit/tools/check.ts --stage triage",
+      "exit": 0
+    },
+    {
+      "name": "phase24 compiler",
+      "command": "node -e const {createRequire}=require('module');const r=createRequire(require('path').resolve('.planning/audit/tools/check.ts'));const p=r.resolve('typescript');const j=r('typescript/package.json');console.log('check.ts loads typescript: '+j.name+' '+j.version+', compiler '+r(p).version+', '+p)",
+      "exit": 0
+    },
+    {
+      "name": "check.ts --stage phase24 --through-wave D",
+      "command": "node .planning/audit/tools/check.ts --stage phase24 --through-wave D",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:deps",
+      "command": "npm run check:deps",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:sizes -- --files (W4 and W4R only)",
+      "command": "npm run check:sizes -- --files",
+      "exit": null
+    },
+    {
+      "name": "npm run check:sizes -- --functions (W4 and W4R only)",
+      "command": "npm run check:sizes -- --functions",
+      "exit": null
+    },
+    {
+      "name": "npm run format:check",
+      "command": "npm run format:check",
+      "exit": 0
+    },
+    {
+      "name": "npm run knip",
+      "command": "npm run knip",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:cycles",
+      "command": "npm run check:cycles",
+      "exit": 0
+    },
+    {
+      "name": "src scripts test dashboard contracts clean",
+      "command": "git status --porcelain src scripts test dashboard contracts",
+      "exit": 0
+    }
+  ],
+  "suite": {
+    "files": 491,
+    "tests": 2957,
+    "passed": 2957,
+    "failed": 0,
+    "skipped": 0
+  },
+  "census": "check-signing-census: 17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17; excluded 0 by auditor and 53 by census; message-signing 1; files src 220, scripts 43; 0 problem(s)",
+  "invariant_tests": {
+    "measured_at": "f7d80539710766f3eeb7658aef3fb377a3a98ad6",
+    "files": [
+      {
+        "path": "test/realpath/ordering/boot.test.ts",
+        "baseline_tests": 7,
+        "run": {
+          "tests": 7,
+          "passed": 7,
+          "failed": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "problems": []
+      },
+      {
+        "path": "test/realpath/ordering/sameBlock.test.ts",
+        "baseline_tests": 2,
+        "run": {
+          "tests": 2,
+          "passed": 2,
+          "failed": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "problems": []
+      },
+      {
+        "path": "test/realpath/ordering/identity.test.ts",
+        "baseline_tests": 7,
+        "run": {
+          "tests": 7,
+          "passed": 7,
+          "failed": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "problems": []
+      },
+      {
+        "path": "test/realpath/wsOwner.test.ts",
+        "baseline_tests": 10,
+        "run": {
+          "tests": 10,
+          "passed": 10,
+          "failed": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "problems": []
+      },
+      {
+        "path": "test/realpath/triage/AUD-ANTIRUG-026.test.ts",
+        "baseline_tests": 1,
+        "run": {
+          "tests": 1,
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "problems": []
+      },
+      {
+        "path": "test/realpath/triage/AUD-API-023.test.ts",
+        "baseline_tests": 1,
+        "run": {
+          "tests": 1,
+          "passed": 1,
+          "failed": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "problems": []
+      },
+      {
+        "path": "test/integration/anti-rug/wsReconnectBackfill.test.ts",
+        "baseline_tests": 9,
+        "run": {
+          "tests": 9,
+          "passed": 9,
+          "failed": 0,
+          "skipped": 0,
+          "todo": 0
+        },
+        "problems": []
+      }
+    ],
+    "ok": true,
+    "summary": "invariant-tests: 7 baseline files (37 tests, measured at f7d80539), 0 with a problem"
+  },
+  "gate_fail": 0
+}
