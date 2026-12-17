@@ -625,7 +625,7 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
         async () => {
             await createScenario({ chain: 'eth', dexType: 'v2' });
             const { settle } = await graphModules();
-            const exit = await import('../../src/exitEngine.ts');
+            const exit = await import('../../src/exit/exitEngine.ts');
             const ops = (['anti-rug', 'operator-emergency'] as const).flatMap((reason) =>
                 (['approve', 'sell'] as const).map((step) => exit.nonceLockOptsForExit(reason, step)),
             );

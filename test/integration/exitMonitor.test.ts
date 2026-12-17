@@ -229,7 +229,7 @@ describe('Exit trigger correctness', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        return await import('../../src/exitEngine.ts');
+        return await import('../../src/exit/exitEngine.ts');
     }
 
     it('trailing stop fires at correct threshold: HWM=300, trigger=270, price=265', async () => {
@@ -483,7 +483,7 @@ describe('Connection failure in exit monitor', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        const engine = await import('../../src/exitEngine.ts');
+        const engine = await import('../../src/exit/exitEngine.ts');
 
         // Create a mock context with a provider that throws ECONNRESET
         const mockCtx = {
@@ -591,7 +591,7 @@ describe('Connection failure in exit monitor', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        const engine = await import('../../src/exitEngine.ts');
+        const engine = await import('../../src/exit/exitEngine.ts');
 
         // Simulate the poll loop logic that pollExitStrategy uses:
         // 1. queryPrice returns null for 5 cycles (provider disconnected)
@@ -703,7 +703,7 @@ describe('Connection failure in exit monitor', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        const engine = await import('../../src/exitEngine.ts');
+        const engine = await import('../../src/exit/exitEngine.ts');
 
         // Simulate exit state tracking through connection failures:
         // The VolatilityTracker and ExitStateData should remain intact

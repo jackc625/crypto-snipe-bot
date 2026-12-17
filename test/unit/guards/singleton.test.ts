@@ -41,9 +41,9 @@ const GUARDED_MODULES: GuardedModule[] = [
     },
     {
         name: 'exitEngine',
-        relPath: 'src/exitEngine.ts',
+        relPath: 'src/exit/exitEngine.ts',
         aliasBase: 'ExitEngine.ts',
-        load: () => import('../../../src/exitEngine.ts'),
+        load: () => import('../../../src/exit/exitEngine.ts'),
         loadAlias: () => import('../../../src/ExitEngine.ts' as string),
     },
     {

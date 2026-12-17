@@ -304,7 +304,7 @@ beforeEach(() => {
 
 describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
     it('full-sell success emits exit.full.submitted, exit.full.executed, exit.receipt.decoded', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
         const { ctx, log } = buildCtx();
 
         const result = await executeFullSell(
@@ -325,7 +325,7 @@ describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
     });
 
     it('full-sell failure emits exit.full.failed on the catch path', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
         const { ctx, log } = buildCtx();
 
         // Phase 21.2-06: the full-sell submit now runs the inclusion ladder via
@@ -348,7 +348,7 @@ describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
     });
 
     it('zero-balance cleanup emits exit.cleanup.zero-balance', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
         const { ctx, log } = buildCtx();
 
         setMockBalance(0n);
@@ -389,7 +389,7 @@ describe('EXIT-LIVE-10 — executePartialSell op enrichment', () => {
     }
 
     it('partial-sell success emits exit.partial.submitted, exit.partial.executed', async () => {
-        const { executePartialSell } = await import('../../../src/exitEngine.ts');
+        const { executePartialSell } = await import('../../../src/exit/exitEngine.ts');
         const { ctx, log } = buildCtx();
 
         const result = await executePartialSell(
@@ -410,7 +410,7 @@ describe('EXIT-LIVE-10 — executePartialSell op enrichment', () => {
     });
 
     it('partial-sell failure emits exit.partial.failed on the catch path', async () => {
-        const { executePartialSell } = await import('../../../src/exitEngine.ts');
+        const { executePartialSell } = await import('../../../src/exit/exitEngine.ts');
         const { ctx, log } = buildCtx();
 
         sendTxWithRetryMock.mockReset().mockRejectedValueOnce(new Error('tx revert'));
@@ -437,7 +437,7 @@ describe('EXIT-LIVE-10 — executePartialSell op enrichment', () => {
 
 describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
     it('startExitMonitor emits exit.monitor.started', async () => {
-        const { startExitMonitor } = await import('../../../src/exitEngine.ts');
+        const { startExitMonitor } = await import('../../../src/exit/exitEngine.ts');
         const { ctx, log } = buildCtx();
         // Plan 24-16 (AUD-EXIT-001): the mocked router's quote reverts here, so the premise below holds.
         routerQuotes.answer = false;
@@ -478,7 +478,7 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
     });
 
     it('resumeExitMonitor with persisted DB state emits exit.monitor.resumed', async () => {
-        const { resumeExitMonitor } = await import('../../../src/exitEngine.ts');
+        const { resumeExitMonitor } = await import('../../../src/exit/exitEngine.ts');
         const { ctx, log } = buildCtx();
 
         getExitStateGet.mockReturnValueOnce({
@@ -546,7 +546,7 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         // entryPrice 1000, current price drops to 700 → below 25% stop-loss (750).
         installPricedContract(700n);
         vi.useFakeTimers();
-        const { resumeExitMonitor } = await import('../../../src/exitEngine.ts');
+        const { resumeExitMonitor } = await import('../../../src/exit/exitEngine.ts');
         const { ctx, log } = buildCtx();
 
         // Pre-Phase-7 path: no DB row → queries entryPrice from getAmountsOut.
@@ -588,7 +588,7 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         // trips the trailing stop. We do two ticks with different prices.
         installPricedContract(2500n);
         vi.useFakeTimers();
-        const { resumeExitMonitor } = await import('../../../src/exitEngine.ts');
+        const { resumeExitMonitor } = await import('../../../src/exit/exitEngine.ts');
         const { ctx, log } = buildCtx();
 
         getExitStateGet.mockReturnValue({
@@ -623,7 +623,7 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         // urgencyStartTs far in the past → urgencyMultiplier 0 → hard exit.
         installPricedContract(1500n);
         vi.useFakeTimers();
-        const { resumeExitMonitor } = await import('../../../src/exitEngine.ts');
+        const { resumeExitMonitor } = await import('../../../src/exit/exitEngine.ts');
         const { ctx, log } = buildCtx();
 
         getExitStateGet.mockReturnValue({

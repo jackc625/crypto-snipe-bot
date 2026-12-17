@@ -307,7 +307,7 @@ function buildCtx() {
             getFeeData: vi.fn().mockResolvedValue({ maxPriorityFeePerGas: 1_000_000_000n, maxFeePerGas: 21_000_000_000n, gasPrice: 11_000_000_000n }),
         },
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() },
-    } as unknown as Parameters<typeof import('../../../src/exitEngine.ts').executeFullSell>[0];
+    } as unknown as Parameters<typeof import('../../../src/exit/exitEngine.ts').executeFullSell>[0];
 }
 
 const V2_DEX = {
@@ -390,7 +390,7 @@ beforeEach(() => {
 
 describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     it('Test 1 (LADYS no-double-sell — CANONICAL): private reported not-included but reconcileInclusion finds it INCLUDED → public fallback ABORTED', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
 
         // The private leg reports NOT landed (relay lied), but the no-double-sell
         // guard finds the last private attempt actually landed late (the LADYS /
@@ -426,7 +426,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     });
 
     it('Test 2 (sell-only-held): private not-landed + reconcile not-landed → public sell uses the RE-FETCHED reduced balance as amountIn', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
 
         // First balanceOf (private leg setup) returns the original; the guard
         // re-fetch returns a REDUCED amount → the public sell must use the reduced
@@ -453,7 +453,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     });
 
     it('Test 3 (abort on zero balance): re-fetched balanceOf returns 0 → public fallback aborts (no swap submitted)', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
 
         // Private setup balance non-zero; guard re-fetch returns 0 (already sold).
         balanceSequence = [1_000_000n, 0n];
@@ -477,7 +477,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     });
 
     it('Test 4 (reason-aware attempts): anti-rug uses <=1 private attempt; routine uses MEV_SELL_FALLBACK_ATTEMPTS (2)', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
 
         // Anti-rug: capture the attempt budget passed to the private escalation
         // (escalatePrivateSell arg slot 3).
@@ -517,7 +517,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     });
 
     it('Test 5 (reason-aware slippage): anti-rug public fallback uses WIDER slippage (>=10%) than a routine fallback (configured 5%)', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
 
         // getAmountsOut → expectedOut = 1_000_000 wei so minOut math is exact.
         getAmountsOutMock.mockResolvedValue([0n, 1_000_000n]);
@@ -561,7 +561,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     });
 
     it('Test 6 (nonce-wrapped): the public fallback swap + approval each run inside withNonceLock(ctx.chain.name, ctx.wallet.address, ...)', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
 
         await executeFullSell(
             buildCtx(),
@@ -599,7 +599,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     // fallback's own approval (approve(router, 0), settled, then approve(router, held), both public and
     // capped). RED under the named mutation "the fallback approval never resets": 24-16 SUMMARY.
     it('AUD-EXIT-024: with a reset-required token over a short non-zero allowance, the private-leg and the public-fallback approvals each reset to 0 first', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
         allowanceValue = 1_000n;
         const ctx = buildCtx() as unknown as { httpProvider: Record<string, unknown> };
         ctx.httpProvider.estimateGas = vi
@@ -628,7 +628,7 @@ describe('Phase 21.2 / Finding A — executeFullSell inclusion ladder', () => {
     // sell. Here the pool pays 1,000,000 at the first quote and 800,000 after the approval. RED under the
     // named mutation "the private path keeps its pre-approval floor": 24-16 SUMMARY.
     it("AUD-EXIT-011: after the private leg's exit-time approval the routine floor is taken again from a fresh quote, right before the sell (D-32)", async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
         getAmountsOutMock.mockReset().mockResolvedValueOnce([0n, 1_000_000n]).mockResolvedValue([0n, 800_000n]);
         const ctx = buildCtx();
         await executeFullSell(

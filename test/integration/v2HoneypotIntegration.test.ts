@@ -133,7 +133,7 @@ vi.doMock('../../src/risk/riskManager.ts', () => ({
     releaseRiskBudget: () => undefined,
 }));
 
-vi.doMock('../../src/exitEngine.ts', () => ({
+vi.doMock('../../src/exit/exitEngine.ts', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: vi.fn().mockResolvedValue(undefined),
 }));

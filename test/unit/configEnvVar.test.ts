@@ -171,7 +171,7 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
             getExitState: { get: vi.fn() },
             updateExitState: { run: vi.fn() },
         }));
-        const { buildExitConfig } = await import('../../src/exitEngine.ts');
+        const { buildExitConfig } = await import('../../src/exit/exitEngine.ts');
         const exitConfig = buildExitConfig();
         expect(exitConfig.stopLossPct).toBe(18);
     });

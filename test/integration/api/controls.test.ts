@@ -41,7 +41,7 @@ vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
 }));
 
 // Mock exitEngine
-vi.mock('../../../src/exitEngine.ts', () => ({
+vi.mock('../../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: (...args: any[]) => mockExecuteFullSell(...args),
     privateAttemptBudget: () => 2, // plan 24-18 Task 6: force-sell's budget covers its routine attempts

@@ -28,7 +28,7 @@
 // leaks / keeps the process alive (mirrors withTimeout.ts, T-21.2-TIMER-LEAK).
 
 import { sendCtxAlert } from '../infra/notifier.ts';
-import type { ExitWatchdog, ExitWorkItem } from '../exitEngine.ts';
+import type { ExitWatchdog, ExitWorkItem } from '../exit/exitEngine.ts';
 import { positionLogFields } from '../chain/positionRef.ts';
 
 export interface ExitWatchdogOptions {

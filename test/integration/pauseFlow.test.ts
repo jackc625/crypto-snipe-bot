@@ -231,7 +231,7 @@ vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
     clearAllTimersForToken: vi.fn(),
 }));
 
-vi.mock('../../src/exitEngine.ts', () => ({
+vi.mock('../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: vi.fn(),
     // Phase 21.2-09: bot.ts now imports setExitWorkerWatchdog from ./exitEngine
@@ -614,7 +614,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             sendTxWithRetry: sendTxWithRetrySpy,
             createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
         }));
-        vi.doMock('../../src/exitEngine.ts', () => ({
+        vi.doMock('../../src/exit/exitEngine.ts', () => ({
             startExitMonitor: startExitMonitorSpy,
             resumeExitMonitor: resumeExitMonitorSpy,
             // Phase 21.2-09: bot.ts imports setExitWorkerWatchdog from

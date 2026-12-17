@@ -185,8 +185,8 @@ const readLpBaselineMock = vi.fn((...args: unknown[]) => readLpBaselineImpl(...a
 const persistLpBaselineMock = vi.fn();
 const registerAntiRugPositionMock = vi.fn().mockResolvedValue(undefined);
 
-vi.mock('../../../src/exitEngine.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/exitEngine.ts')>('../../../src/exitEngine.ts');
+vi.mock('../../../src/exit/exitEngine.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/exit/exitEngine.ts')>('../../../src/exit/exitEngine.ts');
     // Keep computePublicMinOut REAL (bot.ts imports it for the slippage math);
     // spy only startExitMonitor.
     return { ...actual, startExitMonitor: startExitMonitorMock };

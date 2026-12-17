@@ -259,7 +259,7 @@ const V2_DEX = {
     routerAddress: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
 };
 
-type EnqueueArg = Parameters<(typeof import('../../../src/exitEngine.ts'))['enqueueExit']>[0];
+type EnqueueArg = Parameters<(typeof import('../../../src/exit/exitEngine.ts'))['enqueueExit']>[0];
 
 function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: EnqueueArg['reason']; tradeId: number }): EnqueueArg {
     // Plan 24-10 Task 4 (AUD-BUY-002): a work item carries its position reference.
@@ -305,13 +305,13 @@ function waitForPositionReleased(
     });
 }
 
-let mod: typeof import('../../../src/exitEngine.ts');
+let mod: typeof import('../../../src/exit/exitEngine.ts');
 let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 let exitMgr: typeof import('../../../src/infra/concurrency/exitManager.ts');
 
 beforeEach(async () => {
     vi.resetModules();
-    mod = await import('../../../src/exitEngine.ts');
+    mod = await import('../../../src/exit/exitEngine.ts');
     nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
     nonceMod._resetNonceChainsForTesting();

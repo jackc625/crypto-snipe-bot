@@ -23,7 +23,7 @@
 
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import type { RugEvaluation } from './types.ts';
-import { liveExitState, probePricePerToken } from '../exitEngine.ts';
+import { liveExitState, probePricePerToken } from '../exit/exitEngine.ts';
 import { asTradeId, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import {
     getExitState,

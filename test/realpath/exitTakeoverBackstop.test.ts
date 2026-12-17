@@ -26,7 +26,7 @@ import { describe, expect, it } from 'vitest';
 import { createScenario, stepFor } from './harness/world.ts';
 
 type ExitBudgetModule = typeof import('../../src/exit/exitBudget.ts');
-type AttemptSigned = import('../../src/exitEngine.ts').AttemptSigned;
+type AttemptSigned = import('../../src/exit/exitEngine.ts').AttemptSigned;
 
 const TAKEOVER: AttemptSigned = { hash: '0x' + '11'.repeat(32), nonce: 7, takeover: { by: 'antirug.sell' } };
 const PLAIN: AttemptSigned = { hash: '0x' + '22'.repeat(32), nonce: 7 };

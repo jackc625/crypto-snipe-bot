@@ -97,7 +97,7 @@ vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
 }));
 
 const executeFullSellMock = vi.fn().mockResolvedValue(true);
-vi.mock('../../src/exitEngine.ts', () => ({
+vi.mock('../../src/exit/exitEngine.ts', () => ({
     executeFullSell: executeFullSellMock,
 }));
 

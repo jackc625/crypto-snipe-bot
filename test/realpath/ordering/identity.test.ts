@@ -61,9 +61,9 @@ const GUARDED: GuardedModule[] = [
     {
         name: 'exitEngine',
         fileName: 'exitEngine.ts',
-        load: () => import('../../../src/exitEngine.ts'),
+        load: () => import('../../../src/exit/exitEngine.ts'),
         // @ts-expect-error TS2307: a `?query` module id has no type declaration; it exists only at run time
-        loadSecond: () => import(`../../../src/exitEngine.ts?realpath-second-copy`),
+        loadSecond: () => import(`../../../src/exit/exitEngine.ts?realpath-second-copy`),
     },
     {
         name: 'antiRugDetector',

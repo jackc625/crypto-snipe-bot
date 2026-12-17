@@ -9,7 +9,7 @@ import { broadcast } from '../../../src/infra/broadcast.ts';
 import { _resetChainStopForTesting, isChainStopped, markChainStopped } from '../../../src/chain/chainStop.ts';
 
 // Mock exitEngine to avoid importing config/db dependencies
-vi.mock('../../../src/exitEngine.ts', () => ({
+vi.mock('../../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     exitConfig: {
         trailingStopPct: 15,

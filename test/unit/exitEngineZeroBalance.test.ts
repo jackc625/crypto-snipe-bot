@@ -138,7 +138,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             return { ...actual, Contract: MockContract };
         });
 
-        const { executeFullSell } = await import('../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../src/exit/exitEngine.ts');
 
         return {
             executeFullSell,
@@ -353,7 +353,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             return { ...actual, Contract: MockContract };
         });
 
-        const { executeFullSell } = await import('../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../src/exit/exitEngine.ts');
 
         await executeFullSell(mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'non-zero test');
 

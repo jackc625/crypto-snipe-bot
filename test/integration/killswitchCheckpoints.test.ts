@@ -184,7 +184,7 @@ vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
     clearAllTimers: vi.fn(),
 }));
 
-vi.doMock('../../src/exitEngine.ts', () => ({
+vi.doMock('../../src/exit/exitEngine.ts', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: resumeExitMonitorMock,
 }));

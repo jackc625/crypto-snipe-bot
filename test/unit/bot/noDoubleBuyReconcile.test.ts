@@ -136,8 +136,8 @@ vi.mock('../../../src/infra/db/index.ts', () => ({
 // trades insert returns, so it always reaches the arming (before, this file's getTradeIdForPendingToken stub
 // found no row and the arming was skipped with 'Could not find trade ID'). The arming is not this file's
 // subject (test/unit/bot/deliberateBuyArmMonitoring.test.ts covers it), so its steps are inert stubs here.
-vi.mock('../../../src/exitEngine.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/exitEngine.ts')>('../../../src/exitEngine.ts');
+vi.mock('../../../src/exit/exitEngine.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/exit/exitEngine.ts')>('../../../src/exit/exitEngine.ts');
     return { ...actual, startExitMonitor: async () => undefined };
 });
 vi.mock('../../../src/anti-rug/lpBaseline.ts', () => ({

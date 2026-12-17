@@ -54,7 +54,7 @@ async function main(): Promise<void> {
     const cfg = reg.buildChainRegistry().get('base');
     if (!cfg || !cfg.enabled) fail(3, 'the real registry has no enabled base chain');
     const ctx = reg.createChainContext(cfg);
-    const exitEngine = await import('../../../src/exitEngine.ts');
+    const exitEngine = await import('../../../src/exit/exitEngine.ts');
     await exitEngine.reconcileExitAttempts([ctx]);
     bot.resumeMultiChainMonitoring([ctx]);
     say('CHILD_RESUMED');

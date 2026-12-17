@@ -85,18 +85,18 @@ vi.mock('../../src/submission/txManager.ts', () => ({
 }));
 
 // Import after mocks
-let parsePartialSellTargets: (typeof import('../../src/exitEngine.ts'))['parsePartialSellTargets'];
-let computeUrgencyMultiplier: (typeof import('../../src/exitEngine.ts'))['computeUrgencyMultiplier'];
-let computeEffectiveTrailingPct: (typeof import('../../src/exitEngine.ts'))['computeEffectiveTrailingPct'];
-let getUnfilledTiers: (typeof import('../../src/exitEngine.ts'))['getUnfilledTiers'];
-let calculatePartialSellAmount: (typeof import('../../src/exitEngine.ts'))['calculatePartialSellAmount'];
-let VolatilityTracker: (typeof import('../../src/exitEngine.ts'))['VolatilityTracker'];
-let serializeExitState: (typeof import('../../src/exitEngine.ts'))['serializeExitState'];
-let deserializeExitState: (typeof import('../../src/exitEngine.ts'))['deserializeExitState'];
-let exitConfig: (typeof import('../../src/exitEngine.ts'))['exitConfig'];
+let parsePartialSellTargets: (typeof import('../../src/exit/exitEngine.ts'))['parsePartialSellTargets'];
+let computeUrgencyMultiplier: (typeof import('../../src/exit/exitEngine.ts'))['computeUrgencyMultiplier'];
+let computeEffectiveTrailingPct: (typeof import('../../src/exit/exitEngine.ts'))['computeEffectiveTrailingPct'];
+let getUnfilledTiers: (typeof import('../../src/exit/exitEngine.ts'))['getUnfilledTiers'];
+let calculatePartialSellAmount: (typeof import('../../src/exit/exitEngine.ts'))['calculatePartialSellAmount'];
+let VolatilityTracker: (typeof import('../../src/exit/exitEngine.ts'))['VolatilityTracker'];
+let serializeExitState: (typeof import('../../src/exit/exitEngine.ts'))['serializeExitState'];
+let deserializeExitState: (typeof import('../../src/exit/exitEngine.ts'))['deserializeExitState'];
+let exitConfig: (typeof import('../../src/exit/exitEngine.ts'))['exitConfig'];
 
 beforeEach(async () => {
-    const mod = await import('../../src/exitEngine.ts');
+    const mod = await import('../../src/exit/exitEngine.ts');
     parsePartialSellTargets = mod.parsePartialSellTargets;
     computeUrgencyMultiplier = mod.computeUrgencyMultiplier;
     computeEffectiveTrailingPct = mod.computeEffectiveTrailingPct;

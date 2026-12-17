@@ -148,7 +148,7 @@ const V2_DEX = {
     routerAddress: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
 };
 
-type EnqueueArg = Parameters<(typeof import('../../../src/exitEngine.ts'))['enqueueExit']>[0];
+type EnqueueArg = Parameters<(typeof import('../../../src/exit/exitEngine.ts'))['enqueueExit']>[0];
 
 function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: EnqueueArg['reason']; tradeId: number }): EnqueueArg {
     return {
@@ -194,14 +194,14 @@ function makeControllableExecutor() {
 
 const flush = () => new Promise<void>((r) => setImmediate(r));
 
-let mod: typeof import('../../../src/exitEngine.ts');
+let mod: typeof import('../../../src/exit/exitEngine.ts');
 let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 let exitMgr: typeof import('../../../src/infra/concurrency/exitManager.ts');
 
 beforeEach(async () => {
     withNonceLockCalls.length = 0;
     vi.resetModules();
-    mod = await import('../../../src/exitEngine.ts');
+    mod = await import('../../../src/exit/exitEngine.ts');
     nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
     nonceMod._resetNonceChainsForTesting();

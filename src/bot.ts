@@ -120,7 +120,7 @@ import {
     serializeExitState,
     reconcileExitAttempts,
     type IntentSellRecord,
-} from './exitEngine.ts';
+} from './exit/exitEngine.ts';
 import { positionDexUnresolved, storedPositionDex } from './chain/positionDex.ts';
 import { approvePrivately } from './submission/privateApproval.ts';
 import { intentRef, positionKey, tradeRef } from './chain/positionRef.ts';

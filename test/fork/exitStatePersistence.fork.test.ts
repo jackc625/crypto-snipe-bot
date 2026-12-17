@@ -164,7 +164,7 @@ describe('Phase 21 plan 21-04 — exit_state persists identically across a resta
         // every non-loopback axios request before any connection; the bot reads the refusal as the API
         // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
-        exitEngine = await import('../../src/exitEngine.ts');
+        exitEngine = await import('../../src/exit/exitEngine.ts');
         dbMod = await import('../../src/infra/db/index.ts');
         exitManager = await import('../../src/infra/concurrency/exitManager.ts');
         chainRegistry = await import('../../src/chain/index.ts');

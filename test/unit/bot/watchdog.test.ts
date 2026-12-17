@@ -42,7 +42,7 @@ vi.mock('../../../src/infra/notifier.ts', async () => {
 // owns the WATCHDOG_BUDGET_MS knob + install call; this test validates the
 // primitive directly.
 import { makeExitWatchdog } from '../../../src/utils/exitWatchdog.ts';
-import type { ExitWorkItem } from '../../../src/exitEngine.ts';
+import type { ExitWorkItem } from '../../../src/exit/exitEngine.ts';
 
 function buildItem(overrides: Partial<ExitWorkItem> = {}): ExitWorkItem {
     const log = { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() };
@@ -217,13 +217,13 @@ vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition:
 const WALLET2 = '0x2222222222222222222222222222222222222222';
 
 describe('Watchdog — bot stays alive after an abort (Test 2)', () => {
-    let exitMod: typeof import('../../../src/exitEngine.ts');
+    let exitMod: typeof import('../../../src/exit/exitEngine.ts');
     let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
     let exitMgr: typeof import('../../../src/infra/concurrency/exitManager.ts');
 
     beforeEach(async () => {
         vi.resetModules();
-        exitMod = await import('../../../src/exitEngine.ts');
+        exitMod = await import('../../../src/exit/exitEngine.ts');
         nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
         exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
         nonceMod._resetNonceChainsForTesting();

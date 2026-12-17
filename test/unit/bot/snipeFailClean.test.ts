@@ -139,7 +139,7 @@ vi.doMock('../../../src/submission/mev/reconciliation.ts', () => ({
     buildReconcileConfig: vi.fn(),
 }));
 
-vi.doMock('../../../src/exitEngine.ts', () => ({
+vi.doMock('../../../src/exit/exitEngine.ts', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: vi.fn(),
     setExitWorkerWatchdog: vi.fn(),

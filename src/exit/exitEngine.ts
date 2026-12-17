@@ -4,14 +4,14 @@
 
 import { ethers, Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
-import { CONFIG } from './config/legacy.ts';
-import { readEnvNumber } from './config/envNumber.ts';
-import { withTimeout } from './infra/withTimeout.ts';
-import { FloorRefused, floorFromQuote, pctToBps } from './submission/minOut.ts';
-import { logger } from './infra/logger.ts';
-import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from './chain/index.ts';
-import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from './infra/abis.ts';
-import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './exit/exitBudget.ts';
+import { CONFIG } from '../config/legacy.ts';
+import { readEnvNumber } from '../config/envNumber.ts';
+import { withTimeout } from '../infra/withTimeout.ts';
+import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts';
+import { logger } from '../infra/logger.ts';
+import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from '../chain/index.ts';
+import { ROUTER_ABI, ERC20_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from '../infra/abis.ts';
+import { ExitAbort, exitLadderBudgetMs, isExitAbort, type ExitBudget } from './exitBudget.ts';
 import {
     tryAcquireSellLock,
     releaseSellLock,
@@ -28,16 +28,16 @@ import {
     whenAntiRugUpgradeRequested,
     type SellLockHandoff,
     type SellLockRelease,
-} from './infra/concurrency/exitManager.ts';
+} from '../infra/concurrency/exitManager.ts';
 import {
     withNonceLock,
     createNonceLockTicket,
     type NonceLockErrorCode,
     type NonceLockOptions,
     type NonceLockTicket,
-} from './infra/concurrency/nonceAuthority.ts';
-import { MAX_SCAN_BLOCKS, currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './submission/txSettle.ts';
-import type { NonceTakeoverGrant } from './infra/concurrency/nonceAuthority.ts';
+} from '../infra/concurrency/nonceAuthority.ts';
+import { MAX_SCAN_BLOCKS, currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from '../submission/txSettle.ts';
+import type { NonceTakeoverGrant } from '../infra/concurrency/nonceAuthority.ts';
 import {
     insertTrade,
     runInTransaction,
@@ -64,18 +64,24 @@ import {
     recordLandedExitSell,
     parseExitAttemptHashes,
     deleteClosedTradeExitStates,
-} from './infra/db/index.ts';
-import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from './infra/db/index.ts';
-import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from './submission/mev/types.ts';
-import { TakeoverLostRaceError } from './submission/mev/types.ts';
-import { sendCtxAlert } from './infra/notifier.ts';
-import { escapeTelegramMarkdown } from './infra/telegramMarkdown.ts';
-import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from './submission/txManager.ts';
-import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, publicFeeOverrides, type ReconcileOutcome } from './submission/mev/reconciliation.ts';
-import { bundleTargetBlocks, waitPastTargetBlock } from './submission/mev/flashbots.ts';
-import { decodeReceipt } from './submission/receiptDecoder.ts';
-import { scanForWalletNonce } from './submission/walletNonceScan.ts';
-import { approvePrivatelyLocked, directApprovalEstimate } from './submission/privateApproval.ts';
+} from '../infra/db/index.ts';
+import type { ExitAttemptHash, ExitAttemptKind, ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from '../infra/db/index.ts';
+import type { BroadcastHandle, FinalityHandler, FinalityOutcome, InclusionInfo, TakeoverInput } from '../submission/mev/types.ts';
+import { TakeoverLostRaceError } from '../submission/mev/types.ts';
+import { sendCtxAlert } from '../infra/notifier.ts';
+import { escapeTelegramMarkdown } from '../infra/telegramMarkdown.ts';
+import { sendTxWithRetry, escalatePrivateSell, type PrivateSellResult } from '../submission/txManager.ts';
+import {
+    reconcileInclusion,
+    buildReconcileConfig,
+    startInclusionRecheck,
+    publicFeeOverrides,
+    type ReconcileOutcome,
+} from '../submission/mev/reconciliation.ts';
+import { bundleTargetBlocks, waitPastTargetBlock } from '../submission/mev/flashbots.ts';
+import { decodeReceipt } from '../submission/receiptDecoder.ts';
+import { scanForWalletNonce } from '../submission/walletNonceScan.ts';
+import { approvePrivatelyLocked, directApprovalEstimate } from '../submission/privateApproval.ts';
 // Phase 19 / Plan 19-05 — terminate the anti-rug position subscription on
 // every full-close path per CONTEXT.md D-TERMINATION. Imported under the
 // shorter `unsubscribeAntiRug` alias to read cleanly at the call site
@@ -84,16 +90,16 @@ import { approvePrivatelyLocked, directApprovalEstimate } from './submission/pri
 // detector imports this module through exitTrigger and dryRunOutcomes: import cycle 1). The reorg
 // restore's re-registration goes through armAntiRugPosition, the detector's registerAntiRugPosition as
 // the detector bound it at load; unbound, it rejects (ANTIRUG_ARM_UNBOUND) into the restore's catch.
-import { unregisterAntiRugPosition as unsubscribeAntiRug, armAntiRugPosition } from './anti-rug/registry.ts';
-import { EPOCH } from './infra/epoch.ts';
-import { registerSingleton } from './infra/singleton.ts';
-import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from './chain/positionRef.ts';
-import { positionDexUnresolved, storedPositionDex } from './chain/positionDex.ts';
-import type { InsertTradeParams } from './infra/db/index.ts';
+import { unregisterAntiRugPosition as unsubscribeAntiRug, armAntiRugPosition } from '../anti-rug/registry.ts';
+import { EPOCH } from '../infra/epoch.ts';
+import { registerSingleton } from '../infra/singleton.ts';
+import { asTradeId, positionKey, positionLabel, positionLogFields, tradeRef, type PositionRef } from '../chain/positionRef.ts';
+import { positionDexUnresolved, storedPositionDex } from '../chain/positionDex.ts';
+import type { InsertTradeParams } from '../infra/db/index.ts';
 
 // Phase 24 plan 24-10 Task 4 (AUD-BUY-002, OD-27, OD-6, D-12): the position reference every exit link
 // carries (its trades row, or its buy intent while that row cannot be written).
-export { asTradeId, positionKey, type PositionRef } from './chain/positionRef.ts';
+export { asTradeId, positionKey, type PositionRef } from '../chain/positionRef.ts';
 
 const log = logger.child({ module: 'exitEngine' });
 

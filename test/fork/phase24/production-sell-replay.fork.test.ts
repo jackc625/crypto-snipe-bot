@@ -109,7 +109,7 @@ import {
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'postfix-replay-'));
 process.env.DB_PATH = path.join(TMP_DIR, 'postfix-replay.db');
 
-type ExitEngineModule = typeof import('../../../src/exitEngine.ts');
+type ExitEngineModule = typeof import('../../../src/exit/exitEngine.ts');
 type ChainRegistryModule = typeof import('../../../src/chain/index.ts');
 type PrivateApprovalModule = typeof import('../../../src/submission/privateApproval.ts');
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
@@ -729,7 +729,7 @@ function freshRef(): PositionRef {
 beforeAll(async () => {
     provider = localForkProvider();
     wallet = forkWallet(provider);
-    ee = await import('../../../src/exitEngine.ts');
+    ee = await import('../../../src/exit/exitEngine.ts');
     chainRegistry = await import('../../../src/chain/index.ts');
     privateApproval = await import('../../../src/submission/privateApproval.ts');
     nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');

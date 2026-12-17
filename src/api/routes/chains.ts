@@ -7,7 +7,7 @@
 
 import { Router, type Request, type Response } from 'express';
 import type { ChainContext } from '../../chain/index.ts';
-import { exitConfig } from '../../exitEngine.ts';
+import { exitConfig } from '../../exit/exitEngine.ts';
 import { getRiskLimits } from '../../risk/riskManager.ts';
 import { broadcast } from '../../infra/broadcast.ts';
 import { logger } from '../../infra/logger.ts';

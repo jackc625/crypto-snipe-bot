@@ -600,7 +600,7 @@ const reasonRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
     group: 'reason',
     project: 'unit',
     testFile: REASON_TEST,
-    file: 'src/exitEngine.ts',
+    file: 'src/exit/exitEngine.ts',
     ...row,
 });
 // Plan 24-20: Wave C (24-18, Emergency Sell All) gives operator-emergency the anti-rug multiplier too; the

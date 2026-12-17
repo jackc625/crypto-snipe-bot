@@ -7,7 +7,7 @@ vi.mock('../../src/infra/db/index.ts', () => ({
 }));
 
 // Mock exitEngine (queryPrice + exitConfig)
-vi.mock('../../src/exitEngine.ts', () => ({
+vi.mock('../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     queryPrice: vi.fn(),
     exitConfig: {
@@ -21,7 +21,7 @@ vi.mock('../../src/exitEngine.ts', () => ({
 
 import { buildPositionsWithLivePrices } from '../../src/api/helpers/positions.ts';
 import { getPnL, getExitState } from '../../src/infra/db/index.ts';
-import { queryPrice } from '../../src/exitEngine.ts';
+import { queryPrice } from '../../src/exit/exitEngine.ts';
 import type { ChainContext } from '../../src/chain/index.ts';
 import { createMockBscMultiDexContext, createMockChainConfig } from '../fixtures/api.fixtures.ts';
 

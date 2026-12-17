@@ -4,8 +4,8 @@
 
 import type { ChainContext } from '../../chain/index.ts';
 import { getPnL, getExitState } from '../../infra/db/index.ts';
-import { queryPrice, exitConfig } from '../../exitEngine.ts';
-import type { ExitStateRow } from '../../exitEngine.ts';
+import { queryPrice, exitConfig } from '../../exit/exitEngine.ts';
+import type { ExitStateRow } from '../../exit/exitEngine.ts';
 import { weiToEth } from '../../infra/amounts.ts';
 import { storedPositionDex } from '../../chain/positionDex.ts';
 import { nativeCurrencyOf } from '../../chain/nativeCurrency.ts';

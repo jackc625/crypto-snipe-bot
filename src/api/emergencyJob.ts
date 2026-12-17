@@ -27,7 +27,7 @@
 // The job's status is finished only when no position is queued, waiting-for-wallet, blocked, selling or settling.
 
 import type { ChainContext } from '../chain/index.ts';
-import { executeFullSell, type FullSellReport } from '../exitEngine.ts';
+import { executeFullSell, type FullSellReport } from '../exit/exitEngine.ts';
 import { createExitBudget, dashboardSellBudgetMs, type ExitBudget } from '../exit/exitBudget.ts';
 import { clearAllTimersForToken } from '../infra/concurrency/exitManager.ts';
 import { getStuckWallets, nonceLockHolderOp, ticketLockWait } from '../infra/concurrency/nonceAuthority.ts';

@@ -7,7 +7,7 @@ import { Router, type Request, type Response } from 'express';
 import type { ChainContext, DexConfig } from '../../chain/index.ts';
 import { db, getPauseState, setPauseState, clearPauseState, forceWalCheckpoint } from '../../infra/db/index.ts';
 import { clearAllTimersForToken } from '../../infra/concurrency/exitManager.ts';
-import { executeFullSell, type FullSellReport } from '../../exitEngine.ts';
+import { executeFullSell, type FullSellReport } from '../../exit/exitEngine.ts';
 import { getEmergencyJob, getRunningEmergencyJob, startEmergencyJob } from '../emergencyJob.ts';
 import { positionDexUnresolved, storedPositionDex } from '../../chain/positionDex.ts';
 import { tradeRef } from '../../chain/positionRef.ts';

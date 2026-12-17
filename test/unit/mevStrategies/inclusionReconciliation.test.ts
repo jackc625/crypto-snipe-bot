@@ -1240,7 +1240,7 @@ function installBotMocks(): void {
         checkWalletBalance: async () => ({ chain: 'eth', check: 'wallet-balance', passed: true }),
         checkEntryExitAffordability: async () => ({ passed: true }),
     }));
-    vi.doMock('../../../src/exitEngine.ts', () => ({
+    vi.doMock('../../../src/exit/exitEngine.ts', () => ({
         startExitMonitor: resolved,
         resumeExitMonitor: resolved,
         executeFullSell: noop,
@@ -1282,7 +1282,7 @@ function uninstallBotMocks(): void {
     vi.doUnmock('../../../src/infra/providers/index.ts');
     vi.doUnmock('../../../src/submission/txManager.ts');
     vi.doUnmock('../../../src/preflight.ts');
-    vi.doUnmock('../../../src/exitEngine.ts');
+    vi.doUnmock('../../../src/exit/exitEngine.ts');
     vi.doUnmock('../../../src/risk/riskManager.ts');
     vi.doUnmock('../../../src/api/server.ts');
     vi.doUnmock('../../../src/telegramListener.ts');

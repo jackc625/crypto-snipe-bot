@@ -90,7 +90,7 @@ vi.mock('../../../src/submission/txManager.ts', () => ({
     escalatePrivateSell: escalatePrivateSellMock,
 }));
 
-let mod: typeof import('../../../src/exitEngine.ts');
+let mod: typeof import('../../../src/exit/exitEngine.ts');
 let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 
 const WALLET = '0x1111111111111111111111111111111111111111';
@@ -106,7 +106,7 @@ function buildCtx() {
 
 beforeEach(async () => {
     vi.resetModules();
-    mod = await import('../../../src/exitEngine.ts');
+    mod = await import('../../../src/exit/exitEngine.ts');
     nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     nonceMod._resetNonceChainsForTesting();
     escalatePrivateSellMock.mockClear();

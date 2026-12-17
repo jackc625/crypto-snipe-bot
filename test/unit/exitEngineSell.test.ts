@@ -173,8 +173,8 @@ vi.mock('ethers', async () => {
 });
 
 // Import after mocks
-let executeFullSell: (typeof import('../../src/exitEngine.ts'))['executeFullSell'];
-let executePartialSell: (typeof import('../../src/exitEngine.ts'))['executePartialSell'];
+let executeFullSell: (typeof import('../../src/exit/exitEngine.ts'))['executeFullSell'];
+let executePartialSell: (typeof import('../../src/exit/exitEngine.ts'))['executePartialSell'];
 
 const mockDex = {
     name: 'uni-v2',
@@ -218,7 +218,7 @@ beforeEach(async () => {
     tryAcquireSellLockMock.mockReset().mockReturnValue(true);
     setBalanceSequence([1000000000000000000n]);
 
-    const mod = await import('../../src/exitEngine.ts');
+    const mod = await import('../../src/exit/exitEngine.ts');
     executeFullSell = mod.executeFullSell;
     executePartialSell = mod.executePartialSell;
 });

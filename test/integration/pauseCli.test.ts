@@ -62,7 +62,7 @@ vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
     clearAllTimersForToken: vi.fn(),
 }));
 
-vi.mock('../../src/exitEngine.ts', () => ({
+vi.mock('../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: vi.fn(),
     exitConfig: {

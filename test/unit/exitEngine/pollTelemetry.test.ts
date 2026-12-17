@@ -228,7 +228,7 @@ afterEach(() => {
 // await, so [t0, t1] yields durationMs = t1 - t0. The engine is imported before the spy
 // is installed: Vitest 5 calls performance.now() while importing and would use up t0.
 async function runOnePollCycle(monitor: 'start' | 'resume', perfSequence: number[]): Promise<{ telemetry: Record<string, unknown> | undefined; log: CtxLog }> {
-    const mod = await import('../../../src/exitEngine.ts');
+    const mod = await import('../../../src/exit/exitEngine.ts');
     let i = 0;
     perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => {
         const v = perfSequence[Math.min(i, perfSequence.length - 1)];
@@ -361,7 +361,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
         );
 
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
-        const mod = await import('../../../src/exitEngine.ts');
+        const mod = await import('../../../src/exit/exitEngine.ts');
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 
@@ -420,7 +420,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
             return v;
         });
 
-        const mod = await import('../../../src/exitEngine.ts');
+        const mod = await import('../../../src/exit/exitEngine.ts');
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 
@@ -457,7 +457,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
         );
 
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
-        const mod = await import('../../../src/exitEngine.ts');
+        const mod = await import('../../../src/exit/exitEngine.ts');
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 

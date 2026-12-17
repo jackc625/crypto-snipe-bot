@@ -219,7 +219,7 @@ export async function stepFor(virtualMs: number, stepMs = 10): Promise<void> {
 type BotModule = typeof import('../../../src/bot.ts');
 type ChainRegistryModule = typeof import('../../../src/chain/index.ts');
 type DbModule = typeof import('../../../src/infra/db/index.ts');
-type ExitEngineModule = typeof import('../../../src/exitEngine.ts');
+type ExitEngineModule = typeof import('../../../src/exit/exitEngine.ts');
 type DetectorModule = typeof import('../../../src/anti-rug/detector.ts');
 type RegistryModule = typeof import('../../../src/anti-rug/registry.ts');
 type ExitManagerModule = typeof import('../../../src/infra/concurrency/exitManager.ts');
@@ -373,7 +373,7 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     }
     const chainRegistry = await import('../../../src/chain/index.ts');
     const exitManager = await import('../../../src/infra/concurrency/exitManager.ts');
-    const exitEngine = await import('../../../src/exitEngine.ts');
+    const exitEngine = await import('../../../src/exit/exitEngine.ts');
     const detector = await import('../../../src/anti-rug/detector.ts');
     // The exit engine and the detector already evaluated the registry (their import), so this returns the cached module and
     // changes no evaluation order.
