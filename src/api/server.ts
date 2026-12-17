@@ -187,11 +187,20 @@ export function startApiServer(
     server.on('upgrade', handleUpgrade(wss, sessions));
 
     // --- Position broadcast interval (D-07, D-08: shared helper, every 5 seconds) ---
+    // Plan 27-21 (card OD-80, D-26; AUD-API-012; AC-33 to AC-35): one broadcast at a time. A tick that comes while the
+    // previous one still builds is dropped (not queued, not caught up) and logged at debug; the flag is cleared in
+    // finally. NAC-9: its awaits are bounded (the values reuse the exit monitors' fresh prices and bound every other
+    // quote by RPC_TIMEOUT_MS, D-22). The message and its contract are unchanged.
+    let broadcasting = false;
     const broadcastInterval = every('api.positions-broadcast', 5000, async () => {
-        if (getClientCount() === 0) return;
-
+        if (broadcasting) {
+            log.debug({ op: 'api.broadcast.skipped-in-flight' }, 'Position broadcast tick skipped: the previous broadcast is still being built');
+            return;
+        }
+        broadcasting = true;
         try {
-            const positions = await buildPositionsWithLivePrices(contexts);
+            if (getClientCount() === 0) return;
+            const positions = await buildPositionsWithLivePrices(contexts, { reuseExitQuotes: true });
 
             const chainStatuses = contexts.map((ctx) => ({
                 name: ctx.chain.name,
@@ -205,6 +214,8 @@ export function startApiServer(
             });
         } catch (err) {
             log.error({ err }, 'Error broadcasting position update');
+        } finally {
+            broadcasting = false;
         }
     });
 

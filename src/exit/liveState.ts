@@ -1,7 +1,7 @@
 import { upsertExitState, getExitState } from '../infra/db/index.ts';
 import { positionKey, type PositionRef } from '../chain/positionRef.ts';
 import type { InsertTradeParams } from '../infra/db/index.ts';
-import { type ExitStateData, type ExitStateRow, stateRef, serializeExitState } from './strategyMath.ts';
+import { type ExitStateData, type ExitStateRow, type ExitLastQuote, stateRef, serializeExitState } from './strategyMath.ts';
 
 /**
  * Read the position's original token amount from the persisted exit_state row.
@@ -95,6 +95,14 @@ export function registerIntentPosition(intentId: number, onClosed: (sells: Inten
 }
 
 /** The live in-memory exit state of a position, if its monitor has one. */
+/**
+ * Plan 27-21 (AUD-API-012, D-22): the last probe price the live exit monitor of trade `tradeId` computed
+ * (ExitStateData.lastQuote), or null when the trade has no live monitor or its poll has not priced it yet.
+ */
+export function lastExitQuote(tradeId: number): ExitLastQuote | null {
+    return liveExitState({ kind: 'trade', tradeId })?.lastQuote ?? null;
+}
+
 export function liveExitState(ref: PositionRef): ExitStateData | undefined {
     const state = liveExitStates.get(positionKey(ref));
     // AUD-EXIT-023: a closed monitor's state is not live.

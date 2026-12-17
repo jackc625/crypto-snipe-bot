@@ -53,6 +53,20 @@ export interface ExitStateData {
      * stop-loss, trailing, urgency and anti-rug still run.
      */
     tiersLegacy?: boolean;
+    /**
+     * Phase 27 plan 27-21 (AUD-API-012, D-22): the last per-token probe price this monitor's poll computed (WETH wei
+     * per whole token, the poll's own price), the token's decimals it was computed with, and when (ms since the
+     * epoch). Written by the poll with no read of its own; in memory only (serializeExitState does not write it).
+     * The dashboard broadcast values the position with it while it is fresh (src/api/helpers/positions.ts).
+     */
+    lastQuote?: ExitLastQuote;
+}
+
+/** Plan 27-21 (AUD-API-012, D-22): one probe price the exit poll computed (see ExitStateData.lastQuote). */
+export interface ExitLastQuote {
+    pricePerToken: number;
+    decimals: number;
+    at: number;
 }
 
 // DB row shape for exit_state table

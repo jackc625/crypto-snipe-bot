@@ -237,6 +237,9 @@ export async function pollExitStrategy(
         return 'continue';
     }
     probeQuoteOk(ctx, tokenAddress, ref);
+    // Plan 27-21 (AUD-API-012, D-22): keep this poll's price in memory for the dashboard broadcast (no read of its own;
+    // a good price implies the decimals it was computed with).
+    if (decimals !== null) state.lastQuote = { pricePerToken: currentPrice, decimals, at: Date.now() };
 
     // Plan 24-17 Task 1 (AUD-EXIT-002, OD-35, D-29): an unbaselined monitor takes its baseline from the
     // first good quote (entry price and high-water mark both that price), persisted at once; the

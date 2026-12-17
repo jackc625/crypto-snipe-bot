@@ -32,10 +32,10 @@ export {
     serializeExitState,
     deserializeExitState,
 } from './strategyMath.ts';
-export type { ExitStateData, ExitStateRow } from './strategyMath.ts';
+export type { ExitStateData, ExitStateRow, ExitLastQuote } from './strategyMath.ts';
 export { buildV2SellTx, buildV3SellTx, ExitPreemptedByAntiRug, exitLegForReason, ensureApproval, submitPrivateSell } from './sellTx.ts';
 export type { ExitSettleOpts, PrivateSellUpgrade } from './sellTx.ts';
-export { registerIntentPosition, liveExitState } from './liveState.ts';
+export { registerIntentPosition, liveExitState, lastExitQuote } from './liveState.ts';
 export type { IntentSellRecord } from './liveState.ts';
 export { restoreHeldAfterReorg } from './reorg.ts';
 export { sellQuoteForFloor, routineSellFloor, emergencySellFloor } from './sellFloor.ts';
