@@ -76,13 +76,16 @@ function track(handle: object, name: string, kind: Kind): void {
     kinds.set(handle, kind);
 }
 
+/** A one-shot's or an immediate's firing: the handle leaves the live set, then `fn` runs (synchronously, in the same turn). */
+function fire(handle: object, fn: () => void): void {
+    live.delete(handle);
+    fn();
+}
+
 /** Run `fn` once after `ms` (setTimeout). */
 export function once(name: string, ms: number, fn: () => void, opts: TimerOptions = {}): TimerHandle {
     if (disposed) return inert<TimerHandle>(name, 'once');
-    const handle: TimerHandle = globalThis.setTimeout(() => {
-        live.delete(handle);
-        fn();
-    }, ms);
+    const handle: TimerHandle = globalThis.setTimeout(() => fire(handle, fn), ms);
     track(handle, name, 'once');
     if (opts.unref) unrefHandle(handle);
     return handle;
@@ -97,13 +100,15 @@ export function every(name: string, ms: number, fn: () => unknown, opts: TimerOp
     return handle;
 }
 
-/** Run `fn` once on the next turn of the event loop (setImmediate). */
+/**
+ * Run `fn` once on the next turn of the event loop (setImmediate).
+ *
+ * @public No src/ module schedules an immediate today; the AC-40 ban (test/unit/timerBan.test.ts) sends any future one
+ * here. Read by test/unit/infra/timers.test.ts through a dynamic import knip cannot follow.
+ */
 export function immediate(name: string, fn: () => void, opts: TimerOptions = {}): ImmediateHandle {
     if (disposed) return inert<ImmediateHandle>(name, 'immediate');
-    const handle: ImmediateHandle = globalThis.setImmediate(() => {
-        live.delete(handle);
-        fn();
-    });
+    const handle: ImmediateHandle = globalThis.setImmediate(() => fire(handle, fn));
     track(handle, name, 'immediate');
     if (opts.unref) unrefHandle(handle);
     return handle;
