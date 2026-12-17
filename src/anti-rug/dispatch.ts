@@ -165,5 +165,5 @@ export async function dispatchEvent(ctx: ChainContext, logEvent: Log, source: 'l
 // Wire the let-shim to the real implementation. Plan 19-04a's tests inject
 // a spy via `_setEvaluateRugSignalsForTesting`; that hook overwrites this
 // reference. The default (this module-load-time assignment) is the real
-// evaluator above.
+// evaluator, imported from ./signals/evaluate.ts.
 evaluateRugSignalsShim = evaluateRugSignals;
