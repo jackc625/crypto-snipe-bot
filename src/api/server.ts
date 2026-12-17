@@ -25,7 +25,7 @@ import { handleUpgrade } from './ws/handler.ts';
 import { broadcast, getClientCount } from '../infra/broadcast.ts';
 import { buildPositionsWithLivePrices } from './helpers/positions.ts';
 import { logger } from '../infra/logger.ts';
-import { readEnvNumber } from '../config/envNumber.ts';
+import { readEnvNumber, readEnvText } from '../config/envNumber.ts';
 
 const log = logger.child({ module: 'api' });
 
@@ -92,11 +92,11 @@ export function startApiServer(
     // re-parsing them on every request would add work for zero behavioral gain.
     // If a runtime-reconfiguration feature is ever added, move these reads
     // inside the closure so the change takes effect per request.
-    const allowedOrigins = (process.env.DASHBOARD_ALLOWED_ORIGINS || '')
+    const allowedOrigins = (readEnvText('DASHBOARD_ALLOWED_ORIGINS') || '')
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-    const trustProxyProto = process.env.DASHBOARD_TRUST_PROXY_PROTO === '1';
+    const trustProxyProto = readEnvText('DASHBOARD_TRUST_PROXY_PROTO') === '1';
     app.use((req, res, next) => {
         const requestHost = req.headers.host;
         // Scheme from the real socket (not attacker-controllable). Only when the
@@ -208,7 +208,7 @@ export function startApiServer(
     }, 5000);
 
     // --- Bind to host:port ---
-    const host = process.env.DASHBOARD_HOST || '127.0.0.1';
+    const host = readEnvText('DASHBOARD_HOST') || '127.0.0.1';
     // Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): the port through the one strict parser.
     // 0 keeps its meaning (the OS picks a free port; review L220@0b6e6a0), so the start log reports
     // the port actually bound, never the configured 0.

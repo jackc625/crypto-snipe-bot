@@ -5,6 +5,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { randomUUID, timingSafeEqual } from 'crypto';
 import { logger } from '../../infra/logger.ts';
+import { readEnvText } from '../../config/envNumber.ts';
 
 const log = logger.child({ module: 'api:auth' });
 
@@ -32,7 +33,7 @@ _sessionCleanupTimer.unref(); // Do not block process exit
 
 /**
  * POST /api/auth/login
- * Validates req.body.apiKey against process.env.DASHBOARD_API_KEY.
+ * Validates req.body.apiKey against the DASHBOARD_API_KEY setting, read on every login.
  * On match: generates UUID session, sets httpOnly cookie, returns { ok: true }.
  * On mismatch: returns 401 with descriptive error.
  * 25-REVIEW PRE-A1 (OD-78, D-14): a malformed body never throws into a 500. A present apiKey that is
@@ -43,9 +44,9 @@ _sessionCleanupTimer.unref(); // Do not block process exit
 export function loginHandler(req: Request, res: Response): void {
     const body: unknown = req.body;
     const apiKey: unknown = typeof body === 'object' && body !== null ? (body as { apiKey?: unknown }).apiKey : undefined;
-    const expected = process.env.DASHBOARD_API_KEY;
+    const expected = readEnvText('DASHBOARD_API_KEY');
 
-    // Defense-in-depth: startup validation (REQUIRED_ENV_VARS in config.ts) makes this branch unreachable in normal lifecycle, but it protects against test harnesses, hot-reload, and direct module imports where process.env.DASHBOARD_API_KEY can be mutated post-startup. See Phase 15 D-09.
+    // Defense-in-depth: the boot's presence check (the schema's required settings) makes this branch unreachable in normal lifecycle, but it protects against test harnesses, hot-reload, and direct module imports where DASHBOARD_API_KEY can be changed after startup. See Phase 15 D-09.
     if (!expected) {
         log.error('DASHBOARD_API_KEY not set -- login will always fail');
         res.status(500).json({ error: 'Server misconfigured: DASHBOARD_API_KEY not set' });
@@ -70,7 +71,7 @@ export function loginHandler(req: Request, res: Response): void {
     const token = randomUUID();
     sessions.set(token, { createdAt: Date.now() });
 
-    const isProduction = process.env.NODE_ENV === 'production';
+    const isProduction = readEnvText('NODE_ENV') === 'production';
 
     res.cookie('session', token, {
         httpOnly: true,
