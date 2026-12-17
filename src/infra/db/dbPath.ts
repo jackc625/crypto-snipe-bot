@@ -84,7 +84,8 @@ function comparisonForm(p: string): string {
     return IS_WIN ? s.toLowerCase() : s;
 }
 
-function refusal(code: string, message: string): Error {
+/** An Error carrying its DB_REFUSED_* code; the one copy, also thrown by connection.ts (27-14, AC-3). */
+export function refusal(code: string, message: string): Error & { code: string } {
     const e = new Error(message) as Error & { code: string };
     e.code = code;
     return e;

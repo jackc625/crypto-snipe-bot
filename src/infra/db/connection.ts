@@ -3,7 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { logger } from '../logger.ts';
 import { findRepoRoot } from '../repoRoot.ts';
-import { assertNotProdDbUnderVitest, openGuardedDb, resolveDbPath } from './dbPath.ts';
+import { assertNotProdDbUnderVitest, openGuardedDb, refusal, resolveDbPath } from './dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, runLegacyDataUpgrade } from './dbSchema.ts';
 
 // Anchored to the repository root, never the directory the process started in (SAFE-05).
@@ -127,12 +127,6 @@ export interface DbOwnerResult {
 
 const WALLET_ADDRESS_RE = /^0x[0-9a-f]{40}$/;
 
-function ownerRefusal(code: string, message: string): Error & { code: string } {
-    const e = new Error(message) as Error & { code: string };
-    e.code = code;
-    return e;
-}
-
 /**
  * Phase 24 plan 24-06 (D-08, OD-59, AUD-DB-015): the boot step that ties the database to one wallet,
  * run by startMultiChainBot before preflight and before any position is resumed. The database
@@ -150,7 +144,7 @@ function ownerRefusal(code: string, message: string): Error & { code: string } {
 export function claimOrCheckDbOwner(walletAddress: string): DbOwnerResult {
     const wallet = typeof walletAddress === 'string' ? walletAddress.toLowerCase() : '';
     if (!WALLET_ADDRESS_RE.test(wallet)) {
-        throw ownerRefusal(
+        throw refusal(
             'DB_REFUSED_BAD_WALLET',
             `DB_REFUSED_BAD_WALLET: ${JSON.stringify(walletAddress)} is not a wallet address; the database owner cannot be checked`,
         );
@@ -159,7 +153,7 @@ export function claimOrCheckDbOwner(walletAddress: string): DbOwnerResult {
         .transaction((): DbOwnerResult => {
             const row = db.prepare('SELECT owner_wallet FROM db_meta WHERE id = 1').get() as { owner_wallet: string | null } | undefined;
             if (row === undefined) {
-                throw ownerRefusal(
+                throw refusal(
                     'DB_REFUSED_NO_OWNER_RECORD',
                     `DB_REFUSED_NO_OWNER_RECORD: database at ${DB_PATH} has no db_meta owner row; refusing to start rather than run without knowing which wallet owns it`,
                 );
@@ -172,7 +166,7 @@ export function claimOrCheckDbOwner(walletAddress: string): DbOwnerResult {
         })
         .immediate();
     if (result.owner !== wallet) {
-        throw ownerRefusal(
+        throw refusal(
             'DB_REFUSED_OTHER_WALLET',
             `DB_REFUSED_OTHER_WALLET: database at ${DB_PATH} belongs to wallet ${result.owner}; this bot's wallet is ${wallet}. ` +
                 "Refusing to start, so this wallet can never resume, mark or sell the other wallet's positions. " +
