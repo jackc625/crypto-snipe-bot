@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-08-PLAN.md
-last_updated: "2026-12-16T23:55:56.208Z"
+stopped_at: Completed 27-09-PLAN.md
+last_updated: "2026-12-17T02:25:50.701Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: b2fa499b7f4d439d4ac84d85404cb5854d5920ce
+state_head: e2f94c5f349f4309cf6dab643e01ff155da9cb95
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 143
+  completed_plans: 144
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 9 of 35
+Plan: 10 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -275,11 +275,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P06 | 39min | 3 tasks | 256 files |
 | Phase 27 P07 | 36 min | 3 tasks | 33 files |
 | Phase 27 P08 | 17 min | 3 tasks | 22 files |
+| Phase 27 P09 | 58 min | 2 tasks | 8 files |
 
 ## Session
 
-**Last session:** 2026-12-16T23:55:53.919Z
-**Stopped at:** Completed 27-08-PLAN.md
+**Last session:** 2026-12-17T02:25:49.328Z
+**Stopped at:** Completed 27-09-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -400,6 +401,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-07: D-37 (operator, option A): source-graph tests see a split file as its entry module plus the modules only that group imports (sourceGraph.ts moduleGroup/moduleGroupExporting); envMatrix, envNumberScan and, under the same ruling, envExampleReadSync's import follow use it; no assertion or recording changed
 - [Phase 27]: 27-07: surfaces keep the old load order (db export-from lines in old file order; chain/index.ts lists registry first; legacy.ts imports requiredEnv.ts after logger and env reader)
 - [Phase 27]: 27-08: provider split follows 27-PLACEMENT.md 2.8 (ChainWsOwner whole in src/infra/providers/wsOwner.ts, getters in index.ts); src/risk/affordability.ts imports the fee market from submission/mev/gasMath.ts (matrix 6.1), not the reconciliation surface; no accessor REFACTOR was needed (D-35)
+- [Phase 27]: 27-09: W1 gate passed on its third run at 7c34d47c. Runs 1 and 2 found five problems the per-commit runs could not see: a src/env/ folder prefix, the D-37 lookup in envSentinel, three surface type re-exports nothing imports, a test-helper export and one prettier wrap. Each was fixed in its own judged commit, and none changed behavior (158/158 recordings equal)
 
 ### Blockers
 None
