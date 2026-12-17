@@ -63,6 +63,7 @@ import { ethers } from 'ethers';
 
 import { logger } from '../src/infra/logger.ts';
 import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, PAIR_ABI, ERC20_ABI } from '../src/infra/abis.ts';
+import { readEnvText } from '../src/config/envNumber.ts';
 
 const log = logger.child({ module: 'capture-launch' });
 
@@ -188,8 +189,8 @@ function resolveArchiveRpcUrl(): string {
     const candidates: Array<[string, string | undefined]> = [
         ['CAPTURE_ARCHIVE_RPC_URL', process.env.CAPTURE_ARCHIVE_RPC_URL],
         ['ETH_FORK_RPC_URL', process.env.ETH_FORK_RPC_URL],
-        ['ETH_RPC_URL', process.env.ETH_RPC_URL],
-        ['ALCHEMY_URL', process.env.ALCHEMY_URL],
+        ['ETH_RPC_URL', readEnvText('ETH_RPC_URL')],
+        ['ALCHEMY_URL', readEnvText('ALCHEMY_URL')],
     ];
     for (const [name, url] of candidates) {
         if (isReal(url)) {

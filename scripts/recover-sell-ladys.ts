@@ -18,6 +18,7 @@ import '../src/config/load.ts';
 // Under Vitest the file is now skipped (the loader's VITEST gate; the old call here was unguarded,
 // and only test processes see the difference).
 import { ethers } from 'ethers';
+import { readEnvText } from '../src/config/envNumber.ts';
 
 const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
 const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
@@ -35,8 +36,8 @@ const ERC20_ABI = [
 ];
 
 async function main(): Promise<void> {
-    const url = process.env.ETH_RPC_URL || process.env.ALCHEMY_URL;
-    const pk = process.env.PRIVATE_KEY;
+    const url = readEnvText('ETH_RPC_URL') || readEnvText('ALCHEMY_URL');
+    const pk = readEnvText('PRIVATE_KEY');
     if (!url || !pk) {
         console.error('ERROR: ETH_RPC_URL/ALCHEMY_URL and PRIVATE_KEY must be set in .env');
         process.exit(1);

@@ -21,13 +21,14 @@ import '../src/config/load.ts';
 import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions/index.js';
 import * as readline from 'readline';
+import { readEnvText } from '../src/config/envNumber.ts';
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const ask = (q: string): Promise<string> => new Promise((resolve) => rl.question(q, (answer) => resolve(answer.trim())));
 
 async function main(): Promise<void> {
-    const apiId = parseInt(process.env.TELEGRAM_API_ID || '', 10);
-    const apiHash = process.env.TELEGRAM_API_HASH || '';
+    const apiId = parseInt(readEnvText('TELEGRAM_API_ID') || '', 10);
+    const apiHash = readEnvText('TELEGRAM_API_HASH') || '';
     if (!apiId || !apiHash) {
         console.error('\nERROR: TELEGRAM_API_ID and/or TELEGRAM_API_HASH are not set in .env.');
         console.error('Get them from https://my.telegram.org → API development tools, then set them in .env.\n');
