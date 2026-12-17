@@ -64,6 +64,10 @@ const COMPUTED_IMPORT_FILES = new Map<string, string>([
         'the SAFE-03 probe has to load a guarded module through a casing or junction alias path computed at run time; it runs only as a railed child',
     ],
     [
+        'test/integration/fixtures/importSideEffectsChild.ts',
+        'plan 27-19 (AC-21): the import side-effect scan has to import every src module it found by a directory walk of src/, paths computed at run time; it imports nothing outside src/ and runs only as a railed child',
+    ],
+    [
         'test/integration/fixtures/loadedModulesProbe.ts',
         'plan 23-31 (CHAR-06): the load probe has to load the module a test found by the symbol it exports, a path computed at run time, to record which repo modules that load pulls in; it refuses any path outside src/ and scripts/ and runs only as a railed child',
     ],
