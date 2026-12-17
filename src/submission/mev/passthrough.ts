@@ -28,7 +28,6 @@ import {
     gasPriceCeiling,
     attemptBid,
     attemptRequest,
-    replacementBid,
     type AttemptContext,
     type FeeBid,
     type SubmitResult,
@@ -36,6 +35,7 @@ import {
     strategyHelperAlert,
 } from './reconciliation.ts';
 import { logger } from '../../infra/logger.ts';
+import { takeoverBidOrThrow } from './takeoverBid.ts';
 import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
 import { NonceLockError } from '../../infra/concurrency/nonceAuthority.ts';
 
@@ -376,13 +376,7 @@ export class PassthroughMevStrategy implements MevStrategy {
         };
 
         /** D-57: the takeover bid over the settling transaction (replacementBid in takeover mode), or not sent. */
-        const takeoverBid = (tk: TakeoverInput, market: FeeBid, feeMarket: 'eip1559' | 'legacy'): FeeBid => {
-            const r = replacementBid(tk.previousBid, market, tk.ceilings, feeMarket, { takeover: true });
-            if (r.kind === 'bid') return r.bid;
-            const msg = `Anti-rug takeover NOT SENT at nonce ${tk.nonce}: the replacement bump needs ${r.field} at least ${r.neededWei} wei, above the anti-rug cap ${r.capWei} wei; nothing was signed`;
-            log.error({ op: 'tx.takeover.below-bump', nonce: tk.nonce, field: r.field, neededWei: r.neededWei.toString(), capWei: r.capWei.toString() }, msg);
-            throw new Error(msg);
-        };
+        const takeoverBid = (tk: TakeoverInput, market: FeeBid, feeMarket: 'eip1559' | 'legacy'): FeeBid => takeoverBidOrThrow(log, tk, market, feeMarket);
 
         return submitWithReconciliation(
             submit,
