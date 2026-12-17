@@ -59,7 +59,7 @@ const NPM_NODE_TARGET_RE = /(?:^|[\s;&|()])node\s+([^\s;&|()]+\.ts)(?=$|[\s;&|()
  * not a file throws, so a renamed script cannot drop out of the list unnoticed.
  */
 export function computeSmokeEntries(root: string): string[] {
-    const entries = new Set<string>(['src/app/main.ts', 'src/bot.ts']);
+    const entries = new Set<string>(['src/app/main.ts', 'src/app/orchestrator.ts']);
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
     for (const [name, command] of Object.entries(pkg.scripts ?? {})) {
         for (const m of command.matchAll(NPM_NODE_TARGET_RE)) {

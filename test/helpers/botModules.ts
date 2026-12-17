@@ -17,7 +17,7 @@
 // import, relative to this file.
 
 const BOT_MODULES = [
-    '../../src/bot.ts',
+    '../../src/app/orchestrator.ts',
     '../../src/infra/botLog.ts',
     '../../src/infra/escalate.ts',
     '../../src/infra/shutdownState.ts',
@@ -51,7 +51,7 @@ const BOT_MODULES = [
 ]; // restructure-composition-list
 
 // prettier-ignore
-export type BotModules = & typeof import('../../src/bot.ts')
+export type BotModules = & typeof import('../../src/app/orchestrator.ts')
     & typeof import('../../src/infra/botLog.ts')
     & typeof import('../../src/infra/escalate.ts')
     & typeof import('../../src/infra/shutdownState.ts')

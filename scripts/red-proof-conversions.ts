@@ -787,7 +787,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     }),
     inclusionRow({
         name: 'bot-references-removed-fn',
-        file: 'src/bot.ts',
+        file: 'src/app/orchestrator.ts',
         edits: [{ find: GAS_IMPORT, replace: `${GAS_IMPORT}\ndeclare function ${REMOVED_TAX_FN}(): Promise<boolean>;` }],
         reach: 'worker',
         expected: [V2_UNSAFE_TITLE],

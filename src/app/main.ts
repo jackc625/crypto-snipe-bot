@@ -316,7 +316,7 @@ if (import.meta.main) {
             startBot: async () => {
                 // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
                 // returned to runMain, which escalates a failed load or start (Phase 24 plan 24-06, D-01).
-                const bot = await import('../bot.ts');
+                const bot = await import('./orchestrator.ts');
                 return bot.startMultiChainBot(deliberateBuy ? { deliberateBuy } : {});
             },
         });

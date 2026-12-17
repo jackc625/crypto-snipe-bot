@@ -223,8 +223,8 @@ async function main(): Promise<void> {
     const bot = await loadBotModules();
     // The handler is the real src/bot.ts export, never a copy: the module this import resolved is
     // src/bot.ts in this repository, and the function is the one that file defines.
-    const botFile = fileURLToPath(import.meta.resolve('../../../src/bot.ts'));
-    if (path.resolve(botFile) !== path.resolve(import.meta.dirname, '../../../src/bot.ts')) fail(3, `src/bot resolved to ${botFile}`);
+    const botFile = fileURLToPath(import.meta.resolve('../../../src/app/orchestrator.ts'));
+    if (path.resolve(botFile) !== path.resolve(import.meta.dirname, '../../../src/app/orchestrator.ts')) fail(3, `src/bot resolved to ${botFile}`);
     const handler = kind === 'v2' ? bot.handleNewPairForChain : bot.handleNewV3PoolForChain;
     if (typeof handler !== 'function' || handler.name !== (kind === 'v2' ? 'handleNewPairForChain' : 'handleNewV3PoolForChain'))
         fail(3, 'the buy handler is not the real src/bot.ts export');

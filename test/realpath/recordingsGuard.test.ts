@@ -667,7 +667,7 @@ describe('serializer (AC-22, AC-26)', () => {
     it('normalization: BigInt text, distinct non-finite objects, unsafe doubles, errors without stack, no paths or line numbers, no ethers version', () => {
         const err = Object.assign(
             new Error(
-                `could not coalesce error (error={ }, payload=null, code=UNKNOWN_ERROR, version=6.16.0) at ${path.join(REPO_ROOT, 'src', 'bot.ts')}:120:7`,
+                `could not coalesce error (error={ }, payload=null, code=UNKNOWN_ERROR, version=6.16.0) at ${path.join(REPO_ROOT, 'src', 'app', 'orchestrator.ts')}:120:7`,
             ),
             { code: 'UNKNOWN_ERROR' },
         );

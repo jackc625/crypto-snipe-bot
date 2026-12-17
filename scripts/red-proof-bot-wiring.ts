@@ -54,7 +54,7 @@ import {
 
 export const WIRING_TEST = 'test/integration/anti-rug/botWiring.test.ts';
 const PROJECT = 'integration';
-const ALWAYS_HASHED = ['src/bot.ts', 'src/infra/db/index.ts'];
+const ALWAYS_HASHED = ['src/app/orchestrator.ts', 'src/infra/db/index.ts'];
 
 const overlay = createRequire(import.meta.filename)(path.join(REPO_ROOT, 'scripts', 'in-memory-mutant-overlay.cjs')) as {
     applyEdits(text: string, edits: MutantEdit[]): string;
@@ -233,7 +233,7 @@ export function proveWiring(rows: WiringMutantRow[]): ProofResult {
 function selfTest(): number {
     const G = 'Suite > Guards';
     const titles = [`${G} > Test 22: order`, `${G} > Test 23: exit first`, `${G} > Test 24: v3`, 'Suite > Runtime > Test 31: join'];
-    const row: WiringMutantRow = { name: 'w', file: 'src/bot.ts', edits: [{ find: 'a', replace: 'b' }], expected: ['22', 'Test 23:'] };
+    const row: WiringMutantRow = { name: 'w', file: 'src/app/orchestrator.ts', edits: [{ find: 'a', replace: 'b' }], expected: ['22', 'Test 23:'] };
     const assertion = (s: string) => `AssertionError: ${s}`;
     const mk = (over: Partial<MutantRun>): MutantRun => ({
         status: 1,

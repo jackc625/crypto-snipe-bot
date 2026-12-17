@@ -1,65 +1,65 @@
 import 'ethers';
-import './config/legacy.ts';
+import '../config/legacy.ts';
 // BLOCKLIST REMOVED (Phase 24 plan 24-11, AUD-BUY-013, OD-30, D-14): two empty sets nothing filled;
 // src/utils/blocklist.ts is deleted and the alerts and logs say "Blocklist: not checked".
-import { sendTelegramAlert } from './infra/notifier.ts';
-import { sendCtxAlert } from './infra/notifier.ts';
-import { getPauseState, setPauseState, forceWalCheckpoint, claimOrCheckDbOwner } from './infra/db/index.ts';
+import { sendTelegramAlert } from '../infra/notifier.ts';
+import { sendCtxAlert } from '../infra/notifier.ts';
+import { getPauseState, setPauseState, forceWalCheckpoint, claimOrCheckDbOwner } from '../infra/db/index.ts';
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; checkWalletBalance is reused inside the mid-run setInterval so the
 // floor formula lives in one place (D-BALANCE-FLOOR / W4 fix per Plan 20-02).
-import { preflight, checkWalletBalance } from './ops/preflight/index.ts';
+import { preflight, checkWalletBalance } from '../ops/preflight/index.ts';
 // Phase 20 / OPS-LIVE-02 — mid-run undercut broadcasts pause_state_change so the
 // dashboard banner (Plan 20-05/06) reacts within one WS round-trip.
-import { broadcast } from './infra/broadcast.ts';
-import { logger } from './infra/logger.ts';
-import { getProvider, getWallet } from './infra/providers/index.ts';
-import './infra/abis.ts';
-import { createMevStrategy } from './submission/txManager.ts';
+import { broadcast } from '../infra/broadcast.ts';
+import { logger } from '../infra/logger.ts';
+import { getProvider, getWallet } from '../infra/providers/index.ts';
+import '../infra/abis.ts';
+import { createMevStrategy } from '../submission/txManager.ts';
 // Phase 21.2 Plan 21.2-13 / WR-01 (D-NONCE-AUTHORITY-ALL): the buy entry path
 // joins the bot-wide per-wallet nonce authority. Every signing submit — buys,
 // sells, anti-rug, public fallback, approvals, partial sells — routes through
 // withNonceLock so a buy and a concurrent same-wallet sell/anti-rug can never
 // fetch getTransactionCount('latest') and sign against the SAME nonce.
-import { assertNonceLockBounds } from './infra/concurrency/nonceAuthority.ts';
-import './chain/chainStop.ts';
-import './infra/concurrency/exitManager.ts';
-import { setExitWorkerWatchdog, exitGiveUpMs } from './exit/exitEngine.ts';
-import './chain/positionDex.ts';
-import './chain/positionRef.ts';
+import { assertNonceLockBounds } from '../infra/concurrency/nonceAuthority.ts';
+import '../chain/chainStop.ts';
+import '../infra/concurrency/exitManager.ts';
+import { setExitWorkerWatchdog, exitGiveUpMs } from '../exit/exitEngine.ts';
+import '../chain/positionDex.ts';
+import '../chain/positionRef.ts';
 // Finding B layer 1 (D-WATCHDOG-ABORT): the watchdog is a self-contained liveness
 // primitive in its own helper module (kept out of the heavy bot.ts import graph so
 // it is independently unit-testable). bot.ts owns the budget knob + install call
 // and re-exports the factory for callers/tests.
-import { makeExitWatchdog } from './app/exitWatchdog.ts';
-import './infra/twoStageShutdown.ts';
-import { type ChainConfig, type ChainContext, buildChainRegistry, createChainContext, getEnabledChains } from './chain/index.ts';
-import './anti-rug/lpBaseline.ts';
-import './anti-rug/detector.ts';
-import './anti-rug/registry.ts';
-import './anti-rug/allowlist.ts';
-import './anti-rug/circuitBreaker.ts';
-import './anti-rug/dryRunOutcomes.ts';
-import { assertEnvNumbers, assertEnvRules, readEnvNumber } from './config/envNumber.ts';
-import './api/server.ts';
-import './detection/telegramListener.ts';
-import { log } from './infra/botLog.ts';
-import { alertErrorText, escalate } from './infra/escalate.ts';
-import { isShuttingDown, beginControlledShutdown } from './infra/shutdownState.ts';
-import './detection/dexAlert.ts';
-import './safety/liquidity.ts';
-import { drainInFlightBuys, reportInFlightBuysLeft } from './execution/buyState.ts';
-import './execution/armPosition.ts';
-import './execution/intentCommon.ts';
-import './execution/intents.ts';
-import './execution/deliberateConfirm.ts';
-import './execution/snipeV2.ts';
-import './execution/snipeV3.ts';
-import './detection/dexListener.ts';
-import { registerShutdownDrain, createBootShutdown } from './app/shutdown.ts';
-import './app/resumeExit.ts';
-import './app/resumeAntiRug.ts';
-import { type StartMultiChainBotOptions, bootFromResume } from './app/boot.ts';
+import { makeExitWatchdog } from './exitWatchdog.ts';
+import '../infra/twoStageShutdown.ts';
+import { type ChainConfig, type ChainContext, buildChainRegistry, createChainContext, getEnabledChains } from '../chain/index.ts';
+import '../anti-rug/lpBaseline.ts';
+import '../anti-rug/detector.ts';
+import '../anti-rug/registry.ts';
+import '../anti-rug/allowlist.ts';
+import '../anti-rug/circuitBreaker.ts';
+import '../anti-rug/dryRunOutcomes.ts';
+import { assertEnvNumbers, assertEnvRules, readEnvNumber } from '../config/envNumber.ts';
+import '../api/server.ts';
+import '../detection/telegramListener.ts';
+import { log } from '../infra/botLog.ts';
+import { alertErrorText, escalate } from '../infra/escalate.ts';
+import { isShuttingDown, beginControlledShutdown } from '../infra/shutdownState.ts';
+import '../detection/dexAlert.ts';
+import '../safety/liquidity.ts';
+import { drainInFlightBuys, reportInFlightBuysLeft } from '../execution/buyState.ts';
+import '../execution/armPosition.ts';
+import '../execution/intentCommon.ts';
+import '../execution/intents.ts';
+import '../execution/deliberateConfirm.ts';
+import '../execution/snipeV2.ts';
+import '../execution/snipeV3.ts';
+import '../detection/dexListener.ts';
+import { registerShutdownDrain, createBootShutdown } from './shutdown.ts';
+import './resumeExit.ts';
+import './resumeAntiRug.ts';
+import { type StartMultiChainBotOptions, bootFromResume } from './boot.ts';
 
 /**
  * Plan 24-27 Task 1 (AUD-EXIT-044, 24-REVIEW.md IN-11; ruling D-258, enforcing D-28's deferred note): refuse
