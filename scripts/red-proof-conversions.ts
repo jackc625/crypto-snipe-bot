@@ -230,7 +230,7 @@ export const WIRING_MUTANTS: WiringMutantRow[] = [
     // The V3 wiring in handleNewV3PoolForChain (its write and its call of the shared helper).
     {
         name: 'v3-arm-order',
-        file: 'src/bot.ts',
+        file: 'src/execution/snipeV3.ts',
         edits: [{ find: V3_WRITE, replace: 'insertedTradeId = insertTradeAndLinkIntent(v3Intent.id as number, buyRow);' }],
         // Plan 24-10 Task 5: Test 25 rejects the baseline read, so a write without it changes nothing there.
         expected: ['24'],
@@ -760,7 +760,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     }),
     inclusionRow({
         name: 'v3-row-placeholder-hash',
-        file: 'src/bot.ts',
+        file: 'src/execution/snipeV3.ts',
         edits: [{ find: V3_REAL_HASH_COMMENT + REAL_HASH_LINE, replace: V3_REAL_HASH_COMMENT + PLACEHOLDER_LINE }],
         reach: 'vite',
         expected: [D_RECORD_TITLE],
