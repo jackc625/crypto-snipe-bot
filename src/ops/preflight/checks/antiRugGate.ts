@@ -1,4 +1,5 @@
 import { type PreflightChain, errorText, type PreflightResult } from '../../../risk/checkResult.ts';
+import { readEnvText } from '../../../config/envNumber.ts';
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -18,7 +19,7 @@ export async function checkAntiRugLiveGate(
     dryRunStarted?: { antirug_dry_run_started: number | null },
 ): Promise<PreflightResult> {
     const envKey = `${chain.name.toUpperCase()}_ANTIRUG_LIVE_EXECUTE`;
-    const liveExecute = process.env[envKey] === 'true';
+    const liveExecute = readEnvText(envKey) === 'true';
     if (!liveExecute) {
         return {
             chain: chain.name,

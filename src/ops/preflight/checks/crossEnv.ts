@@ -1,5 +1,6 @@
 import type { PreflightResult } from '../../../risk/checkResult.ts';
 import { REMEDIATION_DOC } from '../common.ts';
+import { readEnvText } from '../../../config/envNumber.ts';
 
 // The literal DASHBOARD_API_KEY value shipped in .env.example:73. Must match
 // byte-for-byte so the cross-env rule below FATAL-rejects a bot that boots on
@@ -16,7 +17,7 @@ export function validateCrossEnvRules(): PreflightResult[] {
     const results: PreflightResult[] = [];
 
     // ENABLED_CHAINS is consulted by Rule 1, Rule 2, and Rule 4 — parse once.
-    const enabledChains = (process.env.ENABLED_CHAINS || '')
+    const enabledChains = (readEnvText('ENABLED_CHAINS') || '')
         .split(',')
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean);
@@ -28,7 +29,7 @@ export function validateCrossEnvRules(): PreflightResult[] {
     // uses flashbots). So the prior rule was dead code; the per-chain FATAL
     // at chainRegistry.ts:948 caught it. This rewrite matches the actual
     // contract: if ENABLED_CHAINS contains eth, FLASHBOTS_AUTH_KEY must be set.
-    if (enabledChains.includes('eth') && !process.env.FLASHBOTS_AUTH_KEY) {
+    if (enabledChains.includes('eth') && !readEnvText('FLASHBOTS_AUTH_KEY')) {
         results.push({
             chain: 'global',
             check: 'cross-env-rule',
@@ -39,7 +40,7 @@ export function validateCrossEnvRules(): PreflightResult[] {
     }
 
     // Rule 2: ENABLED_CHAINS includes bsc ⇔ BLOXROUTE_AUTH_HEADER non-empty
-    if (enabledChains.includes('bsc') && !process.env.BLOXROUTE_AUTH_HEADER) {
+    if (enabledChains.includes('bsc') && !readEnvText('BLOXROUTE_AUTH_HEADER')) {
         results.push({
             chain: 'global',
             check: 'cross-env-rule',
@@ -50,9 +51,9 @@ export function validateCrossEnvRules(): PreflightResult[] {
     }
 
     // Rule 3: TELEGRAM_API_ID set ⇒ full 5-tuple complete
-    if (process.env.TELEGRAM_API_ID) {
+    if (readEnvText('TELEGRAM_API_ID')) {
         const tuple = ['TELEGRAM_API_HASH', 'TELEGRAM_SESSION', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'];
-        const missing = tuple.filter((k) => !process.env[k]);
+        const missing = tuple.filter((k) => !readEnvText(k));
         if (missing.length > 0) {
             results.push({
                 chain: 'global',
@@ -73,7 +74,7 @@ export function validateCrossEnvRules(): PreflightResult[] {
     };
     for (const chainName of enabledChains) {
         const envKey = rpcEnvMap[chainName];
-        if (envKey && !process.env[envKey]) {
+        if (envKey && !readEnvText(envKey)) {
             results.push({
                 chain: 'global',
                 check: 'cross-env-rule',
@@ -94,7 +95,7 @@ export function validateCrossEnvRules(): PreflightResult[] {
     // empty / too-short are mutually exclusive (if/else-if) — exactly one
     // pushed result per invocation. The failure flows through preflight()'s
     // collect-all FATAL + Telegram + remediation-pointer path (D-ALERTS).
-    const dashboardApiKey = process.env.DASHBOARD_API_KEY;
+    const dashboardApiKey = readEnvText('DASHBOARD_API_KEY');
     if (dashboardApiKey === DASHBOARD_API_KEY_PLACEHOLDER) {
         results.push({
             chain: 'global',

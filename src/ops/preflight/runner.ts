@@ -7,7 +7,7 @@ import { sendTelegramAlert } from '../../infra/notifier.ts';
 // connection, still reads the bot's prepared statements, loaded lazily inside the two checks.
 import { assertDbOpenable, readPreflightDbFacts, type PreflightDbFacts } from '../../infra/db/dbPath.ts';
 import { CURRENT_SCHEMA_VERSION } from '../../infra/db/dbSchema.ts';
-import { readEnvNumber } from '../../config/envNumber.ts';
+import { readEnvNumber, isVitest } from '../../config/envNumber.ts';
 import { type PreflightRegistry, errorText, type PreflightResult } from '../../risk/checkResult.ts';
 import { checkWalletBalance } from '../../risk/walletFloor.ts';
 import { getEnabledChains, log, REMEDIATION_DOC } from './common.ts';
@@ -74,7 +74,7 @@ function preflightDbStep(dbPath: string, chains: string[]): { result: PreflightR
             facts: null,
         };
     }
-    const vitest = !!process.env.VITEST;
+    const vitest = isVitest();
     if (vitest && (!facts.exists || facts.userVersion === null || facts.userVersion === 0)) {
         return { result: { ...base, passed: true, details: { userVersion: facts.userVersion, fresh: true } }, facts };
     }
