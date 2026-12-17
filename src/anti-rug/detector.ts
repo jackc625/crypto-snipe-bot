@@ -84,9 +84,8 @@ import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOP
 import { loadLpBaseline, type LpBaselineReading } from './lpBaseline.ts';
 import { asTradeId, positionKey, positionLabel, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import { isAddressAllowlisted } from './allowlist.ts';
-import type { LpBaselineRow, RugEvaluation, RugSignals } from './types.ts';
+import type { RugEvaluation, RugSignals } from './types.ts';
 import { PAIR_ABI, V3_POOL_ABI, V3_QUOTER_V2_ABI, ERC20_ABI } from '../infra/abis.ts';
-import { logger } from '../infra/logger.ts';
 import { dispatchAntiRugExit, type AntiRugDispatchOutcome } from './exitTrigger.ts';
 // Plan 19-04c — WS lifecycle dependencies (heartbeat + reconnect + backfill
 // + HTTP polling fallback + tiered D-VIS-WS-HEALTH alerts).
@@ -115,8 +114,7 @@ import {
     type RegisteredPosition,
     type RugEventState,
 } from './registry.ts';
-
-const log = logger.child({ module: 'antiRug:detector' });
+import { log, alertQuietly } from './detectorLog.ts';
 
 // ---------------------------------------------------------------------------
 // Plan 19-04c — WS lifecycle constants
@@ -1537,18 +1535,6 @@ async function ensureAntiRugWsSubscriber(ctx: ChainContext, owner: ChainWsOwner,
         onLifecycle: (event) => onAntiRugLifecycle(ctx, state, event),
     };
     await owner.register(subscriber);
-}
-
-/** Send a Telegram alert without awaiting it (D-33: an alert never delays the reconnect). */
-function alertQuietly(ctx: ChainContext, message: string): void {
-    void Promise.resolve()
-        .then(() => sendCtxAlert(ctx, message))
-        .catch((err: unknown) => {
-            log.error(
-                { chain: ctx.chain.name, err: err instanceof Error ? err.message : String(err), op: 'antirug.alert.failed' },
-                'Anti-rug alert could not be sent',
-            );
-        });
 }
 
 /**
