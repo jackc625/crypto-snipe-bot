@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-10-PLAN.md
-last_updated: "2026-12-17T03:07:15.288Z"
+stopped_at: Completed 27-11-PLAN.md
+last_updated: "2026-12-17T03:45:02.284Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: 0092c02a910c64fbe2f65e787f9a32115995354a
+state_head: c11d90f1153cb4f852cbac0d4f9be4d0fd099ab2
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 145
+  completed_plans: 146
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 11 of 35
+Plan: 12 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -277,11 +277,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P08 | 17 min | 3 tasks | 22 files |
 | Phase 27 P09 | 58 min | 2 tasks | 8 files |
 | Phase 27 P10 | 34min | 3 tasks | 79 files |
+| Phase 27 P11 | 34min | 3 tasks | 63 files |
 
 ## Session
 
-**Last session:** 2026-12-17T03:07:13.989Z
-**Stopped at:** Completed 27-10-PLAN.md
+**Last session:** 2026-12-17T03:45:00.946Z
+**Stopped at:** Completed 27-11-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -405,6 +406,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-09: W1 gate passed on its third run at 7c34d47c. Runs 1 and 2 found five problems the per-commit runs could not see: a src/env/ folder prefix, the D-37 lookup in envSentinel, three surface type re-exports nothing imports, a test-helper export and one prettier wrap. Each was fixed in its own judged commit, and none changed behavior (158/158 recordings equal)
 - [Phase 27]: 27-10: exit engine dissolved into 22 src/exit/ modules; src/exit/exitEngine.ts is the surface (registerSingleton plus named re-exports of all 75 old exports, no index.ts, D-33)
 - [Phase 27]: 27-10 R1: the sell paths re-arm the monitor through monitorArm.ts (armResumeExitMonitor/armStartExitMonitor, EXIT_MONITOR_ARM_UNBOUND when unbound), bound by monitor.ts's last statement (E5); monitorArm extracted second because reorg and nonClosing import it
+- [Phase 27]: 27-11: no src/anti-rug/index.ts (D-33); src/anti-rug/detector.ts stays the registration home and detector surface (registration, 3 kept functions, bindAntiRugArm last, named re-exports of the 11 other old exports); 14 fragments, all under 400 code lines
+- [Phase 27]: 27-11: a fragment one folder deeper (signals/, checks/) gets its import declarations and lazy import() literals re-relativized to the same target; the judge normalizes references to their resolved target, so the statement hash holds (checks/antiRugGate, checks/staleData keep the db import lazy)
+- [Phase 27]: 27-11: preflight moved to src/ops/preflight/index.ts and split into common, checks/{rpc,mev,checker,antiRugGate,crossEnv,staleData} and runner; index.ts is a pure barrel (risk members included); alphaDrop and telegramListener moved to detection/, newTokenAlert to execution/ (F4)
 
 ### Blockers
 None
