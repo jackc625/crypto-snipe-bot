@@ -154,6 +154,10 @@ async function main(): Promise<void> {
     }
 
     // ---- Stage 2: checks ----
+    // Plan 27-18 (D-15): the logger is initialized as it loads, before the checks' modules load, at the level
+    // it read from LOG_LEVEL then (.env's LOG_LEVEL honored here, D-03).
+    const { initLogger } = await import('../src/infra/logger.ts');
+    initLogger({ level: readEnvText('LOG_LEVEL') });
     const { logger } = await import('../src/infra/logger.ts');
     log = logger.child({ module: 'preflight-cli' });
     const { preflightDryRun } = await import('../src/ops/preflight/index.ts');

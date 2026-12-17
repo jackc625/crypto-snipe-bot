@@ -31,6 +31,7 @@
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import axios from 'axios';
+import { initChildLogger } from '../../../rails/initChild.ts';
 
 function setupError(why: string): never {
     process.stdout.write(`FIXTURE_SETUP_ERROR ${why}\n`);
@@ -113,6 +114,7 @@ async function main(): Promise<void> {
     let notifier: typeof import('../../../../src/infra/notifier.ts');
     try {
         notifier = await import('../../../../src/infra/notifier.ts');
+        await initChildLogger();
     } catch (err) {
         setupError(`import of src/utils/notifier failed: ${String((err as Error)?.message ?? err)}`);
     }

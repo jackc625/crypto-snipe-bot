@@ -39,6 +39,7 @@ import Database from 'better-sqlite3';
 import { findRepoRoot } from '../src/infra/repoRoot.ts';
 import { probeExistingDb, resolveDbPath, type DbProbe } from '../src/infra/db/dbPath.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../src/infra/db/dbSchema.ts';
+import { initLogger } from '../src/infra/logger.ts';
 import { isVitest, readEnvText } from '../src/config/envNumber.ts';
 
 function fail(message: string): never {
@@ -157,6 +158,9 @@ async function main(): Promise<void> {
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
+    // the logger read from LOG_LEVEL when it loaded before.
+    initLogger({ level: readEnvText('LOG_LEVEL') });
     main().catch((err) => {
         process.stderr.write(`db-init: uncaught error: ${(err as Error).message}\n`);
         process.exit(2);

@@ -18,6 +18,8 @@
 //   {"dotenvLoaded":<boolean>}, whether FAKE_ENV_PROBE_KEY holds the value the fake file sets once
 //   the loader and the config module have loaded.
 
+import { initChildLogger } from '../../../rails/initChild.ts';
+
 export {};
 
 /** The value the fake .env in the child's temp cwd sets (envMatrix.test.ts writes the same text). */
@@ -53,6 +55,7 @@ void (async (): Promise<void> => {
         .filter((k) => !before.has(k))
         .sort();
     // Plan 27-17 (OD-63): the config module the boot loads is the settings validation (the legacy CONFIG module is gone).
+    await initChildLogger();
     await import('../../../../src/config/requiredEnv.ts');
     process.stdout.write(`loaded-keys: ${added.join(',')}\n`);
     process.stdout.write(`${JSON.stringify({ dotenvLoaded: process.env[FAKE_ENV_KEY] === FAKE_ENV_VALUE })}\n`);

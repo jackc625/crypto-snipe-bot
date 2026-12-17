@@ -27,7 +27,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import axios from 'axios';
-import { initChildDb } from '../../../rails/initChild.ts';
+import { initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 function setupError(why: string): never {
     fs.writeSync(1, `FIXTURE_SETUP_ERROR ${why}\n`);
@@ -94,6 +94,7 @@ async function main(): Promise<void> {
         return;
     }
 
+    await initChildLogger();
     const { buildChainRegistry } = await import('../../../../src/chain/index.ts');
     const { getProvider, getWallet } = await import('../../../../src/infra/providers/index.ts');
     const { preflight } = await import('../../../../src/ops/preflight/index.ts');

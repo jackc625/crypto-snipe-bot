@@ -100,6 +100,7 @@ import {
     refuseIfLegacyPerUserLockHeld,
 } from '../src/infra/processLock.ts';
 import { readEnvText } from '../src/config/envNumber.ts';
+import { initLogger } from '../src/infra/logger.ts';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {
@@ -397,6 +398,9 @@ function main(): void {
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
+    // the logger read from LOG_LEVEL when it loaded before.
+    initLogger({ level: readEnvText('LOG_LEVEL') });
     try {
         main();
         process.exit(0);

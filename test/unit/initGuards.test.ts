@@ -3,11 +3,20 @@
 // before its init() with NotInitializedError and a second init() with AlreadyInitializedError, both named and
 // coded (src/infra/initErrors.ts). The modules are loaded fresh (vi.resetModules), so this file drives init()
 // itself and is on test/rails/initSetup.ts's OPT_OUT list.
+//
+// The logger (D-15): the root is created at load with an output that is not connected and no exit listener;
+// initLogger({ level }) sets the level and connects stdout. A railed child compares the seam's output with
+// today's logger built the way src/infra/logger.ts built it at import before 27-18, line for line, including
+// the lines only the exit flush prints.
 
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
+
+const CHILD = path.join(import.meta.dirname, 'fixtures', 'initLoggerChild.ts');
+const CHILD_TIMEOUT_MS = 60_000;
 
 const tempDirs: string[] = [];
 
@@ -35,8 +44,29 @@ function expectInitError(fn: () => unknown, name: string, code: string, moduleNa
     expect(err.message).toContain(moduleName);
 }
 
+async function freshLogger(): Promise<typeof import('../../src/infra/logger.ts')> {
+    vi.resetModules();
+    return import('../../src/infra/logger.ts');
+}
+
+/** stdout lines with the time field masked (each run has its own clock). */
+function lines(stdout: string): string[] {
+    return stdout
+        .split(/\r?\n/)
+        .filter((l) => l.trim() !== '')
+        .map((l) => l.replace(/"time":"[^"]*"/, '"time":"T"').replace(/"stack":"(?:[^"\\]|\\.)*"/, '"stack":"S"'));
+}
+
+function lastJson(text: string): Record<string, number> {
+    const all = text.split(/\r?\n/).filter((l) => l.trim().startsWith('{'));
+    return JSON.parse(all[all.length - 1]) as Record<string, number>;
+}
+
 async function freshDb(): Promise<typeof import('../../src/infra/db/index.ts')> {
     vi.resetModules();
+    // The fresh registry's logger first, as every entry does: initDb logs the fresh test database's migration.
+    const { initLogger } = await import('../../src/infra/logger.ts');
+    initLogger({ level: process.env.LOG_LEVEL });
     return import('../../src/infra/db/index.ts');
 }
 
@@ -120,4 +150,58 @@ describe('database (D-08, D-16)', () => {
         expect([...db.getOpenPositionCount.iterate()]).toEqual([{ count: 1 }]);
         db.closeDb();
     });
+});
+
+describe('logger (D-15)', () => {
+    it('loading the module registers no process exit listener and writes nothing', async () => {
+        const before = process.listenerCount('exit');
+        const mod = await freshLogger();
+        mod.logger.child({ module: 'probe' });
+        expect(process.listenerCount('exit')).toBe(before);
+        expect(mod.isLoggerInitialized()).toBe(false);
+    });
+
+    it('a log write before initLogger throws NotInitializedError naming the logger (AC-23)', async () => {
+        const mod = await freshLogger();
+        const child = mod.logger.child({ module: 'probe' });
+        expectInitError(() => child.info('too early'), 'NotInitializedError', 'NOT_INITIALIZED', 'logger');
+        expectInitError(() => mod.logger.error('too early'), 'NotInitializedError', 'NOT_INITIALIZED', 'logger');
+        expect(mod.isLoggerInitialized()).toBe(false);
+    });
+
+    it('a second initLogger throws AlreadyInitializedError naming the logger (AC-24)', async () => {
+        const mod = await freshLogger();
+        mod.initLogger({ level: 'silent' });
+        expect(mod.isLoggerInitialized()).toBe(true);
+        expectInitError(() => mod.initLogger({ level: 'silent' }), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'logger');
+    });
+
+    it('an unknown level refuses as today (pino) and leaves the logger uninitialized', async () => {
+        const mod = await freshLogger();
+        expect(() => mod.initLogger({ level: 'loud' })).toThrow('unknown level loud');
+        expect(mod.isLoggerInitialized()).toBe(false);
+    });
+
+    it.each([['info'], ['debug'], ['warn']])(
+        'LOG_LEVEL=%s: after initLogger, a child made at load writes the same lines as today, the exit flush included',
+        (level) => {
+            const run = (mode: string) =>
+                spawnRailedChild(process.execPath, [CHILD, mode], { withVitestEnv: false, envOverrides: { LOG_LEVEL: level }, timeoutMs: CHILD_TIMEOUT_MS });
+            const seam = run('seam');
+            const reference = run('reference');
+            expect(seam.status, seam.stderr.slice(-2000)).toBe(0);
+            expect(reference.status, reference.stderr.slice(-2000)).toBe(0);
+            const got = lines(seam.stdout);
+            expect(got).toEqual(lines(reference.stdout));
+            // Every bulk line and the last one reached stdout although the process exited right after writing.
+            expect(got.filter((l) => l.includes('"msg":"bulk line"'))).toHaveLength(level === 'warn' ? 0 : 2000);
+            expect(got[got.length - 1]).toContain('"msg":"last line before exit"');
+            // The exit listener: none at load, then the same one today's logger registered when it was created.
+            const s = lastJson(seam.stderr);
+            const r = lastJson(reference.stderr);
+            expect(s.atLoad).toBe(s.before);
+            expect(s.afterInit - s.before).toBe(r.atLoad - r.before);
+        },
+        3 * CHILD_TIMEOUT_MS,
+    );
 });

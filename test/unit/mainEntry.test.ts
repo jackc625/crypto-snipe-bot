@@ -261,8 +261,9 @@ describe('SAFE-04 boot entry', () => {
             expect(run.loaded.map((m) => m.file)).toEqual([entry.file, nodeFloor.file, envEntry.file, envLoader.file, lock.file]);
 
             // Only a start of the program reaches startBot, so where the bot is loaded is checked
-            // on the parsed entry: its one import() is inside the function given as startBot, and
-            // it names the module that exports startMultiChainBot. It has no require() to load with.
+            // on the parsed entry: its import() calls are inside the function given as startBot; the
+            // last names the module that exports startMultiChainBot, and the one before it the logger,
+            // initialized there before the bot's modules load (plan 27-18, D-15). It has no require() to load with.
             const dynamicImports: ts.CallExpression[] = [];
             const requires: string[] = [];
             walk(entry.sf, (n) => {
@@ -270,11 +271,14 @@ describe('SAFE-04 boot entry', () => {
                 if (ts.isIdentifier(n) && (n.text === 'require' || n.text === 'createRequire')) requires.push(n.getText(entry.sf));
             });
             expect(requires).toEqual([]);
-            expect(dynamicImports.map((c) => resolveSpecifier(entry.file, (c.arguments[0] as ts.StringLiteral).text))).toEqual([bot.file]);
-            let scope: ts.Node = dynamicImports[0];
-            while (!ts.isArrowFunction(scope) && !ts.isFunctionExpression(scope)) scope = scope.parent;
-            const property = scope.parent;
-            expect(ts.isPropertyAssignment(property) && property.name.getText(entry.sf)).toBe('startBot');
+            const logger = moduleExporting(mods, 'initLogger');
+            expect(dynamicImports.map((c) => resolveSpecifier(entry.file, (c.arguments[0] as ts.StringLiteral).text))).toEqual([logger.file, bot.file]);
+            for (const call of dynamicImports) {
+                let scope: ts.Node = call;
+                while (!ts.isArrowFunction(scope) && !ts.isFunctionExpression(scope)) scope = scope.parent;
+                const property = scope.parent;
+                expect(ts.isPropertyAssignment(property) && property.name.getText(entry.sf)).toBe('startBot');
+            }
         },
         CHILD_TEST_TIMEOUT_MS,
     );

@@ -315,6 +315,11 @@ if (import.meta.main) {
             legacyLockDirs: legacyPerUserLockDirs(),
             dbPath: bootDbPath(env),
             startBot: async () => {
+                // Plan 27-18 (D-15): the logger first, right after the lock and before the bot's modules load
+                // (one of them logs a missing setting as it loads), at today's level: LOG_LEVEL from the
+                // shell, never from .env (the loader above held it back, D-03; OD-10 is Phase 29).
+                const { initLogger } = await import('../infra/logger.ts');
+                initLogger({ level: env.LOG_LEVEL });
                 // Loaded here, after the lock, so nothing stateful runs before it. Its promise is
                 // returned to runMain, which escalates a failed load or start (Phase 24 plan 24-06, D-01).
                 const bot = await import('./orchestrator.ts');

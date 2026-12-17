@@ -26,7 +26,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { computeAddress } from 'ethers';
 import { loadBotModules } from '../../../helpers/botModules.ts';
-import { initChildDb } from '../../../rails/initChild.ts';
+import { initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 const OUTCOME_BOUND_MS = 60_000;
 
@@ -50,6 +50,7 @@ async function main(): Promise<void> {
     void bound;
 
     const dbm = await import('../../../../src/infra/db/index.ts');
+    await initChildLogger();
     await initChildDb();
     if (path.resolve(dbm.getDbFilePath()) !== path.resolve(dbPath)) fail(2, `src/utils/db opened ${dbm.getDbFilePath()}, not ${dbPath}`);
     dbm.insertTrade.run({

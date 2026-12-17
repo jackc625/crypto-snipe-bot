@@ -22,6 +22,8 @@
 // A failed import prints FIXTURE_SETUP_ERROR <why> and exits 3, so the parent reports it as a real
 // failure (AC-09).
 
+import { initChildLogger } from '../../../rails/initChild.ts';
+
 delete process.env.LOG_LEVEL;
 
 const PROBE_KEY = 'FAKE_ENV_PROBE_KEY';
@@ -42,6 +44,7 @@ async function main(): Promise<void> {
     let loggerLevel: string;
     try {
         const { logger } = await import('../../../../src/infra/logger.ts');
+        await initChildLogger();
         loggerLevel = logger.level;
     } catch (err) {
         setupError(`import of src/utils/logger failed: ${String((err as Error)?.message ?? err)}`);

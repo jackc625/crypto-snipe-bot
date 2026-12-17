@@ -23,6 +23,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import axios from 'axios';
+import { initChildLogger } from '../../../rails/initChild.ts';
 
 function setupError(why: string): never {
     fs.writeSync(1, `FIXTURE_SETUP_ERROR ${why}\n`);
@@ -58,6 +59,7 @@ async function main(): Promise<void> {
     try {
         mudra = await import('../../../../src/safety/providers/mudra.ts');
         ({ logger } = await import('../../../../src/infra/logger.ts'));
+        await initChildLogger();
     } catch (err) {
         setupError(`import failed: ${String((err as Error)?.message ?? err)}`);
     }

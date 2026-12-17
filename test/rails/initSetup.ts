@@ -48,6 +48,15 @@ interface InitModule {
 /** The explicit-init modules, in the entries' init order. */
 const INIT_MODULES: readonly InitModule[] = [
     {
+        // D-15: the level the logger read from LOG_LEVEL when it loaded. First: the database's init can log.
+        name: 'logger',
+        stateFile: srcFile('infra/logger.ts'),
+        load: () => import('../../src/infra/logger.ts'),
+        init: 'initLogger',
+        initialized: 'isLoggerInitialized',
+        run: (mod) => (mod.initLogger as (o: { level: string | undefined }) => void)({ level: process.env.LOG_LEVEL }),
+    },
+    {
         // D-08, D-16: the path the database module computed when it loaded: DB_PATH, or under Vitest a fresh temp
         // test database (resolveDbPath's Vitest branch), created and migrated by initDb as it was at import.
         name: 'database',

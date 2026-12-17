@@ -28,7 +28,7 @@ import '../src/config/loadLegacyLogOrder.ts';
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
 // (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate).
 import axios from 'axios';
-import { logger } from '../src/infra/logger.ts';
+import { initLogger, logger } from '../src/infra/logger.ts';
 import { readEnvText } from '../src/config/envNumber.ts';
 
 const log = logger.child({ module: 'resume-cli' });
@@ -99,6 +99,9 @@ function unwrapConnectionCause(err: unknown): { code: string; detail: string } |
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
+    // the logger read from LOG_LEVEL when it loaded before.
+    initLogger({ level: readEnvText('LOG_LEVEL') });
     main().catch((err) => {
         const conn = unwrapConnectionCause(err);
         if (conn) {

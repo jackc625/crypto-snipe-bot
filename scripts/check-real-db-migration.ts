@@ -82,7 +82,8 @@ import { ethers } from 'ethers';
 import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/infra/db/dbSchema.ts';
 import { runUpgradeTransaction } from '../src/infra/db/dbUpgrade.ts';
 import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/infra/db/dbPath.ts';
-import { isSecretSettingName } from '../src/config/envNumber.ts';
+import { isSecretSettingName, readEnvText } from '../src/config/envNumber.ts';
+import { initLogger } from '../src/infra/logger.ts';
 
 class UsageError extends Error {}
 
@@ -2305,6 +2306,9 @@ async function selfTest(): Promise<number> {
 }
 
 if (import.meta.main) {
+    // Plan 27-18 (D-15): the entry initializes the logger (migrateSchema logs each step), at the level the logger
+    // read from LOG_LEVEL when it loaded before.
+    initLogger({ level: readEnvText('LOG_LEVEL') });
     cli(process.argv.slice(2)).then(
         (code) => {
             process.exitCode = code;

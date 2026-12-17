@@ -17,6 +17,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { recordLoads, repoLoads } from '../../../helpers/recordLoads.ts';
+import { initChildLogger } from '../../../rails/initChild.ts';
 
 const loads = recordLoads();
 
@@ -36,6 +37,7 @@ async function main(): Promise<void> {
     let mod: typeof import('../../../../src/ops/preflight/index.ts');
     try {
         mod = await import('../../../../src/ops/preflight/index.ts');
+        await initChildLogger();
     } catch (err) {
         setupError(`import of src/preflight failed: ${String((err as Error)?.message ?? err)}`);
     }

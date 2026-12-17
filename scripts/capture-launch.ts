@@ -61,9 +61,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
 
-import { logger } from '../src/infra/logger.ts';
+import { initLogger, logger } from '../src/infra/logger.ts';
 import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, PAIR_ABI, ERC20_ABI } from '../src/infra/abis.ts';
-import { resolveEthRpcUrl } from '../src/config/envNumber.ts';
+import { readEnvText, resolveEthRpcUrl } from '../src/config/envNumber.ts';
 
 const log = logger.child({ module: 'capture-launch' });
 
@@ -422,6 +422,9 @@ async function main(): Promise<void> {
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
+    // the logger read from LOG_LEVEL when it loaded before.
+    initLogger({ level: readEnvText('LOG_LEVEL') });
     main().catch((err) => {
         log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'capture-launch crashed');
         process.exit(2);

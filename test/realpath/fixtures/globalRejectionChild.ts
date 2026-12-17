@@ -67,7 +67,7 @@
 import * as fs from 'fs';
 import { JsonRpcProvider, Network } from 'ethers';
 import { loadBotModules } from '../../helpers/botModules.ts';
-import { initChildDb } from '../../rails/initChild.ts';
+import { initChildDb, initChildLogger } from '../../rails/initChild.ts';
 
 const MODES = [
     'one',
@@ -133,6 +133,7 @@ async function main(): Promise<void> {
     say(`UNCAUGHT_LISTENERS_BEFORE ${process.listenerCount('uncaughtException')}`);
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a computed one).
     await import('../../../src/app/main.ts');
+    await initChildLogger();
     const bot = await loadBotModules();
     await initChildDb();
     const broadcaster = await import('../../../src/infra/broadcast.ts');

@@ -13,6 +13,7 @@
         "test/realpath/triage/fixtures/{AUD-DB-015-bootChild,AUD-DB-015-resumeChild,AUD-EXIT-017-exitChild,AUD-SCRIPTS-020-boot,AUD-SCRIPTS-020-midbackup,bundleWaitCrash,dbImportWrites,dbOpenHolder,dbPathAnchorChild,dbProbeChild,deliberateLauncherEntry,goplusHeldAnswer,hostHeaderCrash,logLevelOrder,loopbackChain,mudraHeldAnswer,notifierFailedAlert,preflightDbChild,preflightLoadedChild,preflightRpcFailure,processLockChild,ratifiesFormsChild,unhandledRejectionCrash,wsReconnectRefused}.ts",
         "test/realpath/triage/fixtures/launcherForwardSeam.cjs",
         "test/unit/config/fixtures/readTimingChild.ts",
+        "test/unit/fixtures/initLoggerChild.ts",
         "test/unit/env/fixtures/loadEnvProbe.ts",
         "test/unit/rails/fixtures/{ledgerRunChild,verifyProdRedactChild}.ts"
     ],

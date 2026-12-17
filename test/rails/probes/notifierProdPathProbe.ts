@@ -20,6 +20,7 @@ import axios from 'axios';
 import * as http from 'http';
 import { createRequire } from 'module';
 import type { AddressInfo } from 'net';
+import { initChildLogger } from '../initChild.ts';
 
 const core = createRequire(import.meta.filename)('../core.cjs') as {
     railsStatus(): { envBlockInstalled: boolean; netDenyInstalled: boolean };
@@ -58,6 +59,7 @@ async function run(): Promise<void> {
     await load('../../../src/config/load.ts', () => import('../../../src/config/load.ts'));
     const loaderLoadedEnv = loaded();
     // Plan 27-17 (OD-63): the settings validation module, the config module the boot loads (the legacy CONFIG module is gone).
+    await initChildLogger();
     await load('../../../src/config/requiredEnv.ts', () => import('../../../src/config/requiredEnv.ts'));
     const configLoadedEnv = loaded();
     const notifier = (await load('../../../src/infra/notifier.ts', () => import('../../../src/infra/notifier.ts'))) as {

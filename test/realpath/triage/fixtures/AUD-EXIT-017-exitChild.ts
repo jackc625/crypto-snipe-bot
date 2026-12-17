@@ -24,7 +24,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { loadBotModules } from '../../../helpers/botModules.ts';
-import { initChildDb } from '../../../rails/initChild.ts';
+import { initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 const LIFETIME_MS = 100_000;
 
@@ -49,6 +49,7 @@ async function main(): Promise<void> {
 
     // Imported only after the checks above: db.ts opens the file at import.
     const db = await import('../../../../src/infra/db/index.ts');
+    await initChildLogger();
     await initChildDb();
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
     const bot = await loadBotModules();

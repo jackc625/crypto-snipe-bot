@@ -114,6 +114,10 @@ async function main() {
     console.log('--- chainRegistry literal match ---');
     try {
         const { buildChainRegistry } = await import('../src/chain/index.ts');
+        // Plan 27-18 (D-15): the registry logs a misconfigured chain; the logger is initialized as it loads, at
+        // the level it read from LOG_LEVEL then.
+        const { initLogger } = await import('../src/infra/logger.ts');
+        initLogger({ level: readEnvText('LOG_LEVEL') });
         const reg = buildChainRegistry();
         const ethCfg = reg.get('eth');
         const regAddr = ethCfg?.honeypotChecker?.deployedAddress;

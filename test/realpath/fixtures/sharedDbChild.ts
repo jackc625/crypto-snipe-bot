@@ -19,7 +19,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { JsonRpcProvider } from 'ethers';
-import { initChildDb } from '../../rails/initChild.ts';
+import { initChildDb, initChildLogger } from '../../rails/initChild.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
@@ -47,6 +47,7 @@ async function main(): Promise<void> {
 
     // Imported only after the checks above: db.ts opens and migrates the file at import.
     const db = await import('../../../src/infra/db/index.ts');
+    await initChildLogger();
     await initChildDb();
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
     db.insertTrade.run({
