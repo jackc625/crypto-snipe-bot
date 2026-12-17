@@ -18,7 +18,9 @@
 //   (e) five invalid settings at once (three malformed or out-of-range numbers, the missing mode and
 //       a broken cross-key rule) are all named in one run, and the run loads no chain registry, no
 //       provider, no Telegram client, no Telegram listener, no alpha-drop module, no logger and no
-//       notifier.
+//       notifier;
+//   (f) ETH_RPC_URL and its alias ALCHEMY_URL set and different (plan 27-17, AC-28, NAC-8): one WARN
+//       naming both keys and neither URL.
 // RED (before the two-stage CLI, recorded in the plan SUMMARY): (a), (b), (c), (d) and (e) fail;
 // (e)'s loaded-module assertion also fails under the named mutation "collectEnvProblems imports the
 // predicate from src/telegramListener.ts".
@@ -109,6 +111,21 @@ describe('AC-61: preflight names every missing, invalid and stale setting (R10)'
             'the settings stage did not stop the run',
         ).toBe(false);
         expect(r.run.stdout).toContain('FAIL rpc-chainid');
+    });
+
+    // Phase 27 plan 27-17 (AC-28, NAC-8; OD-63, AUD-DB-011): ETH_RPC_URL and its alias ALCHEMY_URL both
+    // set and different: ETH_RPC_URL is used, and the settings stage prints one WARN line naming both
+    // keys and neither URL (an RPC URL can carry an API key). Loopback URLs (the rails allow no other).
+    it('(f) ETH_RPC_URL and ALCHEMY_URL set and different: one WARN naming both keys and neither URL', { timeout: TEST_TIMEOUT_MS }, () => {
+        const ethUrl = 'http://127.0.0.1:1/eth-primary-SENTINEL-0123';
+        const aliasUrl = 'http://127.0.0.1:1/alias-SENTINEL-4567';
+        const r = runPreflight('f', { ETH_RPC_URL: ethUrl, ALCHEMY_URL: aliasUrl });
+        const warns = r.lines.filter((l) => l.startsWith('  WARN setting ') && (l.includes('ETH_RPC_URL') || l.includes('ALCHEMY_URL')));
+        expect(warns, 'one WARN line about the eth RPC URL').toHaveLength(1);
+        expect(warns[0]).toMatch(/^ {2}WARN setting ETH_RPC_URL: /);
+        expect(warns[0]).toContain('ALCHEMY_URL');
+        for (const secret of [ethUrl, aliasUrl, 'eth-primary-SENTINEL', 'alias-SENTINEL']) expect(r.run.stdout + r.run.stderr).not.toContain(secret);
+        expect(failLine(r, 'ETH_RPC_URL'), 'a conflict is a warning, not a failure').toBeUndefined();
     });
 
     it(
