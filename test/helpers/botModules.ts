@@ -22,6 +22,7 @@ const BOT_MODULES = [
     '../../src/infra/escalate.ts',
     '../../src/infra/shutdownState.ts',
     '../../src/infra/providers/socketTypes.ts',
+    '../../src/execution/affordabilityGate.ts',
 ]; // restructure-composition-list
 
 // prettier-ignore
@@ -29,7 +30,8 @@ export type BotModules = & typeof import('../../src/bot.ts')
     & typeof import('../../src/infra/botLog.ts')
     & typeof import('../../src/infra/escalate.ts')
     & typeof import('../../src/infra/shutdownState.ts')
-    & typeof import('../../src/infra/providers/socketTypes.ts');
+    & typeof import('../../src/infra/providers/socketTypes.ts')
+    & typeof import('../../src/execution/affordabilityGate.ts');
 
 export async function loadBotModules(): Promise<BotModules> {
     const view: Record<string, unknown> = {};
