@@ -36,6 +36,7 @@ import {
     strategyHelperAlert,
 } from './reconciliation.ts';
 import { boundedFetchRequest } from '../../infra/boundedRequest.ts';
+import { unrefDelay } from '../../infra/withTimeout.ts';
 import { log, waitForHead, waitPastTargetBlock, parseBuilders, bundleTargetBlocks, rawSendBundle } from './flashbotsBundle.ts';
 export { waitForHead, waitPastTargetBlock, bundleTargetBlocks } from './flashbotsBundle.ts';
 
@@ -209,13 +210,7 @@ export class FlashbotsMevStrategy implements MevStrategy {
                 const prior = await priorHashMined(tk);
                 if (prior !== null) return { kind: 'prior', hash: prior };
                 if (ended) return { kind: 'ended' };
-                await Promise.race([
-                    cannotLand,
-                    new Promise<void>((r) => {
-                        const t = setTimeout(r, cfg.pollMs);
-                        if (typeof t.unref === 'function') t.unref();
-                    }),
-                ]);
+                await Promise.race([cannotLand, unrefDelay(cfg.pollMs)]);
             }
         };
 
