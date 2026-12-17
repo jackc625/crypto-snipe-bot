@@ -29,6 +29,7 @@
 //     just above → held (keep monitoring).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks
@@ -284,6 +285,7 @@ beforeEach(async () => {
     delete process.env.EXIT_ROUTINE_MAX_FAILURES;
 
     const { _resetRoutinePauseForTesting } = await import('../../../src/exit/exitEngine.ts');
+    await initForTest();
     _resetRoutinePauseForTesting();
 });
 
@@ -294,6 +296,7 @@ beforeEach(async () => {
 describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => {
     it('Test 1 (CANONICAL): a failed exit on a STILL-HELD position KEEPS anti-rug + persists exit_failed_held + re-arms the poll timer', async () => {
         const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         // The private leg throws → catch. balanceOf re-fetch returns HELD (> dust).
         escalatePrivateSellMock.mockRejectedValueOnce(new Error('tx revert'));
         setBalanceSequence(HELD, HELD);
@@ -316,6 +319,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
 
     it('Test 2: a failed exit on a GENUINELY-CLOSED position (balanceOf <= dust) tears down exactly as a real close', async () => {
         const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         escalatePrivateSellMock.mockRejectedValueOnce(new Error('tx revert'));
         // Initial balance non-zero (so we get past the zero-balance early return),
         // then the catch re-fetch returns 0 → genuine close.
@@ -335,6 +339,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
     it('Test 3: after N=5 consecutive ROUTINE failures, routine retries pause — a 6th routine trigger does NOT submit', async () => {
         process.env.EXIT_ROUTINE_MAX_FAILURES = '5';
         const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // The 5th failure pushes exit_failure_count to 5 → pause set.
         setExitFailureCount(5);
@@ -356,6 +361,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
     it('Test 4: with routine retries paused, an ANTI-RUG exit STILL fires (bypasses the pause)', async () => {
         process.env.EXIT_ROUTINE_MAX_FAILURES = '5';
         const { executeFullSell, isRoutinePaused } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // Drive a routine failure that trips the pause.
         setExitFailureCount(5);
@@ -376,6 +382,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
 
     it('Test 5: a failed ANTI-RUG exit on a still-held position re-arms the poll timer AND keeps anti-rug (BOTH present)', async () => {
         const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         // The anti-rug path clears the timer before the sell (exitTrigger.ts:222);
         // simulate that the timer is now absent.
         hasExitMonitorTimerMock.mockReturnValue(false);
@@ -398,6 +405,7 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
 
         // --- AT the dust threshold → treated as CLOSED ---
         const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         escalatePrivateSellMock.mockRejectedValueOnce(new Error('revert'));
         setBalanceSequence(HELD, dust); // re-fetch returns exactly dust
         const ctxClosed = buildCtx();

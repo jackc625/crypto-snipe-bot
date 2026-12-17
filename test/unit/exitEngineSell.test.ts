@@ -8,6 +8,7 @@
 // 14-02-PLAN.md per REVIEWS.md action 8 (Codex HIGH severity).
 
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---- Mock dependencies that exitEngine.ts imports at top level ----
 
@@ -219,6 +220,7 @@ beforeEach(async () => {
     setBalanceSequence([1000000000000000000n]);
 
     const mod = await import('../../src/exit/exitEngine.ts');
+    await initForTest();
     executeFullSell = mod.executeFullSell;
     executePartialSell = mod.executePartialSell;
 });

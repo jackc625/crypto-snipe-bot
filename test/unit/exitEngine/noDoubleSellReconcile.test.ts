@@ -26,6 +26,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../../helpers/strategyChain.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // Plan 24-12 (AUD-TX-002, OD-54, D-04, D-05): the passthrough strategy no longer reads tx.wait(3); it settles
 // the send through the bounded settle helper (src/utils/txSettle.ts), which returns only once the nonce is
@@ -366,6 +367,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
     // 5 s unit testTimeout) and 0.6 s alone. Root fix is Phase 28 (deferred-items.md, cold-import class).
     it('the hash passed to reconcileInclusion EQUALS the strategy-broadcast hash H (not a throwaway pre-sign)', { timeout: 20_000 }, async () => {
         const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
 
         await executeFullSell(
             buildCtx(),
@@ -393,6 +395,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
 
     it('a private bundle that lands LATE (reconcile → included for H) ABORTS the public fallback (no double-sell)', async () => {
         const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // The private leg "did not land" within the window, but the guard's
         // reconcile of the BROADCAST hash H finds it landed late → ABORT the public
@@ -439,6 +442,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
 
     it('an INCONCLUSIVE / landed-not-ours reconcile FAILS SAFE — does NOT blindly run the public fallback', async () => {
         const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // The private leg did not land; the guard reconcile of H returns
         // 'landed-not-ours' (the nonce was consumed but our hash has no receipt —
@@ -482,6 +486,7 @@ describe('Phase 21.2 / CR-02 — the no-double-sell guard reconciles the BROADCA
 
     it('NF-01: an ANTI-RUG inconclusive exit KEEPS monitoring (persists exit_failed_held), never strands the position', async () => {
         const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
 
         reconcileInclusionMock.mockImplementation(async (hash: string, nonce: number) => {
             reconcileCalls.push({ hash, nonce });

@@ -48,6 +48,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { REPO_ROOT } from '../../helpers/sourceGraph.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks: db, logger, notifier, txManager, receiptDecoder, exitManager, detector
@@ -373,6 +374,7 @@ function reasonLiteralMembers(root: string): { files: string[]; members: string[
 /** For each run, the final argument the real executeFullSell passes to the private escalation. */
 async function escalationMultipliers(runs: { reason: ExitReason; gasMultiplier: number }[]): Promise<unknown[]> {
     const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+    await initForTest();
     const finals: unknown[] = [];
     for (const [i, run] of runs.entries()) {
         escalatePrivateSellMock.mockClear();
@@ -398,6 +400,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
     // inside the first test's body (deferred-items.md, cold imports).
     beforeAll(async () => {
         await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
     });
 
     // The describe title still says "source assertions": test-identity honours a
@@ -455,6 +458,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // attempts, gasMultiplier); the multiplier is its final positional arg
             // (the pre-Gap-1 code discarded it with `void gasMultiplier`).
             const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
             const ctx = buildCtx({ gasMultiplier: 3.5 });
             const result = await executeFullSell(
                 ctx,
@@ -491,6 +495,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
     describe('unsubscribeAntiRug call sites (Tests 4-7)', () => {
         it('Test 4: full-close success path calls unsubscribeAntiRug at once and deletes exit_state only when the sell is final', async () => {
             const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
 
             const ctx = buildCtx();
             const result = await executeFullSell(
@@ -520,6 +525,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
 
         it('Test 5: zero-balance branch ALSO calls unsubscribeAntiRug', async () => {
             const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
 
             // Force balanceOf to return 0n by flipping the shared mockBalance
             // variable consumed by the MockContract constructor in vi.mock above.
@@ -547,6 +553,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
 
         it('Test 6 (INVERTED — Finding D): a failed exit on a STILL-HELD position KEEPS anti-rug + the poll timer + persists exit_failed_held (does NOT unsubscribe / deleteExitState)', async () => {
             const { executeFullSell, _resetRoutinePauseForTesting } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
             _resetRoutinePauseForTesting();
 
             // Force the private escalation to throw → executeFullSell takes the
@@ -608,6 +615,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // partial_sell row and leave anti-rug registered (Test 8 covers the
             // failure path).
             const { executePartialSell, VolatilityTracker } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
             const ctx = buildCtx();
             // Plan 24-27 (AUD-EXIT-040): a partial sell that leaves the wallet at or below dust closes the position,
             // so the wallet here holds a whole-token amount (this file's 1000 raw units of an 18-decimal token are
@@ -648,6 +656,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // down anti-rug on a failure (it leaves the position open for the next
             // cycle). Runtime assertion (complements Test 7's source-text guard).
             const { executePartialSell, VolatilityTracker } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
 
             // Force the partial submit to throw → the partial catch (Pitfall 6:
             // does NOT kill the monitor, returns false, leaves the position open).
@@ -690,6 +699,7 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // worker drain) is wrapped in withNonceLock(ctx.wallet.address, ...).
             // Assert the authority layer is exercised on a (successful) anti-rug exit.
             const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
             withNonceLockMock.mockClear();
 
             const ctx = buildCtx();

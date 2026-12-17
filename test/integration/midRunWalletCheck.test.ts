@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // Module-scope spies — re-armed in beforeEach because mockReset: true in
 // vitest.config.ts wipes implementations between tests.
@@ -292,6 +293,7 @@ describe('mid-run wallet undercut', () => {
             passed: true,
         });
         const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         const callsBefore = checkWalletBalanceMock.mock.calls.length;
@@ -309,6 +311,7 @@ describe('mid-run wallet undercut', () => {
         });
         // getPauseState defaults to { paused: 0 } from rearmAllMocks
         const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         await vi.advanceTimersByTimeAsync(300_000);
@@ -342,6 +345,7 @@ describe('mid-run wallet undercut', () => {
         getPauseStateGetMock.mockReturnValue({ paused: 1, paused_at: 123, paused_by: 'preflight', reason: 'prior' });
 
         const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         await vi.advanceTimersByTimeAsync(300_000);
@@ -361,6 +365,7 @@ describe('mid-run wallet undercut', () => {
             passed: true,
         });
         const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         // Before 60_000ms: no mid-run call (allow short ticks for the initial

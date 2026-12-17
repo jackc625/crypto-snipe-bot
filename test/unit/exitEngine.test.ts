@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import { createMockExitState, createMockTiers, priceSequences, createMockExitStateRow } from '../fixtures/exitEngine.fixtures.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---- Mock dependencies that exitEngine.ts imports at top level ----
 
@@ -97,6 +98,7 @@ let exitConfig: (typeof import('../../src/exit/exitEngine.ts'))['exitConfig'];
 
 beforeEach(async () => {
     const mod = await import('../../src/exit/exitEngine.ts');
+    await initForTest();
     parsePartialSellTargets = mod.parsePartialSellTargets;
     computeUrgencyMultiplier = mod.computeUrgencyMultiplier;
     computeEffectiveTrailingPct = mod.computeEffectiveTrailingPct;
@@ -355,8 +357,9 @@ describe('State persistence', () => {
 
         // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): completed tiers are stored by target value against the
         // targets in force, so this test runs with one tier configured (2x) and restores the list after.
-        const savedTiers = exitConfig.partialSellTiers;
-        exitConfig.partialSellTiers = [{ multiple: 2, percent: 50 }];
+        // Plan 27-19 (D-16): exitConfig is a read-only stand-in, so the list is changed in place and restored.
+        const savedTiers = [...exitConfig.partialSellTiers];
+        exitConfig.partialSellTiers.splice(0, exitConfig.partialSellTiers.length, { multiple: 2, percent: 50 });
         try {
             const serialized = serializeExitState(state);
             expect(serialized.tradeId).toBe(42);
@@ -390,7 +393,7 @@ describe('State persistence', () => {
             expect(deserialized.tiersLegacy).toBe(false);
             expect(deserialized.originalTokenAmount).toBe(1000000000000000000n);
         } finally {
-            exitConfig.partialSellTiers = savedTiers;
+            exitConfig.partialSellTiers.splice(0, exitConfig.partialSellTiers.length, ...savedTiers);
         }
     });
 

@@ -23,6 +23,7 @@
 // ctx.log.info call carrying op:'exit.poll.cycle'.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Module mocks (mirror opEnrichment.test.ts / antiRugReason.test.ts)
@@ -218,6 +219,7 @@ afterEach(() => {
 // is installed: Vitest 5 calls performance.now() while importing and would use up t0.
 async function runOnePollCycle(monitor: 'start' | 'resume', perfSequence: number[]): Promise<{ telemetry: Record<string, unknown> | undefined; log: CtxLog }> {
     const mod = await import('../../../src/exit/exitEngine.ts');
+    await initForTest();
     let i = 0;
     perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => {
         const v = perfSequence[Math.min(i, perfSequence.length - 1)];
@@ -351,6 +353,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
 
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
         const mod = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 
@@ -410,6 +413,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
         });
 
         const mod = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 
@@ -447,6 +451,7 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
 
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
         const mod = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 

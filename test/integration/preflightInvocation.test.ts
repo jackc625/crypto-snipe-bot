@@ -8,6 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // Module-scope spies — re-armed in beforeEach because vitest.config.ts has
 // mockReset: true (which wipes implementations between tests).
@@ -301,6 +302,7 @@ describe('preflight() invocation', () => {
 
     it('invokes preflight exactly once BETWEEN buildChainRegistry and the first createChainContext call', async () => {
         const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         expect(preflightMock).toHaveBeenCalledTimes(1);
@@ -318,6 +320,7 @@ describe('preflight() invocation', () => {
             process.exit(1);
         });
         const bot = await loadBotModules();
+        await initForTest();
 
         // The mocked process.exit throws — either our custom marker OR vitest's
         // own "unexpectedly called" wrapper (both prove exit was called and
@@ -331,6 +334,7 @@ describe('preflight() invocation', () => {
 
     it('proceeds to chain-context creation when preflight() resolves cleanly', async () => {
         const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         expect(preflightMock).toHaveBeenCalledTimes(1);

@@ -815,6 +815,9 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             // db module on its real connection (vi.importActual bypasses this file's db mock).
             // Under Vitest an unset DB_PATH opens a fresh per-worker temp file, never data/.
             const realDb = await vi.importActual<typeof import('../../../src/infra/db/index.ts')>('../../../src/infra/db/index.ts');
+            // Plan 27-18 (D-08): the real module is initialized here, as it opened at import before; the shared setup's
+            // init reaches only this file's mock of it.
+            if (!realDb.isDbInitialized()) realDb.initDb({ path: process.env.DB_PATH, vitest: !!process.env.VITEST });
             const dbFile = realDb.getDbFilePath();
             try {
                 const now = Math.floor(Date.now() / 1000);

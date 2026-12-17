@@ -21,6 +21,7 @@
 // would be huge and overruns:true (the RED). Decoupled, the cycle stays fast.
 
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 const upsertExitStateRun = vi.fn();
 const getExitStateGet = vi.fn();
@@ -233,6 +234,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         // Import before installing the spy: Vitest 5 calls performance.now() while importing
         // and would use up the first faked value.
         const mod = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         let i = 0;
         const seq = [0, 20];
         perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => {
@@ -275,6 +277,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
     it('the interval stays ARMED after a partial trigger (poll returns continue, not exited)', async () => {
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
         const mod = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
         await mod.resumeExitMonitor(
             ctx as Parameters<typeof mod.resumeExitMonitor>[0],
