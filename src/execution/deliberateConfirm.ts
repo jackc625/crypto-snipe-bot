@@ -90,6 +90,7 @@ export function stdioDeliberateBuyIo(): DeliberateBuyIo {
 /**
  * The deliberate buy's hold and guard verdict (plan 24-13 Task 2, D-13, D-26): the chain:token claim and
  * the forced risk reservation it took (null when the claim was refused) and every guard that refuses it.
+ * @public Read by tests through the bot view (test/helpers/botModules.ts), whose dynamic import knip cannot follow.
  */
 export interface DeliberateBuyGuardVerdict {
     passed: boolean;
@@ -111,6 +112,7 @@ export interface DeliberateBuyGuardVerdict {
  * deliberateHeldReason, the same check the nonce lock repeats) refuses at once with refusal 'held'
  * (logged deliberate.skip.held and alerted; not overridable), so the operator is never asked to confirm a
  * buy that would be refused.
+ * @public Read by tests through the bot view (test/helpers/botModules.ts), whose dynamic import knip cannot follow.
  */
 export function checkDeliberateBuyGuards(ctx: ChainContext, instruction: DeliberateBuyInstruction): DeliberateBuyGuardVerdict {
     if (buyClaims.has(buyClaimKey(ctx.chain.name, instruction.token))) {
@@ -137,7 +139,10 @@ export function checkDeliberateBuyGuards(ctx: ChainContext, instruction: Deliber
     return { passed: refusals.length === 0, refusals, claim, reservation };
 }
 
-/** Release the deliberate buy's claim and reservation (idempotent; the trades row or the intent row then holds the token). */
+/**
+ * Release the deliberate buy's claim and reservation (idempotent; the trades row or the intent row then holds the token).
+ * @public Read by tests through the bot view (test/helpers/botModules.ts), whose dynamic import knip cannot follow.
+ */
 export function releaseDeliberateHold(verdict: DeliberateBuyGuardVerdict | null): void {
     if (!verdict) return;
     releaseRiskBudget(verdict.reservation);
@@ -179,6 +184,7 @@ function logDeliberateRefused(ctx: ChainContext, instruction: DeliberateBuyInstr
  * (reason confirmation). Returns the authorization for exactly this instruction, or null when refused
  * (logged deliberate.refused and alerted). A claim refused by another buy in progress refuses at once.
  * Overrides are never stored: a later buy asks again.
+ * @public Read by tests through the bot view (test/helpers/botModules.ts), whose dynamic import knip cannot follow.
  */
 export async function confirmDeliberateBuy(
     io: DeliberateBuyIo,
