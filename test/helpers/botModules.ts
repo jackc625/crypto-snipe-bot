@@ -26,6 +26,7 @@ const BOT_MODULES = [
     '../../src/execution/buyRecord.ts',
     '../../src/detection/dexAlert.ts',
     '../../src/safety/liquidity.ts',
+    '../../src/execution/buyState.ts',
 ]; // restructure-composition-list
 
 // prettier-ignore
@@ -37,7 +38,8 @@ export type BotModules = & typeof import('../../src/bot.ts')
     & typeof import('../../src/execution/affordabilityGate.ts')
     & typeof import('../../src/execution/buyRecord.ts')
     & typeof import('../../src/detection/dexAlert.ts')
-    & typeof import('../../src/safety/liquidity.ts');
+    & typeof import('../../src/safety/liquidity.ts')
+    & typeof import('../../src/execution/buyState.ts');
 
 export async function loadBotModules(): Promise<BotModules> {
     const view: Record<string, unknown> = {};

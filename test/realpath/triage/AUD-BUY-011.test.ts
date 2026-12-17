@@ -36,7 +36,7 @@ import { encodeResult } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
-import type { BuyHandlerOutcome } from '../../../src/bot.ts';
+import type { BuyHandlerOutcome } from '../../../src/execution/buyState.ts';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
 
