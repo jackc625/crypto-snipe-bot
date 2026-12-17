@@ -42,6 +42,7 @@ import '../chain/positionRef.ts';
 // it is independently unit-testable). bot.ts owns the budget knob + install call
 // and re-exports the factory for callers/tests.
 import { makeExitWatchdog } from './exitWatchdog.ts';
+import { startMevHealthCheck } from './periodicChecks.ts';
 import '../infra/twoStageShutdown.ts';
 import { type ChainConfig, type ChainContext, buildChainRegistry, createChainContext, getEnabledChains } from '../chain/index.ts';
 import '../anti-rug/lpBaseline.ts';
@@ -213,23 +214,8 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     }
     if (stopped('periodic checks')) return;
 
-    // 5. Periodic MEV health check every 5 minutes (per D-07)
-    // AUD-BUY-005 (D-01): a timer callback's rejection is dropped by setInterval; each chain's
-    // step is contained, so one chain's failure neither ends the bot nor skips the other chains.
-    every('mev.health-check', 5 * 60 * 1000, async () => {
-        for (const ctx of contexts) {
-            try {
-                const strategy = createMevStrategy(ctx.chain);
-                const healthy = await strategy.healthCheck();
-                if (!healthy) {
-                    ctx.log.warn('MEV service unreachable during periodic check');
-                    await sendCtxAlert(ctx, 'MEV service unreachable -- snipes will be rejected');
-                }
-            } catch (err) {
-                escalate(ctx, 'mev.health-check.failed', err, 'PERIODIC MEV HEALTH CHECK FAILED: retried at the next check');
-            }
-        }
-    });
+    // 5. Periodic MEV health check every 5 minutes (per D-07); plan 27-21: src/app/periodicChecks.ts.
+    startMevHealthCheck(contexts);
 
     // Phase 20 / D-MID-RUN-CHECK / OPS-LIVE-02 — periodic wallet balance re-check.
     // Reuses the same setInterval pattern as the MEV health check above. On
