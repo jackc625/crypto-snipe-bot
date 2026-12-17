@@ -6,6 +6,7 @@ import { DISCONNECT_ALERT_THRESHOLD_MS, RECONNECT_FAILURE_ALERT_THRESHOLD, type 
 import { checkpointFor } from './checkpoints.ts';
 import { refreshRugLogSubscription, dropRugSubscription } from './subscription.ts';
 import { advanceCheckpointFromLive, backfillSinceLastSeen } from './backfill.ts';
+import { clear, once } from '../infra/timers.ts';
 
 /**
  * Register anti-rug with the chain's WebSocket owner once per owner (kind 'antirug'). Its attach
@@ -74,9 +75,9 @@ export function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, 
                 },
                 'Anti-rug WS disconnected — the chain WebSocket owner is reconnecting',
             );
-            if (state.disconnectTimer) clearTimeout(state.disconnectTimer);
+            if (state.disconnectTimer) clear(state.disconnectTimer);
             const disconnectStartTs = Date.now();
-            state.disconnectTimer = setTimeout(() => {
+            state.disconnectTimer = once('antirug.ws-disconnect-alert', DISCONNECT_ALERT_THRESHOLD_MS, () => {
                 state.disconnectTimer = null;
                 if (state.healthState === 'connected') return;
                 const durationSec = Math.floor((Date.now() - disconnectStartTs) / 1000);
@@ -98,7 +99,7 @@ export function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, 
                     state: 'disconnected',
                     disconnectedDurationSec: durationSec,
                 });
-            }, DISCONNECT_ALERT_THRESHOLD_MS);
+            });
             return;
         }
         case 'attempt-failed': {
@@ -131,7 +132,7 @@ export function onAntiRugLifecycle(ctx: ChainContext, state: ChainAntiRugState, 
         case 'reconnected': {
             state.inDisconnectWindow = false;
             if (state.disconnectTimer) {
-                clearTimeout(state.disconnectTimer);
+                clear(state.disconnectTimer);
                 state.disconnectTimer = null;
             }
             state.reconnectAttempts = 0;

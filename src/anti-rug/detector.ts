@@ -84,6 +84,7 @@ import { setAntiRugHealthSource } from './health.ts';
 import { setAntirugDryRunStarted } from '../infra/db/index.ts';
 import { EPOCH } from '../infra/epoch.ts';
 import { registerSingleton } from '../infra/singleton.ts';
+import { clear } from '../infra/timers.ts';
 // Plan 25-17 (CLEAN-03, R4): the position registry and the per-position state its teardown clears
 // live in the registry state leaf, which the exit engine imports instead of this module (cycle 1).
 import { bindAntiRugArm, positionRegistry, _resetRegistryStateForTesting, type RegisteredPosition } from './registry.ts';
@@ -133,12 +134,12 @@ export function _resetRegistryForTesting(): void {
     // to ENOTFOUND DNS errors against the test URL).
     for (const state of chainState.values()) {
         if (state.disconnectTimer) {
-            clearTimeout(state.disconnectTimer);
+            clear(state.disconnectTimer);
             state.disconnectTimer = null;
         }
         // Plan 24-24 Task 5 (AUD-ANTIRUG-035): the HTTP poller's interval, stored since then.
         if (state.httpPollTimer) {
-            clearInterval(state.httpPollTimer);
+            clear(state.httpPollTimer);
             state.httpPollTimer = null;
         }
     }

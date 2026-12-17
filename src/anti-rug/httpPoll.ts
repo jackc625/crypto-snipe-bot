@@ -16,6 +16,7 @@ import {
 import { checkpointFor, persistedCheckpoint, noteBootCheckpoint, writeCheckpoint, fullyEvaluatedThrough } from './checkpoints.ts';
 import { closeCompleteRugEvents } from './rugEvents.ts';
 import { dispatchEvent } from './dispatch.ts';
+import { clear, every } from '../infra/timers.ts';
 
 /**
  * HTTP polling fallback for chains without a WS endpoint configured.
@@ -95,7 +96,7 @@ export async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> 
     setAntiRugHealthSource(chainName, () => antiRugHealth(ctx));
 
     let tickRunning = false;
-    const timer: NodeJS.Timeout = setInterval(async () => {
+    const timer: NodeJS.Timeout = every('antirug.http-poll', HTTP_POLL_INTERVAL_MS, async () => {
         // A stopped poller (stopAntiRugHttpPollers) does nothing more, also after an await of a tick in flight.
         if (tickRunning || state.httpPollTimer !== timer) return;
         tickRunning = true;
@@ -160,7 +161,7 @@ export async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> 
             if (state.httpPollTimer === timer) await noteHttpPollResult(ctx, state, !failed);
             tickRunning = false;
         }
-    }, HTTP_POLL_INTERVAL_MS);
+    });
     state.httpPollTimer = timer;
 
     log.info(
@@ -223,7 +224,7 @@ async function noteHttpPollResult(ctx: ChainContext, state: ChainAntiRugState, o
 export function stopAntiRugHttpPollers(): void {
     for (const [chainName, state] of chainState) {
         if (!state.httpPolling && !state.httpPollTimer) continue;
-        if (state.httpPollTimer) clearInterval(state.httpPollTimer);
+        if (state.httpPollTimer) clear(state.httpPollTimer);
         state.httpPollTimer = null;
         state.httpPolling = false;
         state.httpPollCompleted = false;
