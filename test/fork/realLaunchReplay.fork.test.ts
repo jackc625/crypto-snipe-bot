@@ -88,6 +88,7 @@ import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainne
 import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence.ts';
 import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
 import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
@@ -188,6 +189,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         bot = await loadBotModules();
         chainRegistry = await import('../../src/chain/index.ts');
         exitManager = await import('../../src/infra/concurrency/exitManager.ts');
+        await initForTest();
 
         const Database = (await import('better-sqlite3')).default;
         readDb = new Database(process.env.DB_PATH as string, { readonly: true });

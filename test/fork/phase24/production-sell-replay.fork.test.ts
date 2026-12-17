@@ -103,6 +103,7 @@ import {
     safeReason,
     FIXTURES,
 } from './forkKit.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // DB isolation: set BEFORE any src/ module loads (src/utils/db.ts binds its SQLite file to DB_PATH at
 // import; the src modules are imported lazily in beforeAll). The real data/ folder is never touched.
@@ -735,9 +736,11 @@ beforeAll(async () => {
     nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     txSettle = await import('../../../src/submission/txSettle.ts');
     receiptDecoder = await import('../../../src/submission/receiptDecoder.ts');
+    await initForTest();
     positionRef = await import('../../../src/chain/positionRef.ts');
     abis = await import('../../../src/infra/abis.ts');
     reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
+    await initForTest();
     minOut = await import('../../../src/submission/minOut.ts');
     relay = new ForkCaptureRelay(provider);
     await relay.start();

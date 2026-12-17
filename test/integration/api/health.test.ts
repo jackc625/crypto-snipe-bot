@@ -3,6 +3,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import express from 'express';
 import { createMockChainContext, createDisconnectedChainContext } from '../../fixtures/api.fixtures.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // Mock db module to avoid SQLite initialization in tests
 vi.mock('../../../src/infra/db/index.ts', () => ({
@@ -26,6 +27,7 @@ vi.mock('../../../src/risk/riskManager.ts', () => ({
 // Dynamic import after mocks
 const { healthRoutes, healthDetailRoutes } = await import('../../../src/api/routes/health.ts');
 const nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
+await initForTest();
 
 /**
  * Helper: create an Express app with healthRoutes mounted,

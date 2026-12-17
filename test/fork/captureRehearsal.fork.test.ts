@@ -101,6 +101,7 @@ import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainne
 import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence.ts';
 import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
 import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
@@ -200,6 +201,7 @@ describe('Phase 21 plan 21-06 — fork rehearsal of the live-capture sequence (D
         chainRegistry = await import('../../src/chain/index.ts');
         detector = await import('../../src/anti-rug/detector.ts');
         registry = await import('../../src/anti-rug/registry.ts');
+        await initForTest();
 
         // Independent read-only handle to assert the DB row (the ground-truth
         // observable). A SEPARATE connection from the engine's singleton proves
