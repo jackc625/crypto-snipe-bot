@@ -99,14 +99,11 @@ vi.mock('../../../src/exit/exitEngine.ts', () => ({
     },
 }));
 
+// Plan 27-21 (OD-80): one shared child, so a case can read the API log's debug lines.
+const apiLog = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }));
 vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
-        child: () => ({
-            info: vi.fn(),
-            warn: vi.fn(),
-            error: vi.fn(),
-            debug: vi.fn(),
-        }),
+        child: () => apiLog,
     },
 }));
 
@@ -171,8 +168,10 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
 
         // Now it should have been called at least once
         expect(buildPositionsWithLivePrices).toHaveBeenCalled();
+        // Plan 27-21 (AUD-API-012, D-22): the broadcast asks for the exit monitors' fresh prices (reuseExitQuotes).
         expect(buildPositionsWithLivePrices).toHaveBeenCalledWith(
             expect.arrayContaining([expect.objectContaining({ chain: expect.objectContaining({ name: 'eth' }) })]),
+            { reuseExitQuotes: true },
         );
     });
 
@@ -238,6 +237,40 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         // buildPositionsWithLivePrices should NOT have been called (no clients)
         expect(buildPositionsWithLivePrices).not.toHaveBeenCalled();
         expect(broadcast).not.toHaveBeenCalled();
+    });
+
+    // Plan 27-21 (card OD-80, D-26; AUD-API-012; AC-33 to AC-35): one broadcast at a time.
+    it('a broadcast tick that comes while the previous one still builds is dropped (not queued) and logged at debug with op api.broadcast.skipped-in-flight', async () => {
+        process.env.DASHBOARD_PORT = '0';
+        process.env.DASHBOARD_HOST = '127.0.0.1';
+        let finish!: (v: unknown[]) => void;
+        (buildPositionsWithLivePrices as ReturnType<typeof vi.fn>).mockReturnValueOnce(new Promise((r) => (finish = r))).mockResolvedValue([]);
+
+        const { startApiServer } = await import('../../../src/api/server.ts');
+        await initForTest();
+        const mockContext = {
+            chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },
+            httpProvider: { getBlockNumber: vi.fn().mockResolvedValue(100) },
+            wsProvider: null,
+            wallet: { address: '0x123' },
+            log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+        } as any;
+        serverHandle = startApiServer([mockContext]);
+        const skipped = (): number =>
+            apiLog.debug.mock.calls.filter((c) => (c[0] as { op?: string } | undefined)?.op === 'api.broadcast.skipped-in-flight').length;
+
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(buildPositionsWithLivePrices).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(buildPositionsWithLivePrices, 'the overlapping tick built nothing').toHaveBeenCalledTimes(1);
+        expect(skipped()).toBe(1);
+
+        finish([]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(buildPositionsWithLivePrices, 'nothing queued').toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(buildPositionsWithLivePrices, 'the next interval builds again').toHaveBeenCalledTimes(2);
+        expect(skipped()).toBe(1);
     });
 });
 
