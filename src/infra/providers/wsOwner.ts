@@ -9,7 +9,6 @@ import {
     wsLog,
     type HeartbeatSocket,
     type WsEntry,
-    type WsLifecycleEvent,
     type WsSubscriber,
     type WsSubscriberState,
     createWsOwnerState,
@@ -217,13 +216,13 @@ export class ChainWsOwner {
             if (i >= 0) {
                 const old = this.#s.entries[i];
                 old.state = 'unregistered';
-                await this.#detachEntry(old);
+                await detachEntry(this.#s, old);
                 this.#s.entries[i] = entry;
             } else {
                 this.#s.entries.push(entry);
             }
             if (!this.#s.reconnecting && this.#s.current) {
-                await this.#attachEntry(entry, this.#s.current, this.#s.generation, false);
+                await attachEntry(this.#s, entry, this.#s.current, this.#s.generation, false);
             } else {
                 wsLog.debug(
                     { chain: this.network, subscriber: sub.name, op: 'ws.register.deferred' },
@@ -239,7 +238,7 @@ export class ChainWsOwner {
         if (entry) entry.state = 'unregistered';
         return this.#enqueue(async () => {
             if (!entry) return;
-            await this.#detachEntry(entry);
+            await detachEntry(this.#s, entry);
             const i = this.#s.entries.indexOf(entry);
             if (i >= 0) this.#s.entries.splice(i, 1);
         });
@@ -255,7 +254,7 @@ export class ChainWsOwner {
             e.owedFrom = null;
         }
         return this.#enqueue(async () => {
-            for (const e of entries) await this.#detachEntry(e);
+            for (const e of entries) await detachEntry(this.#s, e);
         });
     }
 
@@ -265,7 +264,7 @@ export class ChainWsOwner {
             for (const e of this.#s.entries) {
                 if (e.sub.kind !== kind || e.state !== 'paused') continue;
                 e.state = 'active';
-                if (!this.#s.reconnecting && this.#s.current && !this.#s.destroyed) await this.#attachEntry(e, this.#s.current, this.#s.generation, false);
+                if (!this.#s.reconnecting && this.#s.current && !this.#s.destroyed) await attachEntry(this.#s, e, this.#s.current, this.#s.generation, false);
             }
         });
     }
@@ -281,7 +280,7 @@ export class ChainWsOwner {
         this.#s.generation += 1;
         this.#s.reconnecting = false;
         this.#s.up = false;
-        this.#stopHealth();
+        stopHealth(this.#s);
         this.#cancelSleep();
         for (const settle of [...this.#openWaiters]) settle();
         const provider = this.#s.current;
@@ -291,7 +290,7 @@ export class ChainWsOwner {
             await destroying;
             for (const e of this.#s.entries) {
                 e.state = 'unregistered';
-                await this.#detachEntry(e);
+                await detachEntry(this.#s, e);
             }
             this.#s.entries = [];
         });
@@ -304,18 +303,6 @@ export class ChainWsOwner {
             () => undefined,
         );
         return run;
-    }
-
-    #emit(event: Omit<WsLifecycleEvent, 'chain'>): void {
-        emitLifecycle(this.#s, event);
-    }
-
-    #attachEntry(entry: WsEntry, provider: WebSocketProvider, gen: number, reconnect: boolean): Promise<void> {
-        return attachEntry(this.#s, entry, provider, gen, reconnect);
-    }
-
-    #detachEntry(entry: WsEntry): Promise<void> {
-        return detachEntry(this.#s, entry);
     }
 
     /**
@@ -336,7 +323,7 @@ export class ChainWsOwner {
             if (settle) settle('open');
             else {
                 this.#s.up = true;
-                this.#startHealth(provider, ws, gen);
+                startHealth(this.#s, provider, ws, gen);
             }
         });
         ws.on('error', () => {
@@ -359,7 +346,7 @@ export class ChainWsOwner {
 
     #onDown(gen: number, opened: boolean): void {
         this.#s.up = false;
-        this.#stopHealth();
+        stopHealth(this.#s);
         if (this.#s.reconnecting || this.#s.destroyed) return;
         this.#s.reconnecting = true;
         this.#attempts = 0;
@@ -368,7 +355,7 @@ export class ChainWsOwner {
             { chain: this.network, generation: gen, opened, op: 'ws.disconnected' },
             opened ? 'WebSocket connection lost; reconnecting' : 'WebSocket connection failed before it opened; reconnecting',
         );
-        this.#emit({ type: 'disconnected', attempts: 0, disconnectedMs: 0 });
+        emitLifecycle(this.#s, { type: 'disconnected', attempts: 0, disconnectedMs: 0 });
         void this.#reconnectLoop();
     }
 
@@ -395,13 +382,13 @@ export class ChainWsOwner {
                     { chain: this.network, attempt: this.#attempts, err: errText(err), op: 'ws.reconnect.attempt-error' },
                     'A WebSocket reconnect attempt threw (caught; the loop retries)',
                 );
-                this.#emit({ type: 'attempt-failed', attempts: this.#attempts, disconnectedMs: Date.now() - this.#disconnectedAt });
+                emitLifecycle(this.#s, { type: 'attempt-failed', attempts: this.#attempts, disconnectedMs: Date.now() - this.#disconnectedAt });
                 result = 'retry';
             }
             if (result === 'stop') return;
             if (result === 'opened' && started) {
                 // The backfill runs outside the queue too (its eth_getLogs calls can take a while).
-                await this.#backfill(started.gen, started.lastLive);
+                await reconnectBackfill(this.#s, started.gen, started.lastLive);
                 return;
             }
         }
@@ -455,7 +442,7 @@ export class ChainWsOwner {
             }
             await destroyQuietly(provider, this.network);
             wsLog.warn({ chain: this.network, attempt: this.#attempts, outcome, op: 'ws.reconnect.failed' }, 'WebSocket reconnect attempt failed');
-            this.#emit({ type: 'attempt-failed', attempts: this.#attempts, disconnectedMs: Date.now() - this.#disconnectedAt });
+            emitLifecycle(this.#s, { type: 'attempt-failed', attempts: this.#attempts, disconnectedMs: Date.now() - this.#disconnectedAt });
             return 'retry';
         }
         const attempts = this.#attempts;
@@ -464,11 +451,11 @@ export class ChainWsOwner {
         this.#attempts = 0;
         this.#s.up = true;
         wsLog.info({ chain: this.network, attempts, disconnectedMs, generation: gen, op: 'ws.reconnected' }, 'WebSocket reconnected; re-attaching subscribers');
-        if (ws) this.#startHealth(provider, ws, gen);
+        if (ws) startHealth(this.#s, provider, ws, gen);
         for (const e of [...this.#s.entries]) {
-            if (e.state === 'active') await this.#attachEntry(e, provider, gen, true);
+            if (e.state === 'active') await attachEntry(this.#s, e, provider, gen, true);
         }
-        this.#emit({ type: 'reconnected', attempts, disconnectedMs });
+        emitLifecycle(this.#s, { type: 'reconnected', attempts, disconnectedMs });
         return 'opened';
     }
 
@@ -493,10 +480,6 @@ export class ChainWsOwner {
         });
     }
 
-    #backfill(gen: number, lastLive: number | null): Promise<void> {
-        return reconnectBackfill(this.#s, gen, lastLive);
-    }
-
     #sleepFor(ms: number): Promise<void> {
         return new Promise<void>((resolve) => {
             const timer = once('ws.reconnect-delay', ms, () => {
@@ -513,14 +496,6 @@ export class ChainWsOwner {
         const { resolve } = this.#sleep;
         this.#sleep = null;
         resolve();
-    }
-
-    #startHealth(provider: WebSocketProvider, ws: WsWebSocket, gen: number): void {
-        startHealth(this.#s, provider, ws, gen);
-    }
-
-    #stopHealth(): void {
-        stopHealth(this.#s);
     }
 }
 
