@@ -39,6 +39,7 @@ const BOT_MODULES = [
     '../../src/execution/intents.ts',
     '../../src/execution/deliberateExecute.ts',
     '../../src/execution/snipeOutcome.ts',
+    '../../src/execution/deliberateConfirm.ts',
 ]; // restructure-composition-list
 
 // prettier-ignore
@@ -63,7 +64,8 @@ export type BotModules = & typeof import('../../src/bot.ts')
     & typeof import('../../src/execution/intentArm.ts')
     & typeof import('../../src/execution/intents.ts')
     & typeof import('../../src/execution/deliberateExecute.ts')
-    & typeof import('../../src/execution/snipeOutcome.ts');
+    & typeof import('../../src/execution/snipeOutcome.ts')
+    & typeof import('../../src/execution/deliberateConfirm.ts');
 
 export async function loadBotModules(): Promise<BotModules> {
     const view: Record<string, unknown> = {};
