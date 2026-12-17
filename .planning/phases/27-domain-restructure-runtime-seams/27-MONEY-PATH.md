@@ -1,6 +1,6 @@
 # Phase 27: the money-path list (AC-15, OD-12)
 
-**Status:** approved by the operator on 2026-12-17 (D-39 in 27-CONTEXT.md; the AC-15 checkpoint, 27-23 Task 3). The approved list is the one committed in `451051af`, unchanged: all four gray-zone functions (`controlRoutes`, `dispatchAntiRugExit`, `scheduleConfirmBlocksGate`, `delegatesOnlyToImplementationSlot`) count as money-path, and all 31 not-reachable ids are accepted with their reasons. The AC16 lines below are the approved list that 27-24's AC-16 check compares against.
+**Status:** approved by the operator on 2026-12-17 (D-39 in 27-CONTEXT.md; the AC-15 checkpoint, 27-23 Task 3). The approved list is the one committed in `451051af`, unchanged: all four gray-zone functions (`controlRoutes`, `dispatchAntiRugExit`, `scheduleConfirmBlocksGate`, `delegatesOnlyToImplementationSlot`) count as money-path, and all 31 not-reachable ids are accepted with their reasons. The AC16 lines below are the approved list that 27-24's AC-16 check compares against. Amended 2026-12-17 by D-40: 91 ids added from 27-24; record 27-24-UNREACHABLE.md. (The operator accepted all of 27-24's not-reachable candidates, 93 ids on 21 AC16 lines; 2 of them, `submitWithReconciliation` 137:8 and 145:8, are pinned instead by adding `test/realpath/characterization/bloxrouteStrategy.test.ts` to that line's `pins=`, so 91 ids, 87 distinct source points, were added to the `unreachable=` lists. Only the `unreachable=` tokens changed; function, file and span are as approved in `451051af`. The per-id tables further down are 27-23's derivation and are not rewritten; the reason for each added id is in 27-24-UNREACHABLE.md.)
 
 Written by plan 27-23 at commit `2404abd2` (the lock-token refactor). Code paths and line numbers are those of that commit.
 
@@ -103,27 +103,27 @@ If the operator rules a gray function not money-path, its `AC16` line is deleted
 One line per money-path and gray function: the function as check-sizes names it, its file, its line span, and the approved not-reachable ids. 27-24 appends ` pins=<test files>`.
 
 ```
-AC16 fullSellLocked src/exit/fullSell.ts 318-1353 unreachable=585:12,1120:200,1174:65,1175:70,1286:121,1302:56 pins=test/realpath/characterization/fullSellLocked.test.ts,test/realpath/triage/AUD-API-022.test.ts,test/realpath/triage/AUD-API-032.test.ts,test/realpath/triage/AUD-TX-051.test.ts,test/realpath/triage/AUD-EXIT-042.test.ts
-AC16 settleUnderLock src/submission/txSettle.ts 147-873 unreachable=154:45,173:33,509:129 pins=test/realpath/characterization/settleUnderLock.test.ts,test/realpath/txSettle.test.ts,test/realpath/triage/AUD-TX-041.test.ts,test/realpath/triage/AUD-TX-047.test.ts,test/realpath/triage/AUD-TX-048.test.ts,test/realpath/triage/AUD-TX-054.test.ts,test/realpath/triage/AUD-TX-049.test.ts
-AC16 submitWithReconciliation src/submission/mev/reconciliation.ts 106-737 unreachable=none pins=test/realpath/characterization/submitWithReconciliation.test.ts,test/realpath/triage/AUD-TX-010.test.ts,test/realpath/triage/AUD-TX-016.test.ts,test/realpath/triage/AUD-TX-018.test.ts,test/realpath/triage/AUD-TX-020.test.ts,test/realpath/triage/AUD-TX-050.test.ts,test/realpath/characterization/bloxrouteStrategy.test.ts
-AC16 deliberateBuyBody src/execution/deliberateBuy.ts 37-656 unreachable=95:116,408:134 pins=test/realpath/characterization/deliberateBuyBody.test.ts
-AC16 executePartialSell src/exit/partialSell.ts 55-559 unreachable=447:208 pins=test/realpath/characterization/executePartialSell.test.ts
-AC16 FlashbotsMevStrategy.sendTransaction src/submission/mev/flashbots.ts 75-615 unreachable=138:85 pins=test/realpath/characterization/flashbotsStrategy.test.ts
-AC16 snipeNewV3Pool src/execution/snipeV3.ts 79-508 unreachable=none pins=test/realpath/characterization/snipeNewV3Pool.test.ts
-AC16 executePublicFallbackSell src/exit/publicFallbackV2.ts 35-334 unreachable=289:12 pins=test/realpath/characterization/publicFallbackV2.test.ts
-AC16 snipeNewPair src/execution/snipeV2.ts 57-472 unreachable=none pins=test/realpath/characterization/snipeNewPair.test.ts
-AC16 executePublicFallbackSellV3 src/exit/publicFallbackV3.ts 33-271 unreachable=240:12 pins=test/realpath/characterization/publicFallbackV3.test.ts
-AC16 PassthroughMevStrategy.sendTransaction src/submission/mev/passthrough.ts 74-394 unreachable=127:85,242:12 pins=test/realpath/characterization/passthroughStrategy.test.ts
-AC16 BloxrouteMevStrategy.sendTransaction src/submission/mev/bloxroute.ts 94-402 unreachable=143:86 pins=test/realpath/characterization/bloxrouteStrategy.test.ts
-AC16 signAndSubmit src/submission/mev/flashbots.ts 271-599 unreachable=none pins=test/realpath/characterization/flashbotsStrategy.test.ts
-AC16 decideIntent src/execution/intents.ts 35-220 unreachable=164:52 pins=test/realpath/characterization/decideIntent.test.ts
-AC16 controlRoutes src/api/routes/controls.ts 89-319 unreachable=167:85,204:98,260:80,280:81 pins=test/realpath/characterization/controlRoutes.test.ts
-AC16 pollExitStrategy src/exit/pollStrategy.ts 189-405 unreachable=none pins=test/realpath/characterization/pollExitStrategy.test.ts
-AC16 signAndSettle src/submission/mev/passthrough.ts 160-377 unreachable=242:12 pins=test/realpath/characterization/passthroughStrategy.test.ts
-AC16 scheduleConfirmBlocksGate src/anti-rug/signals/confirmGate.ts 40-200 unreachable=116:70,135:66 pins=test/realpath/characterization/scheduleConfirmBlocksGate.test.ts,test/realpath/triage/AUD-ANTIRUG-003.test.ts,test/realpath/triage/AUD-ANTIRUG-037.test.ts
-AC16 BloxrouteMevStrategy.settleOpenNonce src/submission/mev/bloxroute.ts 423-567 unreachable=435:61,436:8,439:87,473:121 pins=test/realpath/characterization/bloxrouteStrategy.test.ts
-AC16 decideExitAttempt src/exit/attempts.ts 90-250 unreachable=213:56 pins=test/realpath/characterization/decideExitAttempt.test.ts
-AC16 delegatesOnlyToImplementationSlot src/safety/honeypot/proxyProof.ts 167-303 unreachable=none pins=test/realpath/characterization/delegatesOnlyToImplementationSlot.test.ts
+AC16 fullSellLocked src/exit/fullSell.ts 318-1353 unreachable=412:8,457:47,496:8,539:143,585:12,794:72,867:81,887:43,887:66,1111:20,1120:200,1129:50,1174:65,1175:70,1286:121,1302:56 pins=test/realpath/characterization/fullSellLocked.test.ts,test/realpath/triage/AUD-API-022.test.ts,test/realpath/triage/AUD-API-032.test.ts,test/realpath/triage/AUD-TX-051.test.ts,test/realpath/triage/AUD-EXIT-042.test.ts
+AC16 settleUnderLock src/submission/txSettle.ts 147-873 unreachable=154:45,165:17,173:33,370:8,392:8,396:246,477:8,509:129,770:89,785:24,793:24 pins=test/realpath/characterization/settleUnderLock.test.ts,test/realpath/txSettle.test.ts,test/realpath/triage/AUD-TX-041.test.ts,test/realpath/triage/AUD-TX-047.test.ts,test/realpath/triage/AUD-TX-048.test.ts,test/realpath/triage/AUD-TX-054.test.ts,test/realpath/triage/AUD-TX-049.test.ts
+AC16 submitWithReconciliation src/submission/mev/reconciliation.ts 106-737 unreachable=123:44,123:56,271:12,492:60,627:12 pins=test/realpath/characterization/submitWithReconciliation.test.ts,test/realpath/triage/AUD-TX-010.test.ts,test/realpath/triage/AUD-TX-016.test.ts,test/realpath/triage/AUD-TX-018.test.ts,test/realpath/triage/AUD-TX-020.test.ts,test/realpath/triage/AUD-TX-050.test.ts,test/realpath/characterization/bloxrouteStrategy.test.ts
+AC16 deliberateBuyBody src/execution/deliberateBuy.ts 37-656 unreachable=95:116,114:8,239:13,259:45,272:12,277:46,388:52,408:134,430:62,460:84,461:79,611:15,641:4,646:38 pins=test/realpath/characterization/deliberateBuyBody.test.ts
+AC16 executePartialSell src/exit/partialSell.ts 55-559 unreachable=159:50,177:12,184:45,192:8,194:8,217:8,319:15,379:16,383:45,384:44,404:8,413:30,436:21,438:20,447:208,460:22,462:18,465:12,511:8,516:51,536:12,536:39,536:77 pins=test/realpath/characterization/executePartialSell.test.ts
+AC16 FlashbotsMevStrategy.sendTransaction src/submission/mev/flashbots.ts 75-615 unreachable=138:85,195:18,450:12,453:73,547:64 pins=test/realpath/characterization/flashbotsStrategy.test.ts
+AC16 snipeNewV3Pool src/execution/snipeV3.ts 79-508 unreachable=440:32 pins=test/realpath/characterization/snipeNewV3Pool.test.ts
+AC16 executePublicFallbackSell src/exit/publicFallbackV2.ts 35-334 unreachable=44:4,44:31,66:12,289:12 pins=test/realpath/characterization/publicFallbackV2.test.ts
+AC16 snipeNewPair src/execution/snipeV2.ts 57-472 unreachable=386:32 pins=test/realpath/characterization/snipeNewPair.test.ts
+AC16 executePublicFallbackSellV3 src/exit/publicFallbackV3.ts 33-271 unreachable=59:12,240:12 pins=test/realpath/characterization/publicFallbackV3.test.ts
+AC16 PassthroughMevStrategy.sendTransaction src/submission/mev/passthrough.ts 74-394 unreachable=127:85,242:12,345:12 pins=test/realpath/characterization/passthroughStrategy.test.ts
+AC16 BloxrouteMevStrategy.sendTransaction src/submission/mev/bloxroute.ts 94-402 unreachable=143:86,174:12,368:20 pins=test/realpath/characterization/bloxrouteStrategy.test.ts
+AC16 signAndSubmit src/submission/mev/flashbots.ts 271-599 unreachable=450:12,453:73,547:64 pins=test/realpath/characterization/flashbotsStrategy.test.ts
+AC16 decideIntent src/execution/intents.ts 35-220 unreachable=115:47,137:8,143:82,144:78,164:52 pins=test/realpath/characterization/decideIntent.test.ts
+AC16 controlRoutes src/api/routes/controls.ts 89-319 unreachable=157:45,167:85,204:98,260:80,280:81 pins=test/realpath/characterization/controlRoutes.test.ts
+AC16 pollExitStrategy src/exit/pollStrategy.ts 189-405 unreachable=202:4,204:4,206:42,242:4 pins=test/realpath/characterization/pollExitStrategy.test.ts
+AC16 signAndSettle src/submission/mev/passthrough.ts 160-377 unreachable=242:12,345:12 pins=test/realpath/characterization/passthroughStrategy.test.ts
+AC16 scheduleConfirmBlocksGate src/anti-rug/signals/confirmGate.ts 40-200 unreachable=82:8,116:70,135:66,172:8 pins=test/realpath/characterization/scheduleConfirmBlocksGate.test.ts,test/realpath/triage/AUD-ANTIRUG-003.test.ts,test/realpath/triage/AUD-ANTIRUG-037.test.ts
+AC16 BloxrouteMevStrategy.settleOpenNonce src/submission/mev/bloxroute.ts 423-567 unreachable=435:61,436:8,439:87,473:121,528:16,562:12 pins=test/realpath/characterization/bloxrouteStrategy.test.ts
+AC16 decideExitAttempt src/exit/attempts.ts 90-250 unreachable=136:99,150:8,213:56 pins=test/realpath/characterization/decideExitAttempt.test.ts
+AC16 delegatesOnlyToImplementationSlot src/safety/honeypot/proxyProof.ts 167-303 unreachable=185:12,276:20 pins=test/realpath/characterization/delegatesOnlyToImplementationSlot.test.ts
 AC16 recordAttemptFromChain src/exit/attemptRecord.ts 61-199 unreachable=none pins=test/realpath/characterization/recordAttemptFromChain.test.ts
 AC16 dispatchAntiRugExit src/anti-rug/exitTrigger.ts 205-394 unreachable=356:58 pins=test/realpath/characterization/dispatchAntiRugExit.test.ts
 ```
