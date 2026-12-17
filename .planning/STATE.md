@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-09-PLAN.md
-last_updated: "2026-12-17T02:25:50.701Z"
+stopped_at: Completed 27-10-PLAN.md
+last_updated: "2026-12-17T03:07:15.288Z"
 last_activity: 2026-12-15
 last_activity_desc: Phase 27 execution started
-state_head: e2f94c5f349f4309cf6dab643e01ff155da9cb95
+state_head: 0092c02a910c64fbe2f65e787f9a32115995354a
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 144
+  completed_plans: 145
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 10 of 35
+Plan: 11 of 35
 Status: Ready to execute
 Last activity: 2026-12-15 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -276,11 +276,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P07 | 36 min | 3 tasks | 33 files |
 | Phase 27 P08 | 17 min | 3 tasks | 22 files |
 | Phase 27 P09 | 58 min | 2 tasks | 8 files |
+| Phase 27 P10 | 34min | 3 tasks | 79 files |
 
 ## Session
 
-**Last session:** 2026-12-17T02:25:49.328Z
-**Stopped at:** Completed 27-09-PLAN.md
+**Last session:** 2026-12-17T03:07:13.989Z
+**Stopped at:** Completed 27-10-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -402,6 +403,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-07: surfaces keep the old load order (db export-from lines in old file order; chain/index.ts lists registry first; legacy.ts imports requiredEnv.ts after logger and env reader)
 - [Phase 27]: 27-08: provider split follows 27-PLACEMENT.md 2.8 (ChainWsOwner whole in src/infra/providers/wsOwner.ts, getters in index.ts); src/risk/affordability.ts imports the fee market from submission/mev/gasMath.ts (matrix 6.1), not the reconciliation surface; no accessor REFACTOR was needed (D-35)
 - [Phase 27]: 27-09: W1 gate passed on its third run at 7c34d47c. Runs 1 and 2 found five problems the per-commit runs could not see: a src/env/ folder prefix, the D-37 lookup in envSentinel, three surface type re-exports nothing imports, a test-helper export and one prettier wrap. Each was fixed in its own judged commit, and none changed behavior (158/158 recordings equal)
+- [Phase 27]: 27-10: exit engine dissolved into 22 src/exit/ modules; src/exit/exitEngine.ts is the surface (registerSingleton plus named re-exports of all 75 old exports, no index.ts, D-33)
+- [Phase 27]: 27-10 R1: the sell paths re-arm the monitor through monitorArm.ts (armResumeExitMonitor/armStartExitMonitor, EXIT_MONITOR_ARM_UNBOUND when unbound), bound by monitor.ts's last statement (E5); monitorArm extracted second because reorg and nonClosing import it
 
 ### Blockers
 None
