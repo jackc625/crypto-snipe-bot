@@ -15,11 +15,12 @@ import { OPS_NUMBERS } from './schema/ops.ts';
 import { BUY_NUMBERS } from './schema/buy.ts';
 import { EXIT_NUMBERS, EXIT_WATCHDOG_NUMBERS } from './schema/exit.ts';
 import { MEV_NUMBERS } from './schema/mev.ts';
+import { CHAIN_NUMBERS } from './schema/chain.ts';
 
 /**
  * Every setting the bot and the scripts read, as one zod object. The numeric keys keep the order of
  * the spec table they came from (the boot reports the first bad one, and the preflight lists them in
- * this order).
+ * this order), then the per-chain keys, prefix by prefix, as the preflight reads them.
  */
 export const ENV_SCHEMA = z.object({
     ...RUNTIME_NUMBERS,
@@ -30,6 +31,7 @@ export const ENV_SCHEMA = z.object({
     ...EXIT_WATCHDOG_NUMBERS,
     ...MEV_NUMBERS,
     ...EXIT_NUMBERS,
+    ...CHAIN_NUMBERS,
 });
 
 const SHAPE: Readonly<Record<string, z.ZodType>> = ENV_SCHEMA.shape;

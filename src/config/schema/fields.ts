@@ -16,7 +16,7 @@
 //     text EnvNumberError carries (D-06). zod's reportInput stays off, so an issue holds no input.
 
 import * as z from 'zod';
-import type { EnvNumberSpec } from './base.ts';
+import { CHAIN_PREFIXES, type ChainEnvNumberSpec, type ChainPrefix, type EnvNumberSpec } from './base.ts';
 import { envNumberMessage } from '../errors.ts';
 
 /** D-19: unset, '' and whitespace-only all mean "not set"; anything else passes through untouched. */
@@ -57,7 +57,7 @@ export function numberField(key: string, spec: EnvNumberSpec, defaultShown: numb
 type NumberField = ReturnType<typeof numberField>;
 
 /** What the merged schema knows about each field beyond its parse: its kind and spec data. */
-export type EnvFieldMeta = { kind: 'number'; spec: EnvNumberSpec };
+export type EnvFieldMeta = { kind: 'number'; spec: EnvNumberSpec } | { kind: 'chainNumber'; prefix: ChainPrefix; suffix: string; spec: ChainEnvNumberSpec };
 
 /** Every registered setting's metadata, keyed by its zod field. */
 export const ENV_FIELDS = z.registry<EnvFieldMeta>();
@@ -68,6 +68,26 @@ export function numberFields<K extends string>(specs: Record<K, EnvNumberSpec>):
     for (const key of Object.keys(specs) as K[]) {
         const spec = specs[key];
         out[key] = numberField(key, spec, spec.default).register(ENV_FIELDS, { kind: 'number', spec });
+    }
+    return out;
+}
+
+/**
+ * A schema part's per-chain numeric settings as zod fields: `<PREFIX>_<SUFFIX>` for every chain prefix
+ * and every suffix given, prefix by prefix (ETH first, each in the suffixes' order), each with its
+ * chain's default (spec.defaults[chain], else spec.default) and registered with its prefix, suffix and
+ * spec.
+ */
+export function chainNumberFields<K extends string>(specs: Record<K, ChainEnvNumberSpec>): Record<`${ChainPrefix}_${K}`, NumberField> {
+    const out = {} as Record<`${ChainPrefix}_${K}`, NumberField>;
+    for (const prefix of CHAIN_PREFIXES) {
+        const chain = prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb';
+        for (const suffix of Object.keys(specs) as K[]) {
+            const spec = specs[suffix];
+            const key = `${prefix}_${suffix}` as const;
+            const def = spec.defaults ? spec.defaults[chain] : spec.default;
+            out[key] = numberField(key, spec, def).register(ENV_FIELDS, { kind: 'chainNumber', prefix, suffix, spec });
+        }
     }
     return out;
 }

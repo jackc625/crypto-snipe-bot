@@ -14,13 +14,25 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { settingField } from '../../../src/config/schema.ts';
 import { numberField } from '../../../src/config/schema/fields.ts';
-import { ENV_NUMBER_SPECS, EnvNumberError, readEnvNumber, readOptionalEnvNumber, type EnvNumberSpec } from '../../../src/config/envNumber.ts';
+import {
+    CHAIN_ENV_NUMBER_SPECS,
+    CHAIN_PREFIXES,
+    ENV_NUMBER_SPECS,
+    EnvNumberError,
+    readChainEnvSetting,
+    readEnvNumber,
+    readOptionalEnvNumber,
+    type ChainEnvNumberSpec,
+    type ChainPrefix,
+    type EnvNumberSpec,
+} from '../../../src/config/envNumber.ts';
 
 type Outcome = { value: number | null } | { refused: string[] };
 
 interface TodayFixture {
     chainPrefixes: string[];
     envNumberSpecs: Array<{ key: string; spec: EnvNumberSpec }>;
+    chainEnvNumberSpecs: Array<{ suffix: string; spec: ChainEnvNumberSpec }>;
 }
 
 const TODAY = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'fixtures', 'envSpecs.today.json'), 'utf8')) as TodayFixture;
@@ -141,6 +153,37 @@ describe('every ENV_NUMBER_SPECS key on the schema, with today’s spec and toda
             expect(cases.map(([label, raw]) => [label, viaReader(key, raw, read)])).toEqual(want);
         },
     );
+});
+
+describe('every CHAIN_ENV_NUMBER_SPECS key of every prefix on the schema, with today’s per-chain defaults (27-15 Task 2, NAC-7)', () => {
+    const chainCases = TODAY.chainPrefixes.flatMap((prefix) => TODAY.chainEnvNumberSpecs.map((e) => [prefix, e.suffix, e.spec] as const));
+
+    it('CHAIN_PREFIXES and CHAIN_ENV_NUMBER_SPECS hold today’s prefixes and suffixes, in today’s order, each with today’s spec and per-chain defaults', () => {
+        expect([...CHAIN_PREFIXES]).toEqual(TODAY.chainPrefixes);
+        expect(Object.keys(CHAIN_ENV_NUMBER_SPECS)).toEqual(TODAY.chainEnvNumberSpecs.map((e) => e.suffix));
+        for (const { suffix, spec } of TODAY.chainEnvNumberSpecs) expect(CHAIN_ENV_NUMBER_SPECS[suffix], suffix).toEqual(spec);
+    });
+
+    it.each(chainCases)('%s_%s: the schema field and the reader give today’s outcome (and text) for every case', (prefix, suffix, spec) => {
+        const key = `${prefix}_${suffix}`;
+        const def = spec.defaults ? spec.defaults[prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb'] : spec.default;
+        const cases = casesFor(spec);
+        const want = cases.map(([label, raw]) => [label, todayParse(key, raw, spec, def)]);
+        expect(cases.map(([label, raw]) => [label, viaSchema(key, raw)])).toEqual(want);
+        expect(cases.map(([label, raw]) => [label, viaReader(key, raw, (env) => readChainEnvSetting(prefix as ChainPrefix, suffix, env).value)])).toEqual(want);
+        // The registry keeps the operator's accepted text (trimmed) for parseEther, and null when blank.
+        for (const raw of [undefined, '', ' \t ', ` ${String(spec.max)} `])
+            expect(readChainEnvSetting(prefix as ChainPrefix, suffix, raw === undefined ? {} : { [key]: raw }).text, `${key} ${JSON.stringify(raw)}`).toBe(
+                raw === undefined || raw.trim() === '' ? null : raw.trim(),
+            );
+    });
+
+    it('the parity cases cover every key of both spec tables (34 global keys, 21 suffixes x 4 prefixes)', () => {
+        expect(TODAY.envNumberSpecs.length + chainCases.length).toBe(
+            Object.keys(ENV_NUMBER_SPECS).length + CHAIN_PREFIXES.length * Object.keys(CHAIN_ENV_NUMBER_SPECS).length,
+        );
+        expect(TODAY.envNumberSpecs.length + chainCases.length).toBe(34 + 21 * 4);
+    });
 });
 
 describe('no refusal of a secret-named key carries its value (NAC-8, T-27-29)', () => {
