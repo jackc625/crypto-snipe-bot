@@ -34,7 +34,6 @@ export interface DeliberateBuyCall {
     readonly dex: DexConfigV2;
     readonly run: DeliberateRun;
     readonly authorization: DeliberateBuyAuthorization | undefined;
-    readonly router: Contract;
     readonly path: string[];
     readonly deliberateSlippagePct: number;
     readonly heldBalanceBefore: bigint;

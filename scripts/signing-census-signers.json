@@ -1,20 +1,21 @@
 {
-  "description": "The R-SIGN signer set (Phase 27, 27-CONTEXT.md D-23 and D-36; 27-PLACEMENT.md section 6.3; SPEC AC-44): the only src/ files where a transaction-signing call may sit. It is the post-move home of each of the 15 lock-protected src/ signing sites at the D-10 approval. Read by scripts/check-signing-census.ts (npm run check:census), which fails when a src/ transaction-signing site's file is not listed here, or when a listed file is missing, and by .dependency-cruiser.cjs (npm run check:deps), whose r-sign-signer-internals rule lets only these files import their private pieces (their section 2 fragments and their .steps modules). D-36: when a Wave 4 break-up moves one of these calls into its function's fenced <name>.steps.ts or <name>.steps.<part>.ts module, that module joins the list under the same census row, and the site must still be locked. Message-signing (flashbotsBundle.ts rawSendBundle) and the unlocked script sites (scripts/recover-sell-ladys.ts, in signing-census-exceptions.json) are outside the set.",
-  "files": [
-    "src/execution/deliberateBuy.ts",
-    "src/exit/publicFallbackV2.ts",
-    "src/exit/publicFallbackV2.steps.ts",
-    "src/exit/publicFallbackV3.ts",
-    "src/exit/publicFallbackV3.steps.ts",
-    "src/submission/mev/bloxroute.ts",
-    "src/submission/mev/bloxroute.steps.ts",
-    "src/submission/mev/flashbots.ts",
-    "src/submission/mev/flashbots.steps.ts",
-    "src/submission/mev/passthrough.ts",
-    "src/submission/mev/passthrough.steps.ts",
-    "src/submission/privateApproval.ts",
-    "src/submission/txManager.ts",
-    "src/submission/txSettle.ts",
-    "src/submission/txSettle.steps.replace.ts"
-  ]
+    "description": "The R-SIGN signer set (Phase 27, 27-CONTEXT.md D-23 and D-36; 27-PLACEMENT.md section 6.3; SPEC AC-44): the only src/ files where a transaction-signing call may sit. It is the post-move home of each of the 15 lock-protected src/ signing sites at the D-10 approval. Read by scripts/check-signing-census.ts (npm run check:census), which fails when a src/ transaction-signing site's file is not listed here, or when a listed file is missing, and by .dependency-cruiser.cjs (npm run check:deps), whose r-sign-signer-internals rule lets only these files import their private pieces (their section 2 fragments and their .steps modules). D-36: when a Wave 4 break-up moves one of these calls into its function's fenced <name>.steps.ts or <name>.steps.<part>.ts module, that module joins the list under the same census row, and the site must still be locked. Message-signing (flashbotsBundle.ts rawSendBundle) and the unlocked script sites (scripts/recover-sell-ladys.ts, in signing-census-exceptions.json) are outside the set.",
+    "files": [
+        "src/execution/deliberateBuy.ts",
+        "src/execution/deliberateBuy.steps.publicleg.ts",
+        "src/exit/publicFallbackV2.ts",
+        "src/exit/publicFallbackV2.steps.ts",
+        "src/exit/publicFallbackV3.ts",
+        "src/exit/publicFallbackV3.steps.ts",
+        "src/submission/mev/bloxroute.ts",
+        "src/submission/mev/bloxroute.steps.ts",
+        "src/submission/mev/flashbots.ts",
+        "src/submission/mev/flashbots.steps.ts",
+        "src/submission/mev/passthrough.ts",
+        "src/submission/mev/passthrough.steps.ts",
+        "src/submission/privateApproval.ts",
+        "src/submission/txManager.ts",
+        "src/submission/txSettle.ts",
+        "src/submission/txSettle.steps.replace.ts"
+    ]
 }
