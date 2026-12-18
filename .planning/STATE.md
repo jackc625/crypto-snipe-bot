@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-32-PLAN.md
-last_updated: "2026-12-18T08:02:24.509Z"
+stopped_at: Completed 27-33-PLAN.md
+last_updated: "2026-12-18T14:43:12.804Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 27 execution started
-state_head: 3329f6c822be26aef2173db2c101e55cc1f2cf16
+state_head: 08c01b49e89368663cd08dcd48b4c854fe1fbe97
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 167
+  completed_plans: 168
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 33 of 35
+Plan: 34 of 35
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -299,11 +299,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P30 | 29min | 3 tasks | 10 files |
 | Phase 27 P31 | 15 min | 3 tasks | 7 files |
 | Phase 27 P32 | 30min | 3 tasks | 13 files |
+| Phase 27 P33 | about 1h 40m | 3 tasks | 14 files |
 
 ## Session
 
-**Last session:** 2026-12-18T08:02:23.198Z
-**Stopped at:** Completed 27-32-PLAN.md
+**Last session:** 2026-12-18T14:43:11.462Z
+**Stopped at:** Completed 27-33-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -491,6 +492,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-32: only the two withNonceLock bodies of the deliberate buy take the NonceLockHeld token (privateLegUnderLock, signPublicLeg); every other step of the four buy-side functions is fence only (D-39)
 - [Phase 27]: 27-32: a contract a money-path step calls is passed as its own parameter, not through the per-call state object, so the signing census can read its ABI
 - [Phase 27]: 27-32: snipe-no-public-buy-leg targets only src/execution/deliberateBuy.steps.publicleg.ts; any path to deliberateBuy.ts still reaches it
+- [Phase 27]: D-43 (27-33): the three 27-24 D-13 findings are registered as AUD-API-041 (F27-API-001), AUD-BUY-069 (F27-BUY-001), AUD-TX-068 (F27-TX-001), triaged confirmed with their knownBug proofs in test/realpath/triage/<AUD-ID>.test.ts; the pin cases keep plain assertions; 27-34 rules them
 
 ### Blockers
 None
