@@ -1,0 +1,59 @@
+{
+  "id": "AUD-DB-048",
+  "title": "A whitespace-only ENABLED_CHAINS enables no chain, while D-19 / AC-29 say blank means the default (eth) and the settings schema reads it as unset (Phase 27 alias F-27-17-01)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "src/config/schema/base.ts",
+    "src/chain/registry.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/config/schema/base.ts:94-99@55c0133e25619c4f455a3f7865d37c599dacbd9c",
+      "note": "enabledChainNames reads (env.ENABLED_CHAINS || 'eth'): '   ' is truthy, so it is split, trimmed and filtered to [] (no chain); only unset or '' falls back to eth"
+    },
+    {
+      "type": "code",
+      "ref": "src/chain/registry.ts:188@55c0133e25619c4f455a3f7865d37c599dacbd9c",
+      "note": "buildChainRegistry takes its chain list from enabledChainNames, so the registry is built with no chain; the eth RPC required-when rule (src/config/schema/core.ts:21) shares the same parse, so the two agree that eth is off"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-DB-048.test.ts (realpath project; first proven by 27-17 commit e1e8edee in test/unit/config/od63Rules.test.ts as a plain assertion, finding F-27-17-01)",
+      "note": "enabledChainNames({ ENABLED_CHAINS: '   ' }) gives [] while '' gives ['eth'], and the schema field ENABLED_CHAINS parses '   ' as unset (the default) (knownBug claim whitespace-only-enabled-chains-is-no-chain passes on today's code)"
+    }
+  ],
+  "sibling_sites_checked": "grep ENABLED_CHAINS under src/ finds three parses. The chain registry (src/chain/registry.ts:188) and the eth RPC required-when rule (src/config/schema/core.ts:21) share enabledChainNames. src/app/main.ts:94-97 (the deliberate-buy --chain check) repeats the same (ENABLED_CHAINS || 'eth') form, so it also reads '   ' as no chain and refuses every --chain, consistent with the registry. src/ops/preflight/checks/crossEnv.ts:20-23 (the preflight cross-key rules) reads (ENABLED_CHAINS || '') with no eth default, so for '   ' it agrees (no chain), but for an unset or empty value it differs from the boot (no chain to preflight, eth to the boot); that is a separate preflight-only gap recorded in 27-FINDINGS.md, not this finding. Fail-closed today: the bot builds no chain and trades nothing.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 27-17 executor (27-17-SUMMARY.md Findings) and kept by the 27-34 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts); registered on the operator convention D-43 (27-CONTEXT.md). Fail-closed: a whitespace-only value builds no chain, so nothing is bought or sold; the mismatch is with the documented meaning of a blank setting (D-19 / AC-29). 27-34 rules it (D-13).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-DB-016",
+    "AUD-DB-011"
+  ],
+  "tags": [
+    "phase-27",
+    "d-13",
+    "alias-F-27-17-01",
+    "od-63-27-17"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Trim before the fallback in enabledChainNames ((env.ENABLED_CHAINS ?? '').trim() || 'eth'), so a whitespace-only value means the default eth as D-19 / AC-29 and the schema field already say; the registry and the eth RPC required-when rule follow together because they share the parse. This turns eth on for a setup that sets ENABLED_CHAINS to blanks (eth then also needs ETH_RPC_URL or ALCHEMY_URL, which the boot already refuses without). Test first: the knownBug in test/realpath/triage/AUD-DB-048.test.ts becomes a fixedBug, and the F-27-17-01 case in test/unit/config/od63Rules.test.ts changes its plain assertion with it. Alternative the operator may prefer: refuse a whitespace-only ENABLED_CHAINS at the settings validation (a refusal, stricter).",
+  "reported_by": [
+    "claude (27-17 executor, OD-63 typed schema)",
+    "claude (27-34 executor, registered on D-43)"
+  ],
+  "found_date": "2026-12-17",
+  "audited_sha": "55c0133e25619c4f455a3f7865d37c599dacbd9c",
+  "owner_phase": "27",
+  "found_phase": "27"
+}
