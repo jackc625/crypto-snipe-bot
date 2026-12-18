@@ -41,7 +41,7 @@ export async function executePublicFallbackSell(
 ): Promise<{ sent: true; hash: string } | { sent: false; cause: string }> {
     const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.wallet);
     const run = openPublicFallbackV2Run(ctx, sellLock, dex, tokenAddress, heldBalance, reason, ref, lockOpts, onSent, rec, beforeSend);
-    const { floorFor, refuse, sent, sellSigned, path } = run;
+    const { floorFor, refuse } = run;
 
     let f = await floorFor(heldBalance, run.slippagePct);
     if (!f.ok) return refuse(f.cause, 'v2-public-fallback');

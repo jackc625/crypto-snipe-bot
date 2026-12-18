@@ -44,12 +44,12 @@ export async function executePartialSell(
         ctx.log.info({ token: tokenAddress }, 'Sell lock held, skipping partial sell this cycle');
         return false;
     }
-    const run = openPartialSellRun(ctx, dex, tokenAddress, feeTier, tiers, state, currentMultiple, ticket, sellLock);
+    const run = openPartialSellRun(ctx, sellLock, dex, tokenAddress, feeTier, tiers, state, currentMultiple, ticket);
     const { ref } = run;
     const onPartialFinality = partialFinalityHandler(ctx, run);
 
     try {
-        if (!partialSellAllowed(ctx, run, sellLock)) return false;
+        if (!partialSellAllowed(ctx, sellLock, run)) return false;
         const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
         const balance: bigint = await token.balanceOf(ctx.wallet.address);
 

@@ -16,7 +16,7 @@ import { monitorClosed } from './liveState.ts';
 import { routineSellFloor, routineSellNotSent, sellQuoteUsable } from './sellFloor.ts';
 import type { PartialSellRun } from './partialSell.steps.ts';
 
-export function partialSellAllowed(ctx: ChainContext, run: PartialSellRun, sellLock: SellLockHeld): boolean {
+export function partialSellAllowed(ctx: ChainContext, sellLock: SellLockHeld, run: PartialSellRun): boolean {
     const { tokenAddress, state, ref } = run;
     // Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): a partial sell dispatched by a monitor whose position was
     // closed before it got the sell lock does nothing (no balance read, no sale, no write).

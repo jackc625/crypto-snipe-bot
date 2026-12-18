@@ -82,7 +82,7 @@ export async function executePublicFallbackSellV3(
             'V3 public fallback floor taken again after its approval settled (D-32)',
         );
     }
-    let minOut = f.floor;
+    const minOut = f.floor;
     const swapRouter = new Contract(dex.swapRouterAddress, V3_SWAP_ROUTER_ABI, ctx.wallet);
     const swapData = (amountIn: bigint, amountOutMinimum: bigint): string =>
         swapRouter.interface.encodeFunctionData('exactInputSingle', [

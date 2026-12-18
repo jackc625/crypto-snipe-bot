@@ -46,6 +46,7 @@ export interface PartialSellRun {
 
 export function openPartialSellRun(
     ctx: ChainContext,
+    sellLock: SellLockHeld,
     dex: DexConfig,
     tokenAddress: string,
     feeTier: number | null,
@@ -53,7 +54,6 @@ export function openPartialSellRun(
     state: ExitStateData,
     currentMultiple: number,
     ticket: NonceLockTicket,
-    sellLock: SellLockHeld,
 ): PartialSellRun {
     const yieldToAntiRug = (stage: string): false => {
         ctx.log.info(
