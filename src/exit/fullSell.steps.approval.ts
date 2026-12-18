@@ -127,3 +127,38 @@ export async function approveForSell(
     }
     return { txBuilder, approvedAtExit };
 }
+
+export async function requoteAfterApproval(
+    ctx: ChainContext,
+    run: FullSellRun,
+    sellLock: SellLockHeld,
+    balance: bigint,
+    approvedAtExit: boolean,
+): Promise<boolean> {
+    const { dex, tokenAddress, feeTier, ref, ticket, position, attempt, nonClosing } = run;
+    if (approvedAtExit && run.routineFloor !== null && run.reason !== 'operator-emergency' && !(run.reason === 'anti-rug' || ticket?.promoted === true)) {
+        const g = await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
+        if (!g.ok) {
+            await routineSellNotSent(ctx, tokenAddress, ref, run.reason, balance, g.cause);
+            // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): the no-floor outcome after this attempt signed its
+            // exit-time approval: an attempt that signed counts once (the default through signedAny).
+            await nonClosing(position, run.reason, 'no-floor', { countsAsFailure: attempt.signedAny, detail: g.cause });
+            return false;
+        }
+        run.routineFloor = g.floor;
+        ctx.log.info(
+            {
+                token: tokenAddress,
+                reason: run.reason,
+                ...positionLogFields(ref),
+                amountIn: balance.toString(),
+                quote: g.quote.toString(),
+                floor: g.floor.toString(),
+                slippageBps: g.slippageBps,
+                op: 'exit.sell.floor-requoted',
+            },
+            'Routine sell floor taken again after the exit-time approval settled (D-32)',
+        );
+    }
+    return true;
+}

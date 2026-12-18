@@ -36,7 +36,7 @@ import { privateSellSignedHook, attemptCreatedBlock, ExitAttemptRecorder } from 
 import type { ExitStateData } from './strategyMath.ts';
 import { exitLegForReason, submitPrivateSell, type PrivateSellUpgrade } from './sellTx.ts';
 import { monitorClosed, recordIntentSell } from './liveState.ts';
-import { routineSellFloor, emergencySellFloor, routineSellNotSent } from './sellFloor.ts';
+import { emergencySellFloor } from './sellFloor.ts';
 import {
     dustThresholdFor,
     isRoutinePaused,
@@ -51,7 +51,7 @@ import { executePublicFallbackSellV3 } from './publicFallbackV3.ts';
 import { routinePausedSkip, rearmPollIfHeld, rearmPollOrAlert } from './nonClosing.ts';
 import { watchExitAttempt } from './attempts.ts';
 import { openFullSellRun, exitAfterError, sellFinalityHandler } from './fullSell.steps.ts';
-import { takeRoutineFloor, approveForSell } from './fullSell.steps.approval.ts';
+import { takeRoutineFloor, approveForSell, requoteAfterApproval } from './fullSell.steps.approval.ts';
 
 /**
  * Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): when an exit's watchdog gives the exit up (aborts its
@@ -353,30 +353,7 @@ async function fullSellLocked(
         // so a routine floor taken before it is stale; it is taken again from a fresh sell quote after
         // the approval settled, right before the sell. With no usable floor then, nothing is sent (the
         // same no-floor rule as above, D-28: not a failed exit, the next poll tries again).
-        if (approvedAtExit && run.routineFloor !== null && run.reason !== 'operator-emergency' && !(run.reason === 'anti-rug' || ticket?.promoted === true)) {
-            const g = await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
-            if (!g.ok) {
-                await routineSellNotSent(ctx, tokenAddress, ref, run.reason, balance, g.cause);
-                // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): the no-floor outcome after this attempt signed its
-                // exit-time approval: an attempt that signed counts once (the default through signedAny).
-                await nonClosing(position, run.reason, 'no-floor', { countsAsFailure: attempt.signedAny, detail: g.cause });
-                return false;
-            }
-            run.routineFloor = g.floor;
-            ctx.log.info(
-                {
-                    token: tokenAddress,
-                    reason: run.reason,
-                    ...positionLogFields(ref),
-                    amountIn: balance.toString(),
-                    quote: g.quote.toString(),
-                    floor: g.floor.toString(),
-                    slippageBps: g.slippageBps,
-                    op: 'exit.sell.floor-requoted',
-                },
-                'Routine sell floor taken again after the exit-time approval settled (D-32)',
-            );
-        }
+        if (!(await requoteAfterApproval(ctx, run, sellLock, balance, approvedAtExit))) return false;
 
         // ---------------------------------------------------------------------
         // Finding A inclusion ladder (Phase 21.2 / Plan 21.2-06): private escalate
