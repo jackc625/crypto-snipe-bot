@@ -1,6 +1,6 @@
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { rebaselineExitState } from '../infra/db/index.ts';
-import { positionKey, positionLogFields } from '../chain/positionRef.ts';
+import { positionLogFields } from '../chain/positionRef.ts';
 import { alertNoWait } from './log.ts';
 import { type PartialTier, exitConfig } from './config.ts';
 import { probeAmountFor, boundedProbePrice } from './pricing.ts';
@@ -18,6 +18,9 @@ import { probeQuoteNull, probeQuoteOk } from './sellFloor.ts';
 import { readProbeDecimals } from './positionMemory.ts';
 import { executePartialSell } from './partialSell.ts';
 import { enqueueExit } from './worker.ts';
+import { formatExitReason, intentLogFields } from './pollStrategy.steps.ts';
+
+export { formatExitReason } from './pollStrategy.steps.ts';
 
 /**
  * Plan 24-17 Task 3 (AUD-EXIT-015, OD-36, D-30): a position whose state carries no stored probe (an
@@ -137,31 +140,6 @@ export function dispatchPartialSell(
         });
 }
 
-/**
- * Format detailed exit reason for Telegram notification.
- * Per D-26: includes strategy context.
- */
-export function formatExitReason(
-    reason: string,
-    ctx: { entryPrice: number; highWaterMark: number; currentPrice: number; priceMultiple: number; effectivePct?: number },
-): string {
-    const pnlPct = (((ctx.currentPrice - ctx.entryPrice) / ctx.entryPrice) * 100).toFixed(1);
-    const sign = ctx.currentPrice >= ctx.entryPrice ? '+' : '';
-
-    switch (reason) {
-        case 'trailing-stop': {
-            const pullback = (((ctx.highWaterMark - ctx.currentPrice) / ctx.highWaterMark) * 100).toFixed(1);
-            return `Trailing stop: peak ${ctx.highWaterMark.toFixed(0)}, pullback ${pullback}% (threshold ${ctx.effectivePct?.toFixed(1)}%) | ${ctx.priceMultiple.toFixed(2)}x (${sign}${pnlPct}%)`;
-        }
-        case 'stop-loss':
-            return `Fixed stop-loss at ${ctx.priceMultiple.toFixed(2)}x (${sign}${pnlPct}%)`;
-        case 'urgency-market-sell':
-            return `Urgency market sell at 30min deadline | ${ctx.priceMultiple.toFixed(2)}x (${sign}${pnlPct}%)`;
-        default:
-            return `Exit: ${reason} at ${ctx.priceMultiple.toFixed(2)}x`;
-    }
-}
-
 // ---------------------------------------------------------------------------
 // Unified Poll Loop & Entry Points
 // ---------------------------------------------------------------------------
@@ -179,13 +157,6 @@ export function formatExitReason(
  *
  * This is called every 5 seconds per position (D-04).
  */
-function intentLogFields(state: ExitStateData): { position?: string; intentId?: number } {
-    // Plan 24-10: an intent-identity position names itself on its trigger lines; a trade position's
-    // lines are unchanged.
-    const ref = stateRef(state);
-    return ref.kind === 'intent' ? { position: positionKey(ref), intentId: ref.intentId } : {};
-}
-
 export async function pollExitStrategy(
     ctx: ChainContext,
     dex: DexConfig,
