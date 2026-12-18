@@ -139,3 +139,17 @@ Shared fact for H1 and H2: the HTTP provider is built as `new JsonRpcProvider(re
 - **About 2 h 20 min and ~210k tokens.**
 - If H4 is confirmed and fixed now: **add about 2 h and ~150k tokens, about 4 h 20 min in all.**
 - OD-82, H1, H2 and H3 go to Phase 29; H5 needs no action; the Group 2 items keep or take the owners above.
+
+## 27-34 Task 3 outcome (2026-12-18)
+
+Rulings: 27-CONTEXT.md D-44 to D-49 (`51940e36`). Each fix landed test first: a `test(27-findings):` commit that fails on the old code, then one `behavior(27-findings):` commit with a `Fixes:` line, then the Phase 27 closure record (`set-triage.ts --phase 27`).
+
+| Item | Card | Proof → fix → closure | What changed |
+|------|------|------------------------|--------------|
+| H4 → **AUD-BUY-070** (S2, capital LOSS; registered `7bc4b171`, reproduced `bf349a6c`: both crafted proxies were bought, confirmed `81cffbb6`) | OD-85 (D-48) | `5e7e5ec5` → `2c28d474` → `1fa194f8` | An EIP-1967 proxy that nothing else refused is refused with `proxy-upgradeable-slot-write` when its own code is not proven never to SSTORE at the implementation slot, or when its implementation pushes the slot constant. Every existing refusal keeps its hits. A control case (a proxy that writes only slot 0) is still bought. A slot computed at run time is still not seen. |
+| AUD-API-041 | OD-81 (D-44) | `89e6ff60` → `b9eaa0a4` → `9d09393e` | A bodyless pause pauses with the defaults (`req.body ?? {}`) |
+| AUD-TX-068 | OD-83 (D-46) | `732c9f1d` → `3c2623c3` → `8a29c504` | The scan leaves an undecided takeover to the next check, which reports preempted-by-antirug |
+| AUD-DB-048 | OD-84 (D-47) | `c78d5216` → `6fd2a1f6` → `d7335773` | Whitespace-only ENABLED_CHAINS means eth, in the shared parse and in main.ts's copy |
+| AUD-BUY-069 | OD-82 (D-45) | none | Owner Phase 29 (`owner_phase` 29) |
+
+Pin files flipped with their fixes, each in its `test(27-findings):` commit: `controlRoutes.test.ts` (it now also resumes after the bodyless pause, so the next steps start from the same state), `settleUnderLock.test.ts` (682:24) and `od63Rules.test.ts` (F-27-17-01). No invariant file and no recording changed.
