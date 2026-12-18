@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-33-PLAN.md
-last_updated: "2026-12-18T14:43:12.804Z"
+stopped_at: Completed 27-34-PLAN.md
+last_updated: "2026-12-18T16:35:58.834Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 27 execution started
-state_head: 08c01b49e89368663cd08dcd48b4c854fe1fbe97
+state_head: 1750351eaf508205488d0a6fa8c3692e4d1d46a6
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 168
+  completed_plans: 169
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 34 of 35
+Plan: 35 of 35
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -112,6 +112,11 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
   - Deferred follow-up (26-15): the paths-filter step in `detect-contract-changes` lists the PR's files with the read-only token (`contents: read` plus `pull-requests: read`).
   - Deferred follow-up (26-15): `npm run check:smoke` (blocking) and `npm run lint` (report only) pass on Linux; both were run only on Windows so far.
   - Deferred follow-up (26-15): the Mythril severity gate (`scripts/check-mythril-report.ts`) runs on plain `node` with no root install.
+- **Phase 27 findings batch ruled (27-34, 2026-12-18, D-44 to D-49): new owners for later phases.** Fixed in Phase 27 (W4R gate green at `abf54431`): AUD-BUY-070 (H4, capital: an EIP-1967 proxy that can rewrite its implementation slot through an unlisted function is refused, card OD-85), AUD-API-041 (OD-81), AUD-TX-068 (OD-83), AUD-DB-048 (OD-84). Owned elsewhere (details in `.planning/phases/27-domain-restructure-runtime-seams/deferred-items.md` "From 27-34"):
+  - **Phase 29:** AUD-BUY-069 (OD-82, BSC deliberate buy's public leg on the cancelled nonce; owner_phase 29); H1 and H2 (ethers' 250 ms request cache around a sell's step-aside and the public fallback's swap nonce); H3 (MEV_CONFIRM_WINDOW_MS vs the buy's target span, safe at the defaults, closed by D-626); the shutdown sell-drain review; the register's phase-24 label on Phase 27 confirmed records (D-49 is the operator's NAC-4 approval for that checker change); preflight vs boot reading of an unset ENABLED_CHAINS (with AUD-DB-041); BSC's 3000 ms block time; the red-proof manifest rows and F-27-13-1 (HYG-03, unchanged).
+  - **Phase 28:** npm audit cross-spawn 7.0.6 under eslint (dev only).
+  - **Phase 31:** docs naming deleted files (`docs/ARCHITECTURE.md`, `docs/CONFIGURATION.md`; DOCS-01, unchanged).
+  - H5 needs no action. Limit of the AUD-BUY-070 fix: a slot computed at run time is not seen by any static scan.
 
 ## Operating Notes (carry to next session)
 
@@ -300,11 +305,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P31 | 15 min | 3 tasks | 7 files |
 | Phase 27 P32 | 30min | 3 tasks | 13 files |
 | Phase 27 P33 | about 1h 40m | 3 tasks | 14 files |
+| Phase 27 P34 | 1h 47m | 3 tasks | 28 files |
 
 ## Session
 
-**Last session:** 2026-12-18T14:43:11.462Z
-**Stopped at:** Completed 27-33-PLAN.md
+**Last session:** 2026-12-18T16:35:57.401Z
+**Stopped at:** Completed 27-34-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -493,6 +499,10 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-32: a contract a money-path step calls is passed as its own parameter, not through the per-call state object, so the signing census can read its ABI
 - [Phase 27]: 27-32: snipe-no-public-buy-leg targets only src/execution/deliberateBuy.steps.publicleg.ts; any path to deliberateBuy.ts still reaches it
 - [Phase 27]: D-43 (27-33): the three 27-24 D-13 findings are registered as AUD-API-041 (F27-API-001), AUD-BUY-069 (F27-BUY-001), AUD-TX-068 (F27-TX-001), triaged confirmed with their knownBug proofs in test/realpath/triage/<AUD-ID>.test.ts; the pin cases keep plain assertions; 27-34 rules them
+- [Phase 27]: D-44..D-47 (27-34): OD-81 AUD-API-041, OD-83 AUD-TX-068 and OD-84 AUD-DB-048 fixed now, test first, each in its own behavior(27-findings) commit with a Phase 27 closure record; OD-82 AUD-BUY-069 assigned to Phase 29 (owner_phase 29)
+- [Phase 27]: D-48 (27-34): H4 reproduced and fixed as AUD-BUY-070 (S2, capital LOSS, card OD-85): the buy gate refuses an EIP-1967 proxy whose own code is not proven never to SSTORE at the implementation slot or whose implementation pushes the slot constant (proxy-upgradeable-slot-write), only when nothing else refused it (D-256, fail closed)
+- [Phase 27]: D-49 (27-34): the rest of the findings batch takes its recommended owner: H1, H2, H3 (D-626), shutdown sell-drain review, register phase-24 label (D-49 is the NAC-4 approval), preflight/boot chain list, BSC block time to Phase 29; cross-spawn to Phase 28; red-proof rows Phase 29 HYG-03; stale docs Phase 31; H5 no action
+- [Phase 27]: 27-34: W4R gate GATE_FAIL=0 at abf54431 (517 files, 3267/3267; 152/152 recordings equal; register triage and phase24 PASS); the code the 27-35 fork run tests is final
 
 ### Blockers
 None
