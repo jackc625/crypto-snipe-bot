@@ -2,25 +2,21 @@ import { Contract } from 'ethers';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
 import { tryAcquireSellLock, releaseSellLock, type SellLockRelease } from '../infra/concurrency/exitManager.ts';
-import { withNonceLock, createNonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
-import { currentTakeover } from '../submission/txSettle.ts';
+import { createNonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 import { insertTrade, getExitState, recordLandedExitSell } from '../infra/db/index.ts';
-import { sendTxWithRetry } from '../submission/txManager.ts';
 import { decodeReceipt } from '../submission/receiptDecoder.ts';
 import { asTradeId, positionLabel, positionLogFields } from '../chain/positionRef.ts';
 import type { InsertTradeParams } from '../infra/db/index.ts';
 import { alertNoWait } from './log.ts';
-import { nonceLockOptsForExit, SELL_TX_DEADLINE_SEC } from './sellPolicy.ts';
-import { type PartialTier, tierTargetKey, exitConfig } from './config.ts';
-import { attemptCreatedBlock, ExitAttemptRecorder } from './attemptRecorder.ts';
+import { type PartialTier, exitConfig } from './config.ts';
 import type { ExitStateData, ExitStateRow } from './strategyMath.ts';
-import { takeoverInput, ExitPreemptedByAntiRug } from './sellTx.ts';
+import { ExitPreemptedByAntiRug } from './sellTx.ts';
 import { monitorClosed, persistMonitorState, recordIntentSell } from './liveState.ts';
 import { dustThresholdFor, landedSaleEndsFailures, teardownGenuineClose, beginPendingClose } from './positionMemory.ts';
 import { rearmPollOrAlert } from './nonClosing.ts';
 import { watchExitAttempt } from './attempts.ts';
 import { openPartialSellRun, partialFinalityHandler } from './partialSell.steps.ts';
-import { partialSellAllowed, floorAndApprove } from './partialSell.steps.sell.ts';
+import { partialSellAllowed, floorAndApprove, submitPartial } from './partialSell.steps.sell.ts';
 
 /**
  * Execute a partial sell for one or more tiers combined.
@@ -54,7 +50,7 @@ export async function executePartialSell(
         return false;
     }
     const run = openPartialSellRun(ctx, dex, tokenAddress, feeTier, tiers, state, currentMultiple, ticket, sellLock);
-    const { ref, yieldToAntiRug } = run;
+    const { ref } = run;
     const onPartialFinality = partialFinalityHandler(ctx, run);
 
     try {
@@ -71,51 +67,9 @@ export async function executePartialSell(
 
         const txBuilder = await floorAndApprove(ctx, run, sellLock, token, actualSellAmount);
         if (txBuilder === false) return false;
-        const tierLabels = tiers.map((t) => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
-        ctx.log.info({ token: tokenAddress, tiers: tierLabels, op: 'exit.partial.submitted' }, 'Submitting partial sell via MEV-protected path');
-        alertNoWait(ctx, `*Partial sell:* ${tierLabels} at ${currentMultiple.toFixed(2)}x`);
-
-        // Submit via sendTxWithRetry for MEV protection, nonce-locked so the
-        // submit serializes with every other signing site (D-NONCE-AUTHORITY-ALL).
-        // The partial-sell catch (below, Pitfall 6) already leaves the position
-        // OPEN on failure — it does NOT tear down anti-rug or delete exit_state —
-        // so it inherits the no-double-sell + balance-truth posture: a failed
-        // partial sell simply retries on the next poll cycle (the clamp to the
-        // re-fetched balance prevents selling more than is held). Verified by
-        // antiRugReason.test.ts Test 7 (source) + Test 8 (runtime).
-        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the attempt row is written with the first signed hash, before any
-        // send; a write that fails sends nothing (a take-profit is not a protective sell).
-        const pRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'partial', actualSellAmount, await attemptCreatedBlock(ctx), SELL_TX_DEADLINE_SEC, {
-            tierTarget: JSON.stringify(tiers.map((t) => tierTargetKey(t.tier.multiple))),
-            failClosed: true,
-        });
-        run.partialRec = pRec;
-        const txHash = await withNonceLock(
-            ctx.chain.name,
-            ctx.wallet.address,
-            async () => {
-                // Plan 24-12 Task 10 (D-57): the grant first (a partial sell holds one only once promoted, and
-                // a promoted body returns here without signing, leaving it unsettled).
-                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-                if (ticket.promoted) {
-                    run.yielded = true;
-                    return null;
-                }
-                // AUD-TX-010 (OD-55, D-17): a partial sell is a sell: the sell tip ceiling, no further sell reserved.
-                if (takeover !== null) pRec.contest(takeover.payload.hashes);
-                return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, {
-                    onFinality: onPartialFinality,
-                    onSigned: pRec.onSigned,
-                    leg: takeover !== null ? 'antirug-sell' : 'sell',
-                    ...(takeover !== null ? { takeover: takeoverInput(takeover, tokenAddress) } : {}),
-                });
-            },
-            nonceLockOptsForExit('partial-sell', 'sell', ticket),
-        );
-        if (run.yielded || txHash === null) return yieldToAntiRug('sell');
-        run.partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
-
-        ctx.log.info({ token: tokenAddress, tiers: tierLabels, txHash, op: 'exit.partial.executed' }, 'Partial sell TX confirmed');
+        const sent = await submitPartial(ctx, run, sellLock, txBuilder, actualSellAmount, onPartialFinality);
+        if (sent === false) return false;
+        const { txHash, pRec } = sent;
 
         // Decode receipt for amountOut, gasCost, blockNumber (D-01, D-03, D-06).
         // sendTxWithRetry always returns a real on-chain tx hash (Promise<string>)

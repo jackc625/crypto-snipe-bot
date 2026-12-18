@@ -3,10 +3,15 @@ import type { ChainContext } from '../chain/index.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import { withNonceLock } from '../infra/concurrency/nonceAuthority.ts';
 import { currentTakeover } from '../submission/txSettle.ts';
+import type { FinalityHandler } from '../submission/mev/types.ts';
+import { sendTxWithRetry } from '../submission/txManager.ts';
 import { hasUnresolvedExitAttempt } from '../infra/db/index.ts';
 import { positionLogFields } from '../chain/positionRef.ts';
-import { nonceLockOptsForExit } from './sellPolicy.ts';
-import { buildV2SellTx, buildV3SellTx, ensureApproval } from './sellTx.ts';
+import { alertNoWait } from './log.ts';
+import { nonceLockOptsForExit, SELL_TX_DEADLINE_SEC } from './sellPolicy.ts';
+import { tierTargetKey } from './config.ts';
+import { attemptCreatedBlock, ExitAttemptRecorder } from './attemptRecorder.ts';
+import { buildV2SellTx, buildV3SellTx, takeoverInput, ensureApproval } from './sellTx.ts';
 import { monitorClosed } from './liveState.ts';
 import { routineSellFloor, routineSellNotSent, sellQuoteUsable } from './sellFloor.ts';
 import type { PartialSellRun } from './partialSell.steps.ts';
@@ -148,4 +153,61 @@ export async function floorAndApprove(
         );
     }
     return txBuilder;
+}
+
+export async function submitPartial(
+    ctx: ChainContext,
+    run: PartialSellRun,
+    sellLock: SellLockHeld,
+    txBuilder: () => Promise<TransactionRequest>,
+    actualSellAmount: bigint,
+    onPartialFinality: FinalityHandler,
+): Promise<false | { txHash: string; pRec: ExitAttemptRecorder }> {
+    const { tokenAddress, tiers, currentMultiple, ticket, ref, yieldToAntiRug } = run;
+    const tierLabels = tiers.map((t) => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
+    ctx.log.info({ token: tokenAddress, tiers: tierLabels, op: 'exit.partial.submitted' }, 'Submitting partial sell via MEV-protected path');
+    alertNoWait(ctx, `*Partial sell:* ${tierLabels} at ${currentMultiple.toFixed(2)}x`);
+
+    // Submit via sendTxWithRetry for MEV protection, nonce-locked so the
+    // submit serializes with every other signing site (D-NONCE-AUTHORITY-ALL).
+    // The partial-sell catch (below, Pitfall 6) already leaves the position
+    // OPEN on failure — it does NOT tear down anti-rug or delete exit_state —
+    // so it inherits the no-double-sell + balance-truth posture: a failed
+    // partial sell simply retries on the next poll cycle (the clamp to the
+    // re-fetched balance prevents selling more than is held). Verified by
+    // antiRugReason.test.ts Test 7 (source) + Test 8 (runtime).
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the attempt row is written with the first signed hash, before any
+    // send; a write that fails sends nothing (a take-profit is not a protective sell).
+    const pRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'partial', actualSellAmount, await attemptCreatedBlock(ctx), SELL_TX_DEADLINE_SEC, {
+        tierTarget: JSON.stringify(tiers.map((t) => tierTargetKey(t.tier.multiple))),
+        failClosed: true,
+    });
+    run.partialRec = pRec;
+    const txHash = await withNonceLock(
+        ctx.chain.name,
+        ctx.wallet.address,
+        async () => {
+            // Plan 24-12 Task 10 (D-57): the grant first (a partial sell holds one only once promoted, and
+            // a promoted body returns here without signing, leaving it unsettled).
+            const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+            if (ticket.promoted) {
+                run.yielded = true;
+                return null;
+            }
+            // AUD-TX-010 (OD-55, D-17): a partial sell is a sell: the sell tip ceiling, no further sell reserved.
+            if (takeover !== null) pRec.contest(takeover.payload.hashes);
+            return sendTxWithRetry(txBuilder, ctx, undefined, undefined, undefined, undefined, {
+                onFinality: onPartialFinality,
+                onSigned: pRec.onSigned,
+                leg: takeover !== null ? 'antirug-sell' : 'sell',
+                ...(takeover !== null ? { takeover: takeoverInput(takeover, tokenAddress) } : {}),
+            });
+        },
+        nonceLockOptsForExit('partial-sell', 'sell', ticket),
+    );
+    if (run.yielded || txHash === null) return yieldToAntiRug('sell');
+    run.partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
+
+    ctx.log.info({ token: tokenAddress, tiers: tierLabels, txHash, op: 'exit.partial.executed' }, 'Partial sell TX confirmed');
+    return { txHash, pRec };
 }
