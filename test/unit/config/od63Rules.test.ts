@@ -309,7 +309,9 @@ describe('AC-29: every setting is validated against its schema entry (OD-63, AUD
 });
 
 // ---------------------------------------------------------------------------------------------
-// F-27-17-01 (recorded in 27-17-SUMMARY.md, not fixed here): ENABLED_CHAINS whitespace-only
+// F-27-17-01 (recorded in 27-17-SUMMARY.md, not fixed here): ENABLED_CHAINS whitespace-only.
+// Registered as AUD-DB-048 (alias F-27-17-01, D-43); its knownBug proof is
+// test/realpath/triage/AUD-DB-048.test.ts, and this case asserts today's values plainly.
 // ---------------------------------------------------------------------------------------------
 
 describe('F-27-17-01: a whitespace-only ENABLED_CHAINS is no chain to the registry, the default eth to the schema (recorded, not fixed)', () => {
