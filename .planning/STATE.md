@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-31-PLAN.md
-last_updated: "2026-12-18T07:33:19.139Z"
+stopped_at: Completed 27-32-PLAN.md
+last_updated: "2026-12-18T08:02:24.509Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 27 execution started
-state_head: "0bfea36c4400dd777ea159b0096d09144439ef26"
+state_head: 3329f6c822be26aef2173db2c101e55cc1f2cf16
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 166
+  completed_plans: 167
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 32 of 35
+Plan: 33 of 35
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -298,11 +298,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P29 | 57min | 3 tasks | 6 files |
 | Phase 27 P30 | 29min | 3 tasks | 10 files |
 | Phase 27 P31 | 15 min | 3 tasks | 7 files |
+| Phase 27 P32 | 30min | 3 tasks | 13 files |
 
 ## Session
 
-**Last session:** 2026-12-18T07:33:17.835Z
-**Stopped at:** Completed 27-31-PLAN.md
+**Last session:** 2026-12-18T08:02:23.198Z
+**Stopped at:** Completed 27-32-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -486,6 +487,10 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-30: the public fallbacks' approval and swap bodies became nonce-token helpers (op (held) => helper(...), SellLockHeld + NonceLockHeld); the partial sell's three nonce-lock bodies stayed inline in sell-lock steps
 - [Phase 27]: 27-30: executePartialSell's floor, approval and requote are one step (floorAndApprove) so the live-read floor stays one local (no placeholder floor, no cast, no new throw)
 - [Phase 27]: 27-31: pollExitStrategy, decideExitAttempt and recordAttemptFromChain broken up fence only (D-39), no lock token; one split commit then one break-up commit per function; formatExitReason and the ExitAttemptDecision type moved into step modules and are re-exported by their old modules
+- [Phase 27]: 27-32: the deliberate buy's public-leg module is deliberateBuy.steps.publicleg.ts (lower-case part): the approved D-36 fence accepts only a lower-case <part>; the fence rule is unchanged
+- [Phase 27]: 27-32: only the two withNonceLock bodies of the deliberate buy take the NonceLockHeld token (privateLegUnderLock, signPublicLeg); every other step of the four buy-side functions is fence only (D-39)
+- [Phase 27]: 27-32: a contract a money-path step calls is passed as its own parameter, not through the per-call state object, so the signing census can read its ABI
+- [Phase 27]: 27-32: snipe-no-public-buy-leg targets only src/execution/deliberateBuy.steps.publicleg.ts; any path to deliberateBuy.ts still reaches it
 
 ### Blockers
 None
