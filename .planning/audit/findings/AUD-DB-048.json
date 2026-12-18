@@ -29,7 +29,7 @@
     }
   ],
   "sibling_sites_checked": "grep ENABLED_CHAINS under src/ finds three parses. The chain registry (src/chain/registry.ts:188) and the eth RPC required-when rule (src/config/schema/core.ts:21) share enabledChainNames. src/app/main.ts:94-97 (the deliberate-buy --chain check) repeats the same (ENABLED_CHAINS || 'eth') form, so it also reads '   ' as no chain and refuses every --chain, consistent with the registry. src/ops/preflight/checks/crossEnv.ts:20-23 (the preflight cross-key rules) reads (ENABLED_CHAINS || '') with no eth default, so for '   ' it agrees (no chain), but for an unset or empty value it differs from the boot (no chain to preflight, eth to the boot); that is a separate preflight-only gap recorded in 27-FINDINGS.md, not this finding. Fail-closed today: the bot builds no chain and trades nothing.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -57,9 +57,10 @@
   "owner_phase": "27",
   "found_phase": "27",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "24",
-    "note": "Registered in Phase 27 on D-43 (27-34); knownBug proof moved from the 27-17 unit case (F-27-17-01); phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (phase 27 records are closure only); 27-34 rules it (D-13)",
-    "test_id": "AUD-DB-048"
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "a whitespace-only ENABLED_CHAINS means the default eth: enabledChainNames trims before its fallback and src/app/main.ts's --chain check repeats the same parse; OD-84, D-47",
+    "test_id": "AUD-DB-048",
+    "fix_commit": "6fd2a1f62373ecacf94232e4cd5a723dbef55450"
   }
 }
