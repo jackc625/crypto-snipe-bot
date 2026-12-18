@@ -3,6 +3,7 @@ import type { TransactionRequest } from 'ethers';
 import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts';
 import type { ChainContext, DexConfigV3 } from '../chain/index.ts';
 import { V3_SWAP_ROUTER_ABI } from '../infra/abis.ts';
+import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import { withNonceLock, type NonceLockOptions } from '../infra/concurrency/nonceAuthority.ts';
 import { currentTakeover } from '../submission/txSettle.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
@@ -32,6 +33,7 @@ import { type SellQuotePosition, sellQuoteForFloor, adoptFallbackUpgrade } from 
  */
 export async function executePublicFallbackSellV3(
     ctx: ChainContext,
+    sellLock: SellLockHeld,
     dex: DexConfigV3,
     token: Contract,
     tokenAddress: string,

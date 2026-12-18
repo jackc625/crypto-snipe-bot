@@ -183,6 +183,7 @@ async function sellHeldBalance(
         adoptUpgrade();
         const v2 = await executePublicFallbackSell(
             ctx,
+            sellLock,
             dex,
             token,
             tokenAddress,
@@ -213,6 +214,7 @@ async function sellHeldBalance(
         adoptUpgrade();
         const v3 = await executePublicFallbackSellV3(
             ctx,
+            sellLock,
             dex as DexConfigV3,
             token,
             tokenAddress,
