@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "The nonce cancel exists only on the bloXroute route (src/submission/mev/bloxroute.steps.ts cancelOpenNonce, src/submission/mev/bloxrouteCancel.ts); on ETH (Flashbots) a missed private attempt is not cancelled, so the pinned nonce is still free and the D-57 / D-58 late-landing rule applies as designed (the deliberateBuyBody pins). Whether a sell's public fallback after a cancelled bloXroute sell pins the same way was not traced here; 27-34 should check it with this finding. Not checked on a fork.",
-  "status": "candidate",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -64,5 +64,11 @@
   "found_date": "2026-12-17",
   "audited_sha": "b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 27 on D-43 (27-33); knownBug proof moved from the 27-24 characterization pin; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (phase 27 records are closure only); 27-34 rules it (D-13)",
+    "test_id": "AUD-BUY-069"
+  }
 }

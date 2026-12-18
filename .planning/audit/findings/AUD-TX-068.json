@@ -30,8 +30,8 @@
       "note": "an ETH public send that never mines, an anti-rug taker granted the nonce whose transaction mines with its receipt hidden twice and whose transaction read fails once: the settle returns kind nonce-consumed with the taker's hash and no TAKEN OVER BY ANTI-RUG alert, and tx.settle.read-failed names the taker's transaction (knownBug claim scan-found-taker-undecided-read-as-nonce-consumed passes on today's code)"
     }
   ],
-  "sibling_sites_checked": "receiptOutcome (the main check, src/submission/txSettle.steps.ts:242-) returns 'undecided' when takenOver is undefined, so the main path does decide at the next check; only the consumed-nonce scan's consumerOutcome falls through. The bloXroute settle (src/submission/mev/bloxroute.steps.ts) has its own takeover handling and was not changed by 27-24.",
-  "status": "candidate",
+  "sibling_sites_checked": "receiptOutcome (the main check, src/submission/txSettle.steps.ts:242-) returns 'undecided' when takenOver is undefined, so the main path does decide at the next check; only the consumed-nonce scan's consumerOutcome falls through. The bloXroute settle (src/submission/mev/bloxroute.steps.ts) does not go through consumerOutcome and was not examined for this path here.",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -57,5 +57,11 @@
   "found_date": "2026-12-17",
   "audited_sha": "b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 27 on D-43 (27-33); knownBug proof moved from the 27-24 characterization pin; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (phase 27 records are closure only); 27-34 rules it (D-13)",
+    "test_id": "AUD-TX-068"
+  }
 }

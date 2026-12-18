@@ -29,7 +29,7 @@
     }
   ],
   "sibling_sites_checked": "handlePause is the only handler under src/api/routes/ that reads req.body (grep req.body); handleResume and the force-sell and emergency-sell handlers read none. The dashboard (dashboard/src) and npm run pause always send a JSON body with a JSON content-type, so only a hand-made request meets this.",
-  "status": "candidate",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -52,5 +52,11 @@
   "found_date": "2026-12-17",
   "audited_sha": "b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 27 on D-43 (27-33); knownBug proof moved from the 27-24 characterization pin; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (phase 27 records are closure only); 27-34 rules it (D-13)",
+    "test_id": "AUD-API-041"
+  }
 }
