@@ -37,39 +37,26 @@
 // replacement. A taker's settle passes the lender's hashes as priorHashes: a receipt for one of them is
 // the outcome 'lost-race' (the stuck transaction mined first).
 
-import { type TransactionReceipt, type Wallet, keccak256 } from 'ethers';
-import type { ChainContext } from '../chain/index.ts';
+import type { Wallet } from 'ethers';
 import type { FeeLeg } from './mev/types.ts';
-import {
-    buildReconcileConfig,
-    feeMarketBaseWei,
-    gasPriceCeiling,
-    latestFeeMarket,
-    replacementBid,
-    type BidCeilings,
-    type FeeBid,
-    type FeeMarket,
-    type ReconcileLogger,
-} from './mev/reconciliation.ts';
-import { clearWalletStuck, currentNonceLockScope, markWalletStuck, type NonceLockScope } from '../infra/concurrency/nonceAuthority.ts';
-import { rpcTimeoutMs } from '../infra/boundedRequest.ts';
-import { withTimeout } from '../infra/withTimeout.ts';
+import type { ReconcileLogger } from './mev/reconciliation.ts';
+import { currentNonceLockScope, type NonceLockScope } from '../infra/concurrency/nonceAuthority.ts';
 import { delay } from '../infra/timers.ts';
-import { sendChainAlert, sendCtxAlert } from '../infra/notifier.ts';
 import { logger } from '../infra/logger.ts';
+import { type SettleContext, type SentTransaction, type SettleOptions, type SettleOutcome, publicTxWaitMs } from './settleTakeover.ts';
 import {
-    type SettleContext,
-    type SentTransaction,
-    type SettleOptions,
-    isTakeoverEligibleOp,
-    type TakeoverPayload,
-    lentPayloads,
-    type SettleOutcome,
-    publicTxWaitMs,
-} from './settleTakeover.ts';
-import { settingsEnv } from '../config/envNumber.ts';
-import { MAX_EMPTY_SCANS, MAX_SCAN_BLOCKS, sameAddr, bidOf, bounded } from './txSettle.steps.ts';
-import { gwei, bidText, higherBid, nodeErrorText, marketBid } from './txSettle.steps.replace.ts';
+    bidOf,
+    bounded,
+    consumedOutcome,
+    eligibleWaiter,
+    receiptOutcome,
+    takenOverOutcome,
+    takerCanStillLand,
+    upgraded,
+    type SettleState,
+    type TakenOver,
+} from './txSettle.steps.ts';
+import { armWaits, lendToTaker, markTakeoverBlocked, quoteTakeover, replaceStuck, takeoverDue, type TakeoverBlockedNow } from './txSettle.steps.replace.ts';
 export { MAX_SCAN_BLOCKS } from './txSettle.steps.ts';
 export { TAKEOVER_ELIGIBLE_OPS, isTakeoverEligibleOp, takeoverPayloadOf, currentTakeover, settleTakeover, publicTxWaitMs } from './settleTakeover.ts';
 export type { SettleContext, SentTransaction, SettleOptions, TakeoverPayload, SettleOutcome } from './settleTakeover.ts';
@@ -91,721 +78,103 @@ export async function settleUnderLock(
 ): Promise<SettleOutcome> {
     const sink: ReconcileLogger = ctx.log ?? log;
     const wallet = signer.address;
-    const nonce = sent.nonce;
-    const what = opts.what ?? 'transaction';
-    // AUD-TX-043 (WR-28, D-33): an alert is sent and never awaited. The settle holds the wallet lock, and its
-    // next poll, replacement or lend never waits on the operator channel (a stalled Telegram call included);
-    // a failed send is logged.
-    const alert = (msg: string): void => {
-        void (async () => {
-            if (opts.alert) await opts.alert(msg);
-            else if (ctx.chain.displayName) await sendCtxAlert(ctx as unknown as ChainContext, msg);
-            else await sendChainAlert(`[${ctx.chain.name.toUpperCase()}]`, msg);
-        })().catch((err: unknown) => {
-            sink.warn({ op: 'tx.settle.alert-failed', err }, 'Settle alert could not be sent');
-        });
-    };
     // The caller's own hold of the wallet lock (read once: while lent it reads inactive, and the scope
     // object stays this holder's).
     const scope: NonceLockScope | null = currentNonceLockScope(ctx.chain.name, wallet);
-    const ownerOp = scope?.op ?? 'unlocked';
-    // D-58: an anti-rug (or, from 24-18, Emergency Sell All) settle is never lent (AC-24 arrival order).
-    const lendable = leg !== 'antirug-sell' && scope !== null;
-    const boundMs = publicTxWaitMs();
-    // Plan 24-12 Task 12 (AUD-EXIT-009; D-02's intent): the chain is re-read at most every 4 s (ethers'
-    // default polling cadence, what the replaced wait() calls polled at), at the block time on faster chains:
-    // an exit approval or fallback sell settled here notices its receipt no later than its old wait() did
-    // (on ETH a 12 s block-time poll would add up to 8 s to every exit, the anti-rug one included).
-    const pollMs = Math.max(500, Math.min(ctx.chain.blockTimeMs ?? 12_000, 4_000));
-    const feeMarket: 'eip1559' | 'legacy' = ctx.chain.gas.type;
-    const hashes: string[] = [sent.hash];
-    const prior: readonly string[] = opts.priorHashes ?? [];
-    /** D-57: the hashes a taker signed on this nonce (reported through the grant's recordSigned), with the taker's op. */
-    const takeoverHashes: Array<{ hash: string; by: string; token?: string; lastTargetBlock?: number }> = [];
-    let lastBid: FeeBid = bidOf(sent);
-    let waitStart = Date.now();
-    const startBlock = (await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber())) ?? null;
-    let stuckSince: number | null = null;
-    /** True while the ceiling blocks a valid replacement: the settle re-tries one every block. */
-    let blocked = opts.replaceAtOnce === true;
-    let lastStuckAlertAt: number | null = null;
-    /** AUD-TX-041: the last tx.replace.broadcast-failed alert (at most once per 10 x the bound). */
-    let lastBroadcastAlertAt: number | null = null;
-    /** tx.stuck.antirug-blocked: the last alert per waiting eligible op (at most once per 10 x the bound each). */
-    const blockedAlertAt = new Map<string, number>();
-    let emptyScans = 0;
-    /**
-     * Plan 24-31 (AUD-TX-054, CR-23; D-04): when a check first saw latest > nonce. From then the nonce is decided and only
-     * its attribution remains, bounded by PUBLIC_TX_WAIT_MS (boundMs) from this moment: time counts, not passes.
-     */
-    let consumedSeenAt: number | null = null;
-    /** The hashes signed at this nonce, for log lines (each element under a named hash field). */
-    const signedList = (): Array<{ hash: string }> => hashes.map((hash) => ({ hash }));
-    const eligibleWaiter = (): string | undefined => (lendable && scope !== null ? scope.priorityWaiterOps().find(isTakeoverEligibleOp) : undefined);
-    const upgraded = (): boolean => lendable && (opts.antiRugUpgraded?.requested() ?? false);
-    /**
-     * AUD-TX-045 (IN-21): one upgrade wait per settle and one yield listener per lend cycle (a lend drops the
-     * holder's listeners), the same two raced on every poll. AUD-EXIT-029 (IN-12): the upgrade wait is
-     * disposed when the settle ends (on every return and throw).
-     */
-    let upgradeWait: { promise: Promise<void>; dispose(): void } | null = null;
-    let yieldWait: Promise<void> | null = null;
-
-    const mark = (reason: string, takeoverBlocked: boolean): void => {
-        if (stuckSince === null) stuckSince = Date.now();
-        markWalletStuck(ctx.chain.name, wallet, { nonce, hash: hashes[hashes.length - 1], since: stuckSince, reason, ownerOp: ownerOp, takeoverBlocked });
+    const st: SettleState = {
+        sent,
+        ctx,
+        leg,
+        opts,
+        sink,
+        wallet,
+        nonce: sent.nonce,
+        what: opts.what ?? 'transaction',
+        scope,
+        ownerOp: scope?.op ?? 'unlocked',
+        // D-58: an anti-rug (or, from 24-18, Emergency Sell All) settle is never lent (AC-24 arrival order).
+        lendable: leg !== 'antirug-sell' && scope !== null,
+        boundMs: publicTxWaitMs(),
+        // Plan 24-12 Task 12 (AUD-EXIT-009; D-02's intent): the chain is re-read at most every 4 s (ethers'
+        // default polling cadence, what the replaced wait() calls polled at), at the block time on faster chains:
+        // an exit approval or fallback sell settled here notices its receipt no later than its old wait() did
+        // (on ETH a 12 s block-time poll would add up to 8 s to every exit, the anti-rug one included).
+        pollMs: Math.max(500, Math.min(ctx.chain.blockTimeMs ?? 12_000, 4_000)),
+        feeMarket: ctx.chain.gas.type,
+        hashes: [sent.hash],
+        prior: opts.priorHashes ?? [],
+        takeoverHashes: [],
+        lastBid: bidOf(sent),
+        waitStart: Date.now(),
+        startBlock: (await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber())) ?? null,
+        stuckSince: null,
+        blocked: opts.replaceAtOnce === true,
+        lastStuckAlertAt: null,
+        lastBroadcastAlertAt: null,
+        blockedAlertAt: new Map<string, number>(),
+        emptyScans: 0,
+        consumedSeenAt: null,
+        upgradeWait: null,
+        yieldWait: null,
+        takeoverRecordAlerted: false,
     };
-
-    const finish = async (outcome: SettleOutcome): Promise<SettleOutcome> => {
-        if (stuckSince !== null) {
-            clearWalletStuck(ctx.chain.name, wallet);
-            const msg =
-                `*[WALLET RECOVERED]* ${ctx.chain.name}: nonce ${nonce} of wallet \`${wallet}\` settled (${outcome.kind}${'hash' in outcome && outcome.hash ? ` ${outcome.hash}` : ''}) ` +
-                `after ${Math.round((Date.now() - stuckSince) / 1000)} s stuck; the wallet lock is released and the wallet signs again.`;
-            sink.info({ op: 'tx.stuck.recovered', chain: ctx.chain.name, wallet, nonce, outcome: outcome.kind, stuckMs: Date.now() - stuckSince }, msg);
-            alert(msg);
-        }
-        sink.info(
-            {
-                op: 'tx.settle.settled',
-                chain: ctx.chain.name,
-                wallet,
-                nonce,
-                outcome: outcome.kind,
-                hash: 'hash' in outcome ? outcome.hash : null,
-                signed: signedList(),
-                what,
-            },
-            `Settled ${what} at nonce ${nonce}: ${outcome.kind}`,
-        );
-        return outcome;
-    };
-
-    /** D-57: the nonce was consumed by the taker's hash: ONE alert naming both transactions, the stuck mark cleared. */
-    const preempted = async (t: { hash: string; by: string; token?: string }): Promise<SettleOutcome> => {
-        if (stuckSince !== null) {
-            clearWalletStuck(ctx.chain.name, wallet);
-            stuckSince = null;
-        }
-        const msg =
-            `*[TX TAKEN OVER BY ANTI-RUG]* ${ctx.chain.name}: the ${what}${opts.token ? ` of \`${opts.token}\`` : ''} at nonce ${nonce} of wallet \`${wallet}\` ` +
-            `(${hashes.join(', ')}; op ${ownerOp}) was cancelled: the anti-rug op ${t.by}${t.token ? ` of \`${t.token}\`` : ''} took the nonce over with ${t.hash}, which mined. ` +
-            `Nothing of the cancelled ${what} executed.`;
-        sink.warn(
-            {
-                op: 'tx.preempted.antirug',
-                chain: ctx.chain.name,
-                wallet,
-                nonce,
-                cancelled: signedList(),
-                ownerOp: ownerOp,
-                takeoverHash: t.hash,
-                takenBy: t.by,
-                token: opts.token ?? null,
-                takerToken: t.token ?? null,
-            },
-            msg,
-        );
-        alert(msg);
-        return finish({ kind: 'preempted-by-antirug', nonce, cancelledHashes: [...hashes], takeoverHash: t.hash, takenBy: t.by });
-    };
-
-    /**
-     * AUD-TX-040 (WR-25, D-05, D-57): true while a taker's transaction on this nonce can still land, so the
-     * settle signs no replacement of its own over it: a public or bloXroute taker transaction (no last
-     * target block) until the nonce settles; a Flashbots bundle transaction only until the head passes its
-     * last target block. A dead bundle hash no longer closes the D-05 ladder (its replacement, stuck mark
-     * and alert). A failed head read counts as "can still land" (the next check reads again).
-     */
-    const takerMayStillLand = async (): Promise<boolean> => {
-        if (takeoverHashes.length === 0) return false;
-        if (takeoverHashes.some((t) => t.lastTargetBlock === undefined)) return true;
-        const head = await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber());
-        if (head === undefined) return true;
-        return takeoverHashes.some((t) => t.lastTargetBlock !== undefined && head <= t.lastTargetBlock);
-    };
-
-    /**
-     * AUD-TX-047 (IN-23, D-57): the taker's mined transaction is ours in substance (the same target, calldata
-     * and value: the taker re-sent this very approval), so what this settle sent took effect under the
-     * taker's hash. 'unknown' when the transaction read failed (decided at the next check, the lock held).
-     */
-    const takerSentOurs = async (hash: string): Promise<boolean | 'unknown'> => {
-        const tx = await bounded(sink, `transaction ${hash}`, () => ctx.httpProvider.getTransaction(hash));
-        if (tx === undefined) return 'unknown';
-        if (tx === null) return false;
-        return sameAddr(tx.to, sent.to) && String(tx.data).toLowerCase() === String(sent.data).toLowerCase() && BigInt(tx.value) === BigInt(sent.value);
-    };
-
-    /** D-57 / AUD-TX-047: the taker's hash mined: our outcome when it re-sent our transaction, else preempted (undefined: decide at the next check). */
-    const takenOver = async (t: { hash: string; by: string; token?: string }, r: TransactionReceipt): Promise<SettleOutcome | undefined> => {
-        const same = await takerSentOurs(t.hash);
-        if (same === 'unknown') return undefined;
-        if (!same) return preempted(t);
-        if (stuckSince !== null) {
-            clearWalletStuck(ctx.chain.name, wallet);
-            stuckSince = null;
-        }
-        const lenderHashes = [...hashes];
-        hashes.push(t.hash);
-        const executed = r.status === 1;
-        const msg =
-            `*[TX TAKEN OVER BY ANTI-RUG]* ${ctx.chain.name}: the ${what}${opts.token ? ` of \`${opts.token}\`` : ''} at nonce ${nonce} of wallet \`${wallet}\` ` +
-            `(${lenderHashes.join(', ')}; op ${ownerOp}) was re-sent unchanged (same target, calldata and value) by the anti-rug op ${t.by} as ${t.hash}, which mined` +
-            (executed ? `: the ${what} took effect under that hash.` : ` and REVERTED (status 0): gas paid, nothing executed.`);
-        sink.warn(
-            {
-                op: 'tx.takeover.same-transaction',
-                chain: ctx.chain.name,
-                wallet,
-                nonce,
-                hash: t.hash,
-                takenBy: t.by,
-                signed: signedList(),
-                ownerOp: ownerOp,
-                status: r.status,
-            },
-            msg,
-        );
-        alert(msg);
-        return finish(executed ? { kind: 'mined', hash: t.hash, receipt: r, replaced: true } : { kind: 'reverted', hash: t.hash, receipt: r });
-    };
-
-    /**
-     * The transaction that consumed the nonce, from a bounded scan of the blocks since the send.
-     * AUD-TX-042 (WR-27, D-04): 'incomplete' when a block read failed and nothing was found in the blocks
-     * that were read: the scan decides nothing (the missed block may hold our own copy), so it is never
-     * counted as an empty scan. With no start block (its read failed at the send) it reads back
-     * MAX_SCAN_BLOCKS from the head, not 3. Plan 24-31 (AUD-TX-054, CR-23): newest first, it still reads on past a
-     * failed block read to the older blocks (a lagging tip block must not hide an older readable one that holds the
-     * consumer), and checks the attribution deadline before each read: past it, the pass ends 'incomplete'.
-     */
-    const findConsumer = async (
-        head: number,
-        deadline: number,
-    ): Promise<{ kind: 'found'; hash: string; ours: boolean } | { kind: 'none' } | { kind: 'incomplete'; failedReads: number; deadlineHit: boolean }> => {
-        const from = startBlock === null ? Math.max(0, head - MAX_SCAN_BLOCKS) : Math.max(0, startBlock - 3, head - MAX_SCAN_BLOCKS);
-        let failedReads = 0;
-        for (let n = head; n >= from; n--) {
-            if (Date.now() >= deadline) return { kind: 'incomplete', failedReads, deadlineHit: true };
-            const block = await bounded(sink, `block ${n}`, () => ctx.httpProvider.getBlock(n, true));
-            if (!block) {
-                failedReads += 1;
-                continue;
-            }
-            for (const tx of block.prefetchedTransactions) {
-                if (!sameAddr(tx.from, wallet) || tx.nonce !== nonce) continue;
-                const ours =
-                    sameAddr(tx.to, sent.to) && String(tx.data).toLowerCase() === String(sent.data).toLowerCase() && BigInt(tx.value) === BigInt(sent.value);
-                return { kind: 'found', hash: tx.hash, ours };
-            }
-        }
-        return failedReads > 0 ? { kind: 'incomplete', failedReads, deadlineHit: false } : { kind: 'none' };
-    };
-
-    /** Sign and send one same-nonce replacement at `bid`; true once it was broadcast. */
-    const sendReplacement = async (bid: FeeBid): Promise<boolean> => {
-        if (scope === null || !scope.isActive()) {
-            throw new Error(
-                `settleUnderLock: the wallet lock of ${wallet} is not held by this settle; a replacement at nonce ${nonce} is never signed outside it`,
-            );
-        }
-        // D-58 (b): an eligible op queued on the same tick as the wait bound takes the nonce; no further
-        // replacement of ours is signed once one is queued.
-        if (eligibleWaiter() !== undefined) return false;
-        const raw = await signer.signTransaction({
-            type: 'gasPrice' in bid ? 0 : 2,
-            chainId: sent.chainId,
-            nonce,
-            to: sent.to,
-            data: sent.data,
-            value: sent.value,
-            gasLimit: sent.gasLimit,
-            ...bid,
-        });
-        const hash = keccak256(raw);
-        // AUD-TX-041 (WR-26): a hash already signed at this nonce (the same bid signed again) is not recorded
-        // or pushed a second time; only a new hash reaches the caller's write-ahead record.
-        const known = hashes.some((h) => h.toLowerCase() === hash.toLowerCase());
-        if (!known) {
-            try {
-                opts.onSigned?.(hash, nonce, { deadlineTs: opts.deadlineTs });
-            } catch (err) {
-                const msg = `*[TX NOT REPLACED]* ${ctx.chain.name}: the ${what} at nonce ${nonce} (${hashes[hashes.length - 1]}) is still unmined, and its replacement could not be recorded before broadcast (${err instanceof Error ? err.message : String(err)}); nothing was sent. The wallet lock is kept; the next check tries again.`;
-                sink.error({ op: 'tx.replace.record-failed', chain: ctx.chain.name, wallet, nonce, hash, err }, msg);
-                alert(msg);
-                return false;
-            }
-            hashes.push(hash);
-        }
-        try {
-            await withTimeout(() => ctx.httpProvider.broadcastTransaction(raw), rpcTimeoutMs(), 'broadcast replacement');
-        } catch (err) {
-            // AUD-TX-041 (WR-26, D-05): the broadcast failed (refused, or timed out and maybe accepted). The bid
-            // is treated as possibly live: the last bid rises to it field by field, so the next replacement
-            // clears it by the bump; the settle re-tries every check (blocked), the wallet is marked stuck, and
-            // the operator is alerted with the node's text at most once per 10 x the bound.
-            lastBid = higherBid(lastBid, bid);
-            blocked = true;
-            const nodeText = nodeErrorText(err);
-            mark(`replacement ${hash} at ${bidText(bid)} could not be broadcast: ${nodeText}`, false);
-            const now = Date.now();
-            const msg =
-                `*[TX REPLACEMENT NOT BROADCAST]* ${ctx.chain.name}: the ${what} at nonce ${nonce} of wallet \`${wallet}\` is unmined after ${Math.round((now - waitStart) / 1000)} s; ` +
-                `its replacement ${hash} at ${bidText(bid)} could not be broadcast: ${nodeText}. The wallet lock is KEPT (D-05) and the wallet is marked stuck; ` +
-                `the bot re-checks every block and sends a higher replacement while one fits under the ceiling, and recovers by itself when the nonce settles.`;
-            sink.error(
-                { op: 'tx.replace.broadcast-failed', chain: ctx.chain.name, wallet, nonce, hash, bid: bidText(bid), nodeError: nodeText, leg, err },
-                msg,
-            );
-            if (lastBroadcastAlertAt === null || now - lastBroadcastAlertAt >= 10 * boundMs) {
-                lastBroadcastAlertAt = now;
-                alert(msg);
-            }
-            return false;
-        }
-        const prev = lastBid;
-        lastBid = bid;
-        const msg =
-            `*[TX REPLACED]* ${ctx.chain.name}: the ${what} at nonce ${nonce} was unmined after ${Math.round((Date.now() - waitStart) / 1000)} s; ` +
-            `resent on the same nonce as ${hash} at ${bidText(bid)} (was ${bidText(prev)}). The wallet lock is kept until the nonce settles.`;
-        blocked = false;
-        // Plan check round 3: once a valid replacement is signed the wallet is no longer takeover-blocked.
-        if (stuckSince !== null) mark(`replaced at ${bidText(bid)}; waiting for it to mine`, false);
-        sink.warn(
-            {
-                op: 'tx.replaced.stuck',
-                chain: ctx.chain.name,
-                wallet,
-                nonce,
-                hash,
-                prevSignedTxHash: hashes[hashes.length - 2],
-                bid: bidText(bid),
-                previousBid: bidText(prev),
-                leg,
-            },
-            msg,
-        );
-        alert(msg);
-        waitStart = Date.now();
-        return true;
-    };
-
-    /** The anti-rug ceilings (total and sell tip) a takeover of this nonce is held under, or undefined (logged). */
-    const antirugCeilings = (): (BidCeilings & { knob: string }) | undefined => {
-        try {
-            const c = gasPriceCeiling(ctx.chain, 'antirug-sell');
-            return {
-                totalWei: c.wei,
-                tipWei: buildReconcileConfig(settingsEnv(), ctx.chain.gas.maxGasLimit, 1, 'antirug-sell', ctx.chain).maxPriorityFeeCeilingWei,
-                knob: c.knob,
-            };
-        } catch (err) {
-            sink.error(
-                { op: 'tx.takeover.config-failed', chain: ctx.chain.name, wallet, nonce, err },
-                'The anti-rug ceilings could not be read; no takeover this check (the lock is kept)',
-            );
-            return undefined;
-        }
-    };
-
-    /** D-57: the takeover bid over the settling transaction, under the anti-rug ceilings (undefined: a read failed). */
-    const takeoverBid = async (): Promise<{ r: ReturnType<typeof replacementBid>; ceilings: BidCeilings; knob: string } | undefined> => {
-        const c = antirugCeilings();
-        if (c === undefined) return undefined;
-        let market: FeeMarket;
-        try {
-            market = await latestFeeMarket(ctx, { logSink: sink });
-        } catch {
-            return undefined;
-        }
-        const bidNow = await marketBid(ctx, sink, market, c.totalWei);
-        if (bidNow === undefined) return undefined;
-        const r =
-            feeMarketBaseWei(market) > c.totalWei
-                ? ({
-                      kind: 'below-bump',
-                      field: feeMarket === 'legacy' ? 'gasPrice' : 'maxFeePerGas',
-                      neededWei: feeMarketBaseWei(market),
-                      capWei: c.totalWei,
-                  } as const)
-                : replacementBid(lastBid, bidNow, { tipWei: c.tipWei, totalWei: c.totalWei }, feeMarket, { takeover: true });
-        return { r, ceilings: { tipWei: c.tipWei, totalWei: c.totalWei }, knob: c.knob };
-    };
-
-    /** AUD-EXIT-049: the lender's record of a taker's hash failed (logged each time, alerted once per settle). */
-    let takeoverRecordAlerted = false;
-    const takeoverRecordFailed = (takerOp: string, hash: string, n: number, err: unknown): void => {
-        sink.error(
-            { op: 'tx.takeover.record-failed', where: 'settle', chain: ctx.chain.name, wallet, nonce: n, hash, takerOp, lenderOp: ownerOp, leg, err },
-            `The ${what} at nonce ${n} (op ${ownerOp}) could not record the takeover transaction ${hash} of ${takerOp} in its write-ahead record; the takeover is sent anyway`,
-        );
-        if (takeoverRecordAlerted) return;
-        takeoverRecordAlerted = true;
-        alert(
-            `*[TAKEOVER NOT RECORDED]* ${ctx.chain.name}: the ${what}${opts.token ? ` of \`${opts.token}\`` : ''} at nonce ${n} (op ${ownerOp}) of wallet \`${wallet}\` could not record ` +
-                `the anti-rug transaction ${hash} (${takerOp}) that takes its nonce over (${err instanceof Error ? err.message : String(err)}). The anti-rug transaction is sent anyway. ` +
-                `If the bot restarts before this nonce settles, check the wallet's transaction at nonce ${n} by hand.`,
-        );
-    };
-
-    const payloadFor = (takerOp: string, ceilings: BidCeilings): TakeoverPayload => {
-        const p: TakeoverPayload = {
-            chain: ctx.chain.name,
-            nonce,
-            previousBid: lastBid,
-            feeMarket,
-            ceilings,
-            // AUD-TX-048 (IN-24): read live, not a snapshot at lend time. A taker that signed on this nonce and
-            // left the grant unsettled recorded its hash (takeoverHashes); the next taker of the nonce, whether
-            // the grant passes to it straight or is lent again, races that hash too, so its mining is a lost race.
-            get hashes(): readonly string[] {
-                return [...hashes, ...prior, ...takeoverHashes.map((t) => t.hash)];
-            },
-            kind: opts.kind,
-            token: opts.token,
-            spender: opts.spender,
-            ownerOp: ownerOp,
-            recordSigned: (hash: string, n: number, info?: { token?: string; lastTargetBlock?: number }) => {
-                // D-57: the lender's write-ahead record gets the tagged hash before the taker's send. Plan 24-31 Task 1
-                // (AUD-EXIT-049, 24-REVIEW.md WR-66, WR-75, D-57): a lender that cannot record it (a busy or failing
-                // database) never stops the taker: an anti-rug sell must still go. The failure is logged and alerted
-                // (once per settle, never awaited) and the taker sends; its own exit attempt holds its hash.
-                try {
-                    opts.onSigned?.(hash, n, { takeover: { by: takerOp } });
-                } catch (err) {
-                    takeoverRecordFailed(takerOp, hash, n, err);
-                }
-                takeoverHashes.push({
-                    hash,
-                    by: takerOp,
-                    token: info?.token,
-                    ...(info?.lastTargetBlock !== undefined ? { lastTargetBlock: info.lastTargetBlock } : {}),
-                });
-            },
-            withdrawSigned: (hash: string) => {
-                const i = takeoverHashes.findIndex((t) => t.hash.toLowerCase() === hash.toLowerCase());
-                if (i < 0) return;
-                const [gone] = takeoverHashes.splice(i, 1);
-                sink.warn(
-                    { op: 'tx.takeover.withdrawn', chain: ctx.chain.name, wallet, nonce, hash: gone.hash, takerOp: gone.by, lenderOp: ownerOp, leg },
-                    `The takeover transaction ${gone.hash} of ${gone.by} never reached the network (refused before any send): it no longer holds back this settle's own replacements`,
-                );
-            },
-        };
-        lentPayloads.add(p);
-        return p;
-    };
-
-    /**
-     * D-57 case (ii), and an anti-rug settle at its ceiling: the bound elapsed with no valid replacement
-     * and no takeover possible. Marks the wallet takeoverBlocked and, while an eligible op waits, alerts
-     * tx.stuck.antirug-blocked (at most once per 10 x the bound per waiting op).
-     */
-    const takeoverBlockedNow = async (needed: { field: string; neededWei: bigint; capWei: bigint }, knob: string): Promise<void> => {
-        const reason = `no valid replacement fits: ${needed.field} needs at least ${gwei(needed.neededWei)} gwei, above ${knob} (${gwei(needed.capWei)} gwei)`;
-        mark(reason, true);
-        const waiter = scope?.priorityWaiterOps().find(isTakeoverEligibleOp);
-        if (waiter === undefined) return;
-        const now = Date.now();
-        const last = blockedAlertAt.get(waiter);
-        if (last !== undefined && now - last < 10 * boundMs) return;
-        blockedAlertAt.set(waiter, now);
-        const msg =
-            `*[ANTI-RUG BLOCKED BY STUCK NONCE]* ${ctx.chain.name}: the ${what}${opts.token ? ` of \`${opts.token}\`` : ''} at nonce ${nonce} (${hashes[hashes.length - 1]}; op ${ownerOp}) of wallet \`${wallet}\` ` +
-            `is unmined after ${Math.round((now - waitStart) / 1000)} s and cannot be taken over: ${reason}. The waiting ${waiter} cannot sign until this nonce settles; ` +
-            `its own watchdog alert names its token. Options: wait, or stop the bot, raise ${knob} and restart.`;
-        sink.error(
-            {
-                op: 'tx.stuck.antirug-blocked',
-                chain: ctx.chain.name,
-                wallet,
-                nonce,
-                hash: hashes[hashes.length - 1],
-                ownerOp: ownerOp,
-                waiting: waiter,
-                token: opts.token ?? null,
-                field: needed.field,
-                neededWei: needed.neededWei.toString(),
-                capWei: needed.capWei.toString(),
-                knob,
-                leg,
-            },
-            msg,
-        );
-        alert(msg);
-    };
+    const takenOver: TakenOver = (t, r) => takenOverOutcome(st, t, r);
+    const takerMayStillLand = (): Promise<boolean> => takerCanStillLand(st);
+    const takeoverBid = (): ReturnType<typeof quoteTakeover> => quoteTakeover(st);
+    const takeoverBlockedNow: TakeoverBlockedNow = (needed, knob) => markTakeoverBlocked(st, needed, knob);
+    const tryReplace = (): Promise<void> => replaceStuck(st, signer, takeoverBlockedNow);
 
     try {
         for (;;) {
             // Chain truth, nonce first: a receipt mined between the two reads is then seen as ours.
             const latest = await bounded(sink, 'latest nonce', () => ctx.httpProvider.getTransactionCount(wallet, 'latest'));
-            for (const h of hashes) {
-                const r = await bounded(sink, `receipt ${h}`, () => ctx.httpProvider.getTransactionReceipt(h));
-                if (r)
-                    return finish(
-                        r.status === 1 ? { kind: 'mined', hash: h, receipt: r, replaced: h !== sent.hash } : { kind: 'reverted', hash: h, receipt: r },
-                    );
-            }
-            for (const h of prior) {
-                const r = await bounded(sink, `receipt ${h}`, () => ctx.httpProvider.getTransactionReceipt(h));
-                if (r) return finish({ kind: 'lost-race', nonce, hash: h, receipt: r });
-            }
-            let undecided = false;
-            for (const t of takeoverHashes) {
-                const r = await bounded(sink, `receipt ${t.hash}`, () => ctx.httpProvider.getTransactionReceipt(t.hash));
-                if (r) {
-                    const o = await takenOver(t, r);
-                    if (o !== undefined) return o;
-                    undecided = true;
-                    break;
-                }
-            }
-            if (undecided) {
-                await delay('tx.settle-poll', pollMs, { unref: true });
+            const seen = await receiptOutcome(st, takenOver);
+            if (seen === 'undecided') {
+                await delay('tx.settle-poll', st.pollMs, { unref: true });
                 continue;
             }
+            if (seen !== undefined) return seen;
             // Plan 24-31 (AUD-TX-054, CR-23; D-04): a nonce seen consumed stays decided through a failed nonce read (a
             // consumed nonce is never lent or replaced on a missing read); a read at or below it (a reorg) starts over.
-            if (latest !== undefined && latest <= nonce) consumedSeenAt = null;
-            const consumed = latest !== undefined ? latest > nonce : consumedSeenAt !== null;
+            if (latest !== undefined && latest <= st.nonce) st.consumedSeenAt = null;
+            const consumed = latest !== undefined ? latest > st.nonce : st.consumedSeenAt !== null;
             if (consumed) {
-                if (consumedSeenAt === null) consumedSeenAt = Date.now();
-                const seenAt = consumedSeenAt;
-                const deadline = seenAt + boundMs;
-                // Past the deadline, whatever the head read or the last pass returned: the nonce is decided and its consumer
-                // could not be attributed in time. Callers treat a null hash as before (a buy intent or exit attempt is
-                // decided later from chain truth outside the lock, D-599); the lock is released.
-                const unattributed = (): Promise<SettleOutcome> => {
-                    sink.warn(
-                        {
-                            op: 'tx.settle.nonce-consumed',
-                            chain: ctx.chain.name,
-                            wallet,
-                            nonce,
-                            hash: null,
-                            attribution: 'incomplete',
-                            consumedForMs: Date.now() - seenAt,
-                            signed: signedList(),
-                        },
-                        `Nonce ${nonce} was consumed, and the transaction at it could not be attributed within ${Math.round(boundMs / 1000)} s (PUBLIC_TX_WAIT_MS) of first seeing it consumed; releasing the lock`,
-                    );
-                    return finish({ kind: 'nonce-consumed', nonce, hash: null, receipt: null });
-                };
-                if (Date.now() >= deadline) return unattributed();
-                const head = await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber());
-                const scan = head === undefined ? null : await findConsumer(head, deadline);
-                const found = scan !== null && scan.kind === 'found' ? scan : null;
-                if (scan !== null && scan.kind === 'incomplete') {
-                    // AUD-TX-042: a block could not be read (or the deadline ended the pass), so this scan proves nothing; the
-                    // lock is kept and the next check scans again, until the attribution deadline.
-                    sink.warn(
-                        {
-                            op: 'tx.settle.scan-incomplete',
-                            chain: ctx.chain.name,
-                            wallet,
-                            nonce,
-                            head,
-                            failedReads: scan.failedReads,
-                            deadlineHit: scan.deadlineHit,
-                            signed: signedList(),
-                        },
-                        `Nonce ${nonce} was consumed, but ${scan.failedReads} block read(s) of the scan failed${scan.deadlineHit ? ' and the attribution deadline ended it' : ''}; scanning again at the next check with the lock held`,
-                    );
-                } else if (found) {
-                    const r = await bounded(sink, `receipt ${found.hash}`, () => ctx.httpProvider.getTransactionReceipt(found.hash));
-                    const taken = takeoverHashes.find((t) => t.hash.toLowerCase() === found.hash.toLowerCase());
-                    if (r && taken) {
-                        const o = await takenOver(taken, r);
-                        if (o !== undefined) return o;
-                    }
-                    if (r && prior.some((h) => h.toLowerCase() === found.hash.toLowerCase()))
-                        return finish({ kind: 'lost-race', nonce, hash: found.hash, receipt: r });
-                    if (r && found.ours) {
-                        hashes.push(found.hash);
-                        sink.info(
-                            { op: 'tx.settle.repriced-landed', chain: ctx.chain.name, wallet, nonce, hash: found.hash, signedTxHash: sent.hash },
-                            `Our ${what} at nonce ${nonce} landed under a repriced copy ${found.hash} (same target, calldata and value)`,
-                        );
-                        return finish(
-                            r.status === 1
-                                ? { kind: 'mined', hash: found.hash, receipt: r, replaced: true }
-                                : { kind: 'reverted', hash: found.hash, receipt: r },
-                        );
-                    }
-                    if (r) {
-                        sink.warn(
-                            { op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: found.hash, signed: signedList() },
-                            `Nonce ${nonce} was consumed by ${found.hash}, which is not our ${what}`,
-                        );
-                        return finish({ kind: 'nonce-consumed', nonce, hash: found.hash, receipt: r });
-                    }
-                } else if (head !== undefined) {
-                    emptyScans += 1;
-                    if (emptyScans >= MAX_EMPTY_SCANS) {
-                        sink.warn(
-                            { op: 'tx.settle.nonce-consumed', chain: ctx.chain.name, wallet, nonce, hash: null, signed: signedList() },
-                            `Nonce ${nonce} was consumed, and no transaction at it was found in the last ${MAX_SCAN_BLOCKS} blocks`,
-                        );
-                        return finish({ kind: 'nonce-consumed', nonce, hash: null, receipt: null });
-                    }
-                }
-                if (Date.now() >= deadline) return unattributed();
-            } else if (eligibleWaiter() !== undefined || upgraded()) {
+                const o = await consumedOutcome(st, takenOver);
+                if (o !== undefined) return o;
+            } else if (eligibleWaiter(st) !== undefined || upgraded(st)) {
                 // D-57 / D-58 (b): a takeover-eligible op waits (or this routine exit was upgraded): below the
                 // routine ceiling or at it, no further replacement of ours is signed.
                 const t = await takeoverBid();
                 if (t !== undefined && t.r.kind === 'bid') {
-                    if (upgraded()) {
-                        const grant = payloadFor(ownerOp, t.ceilings);
-                        if (stuckSince !== null) {
-                            clearWalletStuck(ctx.chain.name, wallet);
-                            stuckSince = null;
-                        }
-                        sink.warn(
-                            {
-                                op: 'tx.settle.antirug-takeover-due',
-                                chain: ctx.chain.name,
-                                wallet,
-                                nonce,
-                                signed: signedList(),
-                                ownerOp: ownerOp,
-                                token: opts.token ?? null,
-                            },
-                            `The ${what} at nonce ${nonce} is still settling and its exit was upgraded to anti-rug: the exit takes the nonce over itself`,
-                        );
-                        return { kind: 'antirug-takeover-due', nonce, grant };
-                    }
+                    if (upgraded(st)) return takeoverDue(st, t.ceilings);
                     // Synchronous from the queue read to the lend: the eligible waiter is still queued.
-                    const takerOp = eligibleWaiter();
+                    const takerOp = eligibleWaiter(st);
                     if (takerOp !== undefined && scope !== null) {
-                        if (stuckSince !== null) mark(`lent to ${takerOp} for a takeover`, false);
-                        sink.info(
-                            {
-                                op: 'tx.takeover.lend',
-                                chain: ctx.chain.name,
-                                wallet,
-                                nonce,
-                                signed: signedList(),
-                                ownerOp: ownerOp,
-                                takenBy: takerOp,
-                                bid: bidText(t.r.bid),
-                            },
-                            `Lending nonce ${nonce} (the settling ${what}) to ${takerOp} for a takeover`,
-                        );
-                        const result = await scope.lendToPriority({ nonce, payload: payloadFor(takerOp, t.ceilings) }, isTakeoverEligibleOp);
-                        // AUD-TX-045: the lend dropped this holder's yield listener (its promise stays pending).
-                        yieldWait = null;
-                        if (result.status === 'taken' && !takeoverHashes.some((x) => x.hash.toLowerCase() === result.hash.toLowerCase()))
-                            takeoverHashes.push({ hash: result.hash, by: takerOp });
-                        sink.info(
-                            { op: 'tx.takeover.returned', chain: ctx.chain.name, wallet, nonce, status: result.status },
-                            `Nonce ${nonce} came back from ${takerOp}: ${result.status}`,
-                        );
+                        await lendToTaker(st, scope.held, scope, takerOp, t.r.bid, t.ceilings);
                         continue; // re-read the chain at once: the taken hash, our own hashes, the nonce
                     }
-                } else if (t !== undefined && t.r.kind === 'below-bump' && Date.now() - waitStart >= boundMs) {
+                } else if (t !== undefined && t.r.kind === 'below-bump' && Date.now() - st.waitStart >= st.boundMs) {
                     await takeoverBlockedNow(t.r, t.r.field === 'maxPriorityFeePerGas' ? 'MEV_SELL_MAX_PRIORITY_FEE_GWEI' : t.knob);
                 }
-            } else if ((Date.now() - waitStart >= boundMs || blocked) && !(await takerMayStillLand())) {
+            } else if ((Date.now() - st.waitStart >= st.boundMs || st.blocked) && !(await takerMayStillLand())) {
                 // Still pending at the bound (or stuck at the ceiling: re-tried every block). A nonce a taker
                 // signed on (an unsettled grant came back) is never outbid by a replacement of ours while the
                 // taker's transaction can still land (AUD-TX-040: a Flashbots one only until its last target block).
                 await tryReplace();
             }
-            if (lendable && scope !== null && eligibleWaiter() === undefined && !upgraded()) {
+            if (st.lendable && scope !== null && eligibleWaiter(st) === undefined && !upgraded(st)) {
                 // D-58 (b): every wait races the per-block re-check with an eligible op queueing and the upgrade.
-                if (upgradeWait === null && opts.antiRugUpgraded) {
-                    const u = opts.antiRugUpgraded.whenRequested();
-                    upgradeWait = u;
-                    // Resolved: the upgrade arrived (and left its waiter list); a later wait takes a fresh one.
-                    void u.promise.then(() => {
-                        if (upgradeWait === u) upgradeWait = null;
-                    });
-                }
-                if (yieldWait === null) {
-                    const w = scope.whenYieldRequested(isTakeoverEligibleOp);
-                    yieldWait = w;
-                    // Resolved: an eligible op queued; the next wait after it takes a fresh listener.
-                    void w.then(() => {
-                        if (yieldWait === w) yieldWait = null;
-                    });
-                }
-                await Promise.race([delay('tx.settle-poll', pollMs, { unref: true }), yieldWait, ...(upgradeWait !== null ? [upgradeWait.promise] : [])]);
+                armWaits(st, scope.held, scope);
+                await Promise.race([
+                    delay('tx.settle-poll', st.pollMs, { unref: true }),
+                    st.yieldWait,
+                    ...(st.upgradeWait !== null ? [st.upgradeWait.promise] : []),
+                ]);
             } else {
-                await delay('tx.settle-poll', pollMs, { unref: true });
+                await delay('tx.settle-poll', st.pollMs, { unref: true });
             }
         }
     } finally {
-        upgradeWait?.dispose();
-    }
-
-    async function tryReplace(): Promise<void> {
-        let ceiling: { wei: bigint; knob: string };
-        let tipCeilingWei: bigint;
-        try {
-            ceiling = gasPriceCeiling(ctx.chain, leg);
-            tipCeilingWei = buildReconcileConfig(settingsEnv(), ctx.chain.gas.maxGasLimit, 1, leg, ctx.chain).maxPriorityFeeCeilingWei;
-        } catch (err) {
-            sink.error(
-                { op: 'tx.replace.config-failed', chain: ctx.chain.name, wallet, nonce, err },
-                'The replacement ceilings could not be read; waiting with the lock held',
-            );
-            return;
-        }
-        let market: FeeMarket;
-        try {
-            market = await latestFeeMarket(ctx, { logSink: sink });
-        } catch {
-            return; // logged by latestFeeMarket; the next check tries again with the lock held
-        }
-        const bidNow = await marketBid(ctx, sink, market, ceiling.wei);
-        if (bidNow === undefined) return;
-        const r =
-            feeMarketBaseWei(market) > ceiling.wei
-                ? ({
-                      kind: 'below-bump',
-                      field: feeMarket === 'legacy' ? 'gasPrice' : 'maxFeePerGas',
-                      neededWei: feeMarketBaseWei(market),
-                      capWei: ceiling.wei,
-                  } as const)
-                : replacementBid(lastBid, bidNow, { tipWei: tipCeilingWei, totalWei: ceiling.wei }, feeMarket);
-        if (r.kind === 'bid') {
-            await sendReplacement(r.bid);
-            return;
-        }
-        // D-05: the ceiling blocks a valid replacement. Keep the lock; the wallet is quarantined, visibly.
-        const knob = r.field === 'maxPriorityFeePerGas' ? (leg === 'buy' ? 'MEV_BUY_MAX_PRIORITY_FEE_GWEI' : 'MEV_SELL_MAX_PRIORITY_FEE_GWEI') : ceiling.knob;
-        const now = Date.now();
-        blocked = true;
-        const reason = `a valid replacement needs ${r.field} at least ${gwei(r.neededWei)} gwei, above ${knob} (${gwei(r.capWei)} gwei)`;
-        // D-57: an anti-rug settle stuck at its own (the anti-rug) ceiling cannot be taken over by anyone
-        // (takeoverBlocked); a buy, approval or routine sell stuck at its routine ceiling still can.
-        if (leg === 'antirug-sell') await takeoverBlockedNow(r, knob);
-        else mark(reason, false);
-        if (lastStuckAlertAt === null || now - lastStuckAlertAt >= 10 * boundMs) {
-            lastStuckAlertAt = now;
-            const msg =
-                `*[WALLET STUCK]* ${ctx.chain.name}: the ${what} at nonce ${nonce} (${hashes[hashes.length - 1]}) of wallet \`${wallet}\` is unmined after ` +
-                `${Math.round((now - waitStart) / 1000)} s and cannot be replaced: ${reason}. The wallet lock is KEPT (D-05): no other buy or sell ` +
-                `signs on this wallet until the nonce settles; their lock waits fail with an alert naming this nonce. The bot re-checks every block and ` +
-                `replaces it as soon as a valid bump fits, and recovers by itself when it mines. Options: wait, or stop the bot, raise ${knob} and restart.`;
-            sink.error(
-                {
-                    op: 'tx.stuck.ceiling',
-                    chain: ctx.chain.name,
-                    wallet,
-                    nonce,
-                    hash: hashes[hashes.length - 1],
-                    knob,
-                    field: r.field,
-                    neededWei: r.neededWei.toString(),
-                    capWei: r.capWei.toString(),
-                    leg,
-                },
-                msg,
-            );
-            alert(msg);
-        }
+        st.upgradeWait?.dispose();
     }
 }

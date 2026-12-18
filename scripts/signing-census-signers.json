@@ -9,6 +9,7 @@
     "src/submission/mev/passthrough.ts",
     "src/submission/privateApproval.ts",
     "src/submission/txManager.ts",
-    "src/submission/txSettle.ts"
+    "src/submission/txSettle.ts",
+    "src/submission/txSettle.steps.replace.ts"
   ]
 }
