@@ -100,6 +100,24 @@ jobs:
         # (AC-45) on any violation of any severity, on a known-violations baseline, and on a cruise
         # that checks zero modules or fewer than its floor of 100, so a broken path filter cannot pass.
         run: npm run check:deps
+      - name: File size gate (STRUCT-02)
+        # STRUCT-02 / AC-11, AC-12: no .ts, .mts or .cts file under src/ holds more than 400 code
+        # lines. scripts/check-sizes.ts counts on the TypeScript AST: a line counts when any
+        # non-comment token covers it, so comment-only, JSDoc and blank lines never count, a code
+        # line with a trailing comment counts, and every line inside a multi-line string or
+        # template counts (whitespace-only ones included). There is no exemption list, no
+        # exemption file and no inline-disable comment (NAC-4); format:check below stops line
+        # packing. A scan that finds no source file fails (exit 2), so a broken root cannot pass.
+        run: npm run check:sizes -- --files
+      - name: Function size gate (STRUCT-06)
+        # STRUCT-06 / AC-13, AC-14: no function in src/ holds more than 120 code lines, counted
+        # with the same rule as the file size gate over the span from the function's first token
+        # to its end. Every function form counts (declarations, methods, constructors, get/set
+        # accessors, arrow functions, function expressions and IIFEs), and a nested function
+        # counts inside its parent as well as on its own. There is no exemption list, no
+        # exemption file and no inline-disable comment (NAC-4). A scan that finds no source file
+        # or no function fails (exit 2), so a broken root cannot pass.
+        run: npm run check:sizes -- --functions
       - name: Commit taxonomy gate (AUDIT-06)
         # AUDIT-06 / D-17 / D-18: protects the golden-master recording, so a re-record cannot
         # launder a behavior change. Every non-merge commit after the first recording commit is
