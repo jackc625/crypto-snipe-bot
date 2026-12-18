@@ -18,7 +18,7 @@ import { probeQuoteNull, probeQuoteOk } from './sellFloor.ts';
 import { readProbeDecimals } from './positionMemory.ts';
 import { executePartialSell } from './partialSell.ts';
 import { enqueueExit } from './worker.ts';
-import { formatExitReason, intentLogFields } from './pollStrategy.steps.ts';
+import { fullExitTriggered, intentLogFields } from './pollStrategy.steps.ts';
 
 export { formatExitReason } from './pollStrategy.steps.ts';
 
@@ -260,89 +260,7 @@ export async function pollExitStrategy(
     const urgencyMult = computeUrgencyMultiplier(state.urgencyStartTs, Date.now());
     const effectivePct = computeEffectiveTrailingPct(exitConfig.trailingStopPct, volMultiplier, urgencyMult);
 
-    // Step 5: Check trailing stop (only active at >= 2x per D-01)
-    if (state.trailingActivated) {
-        const triggerPrice = highWaterMark * (1 - effectivePct / 100);
-        if (currentPrice <= triggerPrice) {
-            const detail = formatExitReason('trailing-stop', {
-                entryPrice: entryPrice,
-                highWaterMark: highWaterMark,
-                currentPrice,
-                priceMultiple,
-                effectivePct,
-            });
-            ctx.log.info({ token: tokenAddress, detail, ...intentLogFields(state), op: 'exit.trigger.trailing-stop' }, 'Trailing stop triggered');
-            // Finding C: ENQUEUE + return immediately — never await the sell on
-            // the poll critical path. The serial ExitWorker drains it (priority
-            // anti-rug>urgency=stop-loss>trailing) one nonce-locked sell at a
-            // time; the per-position lock skips a duplicate enqueue if this
-            // position is already queued/in-flight. We return 'continue' (NOT
-            // 'exited') so the interval stays armed — the position keeps polling
-            // until a GENUINE close tears it down (worker/teardown, 21.2-07).
-            enqueueExit({
-                ctx,
-                dex,
-                tokenAddress,
-                feeTier,
-                ref: stateRef(state),
-                reason: 'trailing-stop',
-                reasonDetail: detail,
-                monitor: state,
-            });
-            return 'continue';
-        }
-    } else if (priceMultiple >= 2.0) {
-        // D-01: Activate trailing stop at 2x
-        state.trailingActivated = true;
-        ctx.log.info({ token: tokenAddress, priceMultiple: priceMultiple.toFixed(2), op: 'exit.trailing.activated' }, 'Trailing stop activated at 2x');
-    }
-
-    // Step 6: Below 2x: fixed stop-loss (D-01)
-    if (!state.trailingActivated) {
-        const fixedStopPrice = entryPrice * (1 - exitConfig.stopLossPct / 100);
-        if (currentPrice <= fixedStopPrice) {
-            const detail = formatExitReason('stop-loss', {
-                entryPrice: entryPrice,
-                highWaterMark: highWaterMark,
-                currentPrice,
-                priceMultiple,
-            });
-            ctx.log.info({ token: tokenAddress, detail, ...intentLogFields(state), op: 'exit.trigger.stop-loss' }, 'Fixed stop-loss triggered');
-            // Finding C: enqueue + return 'continue' (see trailing-stop note).
-            enqueueExit({
-                ctx,
-                dex,
-                tokenAddress,
-                feeTier,
-                ref: stateRef(state),
-                reason: 'stop-loss',
-                reasonDetail: detail,
-                monitor: state,
-            });
-            return 'continue';
-        }
-    }
-
-    // Step 7: Urgency hard exit at 30 minutes (D-17, D-20)
-    if (urgencyMult <= 0.0) {
-        const detail = formatExitReason('urgency-market-sell', {
-            entryPrice: entryPrice,
-            highWaterMark: highWaterMark,
-            currentPrice,
-            priceMultiple,
-        });
-        ctx.log.info({ token: tokenAddress, detail, ...intentLogFields(state), op: 'exit.trigger.urgency' }, 'Urgency hard exit at 30min deadline');
-        // Finding C: enqueue + return 'continue' (see trailing-stop note).
-        enqueueExit({
-            ctx,
-            dex,
-            tokenAddress,
-            feeTier,
-            ref: stateRef(state),
-            reason: 'urgency-market-sell',
-            reasonDetail: detail,
-            monitor: state,
-        });
+    if (fullExitTriggered(ctx, dex, tokenAddress, feeTier, state, { currentPrice, entryPrice, highWaterMark, priceMultiple, effectivePct, urgencyMult })) {
         return 'continue';
     }
 
