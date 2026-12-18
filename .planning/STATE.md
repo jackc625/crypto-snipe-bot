@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-30-PLAN.md
-last_updated: "2026-12-18T07:13:29.829Z"
+stopped_at: Completed 27-31-PLAN.md
+last_updated: "2026-12-18T07:33:19.139Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 27 execution started
-state_head: fc3bc787ba50fb2318e5fa61224c70b83e06faa6
+state_head: "0bfea36c4400dd777ea159b0096d09144439ef26"
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 165
+  completed_plans: 166
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 31 of 35
+Plan: 32 of 35
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -297,11 +297,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P28 | 23min | 3 tasks | 7 files |
 | Phase 27 P29 | 57min | 3 tasks | 6 files |
 | Phase 27 P30 | 29min | 3 tasks | 10 files |
+| Phase 27 P31 | 15 min | 3 tasks | 7 files |
 
 ## Session
 
-**Last session:** 2026-12-18T07:13:28.544Z
-**Stopped at:** Completed 27-30-PLAN.md
+**Last session:** 2026-12-18T07:33:17.835Z
+**Stopped at:** Completed 27-31-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -484,6 +485,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-29: a step that comes out over 120 lines is broken up in its own commit with a trailer naming that step (guardOrFallback)
 - [Phase 27]: 27-30: the public fallbacks' approval and swap bodies became nonce-token helpers (op (held) => helper(...), SellLockHeld + NonceLockHeld); the partial sell's three nonce-lock bodies stayed inline in sell-lock steps
 - [Phase 27]: 27-30: executePartialSell's floor, approval and requote are one step (floorAndApprove) so the live-read floor stays one local (no placeholder floor, no cast, no new throw)
+- [Phase 27]: 27-31: pollExitStrategy, decideExitAttempt and recordAttemptFromChain broken up fence only (D-39), no lock token; one split commit then one break-up commit per function; formatExitReason and the ExitAttemptDecision type moved into step modules and are re-exported by their old modules
 
 ### Blockers
 None
