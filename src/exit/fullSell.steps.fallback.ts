@@ -21,7 +21,7 @@ export async function guardOrFallback(
     guard: { recon: ReconcileOutcome | null; held: bigint } | null,
     createdBlock: number,
 ): Promise<boolean | { txHash: string | null; soldAmountIn: bigint }> {
-    const { dex, tokenAddress, feeTier, ref, lockOpts, budget, position, attempt, nonClosing, markSellSigned, fallbackBeforeSend, adoptUpgrade } = run;
+    const { tokenAddress, ref, position, nonClosing } = run;
     let txHash: string | null = null;
     let soldAmountIn: bigint = balance;
 
@@ -138,82 +138,100 @@ export async function guardOrFallback(
         // (2b) If still not resolved, balanceOf is the authoritative truth.
         // Re-fetch the on-chain held balance and sell ONLY what is still held.
         if (txHash === null) {
-            const held: bigint = g.held;
-            if (held === 0n) {
-                // Already sold (private landed, or a manual/competing sell). Abort
-                // the public fallback — nothing to sell (T-21.2-SELLNOTHING).
-                ctx.log.info(
-                    { token: tokenAddress, reason: run.reason, op: 'exit.fallback.aborted.zero-held' },
-                    'No-double-sell guard: re-fetched balance is 0 — aborting the public fallback (already sold)',
-                );
-                alertNoWait(ctx, `*[EXIT GUARD]* ${run.reason}: re-fetched balance is 0 — public fallback ABORTED (position already closed).`);
-                // txHash stays null; the success teardown below treats it as a close.
-                soldAmountIn = 0n;
-            } else if (dex.dexType === 'v2') {
-                // (3) PUBLIC-MEMPOOL FALLBACK (the GUARANTEED exit). Sell ONLY the
-                // re-fetched held balance via the fee-on-transfer-safe router call,
-                // reason-aware slippage, every submit nonce-locked. Plan 24-27 Task 2 (AUD-EXIT-030,
-                // AUD-EXIT-031, D-250): floored at the net-of-tax quote and refused (exit.sell.no-floor)
-                // when that quote fails or the floor would be 0, for every reason, exactly as the V3
-                // fallback below: nothing is sent and the position stays held and armed; the private
-                // sends already signed make it count once.
-                run.fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
-                budget?.check();
-                // AUD-EXIT-037 (WR-12): a promotion since the private leg is adopted right before the fallback.
-                adoptUpgrade();
-                const v2 = await executePublicFallbackSell(
-                    ctx,
-                    dex,
-                    token,
-                    tokenAddress,
-                    held,
-                    run.reason,
-                    ref,
-                    lockOpts,
-                    markSellSigned,
-                    run.fallbackRec,
-                    fallbackBeforeSend,
-                );
-                if (!v2.sent) {
-                    await nonClosing(position, run.reason, 'v2-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v2.cause });
-                    return false;
-                }
-                soldAmountIn = held;
-                txHash = v2.hash;
-                run.sellDeadlineSec = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
-            } else {
-                // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35): the V3 public fallback, one
-                // SwapRouter02 exactInputSingle whose amountOutMinimum is floorFromQuote of a fresh V3
-                // quote of the held amount at the reason's slippage, settled under the leg's ceilings
-                // (D-17, D-57/D-58 as the V2 fallback). Refused (exit.sell.no-floor) when that quote
-                // fails or the floor would be 0: nothing is sent and the position stays held and
-                // armed; the private sends already signed make it count once (case (b)).
-                run.fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
-                budget?.check();
-                adoptUpgrade();
-                const v3 = await executePublicFallbackSellV3(
-                    ctx,
-                    dex as DexConfigV3,
-                    token,
-                    tokenAddress,
-                    held,
-                    feeTier as number,
-                    run.reason,
-                    ref,
-                    lockOpts,
-                    markSellSigned,
-                    run.fallbackRec,
-                    fallbackBeforeSend,
-                );
-                if (!v3.sent) {
-                    await nonClosing(position, run.reason, 'v3-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v3.cause });
-                    return false;
-                }
-                soldAmountIn = held;
-                txHash = v3.hash;
-                run.sellDeadlineSec = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
-            }
+            const sold = await sellHeldBalance(ctx, run, sellLock, token, balance, g, createdBlock);
+            if (sold === false) return false;
+            ({ txHash, soldAmountIn } = sold);
         }
+    }
+    return { txHash, soldAmountIn };
+}
+
+export async function sellHeldBalance(
+    ctx: ChainContext,
+    run: FullSellRun,
+    sellLock: SellLockHeld,
+    token: Contract,
+    balance: bigint,
+    g: { recon: ReconcileOutcome | null; held: bigint },
+    createdBlock: number,
+): Promise<false | { txHash: string | null; soldAmountIn: bigint }> {
+    const { dex, tokenAddress, feeTier, ref, lockOpts, budget, position, attempt, nonClosing, markSellSigned, fallbackBeforeSend, adoptUpgrade } = run;
+    let txHash: string | null = null;
+    let soldAmountIn: bigint = balance;
+    const held: bigint = g.held;
+    if (held === 0n) {
+        // Already sold (private landed, or a manual/competing sell). Abort
+        // the public fallback — nothing to sell (T-21.2-SELLNOTHING).
+        ctx.log.info(
+            { token: tokenAddress, reason: run.reason, op: 'exit.fallback.aborted.zero-held' },
+            'No-double-sell guard: re-fetched balance is 0 — aborting the public fallback (already sold)',
+        );
+        alertNoWait(ctx, `*[EXIT GUARD]* ${run.reason}: re-fetched balance is 0 — public fallback ABORTED (position already closed).`);
+        // txHash stays null; the success teardown below treats it as a close.
+        soldAmountIn = 0n;
+    } else if (dex.dexType === 'v2') {
+        // (3) PUBLIC-MEMPOOL FALLBACK (the GUARANTEED exit). Sell ONLY the
+        // re-fetched held balance via the fee-on-transfer-safe router call,
+        // reason-aware slippage, every submit nonce-locked. Plan 24-27 Task 2 (AUD-EXIT-030,
+        // AUD-EXIT-031, D-250): floored at the net-of-tax quote and refused (exit.sell.no-floor)
+        // when that quote fails or the floor would be 0, for every reason, exactly as the V3
+        // fallback below: nothing is sent and the position stays held and armed; the private
+        // sends already signed make it count once.
+        run.fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
+        budget?.check();
+        // AUD-EXIT-037 (WR-12): a promotion since the private leg is adopted right before the fallback.
+        adoptUpgrade();
+        const v2 = await executePublicFallbackSell(
+            ctx,
+            dex,
+            token,
+            tokenAddress,
+            held,
+            run.reason,
+            ref,
+            lockOpts,
+            markSellSigned,
+            run.fallbackRec,
+            fallbackBeforeSend,
+        );
+        if (!v2.sent) {
+            await nonClosing(position, run.reason, 'v2-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v2.cause });
+            return false;
+        }
+        soldAmountIn = held;
+        txHash = v2.hash;
+        run.sellDeadlineSec = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
+    } else {
+        // Plan 24-17 Task 5 (AUD-EXIT-007, OD-40, D-35): the V3 public fallback, one
+        // SwapRouter02 exactInputSingle whose amountOutMinimum is floorFromQuote of a fresh V3
+        // quote of the held amount at the reason's slippage, settled under the leg's ceilings
+        // (D-17, D-57/D-58 as the V2 fallback). Refused (exit.sell.no-floor) when that quote
+        // fails or the floor would be 0: nothing is sent and the position stays held and
+        // armed; the private sends already signed make it count once (case (b)).
+        run.fallbackRec = new ExitAttemptRecorder(ctx, tokenAddress, ref, 'fallback', held, createdBlock, PUBLIC_SELL_DEADLINE_SEC);
+        budget?.check();
+        adoptUpgrade();
+        const v3 = await executePublicFallbackSellV3(
+            ctx,
+            dex as DexConfigV3,
+            token,
+            tokenAddress,
+            held,
+            feeTier as number,
+            run.reason,
+            ref,
+            lockOpts,
+            markSellSigned,
+            run.fallbackRec,
+            fallbackBeforeSend,
+        );
+        if (!v3.sent) {
+            await nonClosing(position, run.reason, 'v3-fallback-no-floor', { countsAsFailure: attempt.signedAny, detail: v3.cause });
+            return false;
+        }
+        soldAmountIn = held;
+        txHash = v3.hash;
+        run.sellDeadlineSec = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
     }
     return { txHash, soldAmountIn };
 }
