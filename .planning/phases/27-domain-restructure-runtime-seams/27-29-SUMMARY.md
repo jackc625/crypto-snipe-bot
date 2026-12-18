@@ -281,3 +281,9 @@ None - no external service configuration required.
 ---
 *Phase: 27-domain-restructure-runtime-seams*
 *Completed: 2026-12-18*
+
+## Self-Check: PASSED
+
+- Files: the five fullSell.steps modules and fullSell.ts exist, and so does this SUMMARY.
+- Commits: 5536c73, 0efab27, 83120f1, 4176da4, eefe62c, c0e8f6f, 45e2c37, eefa236, 899f0b7, dad5579, edc0e4e and a4af9089 are on the branch.
+- No commit of the plan deletes a file.

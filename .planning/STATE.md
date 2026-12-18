@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-28-PLAN.md
-last_updated: "2026-12-18T05:25:01.920Z"
+stopped_at: Completed 27-29-PLAN.md
+last_updated: "2026-12-18T06:34:21.188Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 27 execution started
-state_head: 07beb4842afd67a4725229b031c17d89e2cc8fb2
+state_head: a4af9089677222f34d017ba320991838bc660228
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 163
+  completed_plans: 164
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 29 of 35
+Plan: 30 of 35
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -295,11 +295,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P26 | 2h41m | 3 tasks | 16 files |
 | Phase 27 P27 | 45 min | 3 tasks | 10 files |
 | Phase 27 P28 | 23min | 3 tasks | 7 files |
+| Phase 27 P29 | 57min | 3 tasks | 6 files |
 
 ## Session
 
-**Last session:** 2026-12-18T05:25:00.269Z
-**Stopped at:** Completed 27-28-PLAN.md
+**Last session:** 2026-12-18T06:34:19.815Z
+**Stopped at:** Completed 27-29-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -477,6 +478,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-27 break-ups: a closure whose calls were already awaited stays a closure (a one-line delegate returning its fenced helper, or nested in the one helper that calls it), so the judge await count balances; a pre-existing awaited module function is moved by a split commit first.
 - [Phase 27]: 27-28: D-42 in the MEV strategies - only cancelOpenNonce (after settleOpenNonce's lock check) takes NonceLockHeld; the sendTransaction signing helpers have no lock check to follow and run unlocked in direct tests, so they are fenced, token-free and proven locked by the census
 - [Phase 27]: 27-28: a signing helper takes its signer (wallet) as its own parameter, never from the per-call state object, or the census cannot key the lock (SIG-071 read unknown until fixed)
+- [Phase 27]: 27-29: fullSellLocked broken up to 51 code lines with a per-call FullSellRun and ten SellLockHeld-taking steps in five fenced fullSell.steps modules; sellFinalityHandler is fence only (D-39)
+- [Phase 27]: 27-29: identical withNonceLock bodies stay inline rather than sharing one body helper, which would break the D-04 await count; so no fullSell helper takes NonceLockHeld
+- [Phase 27]: 27-29: a step that comes out over 120 lines is broken up in its own commit with a trailer naming that step (guardOrFallback)
 
 ### Blockers
 None
