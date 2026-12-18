@@ -8,7 +8,8 @@
 // 27-23 measurement.
 //
 // Branch lines pinned here (27-23 gap ids): 101:8, 111:12, 118:12, 167:71, 204:84, 245:84, 246:80, 247:78, 260:66
-// (also reached by a POST /pause with no JSON body, finding F27-API-001, a knownBug: it answers 500 and does not pause).
+// (also reached by a POST /pause with no JSON body, finding AUD-API-041, alias F27-API-001: it answers 500 and does not
+// pause; its knownBug proof is test/realpath/triage/AUD-API-041.test.ts (D-43), and this case asserts today's value).
 // So the pin set stays one file, also the arms the rest of the suite reached: 101/111/118/125 false and 125 true
 // (an unresolved DEX), 153 both arms (a force sell that lands, one refused by a held sell lock), 157:45's left
 // operand, 191 both arms (a press that starts a job, one the running job answers), 199 both arms (the emergency
@@ -27,7 +28,6 @@
 
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
-import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, type Scenario } from '../harness/world.ts';
 import { driveChain, heldPosition, openDashboard, postDriven } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { jobIdOf, openEmergencyDash, readJob } from '../triage/fixtures/AUD-API-004-emergency.ts';
@@ -60,7 +60,7 @@ describe('controlRoutes characterization (27-24, AC-16)', () => {
     it(
         'pins 101:8, 111:12, 245:84, 246:80, 247:78, 260:66, 204:84 — the routes with no open position: a bad and an unknown trade id, pause bodies, refused writes, a failed read and a failed emergency start',
         { timeout: 120_000 },
-        async (ctx) => {
+        async () => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const { dash, cookie } = await openDashboard(sc);
             const post = (path: string, json?: unknown) => dash.request('POST', `/api/controls${path}`, { cookie, json });
@@ -94,19 +94,15 @@ describe('controlRoutes characterization (27-24, AC-16)', () => {
 
             // 260:66 (the `?` arm, a thrown Error): a POST /pause with no JSON body. Express 5 leaves req.body
             // undefined when no parser matched, so reading body.pausedBy throws a TypeError and nothing is paused
-            // (finding F27-API-001, not capital: the dashboard and npm run pause always send a JSON body, and the
-            // failure is answered as a 500, so only a hand-made request meets it).
+            // (finding AUD-API-041, alias F27-API-001, not capital: the dashboard and npm run pause always send a JSON
+            // body, and the failure is answered as a 500, so only a hand-made request meets it). Today's value, asserted
+            // plainly; the knownBug proof is test/realpath/triage/AUD-API-041.test.ts (D-43).
             const noBody = await post('/pause');
             expect((noBody.body as { error: string }).error).toBe("Pause failed: Cannot read properties of undefined (reading 'pausedBy')");
-            knownBug(ctx, 'F27-API-001', {
-                claim: 'bodyless-pause-request-fails',
-                correct: { status: 200, paused: 1, pausedBy: 'manual' },
-                observed: { status: 500, paused: 0, pausedBy: null },
-                actual: { status: noBody.status, paused: pauseRow(sc).paused, pausedBy: pauseRow(sc).paused_by },
-                expectedPlain:
-                    "A POST /api/controls/pause with no JSON body pauses buying with the route's defaults (pausedBy 'manual', reason 'manual operator pause'), as it does for missing or non-string fields",
-                actualPlain:
-                    "The route reads body.pausedBy from an undefined body, answers 500 'Pause failed: Cannot read properties of undefined' and buying stays unpaused",
+            expect({ status: noBody.status, paused: pauseRow(sc).paused, pausedBy: pauseRow(sc).paused_by }).toStrictEqual({
+                status: 500,
+                paused: 0,
+                pausedBy: null,
             });
 
             // 260:66 again with a database that refuses the pause write, and 280:67 a refused resume.

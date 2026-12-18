@@ -20,9 +20,10 @@
 // with no finality handle, so no chain block time). Not reached by any test and not on the approved list (reasons in
 // the 27-24 slice notes): 165:17, 370:8, 392:8, 396:246, 477:8, 770:89, 785:24, 793:24.
 //
-// The 682:24 case with a failed transaction read records finding F27-TX-001 (D-13, not capital): the consumed-nonce
-// scan path does not "decide at the next check" when takenOver cannot read the taker's transaction; it ends the settle
-// nonce-consumed by the taker's hash with no TAKEN OVER BY ANTI-RUG alert. Its knownBug marker passes on today's code.
+// The 682:24 case with a failed transaction read records finding AUD-TX-068, alias F27-TX-001 (D-13, not capital): the
+// consumed-nonce scan path does not "decide at the next check" when takenOver cannot read the taker's transaction; it
+// ends the settle nonce-consumed by the taker's hash with no TAKEN OVER BY ANTI-RUG alert. The case asserts today's
+// value; the knownBug proof is test/realpath/triage/AUD-TX-068.test.ts (D-43).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything. Faults are the node's own
 // answers (a failed or held read, a hidden receipt, a reorg) and the harness's failing alert channel.
@@ -31,7 +32,6 @@ import { describe, expect, it } from 'vitest';
 import { Interface, Transaction, Wallet, parseEther, type TransactionResponse } from 'ethers';
 import { REVERT_EMPTY, labelAddress } from '../harness/chain.ts';
 import { failAlerts, recordedAlerts, recordedLogs } from '../harness/capture.ts';
-import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
 type TxSettleModule = typeof import('../../../src/submission/txSettle.ts');
@@ -673,7 +673,7 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
     it(
         "pins 682:24 (an undecided takeover): the scan finds the taker hash but the taker transaction's read fails; the settle ends nonce-consumed by the taker hash, not preempted (finding F27-TX-001)",
         { timeout: 60_000 },
-        async (ctx) => {
+        async () => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { settle } = await graphModules();
             const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
@@ -697,15 +697,11 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             await blocksUntil(sc, () => taker.done() && run.done(), 30_000);
             expect(hidden!.hidden).toBe(2);
             const v = run.value() as { kind: string; hash?: string };
-            knownBug(ctx, 'F27-TX-001', {
-                claim: 'scan-found-taker-undecided-read-as-nonce-consumed',
-                correct: { kind: 'preempted-by-antirug', takenOverAlerts: 1 },
-                observed: { kind: 'nonce-consumed', takenOverAlerts: 0 },
-                actual: { kind: v.kind, takenOverAlerts: alertsMatching(/TAKEN OVER BY ANTI-RUG/).length },
-                expectedPlain:
-                    'When the transaction read of a found taker hash fails, the settle decides at its next check (takenOver returns undefined: "decide at the next check") and reports preempted-by-antirug with one alert naming both transactions',
-                actualPlain:
-                    'The consumed-nonce scan path falls through to its other checks and ends the settle nonce-consumed by the taker hash, with no TAKEN OVER BY ANTI-RUG alert',
+            // Finding AUD-TX-068, alias F27-TX-001: today's value, asserted plainly; the knownBug proof is
+            // test/realpath/triage/AUD-TX-068.test.ts (D-43).
+            expect({ kind: v.kind, takenOverAlerts: alertsMatching(/TAKEN OVER BY ANTI-RUG/).length }).toStrictEqual({
+                kind: 'nonce-consumed',
+                takenOverAlerts: 0,
             });
             expect(v.hash).toBe(takerHash);
             expect(ops('tx.settle.read-failed').some((o) => String(o.what) === `transaction ${takerHash}`)).toBe(true);

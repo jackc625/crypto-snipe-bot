@@ -14,8 +14,9 @@
 // (the private-landed and public-mined paths, 117 and 123 the takeover arms, 197, 204, 220, 227's true arm, the
 // guard's not-landed path, 430's FloorRefused arm, 476's true arm, the settle's onSigned at 544 for a re-signed and a
 // takeover hash, 552, 585, 589's false arm, 627).
-// Finding F27-BUY-001 (non-capital, D-13; knownBug in the BSC cancel case): after the bloXroute nonce cancel mined,
-// the public leg is pinned to the cancel's used nonce and the node refuses it; nothing is bought.
+// Finding AUD-BUY-069, alias F27-BUY-001 (non-capital, D-13; the BSC cancel case asserts today's value, its knownBug
+// proof is test/realpath/triage/AUD-BUY-069.test.ts, D-43): after the bloXroute nonce cancel mined, the public leg is
+// pinned to the cancel's used nonce and the node refuses it; nothing is bought.
 // Not pinned: 95:116 and 408:134 (approved not reachable, U1 and U6); not-reachable candidates for the operator
 // (see the 27-24 notes): 114:8 (the intent hook with no intent row: run.intentId is set inside the private lock before
 // any signature), 239:13, 272:12 (false arm) and 641:4 (false arm) (recordAndArmDeliberateBuy returns writeLandedBuy's
@@ -42,7 +43,6 @@ import { describe, expect, it } from 'vitest';
 import { MaxUint256, parseEther } from 'ethers';
 import { REVERT_EMPTY, encodeResult, labelAddress, revertReason, type Submitted } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
-import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario, type ScenarioChain } from '../harness/world.ts';
 import { driveChain, heldPosition } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
@@ -610,7 +610,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
     it(
         "pins 119:20 (the cancel arm): on BSC the private bloXroute attempt stays open, so its nonce is cancelled by the bot's own 0-value transfer, recorded in the intent as a cancel; the public leg is then pinned to that used nonce and refused by the node (finding F27-BUY-001)",
         { timeout: 240_000 },
-        async (ctx) => {
+        async () => {
             const sc = await world({}, 'bsc');
             sc.node.setBalance(sc.wallet.address, parseEther('10'));
             const w = sc.wallet.address.toLowerCase();
@@ -651,15 +651,11 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             expect(row).toMatchObject({ state: 'not-landed', resolution_reason: `cancelled: ${cancel.hash}` });
             expect(buyRows(sc, sc.token)).toEqual([]);
             const err = b.error();
-            knownBug(ctx, 'F27-BUY-001', {
-                claim: 'deliberate-public-leg-pinned-to-cancelled-nonce',
-                correct: { publicBuySent: true, refusedByNode: false },
-                observed: { publicBuySent: false, refusedByNode: true },
-                actual: { publicBuySent: walletSends(sc, 'public').length > 0, refusedByNode: String(err).includes('nonce has already been used') },
-                expectedPlain:
-                    "After the bloXroute nonce cancel mined (the private attempt can no longer land), the deliberate buy's public fallback is signed on the wallet's next nonce and broadcast",
-                actualPlain:
-                    "The public leg is pinned to the intent row's nonce, which is the cancel's (already used) nonce: the node refuses the broadcast (nonce has already been used), the deliberate buy throws after alerting that it is buying publicly, and nothing is bought",
+            // Finding AUD-BUY-069, alias F27-BUY-001: today's value, asserted plainly; the knownBug proof is
+            // test/realpath/triage/AUD-BUY-069.test.ts (D-43).
+            expect({ publicBuySent: walletSends(sc, 'public').length > 0, refusedByNode: String(err).includes('nonce has already been used') }).toStrictEqual({
+                publicBuySent: false,
+                refusedByNode: true,
             });
         },
     );
