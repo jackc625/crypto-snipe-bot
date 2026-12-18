@@ -1,9 +1,14 @@
-import { type JsonRpcProvider, type Wallet, type TransactionRequest, isError, keccak256 } from 'ethers';
-import type { FlashbotsBundleProvider, FlashbotsTransaction, FlashbotsTransactionResponse } from '@flashbots/ethers-provider-bundle';
-import type { BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types.ts';
+import { JsonRpcProvider, Wallet, type TransactionRequest, isError, keccak256 } from 'ethers';
+import { FlashbotsBundleProvider, type FlashbotsTransaction, type FlashbotsTransactionResponse } from '@flashbots/ethers-provider-bundle';
+import { type BroadcastHandle, type StrategyChainConfig, type TakeoverInput, applyGasMultiplier } from './types.ts';
 import {
+    buildReconcileConfig,
     reconcileInclusion,
+    latestFeeMarket,
+    feeMarketBaseWei,
+    enforceGasPriceCeiling,
     capFeeToCeiling,
+    exitL1FeeWei,
     attemptRequest,
     type AttemptContext,
     type FeeBid,
@@ -12,9 +17,11 @@ import {
     type ReconcileOutcome,
     type SubmitResult,
 } from './reconciliation.ts';
+import { boundedFetchRequest } from '../../infra/boundedRequest.ts';
 import { takeoverBidOrThrow } from './takeoverBid.ts';
+import { delay } from '../../infra/timers.ts';
 import { log, waitForHead, parseBuilders, bundleTargetBlocks, rawSendBundle } from './flashbotsBundle.ts';
-import { readEnvText } from '../../config/envNumber.ts';
+import { readEnvText, settingsEnv } from '../../config/envNumber.ts';
 
 interface FlashbotsRun {
     readonly txRequest: TransactionRequest;
@@ -30,6 +37,14 @@ interface FlashbotsRun {
     readonly baseFeeWei: bigint;
     readonly maxFeeBaseWei: bigint;
     readonly cfg: ReconcileConfig;
+    readonly feeInputs: {
+        walletBalanceWei: bigint;
+        baseFeeWei: bigint;
+        snipeValueWei: bigint;
+        buyGasLimit: bigint;
+        chainPriorityWei: bigint;
+        l1ExitFeeWei: bigint;
+    };
 }
 
 interface BundleTarget {
@@ -37,6 +52,99 @@ interface BundleTarget {
     readonly lastTargetBlock: number;
     readonly lastTargetPlannedAt: number;
     readonly waitUntilCannotLand: () => Promise<'passed' | 'bound'>;
+}
+
+export async function openFlashbotsRun(
+    strategy: { chain: StrategyChainConfig; relayUrl: string; network: string; authKey: string },
+    txRequest: TransactionRequest,
+    wallet: Wallet,
+    provider: JsonRpcProvider,
+    maxRetries: number,
+    gasMultiplier: number | undefined,
+    broadcast: BroadcastHandle | undefined,
+): Promise<FlashbotsRun> {
+    const { chain, relayUrl, network, authKey } = strategy;
+    // FlashbotsBundleProvider setup lives OUTSIDE the retry loop (it is per-send,
+    // not per-attempt) — the helper drives the per-attempt loop.
+    const authSigner = new Wallet(authKey);
+    // The relay connection is a FetchRequest bounded by RPC_TIMEOUT_MS (AUD-TX-008, D-04), so the
+    // library's simulate / sendBundle / getBundleStatsV2 calls can never wait ethers' 300 s default
+    // inside the wallet lock. The library clones it for every request.
+    const flashbotsProvider = await FlashbotsBundleProvider.create(provider, authSigner, boundedFetchRequest(relayUrl), network);
+    const chainId = (await provider.getNetwork()).chainId;
+    // AUD-TX-007 (OD-55, D-17): the chain's configured fee market, read first; a failed read refuses
+    // this send before anything is priced or signed (fail closed), alerting through the chain's alert.
+    const market = await latestFeeMarket({ chain: chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
+    // AUD-TX-019 (OD-55, D-17): a base fee (legacy: gas price) above this leg's total gas-price ceiling
+    // refuses the send before anything is priced (logged and alerted); every fee field below is clamped
+    // to the ceiling, so no attempt bids above it.
+    const gasCeilingWei = await enforceGasPriceCeiling({ chain: chain }, market, broadcast?.leg ?? 'buy', {
+        alert: broadcast?.finality?.alert,
+        logSink: log,
+    });
+    // AUD-TX-021 (OD-55, D-17): the eventual sell's L1 data fee (Base: the GasPriceOracle; 0 on other
+    // chains, read nothing); a failed read refuses this send as unaffordable (fail closed).
+    const l1ExitFeeWei = await exitL1FeeWei({ chain: chain, httpProvider: provider }, { alert: broadcast?.finality?.alert, logSink: log });
+    const feeData = await provider.getFeeData();
+
+    // Buy gas limit for this tx; the sell leg reserves the chain gas budget so the exit can always
+    // submit (D-FEE-ESCALATION affordability bound).
+    // AUD-TX-027 (OD-72, D-18): one gas basis, the chain maxGasLimit. The sell leg is reserved at
+    // the chain's maxGasLimit, the basis the entry gate (preflight.ts checkEntryExitAffordability)
+    // prices the exit at, never at this transaction's own estimate; a transaction with no gas limit
+    // is sent at maxGasLimit. (A buy's estimate above maxGasLimit is skipped before this strategy runs,
+    // src/bot.ts capBuyGasLimit.)
+    const buyGasLimit = (txRequest.gasLimit as bigint | undefined) ?? chain.gas.maxGasLimit;
+    const sellGasLimit = chain.gas.maxGasLimit;
+
+    // Affordability inputs that are CONSTANT across attempts (D-FEE-ESCALATION).
+    const walletBalanceWei = await provider.getBalance(wallet.address);
+    const snipeValueWei = (txRequest.value as bigint | undefined) ?? 0n;
+    // AUD-TX-007 (OD-55, D-17): the affordability and reserve math prices at the REAL latest base
+    // fee (legacy: the gas price), never maxFeePerGas - maxPriorityFeePerGas, which is 2 x base.
+    const baseFeeWei = feeMarketBaseWei(market);
+    // The submitted maxFeePerGas keeps ethers' 2 x base headroom against a rising base fee as its
+    // cap (EIP-1559 charges only the real base fee): 2 x base + the clamped priority fee, the same
+    // number the strategy submitted before this fix.
+    const maxFeeBaseWei = market.kind === 'eip1559' ? 2n * market.baseFeeWei : baseFeeWei;
+    // CR-01: the live market priority rate (Phase 19 gasMultiplier-scaled) is the
+    // COMPETITIVE FLOOR for the bid. It is folded into the desired fee BEFORE the
+    // helper's affordability/ceiling clamp (the clamp is the final authority), so
+    // the submit closure can use a.priorityFeeWei DIRECTLY — no second max() that
+    // would re-introduce the unclamped chain rate and defeat the ceiling.
+    // On a legacy fee market (no EIP-1559 priority field) the competitive floor is the multiplier-scaled
+    // gas price ABOVE the market gas price, clamped to >= 0, exactly as the passthrough and bloXroute
+    // legacy branches fold it in (AUD-TX-030, 24-12 Task 8).
+    let chainPriorityWei: bigint;
+    if (market.kind === 'eip1559') {
+        chainPriorityWei = (applyGasMultiplier(feeData.maxPriorityFeePerGas, gasMultiplier) ?? 0n) as bigint;
+    } else {
+        const scaledGasPrice = (applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n) as bigint;
+        chainPriorityWei = scaledGasPrice > baseFeeWei ? scaledGasPrice - baseFeeWei : 0n;
+    }
+
+    // ReconcileConfig from the 5 MEV env vars (generous defaults from 21.1-02) +
+    // the per-chain sell gas limit + the strategy's retry budget.
+    // AUD-TX-010 (OD-55, D-17): priced by this send's leg (unset means a buy): the leg's tip ceiling,
+    // and the eventual sell reserved only on a buy.
+    // AUD-TX-016 (OD-55, D-17): and by this chain's own tip floor and step.
+    const cfg = buildReconcileConfig(settingsEnv(), sellGasLimit, maxRetries, broadcast?.leg ?? 'buy', chain);
+    return {
+        txRequest,
+        provider,
+        broadcast,
+        chain,
+        relayUrl,
+        authSigner,
+        flashbotsProvider,
+        chainId,
+        market,
+        gasCeilingWei,
+        baseFeeWei,
+        maxFeeBaseWei,
+        cfg,
+        feeInputs: { walletBalanceWei, baseFeeWei, snipeValueWei, buyGasLimit, chainPriorityWei, l1ExitFeeWei },
+    };
 }
 
 /** D-57: the takeover bid over the settling transaction, or nothing signed (tx.takeover.below-bump). */
@@ -405,5 +513,54 @@ export async function logBundleStats(run: FlashbotsRun, bundle: FlashbotsTransac
                 'getBundleStatsV2 query failed — telemetry only, submit/reconcile unaffected',
             );
         }
+    }
+}
+
+/**
+ * AUD-TX-036 (CR-14, D-57): after a takeover bundle's first target block, poll this bundle's receipt
+ * and the lender's until the bundle can no longer land (its waitUntilCannotLand: the head past its
+ * last target block, or the confirm window). 'ours': this bundle is in a block; 'prior': one of the
+ * lender's hashes mined first (a lost race, never read as landed-not-ours); 'ended': neither, so the
+ * nonce is still the settling transaction's. A failed read is logged and read again at the next poll.
+ */
+export async function raceTakeoverBundle(
+    run: FlashbotsRun,
+    tk: TakeoverInput,
+    result: SubmitResult,
+): Promise<{ kind: 'ours' } | { kind: 'prior'; hash: string } | { kind: 'ended' }> {
+    /** D-57: the lender's hash that mined at the lent nonce (the settling transaction won the race), else null. */
+    const priorHashMined = async (tk: TakeoverInput): Promise<string | null> => {
+        for (const h of tk.priorHashes) {
+            try {
+                if (await run.provider.getTransactionReceipt(h)) return h;
+            } catch (err) {
+                log.warn(
+                    { op: 'tx.takeover.prior-read-failed', nonce: tk.nonce, hash: h, err },
+                    'Takeover: a receipt read of the settling transaction failed; the grant stays unsettled',
+                );
+            }
+        }
+        return null;
+    };
+
+    let ended = result.waitUntilCannotLand === undefined;
+    const cannotLand = result.waitUntilCannotLand
+        ? result.waitUntilCannotLand().then(() => {
+              ended = true;
+          })
+        : Promise.resolve();
+    for (;;) {
+        try {
+            if (await run.provider.getTransactionReceipt(result.signedTxHash)) return { kind: 'ours' };
+        } catch (err) {
+            log.warn(
+                { op: 'tx.takeover.read-failed', nonce: tk.nonce, hash: result.signedTxHash, err },
+                'Takeover: a receipt read of the bundle transaction failed; checking again at the next poll',
+            );
+        }
+        const prior = await priorHashMined(tk);
+        if (prior !== null) return { kind: 'prior', hash: prior };
+        if (ended) return { kind: 'ended' };
+        await Promise.race([cannotLand, delay('mev.flashbots-takeover-poll', run.cfg.pollMs, { unref: true })]);
     }
 }
