@@ -17,12 +17,12 @@ Compiled by the 27-34 executor on 2026-12-18 after the final wave gate (W4 passe
 
 ## Group 1: registered findings (one card each, status open)
 
-| Card | Finding | Sev | What happens today | Fix changes | Recording change | Fix effort | Recommended |
-|------|---------|-----|--------------------|-------------|------------------|------------|-------------|
-| OD-81 | AUD-API-041 (F27-API-001) | S3 | A pause request sent with no body gets a 500 and buying is **not** paused | A bodyless pause pauses with the defaults | none (no recording holds the pause route) | ~20 min, ~40k tokens | **fix-now** |
-| OD-82 | AUD-BUY-069 (F27-BUY-001) | S2 | On BSC, after the private deliberate buy misses and its nonce is cancelled, the public buy is signed on that used nonce and refused; nothing is bought | The public buy takes the next nonce after a mined cancel | none expected | ~60 min, ~100k tokens | **later-phase 29** |
-| OD-83 | AUD-TX-068 (F27-TX-001) | S3 | When the anti-rug taker's transaction can't be read, a sell's settle ends "nonce consumed": no TAKEN OVER alert, and it counts as a failed exit | It waits one more check and reports the takeover | none expected | ~30 min, ~60k tokens | **fix-now** |
-| OD-84 | AUD-DB-048 (F-27-17-01) | S4 | `ENABLED_CHAINS` set to only spaces turns on no chain (the bot trades nothing), while the rules say blank means eth | Only-spaces means eth, as unset or empty already does | none (the env recording has no only-spaces case) | ~20 min, ~40k tokens | **fix-now** |
+| Card | Finding | Sev | What happens today | Fix changes | Recording change | Fix effort | Recommended | Ruling (2026-12-18) |
+|------|---------|-----|--------------------|-------------|------------------|------------|-------------|---------------------|
+| OD-81 | AUD-API-041 (F27-API-001) | S3 | A pause request sent with no body gets a 500 and buying is **not** paused | A bodyless pause pauses with the defaults | none (no recording holds the pause route) | ~20 min, ~40k tokens | **fix-now** | **fix-now** (D-44) |
+| OD-82 | AUD-BUY-069 (F27-BUY-001) | S2 | On BSC, after the private deliberate buy misses and its nonce is cancelled, the public buy is signed on that used nonce and refused; nothing is bought | The public buy takes the next nonce after a mined cancel | none expected | ~60 min, ~100k tokens | **later-phase 29** | **later-phase, Phase 29** (D-45; owner_phase 29) |
+| OD-83 | AUD-TX-068 (F27-TX-001) | S3 | When the anti-rug taker's transaction can't be read, a sell's settle ends "nonce consumed": no TAKEN OVER alert, and it counts as a failed exit | It waits one more check and reports the takeover | none expected | ~30 min, ~60k tokens | **fix-now** | **fix-now** (D-46) |
+| OD-84 | AUD-DB-048 (F-27-17-01) | S4 | `ENABLED_CHAINS` set to only spaces turns on no chain (the bot trades nothing), while the rules say blank means eth | Only-spaces means eth, as unset or empty already does | none (the env recording has no only-spaces case) | ~20 min, ~40k tokens | **fix-now** | **fix-now** (D-47) |
 
 ### OD-81: AUD-API-041, a pause request with no body (S3, capital none)
 
@@ -54,15 +54,15 @@ Compiled by the 27-34 executor on 2026-12-18 after the final wave gate (W4 passe
 
 ## Group 2: other non-capital items (no card; the register does not require one)
 
-| Item | Owned today by | Recommendation |
-|------|----------------|----------------|
-| **Shutdown drains only buys, not sells** (27-20). The only registered shutdown drain is `in-flight-buys` (`src/app/orchestrator.ts`, registerShutdownDrain). A sell in flight at shutdown ends with the process exit; its exit attempt was written before broadcast, and the restart resumes it (D-PERSIST-FAILED-HELD). 27-20 traced that disposeAll, closeDb and exit run in one synchronous run, so the sell's own timeout can neither fire nor be starved. | Nobody (a 27-20 note for 27-22's review) | **Later-phase 29, as a review item only.** No bug was traced; Phase 29 should confirm the restart's resume of a broadcast-but-unsettled sell against one real-path case. |
-| **npm audit: 1 critical, cross-spawn 7.0.6** (GHSA-ghv9-86vm-4v8m, -m6qr-m48x-3xhh, -w3gc-668g-rf8f), under `eslint@10.17.0`. Dev tooling only, not on the bot's runtime path (deferred-items "From 27-15"). | Phase 28 dependency work, or a quick task | **Later-phase 28.** Phase 28 is the lint phase and moves eslint anyway. `npm audit fix` here would move dev dependencies outside the D-07 approval. |
-| **Red-proof manifest rows:** `partial-unsubscribes` (missing registry import in partialSell.ts), plus `antirug-entries-dropped`, `antirug-entry-required` and `antirug-entry-empty-description`, whose find text the schema split removed. Also F-27-13-1: `red-proof-conversions.ts --self-proof` targets the deleted direct-entry guard and can no longer run. Test tooling only. | Phase 29 HYG-03 (deferred-items.md; 27-13 SUMMARY) | **Keep with Phase 29 HYG-03.** Each needs one mutation run, which D-02 rules out in Phase 27. |
-| **docs naming deleted files:** `docs/ARCHITECTURE.md:76-77` names `src/chainRegistry.ts`; `docs/CONFIGURATION.md:7` names `validateEnvVars()` in `src/config.ts`, and `:29`, `:49-50` name `src/chainRegistry.ts` and the legacy `REQUIRED_ENV_VARS` (27-19 SUMMARY). | Phase 31 (DOCS-01) | **Keep with Phase 31**, which rewrites ARCHITECTURE.md. |
-| **Register tool limit** (27-33): `check.ts` accepts a `confirmed` triage record only with phase 23 or 24; a phase-27 record can only be a closure (outcome fixed). So AUD-API-041, AUD-BUY-069, AUD-TX-068 and now AUD-DB-048 carry a phase-24 label with a note saying why. | Nobody | **Later-phase 29: teach the register a Phase 27+ confirmed record.** Phase 29 registers and closes the most findings. NAC-4 means a checker change needs the operator's approval, which ruling this item gives. Until then the labelled notes are accurate and the checks pass. |
-| **New, found while registering AUD-DB-048:** the preflight cross-key rules (`src/ops/preflight/checks/crossEnv.ts:20-23`) read an unset `ENABLED_CHAINS` as no chain, while the boot reads it as eth, so the eth cross-key rules (Flashbots key, eth RPC URL) do not run there. No wrong PASS was found: `scripts/preflight.ts:74-76` builds the chain registry, which refuses a missing eth key with the boot's own message. | Nobody (same class as AUD-DB-041, Phase 29) | **Later-phase 29 with AUD-DB-041** (preflight and boot agree on the chain list). Not registered: no wrong outcome was found. |
-| **Observation for whoever enables BSC:** `src/chain/templates.ts:137` sets BSC's block time to 3000 ms. From general knowledge, not checked here, BSC's 2025 hard forks shortened block time below 1 s, which bears on H2, H3 and the D-626 target-span rule. | Nobody | **Later-phase 29**: check it when BSC is revisited. ETH (12 000 ms, `:71`) is unaffected. |
+| Item | Owned today by | Recommendation | Ruling (D-49, 2026-12-18) |
+|------|----------------|----------------|---------------------------|
+| **Shutdown drains only buys, not sells** (27-20). The only registered shutdown drain is `in-flight-buys` (`src/app/orchestrator.ts`, registerShutdownDrain). A sell in flight at shutdown ends with the process exit; its exit attempt was written before broadcast, and the restart resumes it (D-PERSIST-FAILED-HELD). 27-20 traced that disposeAll, closeDb and exit run in one synchronous run, so the sell's own timeout can neither fire nor be starved. | Nobody (a 27-20 note for 27-22's review) | **Later-phase 29, as a review item only.** No bug was traced; Phase 29 should confirm the restart's resume of a broadcast-but-unsettled sell against one real-path case. | Phase 29, review item only |
+| **npm audit: 1 critical, cross-spawn 7.0.6** (GHSA-ghv9-86vm-4v8m, -m6qr-m48x-3xhh, -w3gc-668g-rf8f), under `eslint@10.17.0`. Dev tooling only, not on the bot's runtime path (deferred-items "From 27-15"). | Phase 28 dependency work, or a quick task | **Later-phase 28.** Phase 28 is the lint phase and moves eslint anyway. `npm audit fix` here would move dev dependencies outside the D-07 approval. | Phase 28 |
+| **Red-proof manifest rows:** `partial-unsubscribes` (missing registry import in partialSell.ts), plus `antirug-entries-dropped`, `antirug-entry-required` and `antirug-entry-empty-description`, whose find text the schema split removed. Also F-27-13-1: `red-proof-conversions.ts --self-proof` targets the deleted direct-entry guard and can no longer run. Test tooling only. | Phase 29 HYG-03 (deferred-items.md; 27-13 SUMMARY) | **Keep with Phase 29 HYG-03.** Each needs one mutation run, which D-02 rules out in Phase 27. | Phase 29 HYG-03 (unchanged) |
+| **docs naming deleted files:** `docs/ARCHITECTURE.md:76-77` names `src/chainRegistry.ts`; `docs/CONFIGURATION.md:7` names `validateEnvVars()` in `src/config.ts`, and `:29`, `:49-50` name `src/chainRegistry.ts` and the legacy `REQUIRED_ENV_VARS` (27-19 SUMMARY). | Phase 31 (DOCS-01) | **Keep with Phase 31**, which rewrites ARCHITECTURE.md. | Phase 31 DOCS-01 (unchanged) |
+| **Register tool limit** (27-33): `check.ts` accepts a `confirmed` triage record only with phase 23 or 24; a phase-27 record can only be a closure (outcome fixed). So AUD-API-041, AUD-BUY-069, AUD-TX-068 and now AUD-DB-048 carry a phase-24 label with a note saying why. | Nobody | **Later-phase 29: teach the register a Phase 27+ confirmed record.** Phase 29 registers and closes the most findings. NAC-4 means a checker change needs the operator's approval, which ruling this item gives. Until then the labelled notes are accurate and the checks pass. | Phase 29; D-49 is the NAC-4 approval for that checker change (checker not changed in Phase 27) |
+| **New, found while registering AUD-DB-048:** the preflight cross-key rules (`src/ops/preflight/checks/crossEnv.ts:20-23`) read an unset `ENABLED_CHAINS` as no chain, while the boot reads it as eth, so the eth cross-key rules (Flashbots key, eth RPC URL) do not run there. No wrong PASS was found: `scripts/preflight.ts:74-76` builds the chain registry, which refuses a missing eth key with the boot's own message. | Nobody (same class as AUD-DB-041, Phase 29) | **Later-phase 29 with AUD-DB-041** (preflight and boot agree on the chain list). Not registered: no wrong outcome was found. | Phase 29, with AUD-DB-041 |
+| **Observation for whoever enables BSC:** `src/chain/templates.ts:137` sets BSC's block time to 3000 ms. From general knowledge, not checked here, BSC's 2025 hard forks shortened block time below 1 s, which bears on H2, H3 and the D-626 target-span rule. | Nobody | **Later-phase 29**: check it when BSC is revisited. ETH (12 000 ms, `:71`) is unaffected. | Phase 29, when BSC is revisited |
 
 ## Group 3: POSSIBLE CAPITAL hypotheses, read-only traces at HEAD `6db89bda`
 
@@ -78,6 +78,7 @@ Shared fact for H1 and H2: the HTTP provider is built as `new JsonRpcProvider(re
 - **Reachable on the operator's setup:** in principle yes (ETH private sells). In practice it needs an ETH node catch-up at exactly the attempt's last target block, plus a waiter that ends in under 250 ms.
 - **Reproduction test:** the 27-24 slice-2 harness (`settleUnderLock`/`submitWithReconciliation` pins) with two blocks mined inside one cache window and a waiter that returns at once. About 90 min, ~150k tokens.
 - **Assessment:** not a capital bug by this trace (no second sale is possible for a full sell), but a real correctness risk with the same root cause as H2. The cheap structural fix for both is to read the decision points past the cache: the receipt via `send('eth_getTransactionReceipt')` as `freshNonce` already does for the nonce, or `cacheTimeout: -1` on the money-path provider. Either needs a recording check. **Recommend later-phase 29**, together with H2.
+- **Ruling (D-49, 2026-12-18):** later-phase, Phase 29, with H2.
 
 ### H2: the public fallback sell's swap nonce from the cache after a very fast approval
 
@@ -87,6 +88,7 @@ Shared fact for H1 and H2: the HTTP provider is built as `new JsonRpcProvider(re
 - **What follows if it happens:** the fallback fails and counts as a failed exit; the position stays held and armed, and the next poll retries with a fresh read. That is a delayed protective sell, not a lost one. It matters on sub-second chains (Arbitrum is refused at boot; BSC see Group 2).
 - **Reproduction test:** the 27-24 slice-4 harness with the approval mined within 50 ms. About 45 min, ~80k tokens.
 - **Assessment:** not reachable on ETH in practice; a real defect on fast chains. **Recommend later-phase 29**, with the H1 fix (same cause).
+- **Ruling (D-49, 2026-12-18):** later-phase, Phase 29, with H1.
 
 ### H3: MEV_CONFIRM_WINDOW_MS shorter than the buy's target span
 
@@ -95,6 +97,7 @@ Shared fact for H1 and H2: the HTTP provider is built as `new JsonRpcProvider(re
 - **Reachable on the operator's setup:** only with non-default settings. The defaults are window 45 000 ms and 3 target blocks, about 36 s on ETH, so the buy yields as designed (the committed test). A window under about 36 s at 3 blocks, or 4 or more target blocks with the default window, would delay the emergency sell during a rug. The operator can check the two values in their own `.env`; this agent does not read it.
 - **Reproduction test:** already measured by 27-24 slice 5. D-626 as ruled is the fix; the 24-31 plan sized it with its test seam at about 2-3 h.
 - **Assessment:** a real, settings-dependent capital risk. It is safe at the defaults and already owned, with the exact rule that closes it. **Recommend later-phase 29 (already owned; no change of owner).**
+- **Ruling (D-49, 2026-12-18):** Phase 29, already owned (D-626, carried by D-669); no change of owner.
 
 ### H4: an EIP-1967 proxy that can rewrite its own implementation slot through an unlisted function
 
@@ -116,6 +119,7 @@ Shared fact for H1 and H2: the HTTP provider is built as `new JsonRpcProvider(re
 
   About 2 h, ~150k tokens, including the false-refusal check against the existing proxy tests. Limits: no static scan can be complete. A slot computed at run time would still pass, the same class as a plain token with an unlisted setter name.
 - **Assessment:** **real by reading, reachable on ETH snipes, capital-relevant** (a bought token can become unsellable). The bot being off is the only reason there is no exposure today. **Recommend reproduce-before-fork, and fix it if confirmed (D-STOP-THE-LINE).** The alternative is to register it as a capital finding owned by Phase 29, before any live run (Phase 32).
+- **Ruling (D-48, 2026-12-18):** "Reproduce + fix now (Recommended)". Outcome: see "27-34 Task 3 outcome" at the end of this file.
 
 ### H5: does a cancelled bloXroute SELL attempt make the sell's public fallback sign on the used nonce, as AUD-BUY-069 does for the buy?
 
@@ -125,6 +129,7 @@ Shared fact for H1 and H2: the HTTP provider is built as `new JsonRpcProvider(re
 - **Reachable on the operator's setup:** no (BSC not enabled). It would be reachable if BSC were enabled, but the trace says the protective sell is not blocked.
 - **Reproduction test:** not needed for the question as asked. A confirming real-path case (a BSC full sell whose cancel mines, then a fallback that lands) would take about 45 min, ~70k tokens.
 - **Assessment:** not a bug. **Recommend no action**, or a confirming case in Phase 29 when BSC is revisited.
+- **Ruling (D-49, 2026-12-18):** no action (no bug by the trace).
 
 ## Totals if every recommendation is chosen
 

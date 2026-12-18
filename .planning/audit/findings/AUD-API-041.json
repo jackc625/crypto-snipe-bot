@@ -43,7 +43,7 @@
     "characterization-27-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-81",
   "recommendation": "Treat a missing body as an empty object in handlePause (const body = (req.body ?? {}) as ...), so a bodyless pause takes the route's defaults (pausedBy manual, reason manual operator pause) as a body with missing fields does today. Test first: the knownBug in test/realpath/triage/AUD-API-041.test.ts becomes a fixedBug, and the pin case in test/realpath/characterization/controlRoutes.test.ts (260:66) changes its plain assertion with it.",
   "reported_by": [
     "claude (27-24 executor, AC-16 characterization pins)",

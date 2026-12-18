@@ -46,7 +46,7 @@
     "od-63-27-17"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-84",
   "recommendation": "Trim before the fallback in enabledChainNames ((env.ENABLED_CHAINS ?? '').trim() || 'eth'), so a whitespace-only value means the default eth as D-19 / AC-29 and the schema field already say; the registry and the eth RPC required-when rule follow together because they share the parse. This turns eth on for a setup that sets ENABLED_CHAINS to blanks (eth then also needs ETH_RPC_URL or ALCHEMY_URL, which the boot already refuses without). Test first: the knownBug in test/realpath/triage/AUD-DB-048.test.ts becomes a fixedBug, and the F-27-17-01 case in test/unit/config/od63Rules.test.ts changes its plain assertion with it. Alternative the operator may prefer: refuse a whitespace-only ENABLED_CHAINS at the settings validation (a refusal, stricter).",
   "reported_by": [
     "claude (27-17 executor, OD-63 typed schema)",

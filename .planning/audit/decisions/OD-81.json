@@ -3,7 +3,7 @@
   "title": "A pause request with no body fails with a 500 and does not pause buying (AUD-API-041, alias F27-API-001; D-13)",
   "area": "API",
   "capital": false,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "fix-now",
@@ -26,5 +26,16 @@
     "AUD-API-041"
   ],
   "needed_by": "27-34 Task 2 (D-13), before the operator fork run",
-  "decided": null
+  "decided": {
+    "date": "2026-12-18",
+    "ruling": "- **D-44 (OD-81; operator, 2026-12-18, the 27-34 findings batch):** Card OD-81 is AUD-API-041 (alias F27-API-001, S3, capital none): `POST /api/controls/pause` with no JSON body answers 500 and buying is not paused (27-FINDINGS.md Group 1, `c3309943`). The orchestrator asked one question listing the four Group 1 cards: each card selected is fixed now, each card left unselected goes to Phase 29. Operator's answer: OD-81 selected, with OD-83 and OD-84 (\"OD-81 (AUD-API-041), OD-83 (AUD-TX-068), OD-84 (AUD-DB-048)\"), so OD-81 takes option `fix-now`. The question's wording and its \"(Recommended)\" labels were the orchestrator's, not the operator's.\n  - What changes: the pause route treats a missing body as an empty one, so a bodyless pause pauses buying with the route's defaults (pausedBy `manual`, reason `manual operator pause`). Test first: the AUD-API-041 knownBug in `test/realpath/triage/AUD-API-041.test.ts` becomes a plain failing assertion of the correct behavior in a `test(27-findings):` commit, and the pin case in `test/realpath/characterization/controlRoutes.test.ts` flips with it; then one `behavior(27-findings)` commit citing OD-81 with `Fixes: AUD-API-041`, then the Phase 27 closure record (`set-triage.ts --phase 27`). No recording holds the pause route. The W4R gate runs once after all the fixes (D-13).\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-44"
+    ],
+    "ruling_sha256": "f39870485267aaa9179bdaac43f8c806040d813ad552397b54cfecf06dc917ca",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
 }

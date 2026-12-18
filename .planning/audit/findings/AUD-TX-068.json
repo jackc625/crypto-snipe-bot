@@ -48,7 +48,7 @@
     "characterization-27-24"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-83",
   "recommendation": "In consumerOutcome, when the found hash is a takeover hash with a receipt and takenOver returns undefined, return undefined (decide at the next check, the lock held) instead of falling through to the nonce-consumed outcome, as receiptOutcome does with 'undecided'. Test first: the knownBug in test/realpath/triage/AUD-TX-068.test.ts becomes a fixedBug, and the pin case in test/realpath/characterization/settleUnderLock.test.ts (682:24) changes its plain assertion with it.",
   "reported_by": [
     "claude (27-24 executor, AC-16 characterization pins)",

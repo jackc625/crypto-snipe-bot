@@ -55,7 +55,7 @@
     "bloxroute"
   ],
   "escalation_ref": null,
-  "od_ref": null,
+  "od_ref": "OD-82",
   "recommendation": "When the private attempt's nonce was cancelled (a mined cancel recorded in the intent), the public leg takes the wallet's next nonce instead of the intent's, keeping the D-57 / D-58 rule (the private hashes at the pinned nonce as priorHashes) for an uncancelled nonce. Test first: the knownBug in test/realpath/triage/AUD-BUY-069.test.ts becomes a fixedBug, and the pin case in test/realpath/characterization/deliberateBuyBody.test.ts (119:20) changes its plain assertion with it.",
   "reported_by": [
     "claude (27-24 executor, AC-16 characterization pins)",
@@ -63,7 +63,7 @@
   ],
   "found_date": "2026-12-17",
   "audited_sha": "b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
-  "owner_phase": "27",
+  "owner_phase": "29",
   "found_phase": "27",
   "triage": {
     "outcome": "confirmed",

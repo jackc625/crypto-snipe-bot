@@ -3,7 +3,7 @@
   "title": "When the anti-rug taker's transaction cannot be read, the settle ends 'nonce consumed' with no TAKEN OVER BY ANTI-RUG alert (AUD-TX-068, alias F27-TX-001; D-13)",
   "area": "TX",
   "capital": false,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "fix-now",
@@ -26,5 +26,16 @@
     "AUD-TX-068"
   ],
   "needed_by": "27-34 Task 2 (D-13), before the operator fork run",
-  "decided": null
+  "decided": {
+    "date": "2026-12-18",
+    "ruling": "- **D-46 (OD-83; operator, 2026-12-18, the 27-34 findings batch):** Card OD-83 is AUD-TX-068 (alias F27-TX-001, S3, capital none): when the anti-rug taker's transaction cannot be read, the settle's consumed-nonce scan ends `nonce-consumed` with no TAKEN OVER alert and the lender counts a failed exit. Same question as D-44. Operator's answer: OD-83 selected, so it takes option `fix-now`. The question's wording and its \"(Recommended)\" labels were the orchestrator's, not the operator's.\n  - What changes: an undecided takeover in that scan returns no outcome, so the settle decides at the next check with the lock held, as it already does for an undecided receipt. Test first (the AUD-TX-068 knownBug becomes a plain failing assertion and the `settleUnderLock.test.ts` pin case flips with it), then one `behavior(27-findings)` commit citing OD-83 with `Fixes: AUD-TX-068`, then the Phase 27 closure record.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-46"
+    ],
+    "ruling_sha256": "d831986d890d8c0f324a173324a2c861cd612ae63b6d467ba7c8724d08caec7e",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
 }

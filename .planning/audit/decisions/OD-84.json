@@ -3,7 +3,7 @@
   "title": "ENABLED_CHAINS set to only spaces turns on no chain, while the settings rules say blank means the default eth (AUD-DB-048, alias F-27-17-01; D-13)",
   "area": "DB",
   "capital": false,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "fix-now",
@@ -26,5 +26,16 @@
     "AUD-DB-048"
   ],
   "needed_by": "27-34 Task 2 (D-13), before the operator fork run",
-  "decided": null
+  "decided": {
+    "date": "2026-12-18",
+    "ruling": "- **D-47 (OD-84; operator, 2026-12-18, the 27-34 findings batch):** Card OD-84 is AUD-DB-048 (alias F-27-17-01, S4, capital none): `ENABLED_CHAINS` set to only spaces turns on no chain, while the rules say blank means eth. Same question as D-44. Operator's answer: OD-84 selected, so it takes option `fix-now`. The question's wording and its \"(Recommended)\" labels were the orchestrator's, not the operator's.\n  - What changes: the shared chain-list parse trims before its fallback, so only-spaces means eth (eth then needs its keys, as an unset value does), and the deliberate-buy `--chain` check uses the same parse. Test first (the AUD-DB-048 knownBug becomes a plain failing assertion and the `od63Rules.test.ts` case flips with it), then one `behavior(27-findings)` commit citing OD-84 with `Fixes: AUD-DB-048`, then the Phase 27 closure record. The env recording has no only-spaces case.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-47"
+    ],
+    "ruling_sha256": "adcb0bba1bdd59d80662abf270a6c63949824e4f17c657a9f71d6a02ef6c7f9d",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
 }

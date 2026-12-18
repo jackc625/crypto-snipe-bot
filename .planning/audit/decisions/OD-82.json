@@ -3,7 +3,7 @@
   "title": "On BSC the deliberate buy's public fallback is signed on the cancelled nonce and refused, so nothing is bought (AUD-BUY-069, alias F27-BUY-001; D-13)",
   "area": "BUY",
   "capital": false,
-  "status": "open",
+  "status": "decided",
   "options": [
     {
       "id": "fix-now",
@@ -26,5 +26,16 @@
     "AUD-BUY-069"
   ],
   "needed_by": "27-34 Task 2 (D-13), before the operator fork run",
-  "decided": null
+  "decided": {
+    "date": "2026-12-18",
+    "ruling": "- **D-45 (OD-82; operator, 2026-12-18, the 27-34 findings batch):** Card OD-82 is AUD-BUY-069 (alias F27-BUY-001, S2, capital none): on BSC, after the deliberate buy's private attempt misses and its nonce is cancelled, the public leg is signed on the used nonce and refused. Same question as D-44. Operator's answer: OD-82 not selected, which the question defined as assigning it to Phase 29, so OD-82 takes option `later-phase`. The question's wording and its \"(Recommended)\" labels were the orchestrator's, not the operator's.\n  - What changes: AUD-BUY-069's `owner_phase` becomes `\"29\"` and its `od_ref` names OD-82. Its knownBug proof (`test/realpath/triage/AUD-BUY-069.test.ts`) and the plain pin in `deliberateBuyBody.test.ts` stay as they are. No code changes in Phase 27.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-45"
+    ],
+    "ruling_sha256": "266e33bb6646b4ef238bc22cae1a9cfeee6187142acb682f5b740087d699a6d3",
+    "option_ids": [
+      "later-phase"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
 }
