@@ -1,0 +1,61 @@
+{
+  "id": "AUD-BUY-070",
+  "title": "An EIP-1967 proxy token whose own code or implementation can store a new address in the implementation slot through an upgrade function on neither selector list passes the bytecode buy gate, so a token its owner can later switch to sell-blocking code is bought (Phase 27 27-FINDINGS.md H4)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S2",
+  "capital_impact": "LOSS",
+  "classes": [],
+  "files": [
+    "src/safety/honeypot/bytecodeScan.ts",
+    "src/safety/honeypot/proxyProof.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/safety/honeypot/bytecodeScan.ts:241-289@51940e36a54352b6e393f8d0b84b6160c0970766",
+      "note": "isMutableTokenForChain refuses an EIP-1967 proxy only for a non-zero admin slot, a beacon, a listed setter or upgradeTo / upgradeToAndCall in the implementation, a DELEGATECALL in the implementation, or an own DELEGATECALL not proven to target the slot; nothing asks whether the proxy or its implementation can write the slot"
+    },
+    {
+      "type": "code",
+      "ref": "src/safety/honeypot/proxyProof.ts:65@51940e36a54352b6e393f8d0b84b6160c0970766",
+      "note": "delegatesOnlyToImplementationSlot models SSTORE (0x55) as a plain [2, 0] effect: it proves where the code delegates, not that it cannot rewrite the slot"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-BUY-070.test.ts (realpath project)",
+      "note": "two real ETH V2 launches through the real listener and safety bank, admin and beacon slots empty: (1) a proxy whose own code delegates to sload(slot) except switchImplementation(address), which stores calldata word 1 in the slot for the owner, with a clean ERC-20 implementation; (2) the minimal EIP-1967 stub whose implementation has migrateTo(address) storing calldata word 1 in the slot. Both are bought (knownBug claims proxy-own-unlisted-upgrade-bought and implementation-unlisted-upgrade-bought pass on today's code)"
+    }
+  ],
+  "sibling_sites_checked": "The beacon branch refuses every beacon proxy (beacon-proxy) and the EIP-1967 branch refuses a non-zero admin slot (proxy-upgrade-admin), so the gap is limited to EIP-1967 proxies with an empty admin slot. An EIP-1167 clone delegates to the fixed address in its own code and never reads the EIP-1967 slot, so a write to that slot does not change what a clone runs. The anti-rug watchers do not handle Upgraded events (no handler under src/anti-rug or src/safety), so nothing notices an upgrade after the buy. Limit of any static scan: a slot computed at run time (for example keccak256 over memory) is not seen, the same class as a plain token with an unlisted setter name. Not checked on a fork.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital LOSS, graded by the 27-34 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts), the same grade as its siblings AUD-BUY-046 (upgrade admin, UUPS names) and AUD-BUY-059 (decoy slot) in the same gate. A bought token can later be switched by its owner to code that blocks selling, losing that position's buy amount; bounded to one position per such token and needing a deliberately crafted token. No live exposure today: the bot is off for v7.0. Reproduced and ruled fix-now by the operator (D-48, card OD-85) under D-STOP-THE-LINE.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-046",
+    "AUD-BUY-059",
+    "AUD-BUY-014"
+  ],
+  "tags": [
+    "phase-27",
+    "d-stop-the-line",
+    "27-findings-h4",
+    "characterization-27-24",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Fail closed as D-256 rules (refuse upgradeable proxies): refuse an EIP-1967 proxy, when nothing else refused it, if its own code is not proven never to SSTORE at the implementation slot (the abstract walk of delegatesOnlyToImplementationSlot, with every reachable SSTORE needing a known key other than the slot), or if its implementation's code pushes the implementation-slot constant (a non-upgradeable implementation has no reason to name it). Keep every existing refusal and its hits. Test first: the two knownBug claims in test/realpath/triage/AUD-BUY-070.test.ts become plain assertions that the buy is refused.",
+  "reported_by": [
+    "claude (27-24 executor, AC-16 characterization pins of delegatesOnlyToImplementationSlot)",
+    "claude (27-34 executor, read-only trace and reproduction)"
+  ],
+  "found_date": "2026-12-17",
+  "audited_sha": "51940e36a54352b6e393f8d0b84b6160c0970766",
+  "owner_phase": "27",
+  "found_phase": "27"
+}
