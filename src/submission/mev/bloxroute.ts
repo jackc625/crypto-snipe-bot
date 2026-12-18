@@ -13,15 +13,15 @@
 // (receipt + on-chain nonce), closing the relay-accept-then-timeout double-spend
 // gap. The reconciler probes the DETERMINISTIC locally-signed tx hash. The
 // `MevStrategy.sendTransaction` signature is UNCHANGED.
-import { JsonRpcProvider, Wallet, type TransactionRequest, type TransactionReceipt } from 'ethers';
+import { JsonRpcProvider, Wallet, type TransactionRequest } from 'ethers';
 import axios from 'axios';
 import { type MevStrategy, type BroadcastHandle, type StrategyChainConfig, type TakeoverInput } from './types.ts';
-import { submitWithReconciliation, type AttemptContext, type SubmitResult, freshNonce, startInclusionRecheck, strategyHelperAlert } from './reconciliation.ts';
-import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
-import { NonceLockError, currentNonceLockScope } from '../../infra/concurrency/nonceAuthority.ts';
-import { log, cancelOnSigned } from './bloxrouteCancel.ts';
+import { submitWithReconciliation, type AttemptContext, type SubmitResult, freshNonce, strategyHelperAlert } from './reconciliation.ts';
+import { type SentTransaction } from '../txSettle.ts';
+import { currentNonceLockScope } from '../../infra/concurrency/nonceAuthority.ts';
+import { log } from './bloxrouteCancel.ts';
 import { readTextAssumedSet } from '../../config/envNumber.ts';
-import { openBloxrouteRun, decideTakeoverAttempt, relayGasPrice, signForRelay, relaySignedTx } from './bloxroute.steps.ts';
+import { openBloxrouteRun, decideTakeoverAttempt, relayGasPrice, signForRelay, relaySignedTx, cancelOpenNonce, cancelOutcome } from './bloxroute.steps.ts';
 
 export class BloxrouteMevStrategy implements MevStrategy {
     readonly name = 'bloxroute-bsc';
@@ -208,7 +208,8 @@ export class BloxrouteMevStrategy implements MevStrategy {
         const atNonce = relayed.filter((r) => r.nonce === nonce);
         if (atNonce.some((r) => r.takeover)) return undefined;
         const errText = err instanceof Error ? err.message : String(err);
-        if (currentNonceLockScope(this.chain.name, wallet.address) === null) {
+        const scope = currentNonceLockScope(this.chain.name, wallet.address);
+        if (scope === null) {
             // Every bot send runs inside withNonceLock (the signing census); nothing is signed outside it.
             log.error(
                 { op: 'bloxroute.cancel.unlocked', nonce, relayed: atNonce.map((r) => ({ hash: r.hash })) },
@@ -233,111 +234,8 @@ export class BloxrouteMevStrategy implements MevStrategy {
             { op: 'bloxroute.cancel.start', nonce, leg, relayed: atNonce.map((r) => ({ hash: r.hash })), lastGasPrice: last.gasPrice.toString(), err: errText },
             `bloXroute send ended (${errText}) with its relayed transaction(s) still open at nonce ${nonce}: cancelling the nonce with a 0-value transfer to the wallet, the wallet lock held`,
         );
-        const settled = await settleUnderLock(
-            sent,
-            wallet,
-            { chain: { ...this.chain, blockTimeMs: broadcast?.finality?.blockTimeMs }, httpProvider: provider, log },
-            leg,
-            {
-                alert: broadcast?.finality?.alert,
-                what: `private ${leg === 'buy' ? 'buy' : 'sell'} relayed through bloXroute (its nonce cancelled by a 0-value transfer to the wallet)`,
-                kind: leg === 'buy' ? 'buy' : 'sell',
-                token: broadcast?.token,
-                priorHashes: atNonce.slice(0, -1).map((r) => r.hash),
-                replaceAtOnce: true,
-                onSigned: cancelOnSigned(broadcast, nonce, currentNonceLockScope(this.chain.name, wallet.address)?.op ?? 'unlocked'),
-            },
-        );
-        const keepHandle = (hash: string): void => {
-            if (!broadcast) return;
-            broadcast.signedTxHash = hash;
-            broadcast.submittedNonce = nonce;
-            broadcast.lenderHashes = undefined;
-        };
-        const clearHandle = (): void => {
-            if (!broadcast) return;
-            broadcast.signedTxHash = undefined;
-            broadcast.submittedNonce = undefined;
-            broadcast.lenderHashes = undefined;
-        };
-        const relayedLanded = (hash: string, receipt: TransactionReceipt): string => {
-            keepHandle(hash);
-            log.warn(
-                { op: 'bloxroute.cancel.relayed-landed', nonce, hash, block: receipt.blockNumber },
-                `The relayed transaction ${hash} mined at nonce ${nonce} before the cancel: reporting the ${leg} landed`,
-            );
-            if (broadcast?.finality) {
-                startInclusionRecheck({
-                    hash,
-                    submittedNonce: nonce,
-                    receipt,
-                    lastTargetBlock: null,
-                    wallet,
-                    provider,
-                    finality: broadcast.finality,
-                    onFinality: broadcast.onFinality,
-                    logSink: log,
-                });
-            }
-            return hash;
-        };
-        switch (settled.kind) {
-            case 'mined':
-                if (settled.hash.toLowerCase() === last.hash.toLowerCase()) return relayedLanded(settled.hash, settled.receipt);
-                clearHandle();
-                log.warn(
-                    { op: 'bloxroute.cancel.mined', nonce, hash: settled.hash, cancelled: atNonce.map((r) => ({ hash: r.hash })) },
-                    `Nonce ${nonce} cancelled by ${settled.hash}: none of the relayed transactions can land; the ${leg} did not execute`,
-                );
-                return undefined;
-            case 'lost-race':
-                // A relayed transaction other than the last one mined at the nonce.
-                if (settled.receipt.status === 1) return relayedLanded(settled.hash, settled.receipt);
-                keepHandle(settled.hash);
-                log.error(
-                    { op: 'bloxroute.cancel.relayed-reverted', nonce, hash: settled.hash },
-                    `The relayed transaction ${settled.hash} mined at nonce ${nonce} and REVERTED (status 0)`,
-                );
-                return undefined;
-            case 'reverted':
-                if (settled.hash.toLowerCase() === last.hash.toLowerCase()) {
-                    keepHandle(settled.hash);
-                    log.error(
-                        { op: 'bloxroute.cancel.relayed-reverted', nonce, hash: settled.hash },
-                        `The relayed transaction ${settled.hash} mined at nonce ${nonce} and REVERTED (status 0)`,
-                    );
-                    return undefined;
-                }
-                clearHandle();
-                log.warn(
-                    { op: 'bloxroute.cancel.mined', nonce, hash: settled.hash, status: 0 },
-                    `Nonce ${nonce} consumed by the cancel ${settled.hash} (status 0): none of the relayed transactions can land`,
-                );
-                return undefined;
-            case 'preempted-by-antirug':
-                clearHandle();
-                throw new NonceLockError(
-                    'NONCE_LOCK_PREEMPTED',
-                    `The ${leg} at nonce ${settled.nonce} was taken over by ${settled.takenBy} (${settled.takeoverHash}); nothing of it executed`,
-                    {
-                        chain: this.chain.name,
-                        wallet: wallet.address.toLowerCase(),
-                        heldBy: settled.takenBy,
-                        requestedBy: leg === 'buy' ? 'buy.snipe' : 'sell',
-                    },
-                    { via: 'nonce-takeover', nonce: settled.nonce, cancelledHashes: settled.cancelledHashes, takeoverHash: settled.takeoverHash },
-                );
-            case 'nonce-consumed':
-                keepHandle(last.hash);
-                log.error(
-                    { op: 'bloxroute.cancel.nonce-consumed', nonce, hash: settled.hash },
-                    `Nonce ${nonce} was consumed by ${settled.hash ?? 'a transaction not found'}, neither a relayed transaction nor the cancel`,
-                );
-                return undefined;
-            case 'antirug-takeover-due':
-                throw new Error(
-                    `bloxroute: the cancel settle returned antirug-takeover-due at nonce ${settled.nonce} without an upgrade signal (programming error)`,
-                );
-        }
+        const open = { chain: this.chain, wallet, provider, broadcast, leg, nonce, last, atNonce };
+        const settled = await cancelOpenNonce(open, scope.held, wallet, sent);
+        return cancelOutcome(open, settled);
     }
 }

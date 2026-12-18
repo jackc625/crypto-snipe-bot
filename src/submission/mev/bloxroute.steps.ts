@@ -1,6 +1,6 @@
-import { type JsonRpcProvider, type Wallet, type TransactionRequest, keccak256 } from 'ethers';
+import { type JsonRpcProvider, type Wallet, type TransactionRequest, type TransactionReceipt, keccak256 } from 'ethers';
 import axios from 'axios';
-import { type BroadcastHandle, type StrategyChainConfig, type TakeoverInput, applyGasMultiplier } from './types.ts';
+import { type BroadcastHandle, type FeeLeg, type StrategyChainConfig, type TakeoverInput, applyGasMultiplier } from './types.ts';
 import {
     buildReconcileConfig,
     latestFeeMarket,
@@ -12,13 +12,16 @@ import {
     attemptBid,
     attemptRequest,
     replacementBid,
+    startInclusionRecheck,
     type AttemptContext,
     type ReconcileConfig,
 } from './reconciliation.ts';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
 import { delay } from '../../infra/timers.ts';
-import { log } from './bloxrouteCancel.ts';
+import { log, cancelOnSigned } from './bloxrouteCancel.ts';
+import { settleUnderLock, type SentTransaction, type SettleOutcome } from '../txSettle.ts';
+import { NonceLockError, currentNonceLockScope, type NonceLockHeld } from '../../infra/concurrency/nonceAuthority.ts';
 import { settingsEnv } from '../../config/envNumber.ts';
 
 interface BloxrouteRun {
@@ -42,6 +45,17 @@ interface BloxrouteRun {
         l1ExitFeeWei: bigint;
     };
     readonly relayed: Array<{ hash: string; nonce: number; gasPrice: bigint; takeover: boolean }>;
+}
+
+interface OpenNonceCancel {
+    readonly chain: StrategyChainConfig;
+    readonly wallet: Wallet;
+    readonly provider: JsonRpcProvider;
+    readonly broadcast: BroadcastHandle | undefined;
+    readonly leg: FeeLeg;
+    readonly nonce: number;
+    readonly last: { hash: string; nonce: number; gasPrice: bigint; takeover: boolean };
+    readonly atNonce: ReadonlyArray<{ hash: string; nonce: number; gasPrice: bigint; takeover: boolean }>;
 }
 
 export async function openBloxrouteRun(
@@ -317,5 +331,120 @@ export async function relaySignedTx(
             { op: 'bloxroute.relay.timeout', signedTxHash, attempt: a.attempt, err: relayErr },
             'bloXroute relay call failed (timeout/network) — deferring to chain-state reconciliation (NOT a failure, NOT a resubmit)',
         );
+    }
+}
+
+export async function cancelOpenNonce(open: OpenNonceCancel, held: NonceLockHeld, wallet: Wallet, sent: SentTransaction): Promise<SettleOutcome> {
+    const { chain, provider, broadcast, leg, nonce, atNonce } = open;
+    const settled = await settleUnderLock(
+        sent,
+        wallet,
+        { chain: { ...chain, blockTimeMs: broadcast?.finality?.blockTimeMs }, httpProvider: provider, log },
+        leg,
+        {
+            alert: broadcast?.finality?.alert,
+            what: `private ${leg === 'buy' ? 'buy' : 'sell'} relayed through bloXroute (its nonce cancelled by a 0-value transfer to the wallet)`,
+            kind: leg === 'buy' ? 'buy' : 'sell',
+            token: broadcast?.token,
+            priorHashes: atNonce.slice(0, -1).map((r) => r.hash),
+            replaceAtOnce: true,
+            onSigned: cancelOnSigned(broadcast, nonce, currentNonceLockScope(chain.name, wallet.address)?.op ?? 'unlocked'),
+        },
+    );
+    return settled;
+}
+
+export function cancelOutcome(open: OpenNonceCancel, settled: SettleOutcome): string | undefined {
+    const { chain, wallet, provider, broadcast, leg, nonce, last, atNonce } = open;
+    const keepHandle = (hash: string): void => {
+        if (!broadcast) return;
+        broadcast.signedTxHash = hash;
+        broadcast.submittedNonce = nonce;
+        broadcast.lenderHashes = undefined;
+    };
+    const clearHandle = (): void => {
+        if (!broadcast) return;
+        broadcast.signedTxHash = undefined;
+        broadcast.submittedNonce = undefined;
+        broadcast.lenderHashes = undefined;
+    };
+    const relayedLanded = (hash: string, receipt: TransactionReceipt): string => {
+        keepHandle(hash);
+        log.warn(
+            { op: 'bloxroute.cancel.relayed-landed', nonce, hash, block: receipt.blockNumber },
+            `The relayed transaction ${hash} mined at nonce ${nonce} before the cancel: reporting the ${leg} landed`,
+        );
+        if (broadcast?.finality) {
+            startInclusionRecheck({
+                hash,
+                submittedNonce: nonce,
+                receipt,
+                lastTargetBlock: null,
+                wallet,
+                provider,
+                finality: broadcast.finality,
+                onFinality: broadcast.onFinality,
+                logSink: log,
+            });
+        }
+        return hash;
+    };
+    switch (settled.kind) {
+        case 'mined':
+            if (settled.hash.toLowerCase() === last.hash.toLowerCase()) return relayedLanded(settled.hash, settled.receipt);
+            clearHandle();
+            log.warn(
+                { op: 'bloxroute.cancel.mined', nonce, hash: settled.hash, cancelled: atNonce.map((r) => ({ hash: r.hash })) },
+                `Nonce ${nonce} cancelled by ${settled.hash}: none of the relayed transactions can land; the ${leg} did not execute`,
+            );
+            return undefined;
+        case 'lost-race':
+            // A relayed transaction other than the last one mined at the nonce.
+            if (settled.receipt.status === 1) return relayedLanded(settled.hash, settled.receipt);
+            keepHandle(settled.hash);
+            log.error(
+                { op: 'bloxroute.cancel.relayed-reverted', nonce, hash: settled.hash },
+                `The relayed transaction ${settled.hash} mined at nonce ${nonce} and REVERTED (status 0)`,
+            );
+            return undefined;
+        case 'reverted':
+            if (settled.hash.toLowerCase() === last.hash.toLowerCase()) {
+                keepHandle(settled.hash);
+                log.error(
+                    { op: 'bloxroute.cancel.relayed-reverted', nonce, hash: settled.hash },
+                    `The relayed transaction ${settled.hash} mined at nonce ${nonce} and REVERTED (status 0)`,
+                );
+                return undefined;
+            }
+            clearHandle();
+            log.warn(
+                { op: 'bloxroute.cancel.mined', nonce, hash: settled.hash, status: 0 },
+                `Nonce ${nonce} consumed by the cancel ${settled.hash} (status 0): none of the relayed transactions can land`,
+            );
+            return undefined;
+        case 'preempted-by-antirug':
+            clearHandle();
+            throw new NonceLockError(
+                'NONCE_LOCK_PREEMPTED',
+                `The ${leg} at nonce ${settled.nonce} was taken over by ${settled.takenBy} (${settled.takeoverHash}); nothing of it executed`,
+                {
+                    chain: chain.name,
+                    wallet: wallet.address.toLowerCase(),
+                    heldBy: settled.takenBy,
+                    requestedBy: leg === 'buy' ? 'buy.snipe' : 'sell',
+                },
+                { via: 'nonce-takeover', nonce: settled.nonce, cancelledHashes: settled.cancelledHashes, takeoverHash: settled.takeoverHash },
+            );
+        case 'nonce-consumed':
+            keepHandle(last.hash);
+            log.error(
+                { op: 'bloxroute.cancel.nonce-consumed', nonce, hash: settled.hash },
+                `Nonce ${nonce} was consumed by ${settled.hash ?? 'a transaction not found'}, neither a relayed transaction nor the cancel`,
+            );
+            return undefined;
+        case 'antirug-takeover-due':
+            throw new Error(
+                `bloxroute: the cancel settle returned antirug-takeover-due at nonce ${settled.nonce} without an upgrade signal (programming error)`,
+            );
     }
 }
