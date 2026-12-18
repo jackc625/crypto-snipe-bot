@@ -146,7 +146,7 @@ export async function guardOrFallback(
     return { txHash, soldAmountIn };
 }
 
-export async function sellHeldBalance(
+async function sellHeldBalance(
     ctx: ChainContext,
     run: FullSellRun,
     sellLock: SellLockHeld,
