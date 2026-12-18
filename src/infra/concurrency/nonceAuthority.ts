@@ -70,6 +70,7 @@ import {
     type NonceLockTicket,
     type NonceTakeoverResult,
     type NonceLockScope,
+    type NonceLockHeld,
     type Holder,
     type RunHold,
     type GrantState,
@@ -102,25 +103,12 @@ export type {
     NonceTakeoverGrant,
     NonceTakeoverResult,
     NonceLockScope,
+    NonceLockHeld,
     StuckWalletMark,
 } from './nonceLockTypes.ts';
 export { markWalletStuck, clearWalletStuck, getStuckWallets } from './nonceLockQueue.ts';
 
 registerSingleton('nonceAuthority', import.meta.filename, EPOCH);
-
-declare const nonceHeldBrand: unique symbol;
-
-/**
- * Proof that the caller holds a wallet's nonce lock on a chain (Phase 27 plan 27-23, CONTEXT D-03, NAC-5):
- * withNonceLock hands one to its op. A helper extracted from a money-path function that must run under
- * its caller's nonce lock takes it as a parameter, so a call from outside the lock does not compile. It
- * is one plain value at run time (no check reads it); `key` is the lock's chain:wallet key. Only
- * withNonceLock makes one; a token is never stored or used after its op ends (review checks both).
- */
-export interface NonceLockHeld {
-    readonly [nonceHeldBrand]: true;
-    readonly key: string;
-}
 
 /** A new exit-run ticket (see {@link NonceLockTicket}). */
 export function createNonceLockTicket(): NonceLockTicket {
@@ -166,6 +154,8 @@ export function createNonceLockTicket(): NonceLockTicket {
 const locks = new Map<string, WalletLock>();
 // The wallet keys the current async call chain holds.
 const held = new AsyncLocalStorage<ReadonlyMap<string, Holder>>();
+// D-42: the token withNonceLock made for each hold, so its scope (currentNonceLockScope) carries the same one.
+const heldTokens = new WeakMap<Holder, NonceLockHeld>();
 
 function lockFor(key: string): WalletLock {
     let lock = locks.get(key);
@@ -479,6 +469,7 @@ export async function withNonceLock<T>(chain: string, walletAddress: string, op:
     const atBody = opts.atBody;
     // D-03: the op's proof that it holds this lock (the one place a NonceLockHeld is made).
     const token = { key } as NonceLockHeld;
+    heldTokens.set(holder, token);
     try {
         return await held.run(
             store,
@@ -515,8 +506,10 @@ export async function withNonceLock<T>(chain: string, walletAddress: string, op:
 export function currentNonceLockScope(chain: string, walletAddress: string): NonceLockScope | null {
     const key = lockKey(chain, walletAddress);
     const holder = held.getStore()?.get(key);
-    if (!holder || !holder.active) return null;
+    const token = holder === undefined ? undefined : heldTokens.get(holder);
+    if (!holder || !holder.active || token === undefined) return null;
     return {
+        held: token,
         lane: holder.lane,
         op: holder.op,
         yieldRequested: () => {

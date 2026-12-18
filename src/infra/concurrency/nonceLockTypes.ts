@@ -1,6 +1,20 @@
 import { readEnvNumber } from '../../config/envNumber.ts';
 import type { TimerHandle } from '../timers.ts';
 
+declare const nonceHeldBrand: unique symbol;
+
+/**
+ * Proof that the caller holds a wallet's nonce lock on a chain (Phase 27 plan 27-23, CONTEXT D-03, NAC-5):
+ * withNonceLock hands one to its op. A helper extracted from a money-path function that must run under
+ * its caller's nonce lock takes it as a parameter, so a call from outside the lock does not compile. It
+ * is one plain value at run time (no check reads it); `key` is the lock's chain:wallet key. Only
+ * withNonceLock makes one; a token is never stored or used after its op ends (review checks both).
+ */
+export interface NonceLockHeld {
+    readonly [nonceHeldBrand]: true;
+    readonly key: string;
+}
+
 /** Which queue a waiter joins. The priority queue is served first; each queue in arrival order. */
 export type NonceLockLane = 'priority' | 'routine';
 
@@ -158,6 +172,12 @@ export interface NonceLockScope {
     lendToPriority(grant: { nonce: number; payload: unknown }, eligible: (op: string) => boolean): Promise<NonceTakeoverResult>;
     /** D-57: inside a priority op that was handed a takeover grant, that grant; else null. */
     takeoverGrant(): NonceTakeoverGrant | null;
+    /**
+     * Plan 27-27 (CONTEXT D-42): the token withNonceLock made for this hold and handed to its op, the same
+     * value (no new token is made). A settle that finds its lock through this scope passes it, right after
+     * its own lock checks, to the helpers that sign, replace, lend the nonce, step aside or yield.
+     */
+    readonly held: NonceLockHeld;
     /**
      * A routine holder between attempts (D-03): when a priority waiter is queued, hand it the lock,
      * wait at the head of the routine queue (bounded by NONCE_LOCK_WAIT_MS), and resume holding the
