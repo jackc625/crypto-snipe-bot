@@ -180,7 +180,9 @@ export function handleEmergencySell(contexts: ChainContext[], getAllPendingTrade
 export async function handlePause(req: Request, res: Response): Promise<void> {
     const pauseLog = log.child({ action: 'pause' });
     try {
-        const body = req.body as { reason?: string; pausedBy?: string };
+        // OD-81 (AUD-API-041): Express 5 leaves req.body undefined when no JSON parser matched (a request
+        // with no body); that is a pause with the defaults below, never a 500 that leaves buying on.
+        const body = (req.body ?? {}) as { reason?: string; pausedBy?: string };
         // WR-05 fix: previously `String(body.pausedBy ?? 'dashboard')` would
         // coerce ANY type (e.g. number 12345 from a curl misuse) into the
         // paused_by column, which violates the documented union type in
