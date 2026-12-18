@@ -38,7 +38,7 @@ import { privateSellSignedHook, attemptCreatedBlock, ExitAttemptRecorder } from 
 import type { ExitStateData } from './strategyMath.ts';
 import { buildV2SellTx, buildV3SellTx, exitLegForReason, ensureApproval, submitPrivateSell, type PrivateSellUpgrade } from './sellTx.ts';
 import { monitorClosed, recordIntentSell } from './liveState.ts';
-import { routineSellFloor, emergencySellFloor, routineSellNotSent, sellQuoteUsable } from './sellFloor.ts';
+import { routineSellFloor, emergencySellFloor, routineSellNotSent } from './sellFloor.ts';
 import {
     dustThresholdFor,
     isRoutinePaused,
@@ -53,6 +53,7 @@ import { executePublicFallbackSellV3 } from './publicFallbackV3.ts';
 import { routinePausedSkip, rearmPollIfHeld, rearmPollOrAlert } from './nonClosing.ts';
 import { watchExitAttempt } from './attempts.ts';
 import { openFullSellRun, exitAfterError, sellFinalityHandler } from './fullSell.steps.ts';
+import { takeRoutineFloor } from './fullSell.steps.approval.ts';
 
 /**
  * Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): when an exit's watchdog gives the exit up (aborts its
@@ -348,46 +349,13 @@ async function fullSellLocked(
         // quote of the amount sold, taken before anything is signed. With no usable floor nothing is
         // approved or sent: not a failed exit (handleNonClosingExit uncounted: no exit_failure_count, no
         // routine pause); the position stays held with its poll armed and the next poll tries again.
-        let routineFloor: bigint | null = null;
-        if (run.reason !== 'anti-rug') {
-            // Plan 24-18 Task 6 (AUD-API-004, D-48): Emergency Sell All's floor is 15% under the same net quote.
-            const f =
-                run.reason === 'operator-emergency'
-                    ? await emergencySellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance)
-                    : await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
-            if (!f.ok) {
-                await routineSellNotSent(ctx, tokenAddress, ref, run.reason, balance, f.cause);
-                // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): the enumerated no-floor outcome; nothing of this
-                // attempt is signed yet, so it is not a failed exit (24-16's rule; plan check round 3). Plan
-                // 24-18 Task 6: Emergency Sell All names it no-sell-quote (the same uncounted outcome).
-                await nonClosing(position, run.reason, run.reason === 'operator-emergency' ? 'no-sell-quote' : 'no-floor', {
-                    countsAsFailure: attempt.signedAny,
-                    detail: f.cause,
-                });
-                return false;
-            }
-            sellQuoteUsable(ctx, tokenAddress, ref);
-            routineFloor = f.floor;
-            ctx.log.info(
-                {
-                    token: tokenAddress,
-                    reason: run.reason,
-                    ...positionLogFields(ref),
-                    amountIn: balance.toString(),
-                    quote: f.quote.toString(),
-                    floor: f.floor.toString(),
-                    slippageBps: f.slippageBps,
-                    op: 'exit.sell.floor',
-                },
-                'Routine sell floor from a fresh sell quote of the amount sold',
-            );
-        }
+        if (!(await takeRoutineFloor(ctx, run, sellLock, balance))) return false;
         // The private sell's amountOutMin at build time: 0 only for an anti-rug exit (an exit an
         // anti-rug exit of the same token upgraded is one, AUD-EXIT-014), the routine floor otherwise.
         const privateSellMinOut = (): bigint => {
             if (run.reason === 'anti-rug' || ticket?.promoted === true) return ANTIRUG_PRIVATE_MIN_OUT;
-            if (routineFloor === null) throw new Error('a routine private sell was built with no floor');
-            return routineFloor;
+            if (run.routineFloor === null) throw new Error('a routine private sell was built with no floor');
+            return run.routineFloor;
         };
 
         // Build txBuilder for MEV-protected submission. The private-leg approval
@@ -455,7 +423,7 @@ async function fullSellLocked(
         // so a routine floor taken before it is stale; it is taken again from a fresh sell quote after
         // the approval settled, right before the sell. With no usable floor then, nothing is sent (the
         // same no-floor rule as above, D-28: not a failed exit, the next poll tries again).
-        if (approvedAtExit && routineFloor !== null && run.reason !== 'operator-emergency' && !(run.reason === 'anti-rug' || ticket?.promoted === true)) {
+        if (approvedAtExit && run.routineFloor !== null && run.reason !== 'operator-emergency' && !(run.reason === 'anti-rug' || ticket?.promoted === true)) {
             const g = await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
             if (!g.ok) {
                 await routineSellNotSent(ctx, tokenAddress, ref, run.reason, balance, g.cause);
@@ -464,7 +432,7 @@ async function fullSellLocked(
                 await nonClosing(position, run.reason, 'no-floor', { countsAsFailure: attempt.signedAny, detail: g.cause });
                 return false;
             }
-            routineFloor = g.floor;
+            run.routineFloor = g.floor;
             ctx.log.info(
                 {
                     token: tokenAddress,
@@ -547,7 +515,7 @@ async function fullSellLocked(
                       if (run.reason === 'operator-emergency' && ticket?.promoted !== true) {
                           const g = await emergencySellFloor(ctx, { dex, tokenAddress, feeTier, ref }, balance);
                           if (!g.ok) throw new ExitAbort('no-sell-quote', g.cause);
-                          routineFloor = g.floor;
+                          run.routineFloor = g.floor;
                           ctx.log.info(
                               {
                                   token: tokenAddress,

@@ -48,6 +48,7 @@ export interface FullSellRun {
     readonly sellRowReady: Promise<void>;
     readonly sellRowSettled: () => void;
     closePending: boolean;
+    routineFloor: bigint | null;
     readonly nonClosing: (p: NonClosingPosition, r: FullSellReason, why: NonClosingReason, o?: NonClosingOpts) => Promise<'closed' | 'held'>;
     readonly markSigned: () => void;
     readonly markSellSigned: () => void;
@@ -174,6 +175,7 @@ export function openFullSellRun(
         sellRowReady,
         sellRowSettled,
         closePending: false,
+        routineFloor: null,
         nonClosing,
         markSigned,
         markSellSigned,
