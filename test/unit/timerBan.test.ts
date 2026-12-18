@@ -235,10 +235,11 @@ describe('AC-40: every timer in src/ goes through the disposables registry (D-12
 //   - a factory call (`pollTick(...)`), read as the functions it returns,
 // unless the function that runs the async work starts with an in-flight guard, the D-33 shape: its first
 // statement returns early on a condition naming a flag, the flag is then set to true, and a later try's finally
-// sets it to false (the flag a local or `this` field). A sync callback that starts a Promise passes when the
-// started function has the guard. Promise-returning is read from the type checker (a ts.createProgram over the
-// src/ files with the repo tsconfig), so indirect callbacks are seen (Pitfall 16). A callback whose function is
-// not found in src/ and whose type returns a Promise fails.
+// sets it to false (the flag a local, a `this` field or a field of the function's own parameter, `s.flag`). A
+// sync callback that starts a Promise passes when the started function has the guard. Promise-returning is
+// read from the type checker (a ts.createProgram over the src/ files with the repo tsconfig), so indirect
+// callbacks are seen (Pitfall 16). A callback whose function is not found in src/ and whose type returns a
+// Promise fails.
 //
 // Non-empty guard: at least MIN_LOOPS registrations are found, and the four callback forms above (inline async,
 // sync starting a Promise, named reference, factory call) each occur, so a broken walk cannot pass.
@@ -320,16 +321,18 @@ function returnedFns(f: FnLike): FnLike[] {
     return out;
 }
 
-const flagKey = (e: ts.Expression): string | null => {
+/** A flag: a local, a `this` field, or a field of one of the function's own parameters (`params`). */
+const flagKey = (e: ts.Expression, params: ReadonlySet<string>): string | null => {
     const x = unwrap(e);
     if (ts.isIdentifier(x)) return x.text;
     if (ts.isPropertyAccessExpression(x) && x.expression.kind === ts.SyntaxKind.ThisKeyword) return `this.${x.name.text}`;
+    if (ts.isPropertyAccessExpression(x) && ts.isIdentifier(x.expression) && params.has(x.expression.text)) return `${x.expression.text}.${x.name.text}`;
     return null;
 };
 
-function assignsFlag(s: ts.Statement, key: string | null, value: boolean): string | null {
+function assignsFlag(s: ts.Statement, key: string | null, value: boolean, params: ReadonlySet<string>): string | null {
     if (!ts.isExpressionStatement(s) || !ts.isBinaryExpression(s.expression) || s.expression.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return null;
-    const k = flagKey(s.expression.left);
+    const k = flagKey(s.expression.left, params);
     const want = value ? ts.SyntaxKind.TrueKeyword : ts.SyntaxKind.FalseKeyword;
     if (k === null || s.expression.right.kind !== want || (key !== null && k !== key)) return null;
     return k;
@@ -343,21 +346,25 @@ function guardFlag(fn: FnLike): string | null {
     if (!fn.body || !ts.isBlock(fn.body)) return null;
     const [first, ...rest] = fn.body.statements;
     if (!first || !ts.isIfStatement(first) || first.elseStatement || !endsInReturn(first.thenStatement)) return null;
+    const params = new Set(fn.parameters.flatMap((p) => (ts.isIdentifier(p.name) ? [p.name.text] : [])));
     const named = new Set<string>();
     const collect = (x: ts.Node): void => {
         if (ts.isIdentifier(x) || ts.isPropertyAccessExpression(x)) {
-            const k = flagKey(x);
+            const k = flagKey(x, params);
             if (k !== null) named.add(k);
         }
         ts.forEachChild(x, collect);
     };
     collect(first.expression);
     for (let i = 0; i < rest.length; i++) {
-        const key = assignsFlag(rest[i], null, true);
+        const key = assignsFlag(rest[i], null, true, params);
         if (key === null || !named.has(key)) continue;
         const cleared = rest
             .slice(i + 1)
-            .some((s) => ts.isTryStatement(s) && s.finallyBlock !== undefined && s.finallyBlock.statements.some((f) => assignsFlag(f, key, false) !== null));
+            .some(
+                (s) =>
+                    ts.isTryStatement(s) && s.finallyBlock !== undefined && s.finallyBlock.statements.some((f) => assignsFlag(f, key, false, params) !== null),
+            );
         if (cleared) return key;
     }
     return null;
