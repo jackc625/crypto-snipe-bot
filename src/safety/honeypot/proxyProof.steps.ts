@@ -2,7 +2,7 @@
 export type AbstractWord = { k: 'const'; v: bigint } | { k: 'impl' } | { k: 'unknown' };
 
 export const WORD_MOD = 1n << 256n;
-export const ADDRESS_MASK = (1n << 160n) - 1n;
+const ADDRESS_MASK = (1n << 160n) - 1n;
 export const UNKNOWN: AbstractWord = { k: 'unknown' };
 
 /** base ** exponent mod 2^256 (EXP), by square and multiply. */
@@ -17,7 +17,7 @@ function modPow(base: bigint, exponent: bigint): bigint {
 }
 
 /** Fold a two-operand arithmetic or bitwise opcode over known words (top of stack first). */
-export function foldBinary(op: number, a: bigint, b: bigint): bigint | null {
+function foldBinary(op: number, a: bigint, b: bigint): bigint | null {
     switch (op) {
         case 0x01:
             return (a + b) % WORD_MOD;
