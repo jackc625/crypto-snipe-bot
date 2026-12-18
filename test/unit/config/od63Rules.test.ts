@@ -309,19 +309,16 @@ describe('AC-29: every setting is validated against its schema entry (OD-63, AUD
 });
 
 // ---------------------------------------------------------------------------------------------
-// F-27-17-01 (recorded in 27-17-SUMMARY.md, not fixed here): ENABLED_CHAINS whitespace-only.
-// Registered as AUD-DB-048 (alias F-27-17-01, D-43); its knownBug proof is
-// test/realpath/triage/AUD-DB-048.test.ts, and this case asserts today's values plainly.
+// F-27-17-01 (recorded in 27-17-SUMMARY.md): ENABLED_CHAINS whitespace-only. Registered as AUD-DB-048
+// (alias F-27-17-01, D-43) and fixed under card OD-84 (D-47); test/realpath/triage/AUD-DB-048.test.ts
+// asserts the same plainly.
 // ---------------------------------------------------------------------------------------------
 
-describe('F-27-17-01: a whitespace-only ENABLED_CHAINS is no chain to the registry, the default eth to the schema (recorded, not fixed)', () => {
+describe('F-27-17-01: a whitespace-only ENABLED_CHAINS is the default eth to the registry and to the schema (AUD-DB-048, OD-84)', () => {
     // D-19 / AC-29 say whitespace-only means the default (eth). The chain registry's parse, which
-    // enabledChainNames shares, takes `'   ' || 'eth'` as '   ' and so enables no chain. Changing it
-    // would turn eth trading on for a setup that trades nothing today, which is neither a refusal
-    // nor the RPC alias rule (NAC-7), so 27-17 records it. This case proves today's behavior and
-    // fails once the registry's parse follows D-19.
-    it('the registry parse gives no chain; the schema field reads the default', () => {
-        expect(config.enabledChainNames({ ENABLED_CHAINS: '   ' })).toEqual([]);
+    // enabledChainNames shares, trims before its fallback (OD-84), so it agrees with the schema field.
+    it('the registry parse and the schema field both read the default', () => {
+        expect(config.enabledChainNames({ ENABLED_CHAINS: '   ' })).toEqual(['eth']);
         expect(config.enabledChainNames({ ENABLED_CHAINS: '' })).toEqual(['eth']);
         expect(settingField('ENABLED_CHAINS')!.safeParse('   ')).toEqual({ success: true, data: undefined });
     });

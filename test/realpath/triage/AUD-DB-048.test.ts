@@ -12,27 +12,29 @@
 // (27-17, commit e1e8edee; D-43) with the same calls and the same recorded values. The unit case keeps its plain
 // assertions of today's values, so the parse stays pinned there.
 //
+// Card OD-84 (operator ruling D-47, fix-now): the knownBug call (claim whitespace-only-enabled-chains-is-no-chain) is
+// now a plain assertion of the correct behavior: a whitespace-only ENABLED_CHAINS means the default eth to the shared
+// parse (the registry and the eth RPC required-when rule) and to the deliberate-buy --chain check in src/app/main.ts
+// parseMainArgs, which repeats the parse because the boot entry may load no config module before the lock. It fails
+// until the behavior(27-findings) fix lands; the unit case in od63Rules.test.ts flips with it.
+//
 // Nothing here touches the network, data/ or any file. Only the harness mocks are in use (harness/setup.ts); nothing
 // here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { enabledChainNames } from '../../../src/config/envNumber.ts';
 import { settingField } from '../../../src/config/schema.ts';
-import { knownBug } from '../harness/knownBug.ts';
+import { parseMainArgs } from '../../../src/app/main.ts';
 
 describe('AUD-DB-048: a whitespace-only ENABLED_CHAINS', () => {
-    it('enables no chain, while the schema reads it as the default eth (alias F-27-17-01)', (ctx) => {
+    it('means the default eth, as the schema reads it (alias F-27-17-01)', () => {
         // The schema field and the empty value already follow D-19 / AC-29: blank means the default.
         expect(settingField('ENABLED_CHAINS')!.safeParse('   ')).toEqual({ success: true, data: undefined });
         expect(enabledChainNames({ ENABLED_CHAINS: '' })).toEqual(['eth']);
 
-        knownBug(ctx, 'AUD-DB-048', {
-            claim: 'whitespace-only-enabled-chains-is-no-chain',
-            correct: { enabled: ['eth'] },
-            observed: { enabled: [] },
-            actual: { enabled: enabledChainNames({ ENABLED_CHAINS: '   ' }) },
-            expectedPlain: 'A whitespace-only ENABLED_CHAINS means the default (eth), as an unset or empty value does (D-19 / AC-29)',
-            actualPlain: 'A whitespace-only ENABLED_CHAINS enables no chain: the registry builds none and the bot trades nothing',
-        });
+        // Correct behavior (OD-84): whitespace-only is the default, eth, for the shared parse and for main.ts's copy.
+        expect({ enabled: enabledChainNames({ ENABLED_CHAINS: '   ' }) }).toEqual({ enabled: ['eth'] });
+        const argv = ['--deliberate-buy', '--chain', 'eth', '--token', `0x${'11'.repeat(20)}`, '--amount', '0.01'];
+        expect(parseMainArgs(argv, { ENABLED_CHAINS: '   ' }).deliberateBuy?.chain).toBe('eth');
     });
 });
