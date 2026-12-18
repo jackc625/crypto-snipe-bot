@@ -1,3 +1,4 @@
+import { ethers } from 'ethers';
 import type { Contract, TransactionRequest } from 'ethers';
 import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts';
 import type { ChainContext, DexConfigV2 } from '../chain/index.ts';
@@ -9,10 +10,10 @@ import { publicFeeOverrides } from '../submission/mev/reconciliation.ts';
 import { directApprovalEstimate } from '../submission/privateApproval.ts';
 import { positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import { alertNoWait } from './log.ts';
-import { type FullSellReason, fallbackSlippagePct } from './sellPolicy.ts';
+import { type FullSellReason, fallbackSlippagePct, PUBLIC_SELL_DEADLINE_SEC } from './sellPolicy.ts';
 import { type AttemptSigned, fallbackSellSignedHook, type ExitAttemptRecorder } from './attemptRecorder.ts';
 import { sendAsTakeover, exitSettleLeg, settleExitSend } from './sellTx.ts';
-import { type SellQuotePosition, sellQuoteForFloor } from './sellFloor.ts';
+import { type SellQuotePosition, sellQuoteForFloor, adoptFallbackUpgrade } from './sellFloor.ts';
 
 export interface PublicFallbackV2Run {
     readonly dex: DexConfigV2;
@@ -187,4 +188,123 @@ export async function approveFallbackV2(
         spender: dex.routerAddress,
         rebuild: buildApprove,
     });
+}
+
+export async function swapFallbackV2(
+    ctx: ChainContext,
+    run: PublicFallbackV2Run,
+    sellLock: SellLockHeld,
+    nonceHeld: NonceLockHeld,
+    token: Contract,
+    router: Contract,
+    minOut: bigint,
+    deadline: number,
+): Promise<string> {
+    const { tokenAddress, heldBalance, reason, ref, lockOpts, rec, sellSigned, path, floorFor, sent } = run;
+    // Plan 24-12 Task 10 (D-57): the takeover grant first (see the approval body above).
+    const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+    // Plan 24-27 Task 5 (AUD-EXIT-037, WR-12): an anti-rug exit of the token may have promoted this routine
+    // exit since the fallback began (its quote, its approval, its wait for this lock). The swap is then an
+    // anti-rug sell: its floor is taken again at the anti-rug slippage, and it is priced on the anti-rug leg.
+    const upgraded = await adoptFallbackUpgrade(ctx, { reason, ticket: lockOpts.ticket, tokenAddress, ref, slippagePct: run.slippagePct }, (pct) =>
+        floorFor(heldBalance, pct),
+    );
+    if (upgraded !== null) {
+        run.slippagePct = upgraded.slippagePct;
+        minOut = upgraded.floor;
+    }
+    if (takeover !== null) {
+        // Plan 24-17 Task 10 (D-57): the taker's attempt records the stuck hashes it races (contested).
+        rec?.contest(takeover.payload.hashes);
+        const taken = await sendAsTakeover(
+            ctx,
+            takeover,
+            async () => ({
+                ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(
+                    heldBalance,
+                    minOut,
+                    path,
+                    ctx.wallet.address,
+                    deadline,
+                )),
+                from: undefined,
+            }),
+            tokenAddress,
+            'sell',
+            sellSigned,
+        );
+        rec?.clearContest();
+        if (taken !== null) {
+            sent();
+            ctx.log.info(
+                { token: tokenAddress, reason, txHash: taken, op: 'exit.fallback.public.mined' },
+                'Public-mempool fallback sell mined (on the lent nonce)',
+            );
+            return taken;
+        }
+    }
+    // AUD-TX-019 (OD-55, D-17): the fee ethers would fill, clamped to the leg's total gas-price
+    // ceiling (the anti-rug one for an anti-rug exit, or a routine one promoted to it, AUD-EXIT-037); above it
+    // the sell is not sent (alerted).
+    const feeOverrides = await publicFeeOverrides(ctx, exitSettleLeg({ reason, ticket: lockOpts.ticket }), {
+        alert: (m) => sendCtxAlert(ctx, m),
+        logSink: ctx.log,
+    });
+    // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): signed, recorded in the exit attempt, then broadcast.
+    // The steps the wallet's own sendTransaction runs (populate, drop `from`, sign, broadcast through the
+    // wallet's provider), so the signed bytes and the RPC calls are the same, with the signed hash reported to
+    // the exit attempt in between (a throw there broadcasts nothing).
+    const swapReq = await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(
+        heldBalance,
+        minOut,
+        path,
+        ctx.wallet.address,
+        deadline,
+        feeOverrides,
+    );
+    const swapPop = await ctx.wallet.populateTransaction(swapReq);
+    delete swapPop.from;
+    const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
+    sellSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
+    if (!ctx.wallet.provider) throw new Error('the wallet has no provider to broadcast the fallback sell through');
+    const stx = await ctx.wallet.provider.broadcastTransaction(swapRaw);
+    sent();
+    // Plan 24-12 Task 12 (AUD-EXIT-009, AUD-EXIT-010; OD-54, OD-42; D-04, D-05, D-36, D-57, D-58): the
+    // fallback sell settles through the settle helper (was an unbounded wait() whose errors fell into
+    // the generic catch): our own repriced copy that mined is our sell under its hash, a status-0
+    // receipt is recorded as a revert naming its hash. An upgraded routine exit (antirug-takeover-due)
+    // takes its own stuck sell over with a sell rebuilt with anti-rug settings: a fresh quote and the
+    // anti-rug slippage floor (MEV_SELL_ANTIRUG_SLIPPAGE_PCT), for the balance still held. Plan 24-27
+    // (AUD-EXIT-030, AUD-EXIT-031, D-250): floored at the net-of-tax quote and never 0, as the V3
+    // fallback's rebuild (no usable floor means no rebuild).
+    const rebuildAntiRug = async (): Promise<TransactionRequest> => {
+        const held: bigint = await token.balanceOf(ctx.wallet.address);
+        const g = await floorFor(held, fallbackSlippagePct('anti-rug'));
+        if (!g.ok) throw new Error(`the V2 fallback rebuild has no usable floor: ${g.cause}`);
+        const antiRugMinOut = g.floor;
+        const antiRugDeadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
+        return {
+            ...(await router.swapExactTokensForETHSupportingFeeOnTransferTokens.populateTransaction(
+                held,
+                antiRugMinOut,
+                path,
+                ctx.wallet.address,
+                antiRugDeadline,
+            )),
+            from: undefined,
+        };
+    };
+    const minedHash = await settleExitSend(ctx, stx, {
+        reason,
+        ticket: lockOpts.ticket,
+        what: 'sell',
+        tokenAddress,
+        rebuild: rebuildAntiRug,
+        onSigned: rec?.onSettleSigned,
+    });
+    ctx.log.info(
+        { token: tokenAddress, reason, txHash: minedHash, signedTxHash: stx.hash, op: 'exit.fallback.public.mined' },
+        'Public-mempool fallback sell mined',
+    );
+    return minedHash;
 }
