@@ -1,7 +1,7 @@
 import { Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
 import { readEnvNumber, settingsEnv } from '../config/envNumber.ts';
-import type { ChainContext, DexConfig, DexConfigV2, DexConfigV3 } from '../chain/index.ts';
+import type { ChainContext, DexConfig, DexConfigV3 } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
 import { ExitAbort, exitLadderBudgetMs, type ExitBudget } from './exitBudget.ts';
 import {
@@ -14,8 +14,7 @@ import {
     type SellLockHeld,
     type SellLockRelease,
 } from '../infra/concurrency/exitManager.ts';
-import { withNonceLock, createNonceLockTicket, type NonceLockOptions } from '../infra/concurrency/nonceAuthority.ts';
-import { currentTakeover } from '../submission/txSettle.ts';
+import { createNonceLockTicket, type NonceLockOptions } from '../infra/concurrency/nonceAuthority.ts';
 import { insertTrade, recordLandedExitSell } from '../infra/db/index.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { reconcileInclusion, buildReconcileConfig, startInclusionRecheck, type ReconcileOutcome } from '../submission/mev/reconciliation.ts';
@@ -30,13 +29,12 @@ import {
     type FullSellReport,
     nonceLockOptsForExit,
     privateAttemptBudget,
-    ANTIRUG_PRIVATE_MIN_OUT,
     SELL_TX_DEADLINE_SEC,
     PUBLIC_SELL_DEADLINE_SEC,
 } from './sellPolicy.ts';
 import { privateSellSignedHook, attemptCreatedBlock, ExitAttemptRecorder } from './attemptRecorder.ts';
 import type { ExitStateData } from './strategyMath.ts';
-import { buildV2SellTx, buildV3SellTx, exitLegForReason, ensureApproval, submitPrivateSell, type PrivateSellUpgrade } from './sellTx.ts';
+import { exitLegForReason, submitPrivateSell, type PrivateSellUpgrade } from './sellTx.ts';
 import { monitorClosed, recordIntentSell } from './liveState.ts';
 import { routineSellFloor, emergencySellFloor, routineSellNotSent } from './sellFloor.ts';
 import {
@@ -53,7 +51,7 @@ import { executePublicFallbackSellV3 } from './publicFallbackV3.ts';
 import { routinePausedSkip, rearmPollIfHeld, rearmPollOrAlert } from './nonClosing.ts';
 import { watchExitAttempt } from './attempts.ts';
 import { openFullSellRun, exitAfterError, sellFinalityHandler } from './fullSell.steps.ts';
-import { takeRoutineFloor } from './fullSell.steps.approval.ts';
+import { takeRoutineFloor, approveForSell } from './fullSell.steps.approval.ts';
 
 /**
  * Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): when an exit's watchdog gives the exit up (aborts its
@@ -350,75 +348,7 @@ async function fullSellLocked(
         // approved or sent: not a failed exit (handleNonClosingExit uncounted: no exit_failure_count, no
         // routine pause); the position stays held with its poll armed and the next poll tries again.
         if (!(await takeRoutineFloor(ctx, run, sellLock, balance))) return false;
-        // The private sell's amountOutMin at build time: 0 only for an anti-rug exit (an exit an
-        // anti-rug exit of the same token upgraded is one, AUD-EXIT-014), the routine floor otherwise.
-        const privateSellMinOut = (): bigint => {
-            if (run.reason === 'anti-rug' || ticket?.promoted === true) return ANTIRUG_PRIVATE_MIN_OUT;
-            if (run.routineFloor === null) throw new Error('a routine private sell was built with no floor');
-            return run.routineFloor;
-        };
-
-        // Build txBuilder for MEV-protected submission. The private-leg approval
-        // signs a tx, so it routes through withNonceLock too (D-NONCE-AUTHORITY-ALL
-        // — EVERY signing site, including approvals).
-        let txBuilder: () => Promise<TransactionRequest>;
-        let approvedAtExit = false;
-        // Plan 24-18 Task 6 (AUD-API-004, D-48): a dashboard sell's budget starts right before an exit-time approval
-        // is signed (the exit's first acquisition that signs), and is checked there.
-        const approvalBeforeSign =
-            budget === undefined
-                ? undefined
-                : (): void => {
-                      budget.begin('approval-acquisition');
-                      budget.check();
-                  };
-        if (dex.dexType === 'v3' && feeTier != null) {
-            // Plan 24-12 Task 10 (D-57): the takeover grant is read first, whatever the call-time reason.
-            await withNonceLock(
-                ctx.chain.name,
-                ctx.wallet.address,
-                async () => {
-                    const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-                    approvedAtExit = await ensureApproval(
-                        token,
-                        dex.swapRouterAddress,
-                        balance,
-                        ctx.wallet.address,
-                        ctx,
-                        takeover,
-                        tokenAddress,
-                        { reason: run.reason, ticket },
-                        approvalBeforeSign,
-                    );
-                    if (approvedAtExit) markSigned();
-                },
-                { ...nonceLockOptsForExit(run.reason, 'approve', ticket), ...lockOpts },
-            );
-            txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit, privateSellMinOut);
-        } else {
-            const v2 = dex as DexConfigV2;
-            await withNonceLock(
-                ctx.chain.name,
-                ctx.wallet.address,
-                async () => {
-                    const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-                    approvedAtExit = await ensureApproval(
-                        token,
-                        v2.routerAddress,
-                        balance,
-                        ctx.wallet.address,
-                        ctx,
-                        takeover,
-                        tokenAddress,
-                        { reason: run.reason, ticket },
-                        approvalBeforeSign,
-                    );
-                    if (approvedAtExit) markSigned();
-                },
-                { ...nonceLockOptsForExit(run.reason, 'approve', ticket), ...lockOpts },
-            );
-            txBuilder = buildV2SellTx(v2, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, gasLimit, privateSellMinOut);
-        }
+        const { txBuilder, approvedAtExit } = await approveForSell(ctx, run, sellLock, token, balance, gasLimit);
         // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): an exit-time approval can take blocks to settle,
         // so a routine floor taken before it is stale; it is taken again from a fresh sell quote after
         // the approval settled, right before the sell. With no usable floor then, nothing is sent (the

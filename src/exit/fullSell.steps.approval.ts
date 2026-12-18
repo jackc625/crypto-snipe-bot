@@ -1,6 +1,11 @@
-import type { ChainContext } from '../chain/index.ts';
+import type { Contract, TransactionRequest } from 'ethers';
+import type { ChainContext, DexConfigV2 } from '../chain/index.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
+import { withNonceLock } from '../infra/concurrency/nonceAuthority.ts';
+import { currentTakeover } from '../submission/txSettle.ts';
 import { positionLogFields } from '../chain/positionRef.ts';
+import { nonceLockOptsForExit, ANTIRUG_PRIVATE_MIN_OUT } from './sellPolicy.ts';
+import { buildV2SellTx, buildV3SellTx, ensureApproval } from './sellTx.ts';
 import { routineSellFloor, emergencySellFloor, routineSellNotSent, sellQuoteUsable } from './sellFloor.ts';
 import type { FullSellRun } from './fullSell.steps.ts';
 
@@ -40,4 +45,85 @@ export async function takeRoutineFloor(ctx: ChainContext, run: FullSellRun, sell
         );
     }
     return true;
+}
+
+export async function approveForSell(
+    ctx: ChainContext,
+    run: FullSellRun,
+    sellLock: SellLockHeld,
+    token: Contract,
+    balance: bigint,
+    gasLimit: bigint,
+): Promise<{ txBuilder: () => Promise<TransactionRequest>; approvedAtExit: boolean }> {
+    const { dex, tokenAddress, feeTier, lockOpts, budget, ticket, markSigned } = run;
+    // The private sell's amountOutMin at build time: 0 only for an anti-rug exit (an exit an
+    // anti-rug exit of the same token upgraded is one, AUD-EXIT-014), the routine floor otherwise.
+    const privateSellMinOut = (): bigint => {
+        if (run.reason === 'anti-rug' || ticket?.promoted === true) return ANTIRUG_PRIVATE_MIN_OUT;
+        if (run.routineFloor === null) throw new Error('a routine private sell was built with no floor');
+        return run.routineFloor;
+    };
+
+    // Build txBuilder for MEV-protected submission. The private-leg approval
+    // signs a tx, so it routes through withNonceLock too (D-NONCE-AUTHORITY-ALL
+    // — EVERY signing site, including approvals).
+    let txBuilder: () => Promise<TransactionRequest>;
+    let approvedAtExit = false;
+    // Plan 24-18 Task 6 (AUD-API-004, D-48): a dashboard sell's budget starts right before an exit-time approval
+    // is signed (the exit's first acquisition that signs), and is checked there.
+    const approvalBeforeSign =
+        budget === undefined
+            ? undefined
+            : (): void => {
+                  budget.begin('approval-acquisition');
+                  budget.check();
+              };
+    if (dex.dexType === 'v3' && feeTier != null) {
+        // Plan 24-12 Task 10 (D-57): the takeover grant is read first, whatever the call-time reason.
+        await withNonceLock(
+            ctx.chain.name,
+            ctx.wallet.address,
+            async () => {
+                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+                approvedAtExit = await ensureApproval(
+                    token,
+                    dex.swapRouterAddress,
+                    balance,
+                    ctx.wallet.address,
+                    ctx,
+                    takeover,
+                    tokenAddress,
+                    { reason: run.reason, ticket },
+                    approvalBeforeSign,
+                );
+                if (approvedAtExit) markSigned();
+            },
+            { ...nonceLockOptsForExit(run.reason, 'approve', ticket), ...lockOpts },
+        );
+        txBuilder = buildV3SellTx(dex, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, feeTier, gasLimit, privateSellMinOut);
+    } else {
+        const v2 = dex as DexConfigV2;
+        await withNonceLock(
+            ctx.chain.name,
+            ctx.wallet.address,
+            async () => {
+                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
+                approvedAtExit = await ensureApproval(
+                    token,
+                    v2.routerAddress,
+                    balance,
+                    ctx.wallet.address,
+                    ctx,
+                    takeover,
+                    tokenAddress,
+                    { reason: run.reason, ticket },
+                    approvalBeforeSign,
+                );
+                if (approvedAtExit) markSigned();
+            },
+            { ...nonceLockOptsForExit(run.reason, 'approve', ticket), ...lockOpts },
+        );
+        txBuilder = buildV2SellTx(v2, tokenAddress, ctx.chain.wethAddress, ctx.wallet.address, balance, gasLimit, privateSellMinOut);
+    }
+    return { txBuilder, approvedAtExit };
 }
