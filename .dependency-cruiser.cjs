@@ -12,7 +12,8 @@
 //   - matrix-anti-rug-exit-callers: anti-rug reaches the exit surface only from exitTrigger.ts and
 //     dryRunOutcomes.ts (M2).
 //   - fragment-<file>: R-FRAGMENT (section 2.0 rule 5, 6.3): a piece split out of an original file is
-//     imported only by that file's surface (5.1) and its other pieces.
+//     imported only by that file's surface (5.1), its other pieces and the .steps modules of the
+//     surface and each piece (D-41: a split file's own .steps modules count as part of the split).
 //   - steps-fence: the D-03 fence (D-36): <name>.steps.ts and <name>.steps.<part>.ts are imported only
 //     by <name>.ts in the same folder and by the other <name>.steps* modules.
 //   - r-sign-signer-internals: R-SIGN's import half (D-23): only the signer set
@@ -120,6 +121,15 @@ const TYPES_ONLY = [
     ),
 ];
 
+// dependency-cruiser refuses a pattern with a repeated group that holds a repetition (safe-regex star
+// height; `?` counts), so the .steps patterns are written as flat alternations.
+// Any .steps module: <name>.steps.ts, <name>.steps.<part>.ts, or a malformed variant (which the fence
+// then lets nobody import).
+const STEPS_MODULE = '\\.steps\\.[^/]*$';
+// The .steps modules of one file: <name>.steps.ts and <name>.steps.<part>.ts next to <name>.ts (used by
+// R-FRAGMENT, D-41, and by R-SIGN's import half).
+const stepsOf = (file) => `^${file.replace(/\.ts$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${STEPS_MODULE}`;
+
 // R-FRAGMENT: each split file's surface (27-PLACEMENT.md 5.1) and its pieces (section 2).
 const FRAGMENTS = {
     'exit-engine': [
@@ -200,23 +210,17 @@ const FRAGMENT_EXTRA_IMPORTERS = { reconciliation: ['^src/risk/'] };
 const FRAGMENT_RULES = Object.entries(FRAGMENTS).map(([name, [surface, pieces]]) =>
     rule(
         `fragment-${name}`,
-        `R-FRAGMENT (27-PLACEMENT.md 2.0 rule 5, 6.3): a piece of ${surface}'s split is imported only by ${surface} and its other pieces`,
-        { pathNot: [exact(surface), ...pieces.map(exact), ...(FRAGMENT_EXTRA_IMPORTERS[name] ?? [])] },
+        `R-FRAGMENT (27-PLACEMENT.md 2.0 rule 5, 6.3; D-41): a piece of ${surface}'s split is imported only by ${surface}, its other pieces and the .steps modules of the surface and pieces`,
+        { pathNot: [exact(surface), ...pieces.map(exact), ...[surface, ...pieces].map(stepsOf), ...(FRAGMENT_EXTRA_IMPORTERS[name] ?? [])] },
         { path: pieces.map(exact) },
     ),
 );
 
-// dependency-cruiser refuses a pattern with a repeated group that holds a repetition (safe-regex star
-// height; `?` counts), so the .steps patterns are written as flat alternations.
-// Any .steps module: <name>.steps.ts, <name>.steps.<part>.ts, or a malformed variant (which the fence
-// then lets nobody import).
-const STEPS_MODULE = '\\.steps\\.[^/]*$';
 // An importer the fence can place: <name>.ts, <name>.steps.ts or <name>.steps.<part>.ts (lower-case
 // <part>); $1 is its folder and $2 its <name>.
 const FENCE_IMPORTER = '^(.*)/([^/.]+)\\.(ts|steps\\.ts|steps\\.[a-z]+\\.ts)$';
 
 // R-SIGN's import half: the signer set's private pieces are its fragments and its .steps modules.
-const stepsOf = (file) => `^${file.replace(/\.ts$/, '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${STEPS_MODULE}`;
 const signerPieces = signers.flatMap((s) => Object.values(FRAGMENTS).flatMap(([surface, pieces]) => (surface === s ? pieces : [])));
 const SIGNER_INTERNALS = [...signerPieces.map(exact), ...signers.map(stepsOf)];
 
