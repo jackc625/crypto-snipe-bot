@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
 status: executing
-stopped_at: Completed 27-26-PLAN.md
-last_updated: "2026-12-18T01:28:30.823Z"
+stopped_at: Completed 27-27-PLAN.md
+last_updated: "2026-12-18T04:52:08.310Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 27 execution started
-state_head: 7e79e2d0b61a3c987262a0da852207d402ee0a5c
+state_head: 6bf0d05b235e3ef285db57eb0118616ba3be87d7
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 161
+  completed_plans: 162
   percent: 45
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 ## Current Position
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
-Plan: 27 of 35
+Plan: 28 of 35
 Status: Ready to execute
 Last activity: 2026-12-17 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -293,11 +293,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P24 | 4h 21m | 3 tasks | 24 files |
 | Phase 27 P25 | 19 min | 3 tasks | 8 files |
 | Phase 27 P26 | 2h41m | 3 tasks | 16 files |
+| Phase 27 P27 | 45 min | 3 tasks | 10 files |
 
 ## Session
 
-**Last session:** 2026-12-18T01:28:29.413Z
-**Stopped at:** Completed 27-26-PLAN.md
+**Last session:** 2026-12-18T04:52:03.767Z
+**Stopped at:** Completed 27-27-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -471,6 +472,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-25: a nested closure whose await already existed stays nested and is passed to extracted handlers (chainRoutes buildChainStatus); hoisting it makes the break-up judge count the await as added
 - [Phase 27]: D-41 (27-26, operator 2026-12-17): a split file's own .steps modules count as part of that split; fragment-<file> rules admit the stepsOf patterns of the surface and each piece; outsiders still cannot import a piece and steps-fence is unchanged (df5b9e84)
 - [Phase 27]: 27-26: scheduleConfirmBlocksGate broken up with sync, returned helpers in confirmGate.steps.ts and a per-call ConfirmGateState; the awaiting block-handler closure stays in place (awaits 5/5)
+- [Phase 27]: D-42 (27-27): only the helpers that use the nonce lock (sign, replace, lend, step aside, yield) take NonceLockHeld, from currentNonceLockScope(...).held right after their own lock check; read/log/alert helpers are fenced only. Applies to 27-28..27-32.
+- [Phase 27]: 27-27 break-ups: a closure whose calls were already awaited stays a closure (a one-line delegate returning its fenced helper, or nested in the one helper that calls it), so the judge await count balances; a pre-existing awaited module function is moved by a split commit first.
 
 ### Blockers
 None
