@@ -8,8 +8,9 @@
 // 27-23 measurement.
 //
 // Branch lines pinned here (27-23 gap ids): 101:8, 111:12, 118:12, 167:71, 204:84, 245:84, 246:80, 247:78, 260:66
-// (also reached by a POST /pause with no JSON body, finding AUD-API-041, alias F27-API-001: it answers 500 and does not
-// pause; its knownBug proof is test/realpath/triage/AUD-API-041.test.ts (D-43), and this case asserts today's value).
+// (a database that refuses the pause write). A POST /pause with no JSON body (finding AUD-API-041, alias F27-API-001,
+// fixed under card OD-81) pauses with the route's defaults; this file asserts that plainly, as
+// test/realpath/triage/AUD-API-041.test.ts does.
 // So the pin set stays one file, also the arms the rest of the suite reached: 101/111/118/125 false and 125 true
 // (an unresolved DEX), 153 both arms (a force sell that lands, one refused by a held sell lock), 157:45's left
 // operand, 191 both arms (a press that starts a job, one the running job answers), 199 both arms (the emergency
@@ -92,20 +93,18 @@ describe('controlRoutes characterization (27-24, AC-16)', () => {
             expect(await post('/resume')).toMatchObject({ status: 200, body: { ok: true, paused: false } });
             expect(pauseRow(sc)).toEqual({ paused: 0, paused_by: null, reason: null });
 
-            // 260:66 (the `?` arm, a thrown Error): a POST /pause with no JSON body. Express 5 leaves req.body
-            // undefined when no parser matched, so reading body.pausedBy throws a TypeError and nothing is paused
-            // (finding AUD-API-041, alias F27-API-001, not capital: the dashboard and npm run pause always send a JSON
-            // body, and the failure is answered as a 500, so only a hand-made request meets it). Today's value, asserted
-            // plainly; the knownBug proof is test/realpath/triage/AUD-API-041.test.ts (D-43).
+            // A POST /pause with no JSON body (finding AUD-API-041, alias F27-API-001, card OD-81): Express 5 leaves
+            // req.body undefined when no parser matched, and the route reads it as an empty body, so it pauses with
+            // the defaults. Asserted plainly; then a resume clears it, as before the next step.
             const noBody = await post('/pause');
-            expect((noBody.body as { error: string }).error).toBe("Pause failed: Cannot read properties of undefined (reading 'pausedBy')");
             expect({ status: noBody.status, paused: pauseRow(sc).paused, pausedBy: pauseRow(sc).paused_by }).toStrictEqual({
-                status: 500,
-                paused: 0,
-                pausedBy: null,
+                status: 200,
+                paused: 1,
+                pausedBy: 'manual',
             });
+            expect(await post('/resume')).toMatchObject({ status: 200, body: { ok: true, paused: false } });
 
-            // 260:66 again with a database that refuses the pause write, and 280:67 a refused resume.
+            // 260:66 (the `?` arm, a thrown Error) with a database that refuses the pause write, and 280:67 a refused resume.
             sc.graph.db.exec(`CREATE TRIGGER csb_char_pause_fault BEFORE UPDATE ON pause_state BEGIN SELECT RAISE(ABORT, '${PAUSE_FAULT}'); END;`);
             const fromLog = recordedLogs().length;
             expect(await post('/pause', { pausedBy: 'dashboard', reason: 'refused' })).toMatchObject({

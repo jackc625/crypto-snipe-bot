@@ -12,10 +12,14 @@
 // paused with a body and resumed first, so the bodyless pause meets an unpaused row; this test does the same. The pin
 // case (260:66) keeps a plain assertion of today's value, so the branch stays pinned there.
 //
+// Card OD-81 (operator ruling D-44, fix-now): the knownBug call (claim bodyless-pause-request-fails) is now a plain
+// assertion of the correct behavior: the bodyless pause answers 200 and pauses buying with the route's defaults
+// (pausedBy 'manual', reason 'manual operator pause'), as a body with missing fields does. It fails until the
+// behavior(27-findings) fix lands; the pin case flips with it.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, type Scenario } from '../harness/world.ts';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
@@ -31,7 +35,7 @@ function pauseRow(sc: Scenario): PauseRow {
 }
 
 describe('AUD-API-041: a POST /api/controls/pause with no JSON body', () => {
-    it('answers 500 and does not pause buying (alias F27-API-001)', { timeout: 120_000 }, async (ctx) => {
+    it("pauses buying with the route's defaults (alias F27-API-001)", { timeout: 120_000 }, async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const { dash, cookie } = await openDashboard(sc);
         const post = (path: string, json?: unknown) => dash.request('POST', `/api/controls${path}`, { cookie, json });
@@ -46,16 +50,13 @@ describe('AUD-API-041: a POST /api/controls/pause with no JSON body', () => {
         expect(pauseRow(sc)).toEqual({ paused: 0, paused_by: null, reason: null });
 
         const noBody = await post('/pause');
-        expect((noBody.body as { error: string }).error).toBe("Pause failed: Cannot read properties of undefined (reading 'pausedBy')");
-        knownBug(ctx, 'AUD-API-041', {
-            claim: 'bodyless-pause-request-fails',
-            correct: { status: 200, paused: 1, pausedBy: 'manual' },
-            observed: { status: 500, paused: 0, pausedBy: null },
-            actual: { status: noBody.status, paused: pauseRow(sc).paused, pausedBy: pauseRow(sc).paused_by },
-            expectedPlain:
-                "A POST /api/controls/pause with no JSON body pauses buying with the route's defaults (pausedBy 'manual', reason 'manual operator pause'), as it does for missing or non-string fields",
-            actualPlain:
-                "The route reads body.pausedBy from an undefined body, answers 500 'Pause failed: Cannot read properties of undefined' and buying stays unpaused",
+        // Correct behavior (OD-81): the bodyless pause is a pause with the route's defaults.
+        expect({ status: noBody.status, paused: pauseRow(sc).paused, pausedBy: pauseRow(sc).paused_by }).toStrictEqual({
+            status: 200,
+            paused: 1,
+            pausedBy: 'manual',
         });
+        expect(noBody.body).toEqual({ ok: true, paused: true, pausedBy: 'manual', reason: 'manual operator pause' });
+        expect(pauseRow(sc).reason).toBe('manual operator pause');
     });
 });
