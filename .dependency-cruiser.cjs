@@ -253,9 +253,9 @@ module.exports = {
         ),
         rule(
             'snipe-no-public-buy-leg',
-            'R-PRIVATE-SNIPE (D-19, M7, AC-44): the snipe code reaches no module of the deliberate buy, which holds the public buy leg until 27-32 moves it to deliberateBuy.steps.publicLeg.ts',
+            'R-PRIVATE-SNIPE (D-19, M7, AC-44): the snipe code reaches no path to the public buy leg of the deliberate buy, src/execution/deliberateBuy.steps.publicleg.ts (27-32)',
             { path: SNIPE },
-            { path: ['^src/execution/deliberateBuy\\.ts$', `^src/execution/deliberateBuy${STEPS_MODULE}`], reachable: true },
+            { path: '^src/execution/deliberateBuy\\.steps\\.publicleg\\.ts$', reachable: true },
         ),
         rule(
             'snipe-no-passthrough',
