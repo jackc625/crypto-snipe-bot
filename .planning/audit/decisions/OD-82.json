@@ -1,0 +1,30 @@
+{
+  "id": "OD-82",
+  "title": "On BSC the deliberate buy's public fallback is signed on the cancelled nonce and refused, so nothing is bought (AUD-BUY-069, alias F27-BUY-001; D-13)",
+  "area": "BUY",
+  "capital": false,
+  "status": "open",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now: when the private attempt's nonce was cancelled by a mined cancel (recorded in the buy intent), the deliberate buy's public leg signs at the wallet's next nonce instead of the intent's pinned nonce; an uncancelled nonce keeps the D-57/D-58 pin; test first (the AUD-BUY-069 knownBug becomes a fixedBug, the deliberateBuyBody pin case changes with it), one behavior(27-findings) commit citing OD-82, then the W4R gate",
+      "behavior_impact": "On BSC (bloXroute), after a missed private deliberate buy whose nonce was cancelled, the public fallback buy is sent and can land, instead of being refused by the node ('nonce has already been used'). ETH (Flashbots) never cancels a nonce, so nothing changes there. The double-buy rule is kept: a cancelled nonce can no longer carry the private attempt. No tracked recording is expected to change (the bloXroute buy recordings do not cover a cancelled attempt; the W4R gate's recording step would show any difference).",
+      "risk": "A money-path change in the deliberate buy (the nonce pin that prevents a double buy) made late in a restructure phase; the ETH fork run does not exercise BSC, so only the real-path tests prove it."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining findings and the relay client work) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until Phase 29, on BSC a deliberate buy whose private attempt misses is never bought publicly, right after an alert says it is buying publicly; the cancel's gas is spent. Nothing is bought twice. The operator's setup is ETH only, so this is not reached there; BSC is not refused at boot (only Base and Arbitrum are, D-258), so enabling BSC before Phase 29 would expose it."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "later-phase (Phase 29): the operator runs ETH only and the bot is off for v7.0; the fix touches the double-buy nonce pin and deserves its own review where the relay work is, and the ETH fork run would not exercise it anyway.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "Decides whether the BSC deliberate buy's public fallback works after a cancelled private attempt now or after Phase 29. ETH unaffected either way.",
+  "findings": [
+    "AUD-BUY-069"
+  ],
+  "needed_by": "27-34 Task 2 (D-13), before the operator fork run",
+  "decided": null
+}

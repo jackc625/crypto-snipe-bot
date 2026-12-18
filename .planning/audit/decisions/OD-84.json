@@ -1,0 +1,30 @@
+{
+  "id": "OD-84",
+  "title": "ENABLED_CHAINS set to only spaces turns on no chain, while the settings rules say blank means the default eth (AUD-DB-048, alias F-27-17-01; D-13)",
+  "area": "DB",
+  "capital": false,
+  "status": "open",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now: enabledChainNames trims the value before the eth fallback, so a whitespace-only ENABLED_CHAINS means eth, as unset and '' do (AC-29 / D-19); the deliberate-buy --chain check in src/app/main.ts, which repeats the same parse, uses the shared one; test first (the AUD-DB-048 knownBug becomes a fixedBug, the od63Rules case changes with it), one behavior(27-findings) commit citing OD-84, then the W4R gate",
+      "behavior_impact": "A whitespace-only ENABLED_CHAINS enables eth (the registry builds eth, and ETH_RPC_URL or ALCHEMY_URL becomes required at boot, as for an unset value) instead of building no chain and trading nothing. Any other value is unchanged. The ENABLED_CHAINS env recording has no whitespace-only case (cases 0, abc, empty, unset, valid), so no recording changes.",
+      "risk": "A setup that today trades nothing because ENABLED_CHAINS holds only spaces would trade on eth after the fix (it still needs every eth key set; the bot is off for v7.0)."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until Phase 29, ENABLED_CHAINS set to only spaces silently starts the bot with no chain, so it trades nothing and does not say why; this is fail-closed (no money moves)."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: a one-line parse fix that makes the code match the phase's own settings rule (AC-29), with the proof test in place and no recording change.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "Decides what a whitespace-only ENABLED_CHAINS means: the default eth (now) or no chain (until Phase 29).",
+  "findings": [
+    "AUD-DB-048"
+  ],
+  "needed_by": "27-34 Task 2 (D-13), before the operator fork run",
+  "decided": null
+}

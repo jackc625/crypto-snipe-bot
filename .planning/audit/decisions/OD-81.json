@@ -1,0 +1,30 @@
+{
+  "id": "OD-81",
+  "title": "A pause request with no body fails with a 500 and does not pause buying (AUD-API-041, alias F27-API-001; D-13)",
+  "area": "API",
+  "capital": false,
+  "status": "open",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now: handlePause treats a missing body as an empty one, so a POST /api/controls/pause with no body pauses buying with the route's defaults (pausedBy manual, reason 'manual operator pause'); test first (the AUD-API-041 knownBug becomes a fixedBug, the controlRoutes pin case changes with it), one behavior(27-findings) commit citing OD-81, then the W4R gate",
+      "behavior_impact": "A bodyless POST /api/controls/pause answers 200 and pauses buying instead of answering 500 and leaving buying on. Requests with a JSON body (the dashboard, npm run pause) are unchanged. No buy, sell, skip or exit decision changes. No tracked recording holds the pause route (grep of test/realpath/recordings, 2026-12-18).",
+      "risk": "Shares the one W4R gate re-run with any other fix-now card (about 25-30 minutes)."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until Phase 29, a hand-made pause request without a JSON body is refused with a 500 that says 'Pause failed' and buying stays on; the dashboard and npm run pause always send a body, so they are not affected."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: a one-line, well-understood fix with a proof test already in place and no recording change; the operator's emergency pause should never depend on how the request was sent.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "Decides whether a pause request with no body pauses buying now or after Phase 29. No trading decision changes.",
+  "findings": [
+    "AUD-API-041"
+  ],
+  "needed_by": "27-34 Task 2 (D-13), before the operator fork run",
+  "decided": null
+}

@@ -1,0 +1,30 @@
+{
+  "id": "OD-83",
+  "title": "When the anti-rug taker's transaction cannot be read, the settle ends 'nonce consumed' with no TAKEN OVER BY ANTI-RUG alert (AUD-TX-068, alias F27-TX-001; D-13)",
+  "area": "TX",
+  "capital": false,
+  "status": "open",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now: in the settle's consumed-nonce scan (consumerOutcome), a found takeover hash whose takenOver answer is undecided returns undefined, so the settle decides at its next check with the lock held, as receiptOutcome already does for 'undecided'; test first (the AUD-TX-068 knownBug becomes a fixedBug, the settleUnderLock pin case 682:24 changes with it), one behavior(27-findings) commit citing OD-83, then the W4R gate",
+      "behavior_impact": "When the taker's transaction read fails once, the lender's settle waits for the next check instead of ending at once: a routine sell that an anti-rug exit took over is then reported as preempted (with the TAKEN OVER BY ANTI-RUG alert) instead of counted as a failed exit. The anti-rug transaction itself is unchanged; nothing of the lender executes either way. No tracked recording is expected to change (no recording has a failing taker read).",
+      "risk": "The lock is held until the next check in that one case (bounded by the settle's existing checks); a money-path settle file changes late in a restructure phase."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until Phase 29, in that rare case (the anti-rug taker's transaction is found but its read fails) the operator gets no TAKEN OVER BY ANTI-RUG alert and the routine sell counts as a failed exit instead of a preemption; no money moves differently."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: the fix is one branch that mirrors a rule the same file already applies (receiptOutcome's 'undecided'), the proof test is in place, and today the operator loses the TAKEN OVER BY ANTI-RUG alert and sees a failed exit that was really a preemption.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "Decides whether an undecided anti-rug takeover is decided at the next check (with its alert) now or after Phase 29. No buy or sell is sent differently.",
+  "findings": [
+    "AUD-TX-068"
+  ],
+  "needed_by": "27-34 Task 2 (D-13), before the operator fork run",
+  "decided": null
+}
