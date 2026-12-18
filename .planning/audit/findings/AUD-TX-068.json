@@ -31,7 +31,7 @@
     }
   ],
   "sibling_sites_checked": "receiptOutcome (the main check, src/submission/txSettle.steps.ts:242-) returns 'undecided' when takenOver is undefined, so the main path does decide at the next check; only the consumed-nonce scan's consumerOutcome falls through. The bloXroute settle (src/submission/mev/bloxroute.steps.ts) does not go through consumerOutcome and was not examined for this path here.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -59,9 +59,10 @@
   "owner_phase": "27",
   "found_phase": "27",
   "triage": {
-    "outcome": "confirmed",
-    "phase": "24",
-    "note": "Registered in Phase 27 on D-43 (27-33); knownBug proof moved from the 27-24 characterization pin; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (phase 27 records are closure only); 27-34 rules it (D-13)",
-    "test_id": "AUD-TX-068"
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the settle's consumed-nonce scan leaves an undecided takeover (taker transaction read failed) to the next check with the lock held, which reports preempted-by-antirug; OD-83, D-46",
+    "test_id": "AUD-TX-068",
+    "fix_commit": "3c2623c32e5a1b9b139d5824774b21c22f9b9b09"
   }
 }
