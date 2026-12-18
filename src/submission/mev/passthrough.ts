@@ -14,7 +14,7 @@
 // (21.1-03) and fork rehearsal (21.1-06) exercise THIS strategy's reconciliation
 // path (a local fork has no Flashbots relay). The `MevStrategy.sendTransaction`
 // signature is UNCHANGED.
-import { JsonRpcProvider, Wallet, type TransactionRequest, Transaction, keccak256, isError } from 'ethers';
+import { JsonRpcProvider, Wallet, type TransactionRequest, Transaction, keccak256 } from 'ethers';
 import type { MevStrategy, BroadcastHandle, StrategyChainConfig, TakeoverInput } from './types.ts';
 import { applyGasMultiplier, TakeoverLostRaceError } from './types.ts';
 import {
@@ -34,26 +34,11 @@ import {
     freshNonce,
     strategyHelperAlert,
 } from './reconciliation.ts';
-import { logger } from '../../infra/logger.ts';
 import { takeoverBidOrThrow } from './takeoverBid.ts';
 import { settleUnderLock, type SentTransaction } from '../txSettle.ts';
 import { NonceLockError } from '../../infra/concurrency/nonceAuthority.ts';
 import { settingsEnv } from '../../config/envNumber.ts';
-
-const log = logger.child({ module: 'mev-passthrough' });
-
-/**
- * AUD-TX-039 (WR-24, D-04): a broadcast error after which the node may still hold the transaction: a
- * timeout (RPC_TIMEOUT_MS), a transport or server failure, or the node already knowing it. Every other
- * error is the node's own refusal of the transaction, which then never reached its pool.
- */
-function broadcastMayHaveLanded(err: unknown): boolean {
-    if (isError(err, 'TIMEOUT') || isError(err, 'NETWORK_ERROR') || isError(err, 'SERVER_ERROR')) return true;
-    const text = String(
-        (err as { info?: { error?: { message?: unknown } } } | null)?.info?.error?.message ?? (err as { message?: unknown } | null)?.message ?? '',
-    );
-    return /already known/i.test(text);
-}
+import { log, broadcastMayHaveLanded } from './passthrough.steps.ts';
 
 export class PassthroughMevStrategy implements MevStrategy {
     readonly name: string;
