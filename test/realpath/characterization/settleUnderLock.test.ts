@@ -20,10 +20,10 @@
 // with no finality handle, so no chain block time). Not reached by any test and not on the approved list (reasons in
 // the 27-24 slice notes): 165:17, 370:8, 392:8, 396:246, 477:8, 770:89, 785:24, 793:24.
 //
-// The 682:24 case with a failed transaction read records finding AUD-TX-068, alias F27-TX-001 (D-13, not capital): the
-// consumed-nonce scan path does not "decide at the next check" when takenOver cannot read the taker's transaction; it
-// ends the settle nonce-consumed by the taker's hash with no TAKEN OVER BY ANTI-RUG alert. The case asserts today's
-// value; the knownBug proof is test/realpath/triage/AUD-TX-068.test.ts (D-43).
+// The 682:24 case with a failed transaction read is finding AUD-TX-068, alias F27-TX-001, fixed under card OD-83: when
+// takenOver cannot read the taker's transaction, the consumed-nonce scan leaves the decision to the next check, which
+// ends the settle preempted-by-antirug by the taker's hash with one TAKEN OVER BY ANTI-RUG alert. The case asserts that
+// plainly, as test/realpath/triage/AUD-TX-068.test.ts does.
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything. Faults are the node's own
 // answers (a failed or held read, a hidden receipt, a reorg) and the harness's failing alert channel.
@@ -671,7 +671,7 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
     );
 
     it(
-        "pins 682:24 (an undecided takeover): the scan finds the taker hash but the taker transaction's read fails; the settle ends nonce-consumed by the taker hash, not preempted (finding F27-TX-001)",
+        "pins 682:24 (an undecided takeover): the scan finds the taker hash but the taker transaction's read fails; the next check decides it, preempted by the taker hash (finding AUD-TX-068, OD-83)",
         { timeout: 60_000 },
         async () => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
@@ -696,14 +696,13 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             await parkScanRead(sc, () => (hidden?.hidden ?? 0) >= 2);
             await blocksUntil(sc, () => taker.done() && run.done(), 30_000);
             expect(hidden!.hidden).toBe(2);
-            const v = run.value() as { kind: string; hash?: string };
-            // Finding AUD-TX-068, alias F27-TX-001: today's value, asserted plainly; the knownBug proof is
-            // test/realpath/triage/AUD-TX-068.test.ts (D-43).
+            const v = run.value() as { kind: string; takeoverHash?: string };
+            // Finding AUD-TX-068, alias F27-TX-001 (OD-83): the next check decides the takeover.
             expect({ kind: v.kind, takenOverAlerts: alertsMatching(/TAKEN OVER BY ANTI-RUG/).length }).toStrictEqual({
-                kind: 'nonce-consumed',
-                takenOverAlerts: 0,
+                kind: 'preempted-by-antirug',
+                takenOverAlerts: 1,
             });
-            expect(v.hash).toBe(takerHash);
+            expect(v.takeoverHash).toBe(takerHash);
             expect(ops('tx.settle.read-failed').some((o) => String(o.what) === `transaction ${takerHash}`)).toBe(true);
         },
     );

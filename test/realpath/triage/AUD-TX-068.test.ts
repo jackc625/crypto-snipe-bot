@@ -17,13 +17,17 @@
 // file's own, copied unchanged. The pin case (682:24) keeps a plain assertion of today's value, so the branch stays
 // pinned there.
 //
+// Card OD-83 (operator ruling D-46, fix-now): the knownBug call (claim scan-found-taker-undecided-read-as-nonce-consumed)
+// is now a plain assertion of the correct behavior: the scan leaves an undecided takeover to the next check, which reads
+// the taker's receipt and transaction and ends the settle preempted-by-antirug by the taker's hash with one TAKEN OVER
+// BY ANTI-RUG alert. It fails until the behavior(27-findings) fix lands; the pin case flips with it.
+//
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
 import { Transaction, parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
-import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 
 type TxSettleModule = typeof import('../../../src/submission/txSettle.ts');
@@ -175,9 +179,9 @@ async function parkScanRead(sc: Scenario, after: () => boolean): Promise<void> {
 
 describe('AUD-TX-068: the consumed-nonce scan finds an anti-rug taker whose transaction cannot be read', () => {
     it(
-        'ends the settle nonce-consumed by the taker hash with no TAKEN OVER BY ANTI-RUG alert, not preempted (alias F27-TX-001)',
+        'leaves the takeover to the next check, which ends the settle preempted by the taker hash with one TAKEN OVER BY ANTI-RUG alert (alias F27-TX-001)',
         { timeout: 60_000 },
-        async (ctx) => {
+        async () => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { settle } = await graphModules();
             const run = await sendAndSettle(sc, { maxFee: 30n, tip: 2n });
@@ -200,18 +204,13 @@ describe('AUD-TX-068: the consumed-nonce scan finds an anti-rug taker whose tran
             await parkScanRead(sc, () => (hidden?.hidden ?? 0) >= 2);
             await blocksUntil(sc, () => taker.done() && run.done(), 30_000);
             expect(hidden!.hidden).toBe(2);
-            const v = run.value() as { kind: string; hash?: string };
-            knownBug(ctx, 'AUD-TX-068', {
-                claim: 'scan-found-taker-undecided-read-as-nonce-consumed',
-                correct: { kind: 'preempted-by-antirug', takenOverAlerts: 1 },
-                observed: { kind: 'nonce-consumed', takenOverAlerts: 0 },
-                actual: { kind: v.kind, takenOverAlerts: alertsMatching(/TAKEN OVER BY ANTI-RUG/).length },
-                expectedPlain:
-                    'When the transaction read of a found taker hash fails, the settle decides at its next check (takenOver returns undefined: "decide at the next check") and reports preempted-by-antirug with one alert naming both transactions',
-                actualPlain:
-                    'The consumed-nonce scan path falls through to its other checks and ends the settle nonce-consumed by the taker hash, with no TAKEN OVER BY ANTI-RUG alert',
+            const v = run.value() as { kind: string; takeoverHash?: string };
+            // Correct behavior (OD-83): decided at the next check, as the main check already does for an undecided takeover.
+            expect({ kind: v.kind, takenOverAlerts: alertsMatching(/TAKEN OVER BY ANTI-RUG/).length }).toStrictEqual({
+                kind: 'preempted-by-antirug',
+                takenOverAlerts: 1,
             });
-            expect(v.hash).toBe(takerHash);
+            expect(v.takeoverHash).toBe(takerHash);
             expect(ops('tx.settle.read-failed').some((o) => String(o.what) === `transaction ${takerHash}`)).toBe(true);
         },
     );
