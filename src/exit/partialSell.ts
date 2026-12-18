@@ -2,21 +2,10 @@ import { Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
-import { delay } from '../infra/timers.ts';
 import { tryAcquireSellLock, releaseSellLock, type SellLockRelease } from '../infra/concurrency/exitManager.ts';
 import { withNonceLock, createNonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 import { currentTakeover } from '../submission/txSettle.ts';
-import {
-    insertTrade,
-    upsertExitState,
-    getExitState,
-    deleteExitState,
-    updateTradeBlockById,
-    markExitAttemptReorgedOut,
-    hasUnresolvedExitAttempt,
-    recordLandedExitSell,
-} from '../infra/db/index.ts';
-import type { FinalityHandler, FinalityOutcome, InclusionInfo } from '../submission/mev/types.ts';
+import { insertTrade, getExitState, hasUnresolvedExitAttempt, recordLandedExitSell } from '../infra/db/index.ts';
 import { sendTxWithRetry } from '../submission/txManager.ts';
 import { decodeReceipt } from '../submission/receiptDecoder.ts';
 import { asTradeId, positionLabel, positionLogFields } from '../chain/positionRef.ts';
@@ -25,22 +14,14 @@ import { alertNoWait } from './log.ts';
 import { nonceLockOptsForExit, SELL_TX_DEADLINE_SEC } from './sellPolicy.ts';
 import { type PartialTier, tierTargetKey, exitConfig } from './config.ts';
 import { attemptCreatedBlock, ExitAttemptRecorder } from './attemptRecorder.ts';
-import { type ExitStateData, type ExitStateRow, stateRef, serializeExitState, deserializeExitState } from './strategyMath.ts';
+import type { ExitStateData, ExitStateRow } from './strategyMath.ts';
 import { buildV2SellTx, buildV3SellTx, takeoverInput, ExitPreemptedByAntiRug, ensureApproval } from './sellTx.ts';
 import { monitorClosed, persistMonitorState, recordIntentSell } from './liveState.ts';
-import {
-    reorgedSellState,
-    settleReorgedSell,
-    sellRowForRemoval,
-    removedRowText,
-    logRemovedSellRow,
-    deleteRemovedSellRow,
-    restoreHeldOrAlert,
-} from './reorg.ts';
 import { routineSellFloor, routineSellNotSent, sellQuoteUsable } from './sellFloor.ts';
 import { dustThresholdFor, landedSaleEndsFailures, teardownGenuineClose, beginPendingClose } from './positionMemory.ts';
 import { rearmPollOrAlert } from './nonClosing.ts';
 import { watchExitAttempt } from './attempts.ts';
+import { openPartialSellRun, partialFinalityHandler } from './partialSell.steps.ts';
 
 /**
  * Execute a partial sell for one or more tiers combined.
@@ -68,148 +49,14 @@ export async function executePartialSell(
     // sold, no tier completed, no failure recorded) and the anti-rug dispatch, handed the sell lock,
     // sells the position.
     const ticket = createNonceLockTicket();
-    if (!tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket, holder: 'partial-sell' })) {
+    const sellLock = tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket, holder: 'partial-sell' });
+    if (!sellLock) {
         ctx.log.info({ token: tokenAddress }, 'Sell lock held, skipping partial sell this cycle');
         return false;
     }
-    let yielded = false;
-    const yieldToAntiRug = (stage: string): false => {
-        ctx.log.info(
-            { token: tokenAddress, ...positionLogFields(stateRef(state)), stage, op: 'exit.partial.yielded-to-antirug' },
-            'Partial sell yields to an anti-rug exit of the same token: nothing signed',
-        );
-        return false;
-    };
-
-    // AUD-TX-031 (OD-54, D-04; REORG-REVIEW-01): the partial sell's inclusion is provisional. Its
-    // re-check at the chain's confirmation depth calls this repair: a relanded sell updates its row's
-    // block; a reorged-out sell changes nothing while it could still land (its row stays and its
-    // tiers stay completed, so the tier is never sold twice), and once it can no longer land its
-    // partial_sell row is removed (every column logged and named in the one alert first) and its
-    // tiers are reopened in memory and in exit_state, so the poll can sell them again. It never takes
-    // the nonce lock (it signs nothing).
-    const ref = stateRef(state);
-    const tierIndices = tiers.map((t) => t.index);
-    let partialRowId: number | null = null;
-    // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): the partial sell's exit attempt (recorded before its first send).
-    let partialRec: ExitAttemptRecorder | null = null;
-    let partialDeadlineSec: number | null = null;
-    let partialRowSettled!: () => void;
-    const partialRowReady = new Promise<void>((r) => (partialRowSettled = r));
-    // Plan 24-27 Task 3 (AUD-EXIT-040, WR-15): a partial sell that left the wallet at or below dust closed the
-    // position; its exit_state row (the restart state, read here as `closeSaved`) is kept until the sell is
-    // final at the confirmation depth, as a full sell's close (AUD-EXIT-020, D-36).
-    let partialClosePending = false;
-    let closeSaved: ExitStateRow | undefined;
-    const onPartialFinality: FinalityHandler = async (outcome, info) => {
-        await Promise.race([partialRowReady, delay('exit.partial-sell-row-wait', 120_000, { unref: true })]);
-        if (outcome.kind === 'final') {
-            if (!partialClosePending || ref.kind !== 'trade') return;
-            partialClosePending = false;
-            const heldAtDepth: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
-            if (heldAtDepth <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
-                deleteExitState.run(ref.tradeId);
-                ctx.log.info(
-                    { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, op: 'exit.partial.final-teardown' },
-                    'The partial sell that closed the position is final at the confirmation depth and the balance is still at or below dust: exit_state deleted',
-                );
-                return;
-            }
-            ctx.log.warn(
-                { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: heldAtDepth.toString(), op: 'exit.partial.held-at-depth' },
-                'The partial sell that closed the position is final, but the re-read balance is above dust: the position is restored as held',
-            );
-            await restoreHeldOrAlert(ctx, ref, tokenAddress, 'held-at-depth', closeSaved);
-            return;
-        }
-        await repairPartialAfterReorg(outcome, info);
-        if (!partialClosePending || outcome.kind === 'relanded') return;
-        // A reorg of the sell that closed the position: the balance decides. Still at or below dust, the close
-        // stays pending (the sell may land again); above it (or unreadable), the position is restored as held.
-        let held = -1n;
-        try {
-            held = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
-        } catch (err) {
-            ctx.log.warn(
-                { err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.reorg-balance-failed' },
-                'Could not re-read the balance after a reorg of the partial sell that closed the position: restoring it as held (fail safe)',
-            );
-        }
-        if (held >= 0n && held <= (await dustThresholdFor(ctx, tokenAddress, ref))) return;
-        partialClosePending = false;
-        await restoreHeldOrAlert(ctx, ref, tokenAddress, 'reorged-out', closeSaved);
-    };
-    const repairPartialAfterReorg = async (outcome: Exclude<FinalityOutcome, { kind: 'final' }>, info: InclusionInfo): Promise<void> => {
-        if (partialRowId === null) {
-            ctx.log.warn(
-                { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, outcome: outcome.kind, op: 'exit.partial.reorged-unbound' },
-                'Partial sell inclusion changed after a reorg, but the partial sell wrote no row; nothing to repair',
-            );
-            return;
-        }
-        const rowId = partialRowId;
-        if (outcome.kind === 'relanded') {
-            updateTradeBlockById.run(outcome.blockNumber, rowId);
-            ctx.log.warn(
-                { token: tokenAddress, ...positionLogFields(ref), rowId, hash: info.hash, block: outcome.blockNumber, op: 'exit.partial.relanded' },
-                'Partial sell relanded in another block after a reorg',
-            );
-            return;
-        }
-        const deadlineSec = partialDeadlineSec ?? Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
-        let settled = await reorgedSellState(ctx, outcome, info, deadlineSec);
-        if (settled === 'can-land') {
-            ctx.log.warn(
-                {
-                    token: tokenAddress,
-                    ...positionLogFields(ref),
-                    rowId,
-                    hash: info.hash,
-                    lastTargetBlock: info.lastTargetBlock,
-                    op: 'exit.partial.reorged-pending',
-                },
-                'Partial sell reorged out, but it could still land: its row and completed tiers stay until it lands again or can no longer land',
-            );
-            settled = await settleReorgedSell(ctx, outcome, info, deadlineSec);
-        }
-        if (settled === 'landed') {
-            const r = await ctx.httpProvider.getTransactionReceipt(info.hash);
-            if (r) updateTradeBlockById.run(r.blockNumber, rowId);
-            ctx.log.warn(
-                {
-                    token: tokenAddress,
-                    ...positionLogFields(ref),
-                    rowId,
-                    hash: info.hash,
-                    block: r?.blockNumber ?? null,
-                    op: 'exit.partial.relanded-after-reorg',
-                },
-                'The reorged-out partial sell landed again; its row and tiers stay',
-            );
-            return;
-        }
-        const row = await sellRowForRemoval(ctx, rowId);
-        if (!row) return;
-        logRemovedSellRow(ctx, row, 'reorged-out', info.hash);
-        if (partialRec?.id != null) markExitAttemptReorgedOut(partialRec.id, { hash: info.hash });
-        const labels = tiers.map((t) => `${t.tier.multiple}x:${t.tier.percent}%`).join('+');
-        alertNoWait(
-            ctx,
-            `*[REORG]* \`${tokenAddress}\` partial sell (${labels}) was reorged out of the chain and can no longer land: ${removedRowText(row)}; the take-profit target(s) can be sold again.`,
-        );
-        deleteRemovedSellRow(ctx, row);
-        for (const i of tierIndices) state.completedTierIndices.delete(i);
-        const stored = ref.kind === 'trade' ? (getExitState.get(ref.tradeId) as ExitStateRow | undefined) : undefined;
-        if (stored) {
-            const fresh = deserializeExitState(stored);
-            for (const i of tierIndices) fresh.completedTierIndices.delete(i);
-            upsertExitState.run(serializeExitState(fresh));
-        }
-        ctx.log.warn(
-            { token: tokenAddress, ...positionLogFields(ref), tiers: tierIndices, stored: stored !== undefined, op: 'exit.partial.reorged-tiers-reopened' },
-            'Reorged-out partial sell: its tiers are reopened',
-        );
-    };
+    const run = openPartialSellRun(ctx, dex, tokenAddress, feeTier, tiers, state, currentMultiple, ticket, sellLock);
+    const { ref, yieldToAntiRug } = run;
+    const onPartialFinality = partialFinalityHandler(ctx, run);
 
     try {
         // Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): a partial sell dispatched by a monitor whose position was
@@ -287,7 +134,7 @@ export async function executePartialSell(
                     // leaves it unsettled (finishTakerTurn hands it on).
                     const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
                     if (ticket.promoted) {
-                        yielded = true;
+                        run.yielded = true;
                         return;
                     }
                     partialApproved = await ensureApproval(token, dex.swapRouterAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, {
@@ -305,7 +152,7 @@ export async function executePartialSell(
                 async () => {
                     const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
                     if (ticket.promoted) {
-                        yielded = true;
+                        run.yielded = true;
                         return;
                     }
                     partialApproved = await ensureApproval(token, dex.routerAddress, actualSellAmount, ctx.wallet.address, ctx, takeover, tokenAddress, {
@@ -321,7 +168,7 @@ export async function executePartialSell(
             return false;
         }
 
-        if (yielded || ticket.promoted) return yieldToAntiRug('approve');
+        if (run.yielded || ticket.promoted) return yieldToAntiRug('approve');
         // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): after an exit-time approval the floor is taken
         // again from a fresh sell quote, right before the sell; with none usable nothing is sent.
         if (partialApproved) {
@@ -363,7 +210,7 @@ export async function executePartialSell(
             tierTarget: JSON.stringify(tiers.map((t) => tierTargetKey(t.tier.multiple))),
             failClosed: true,
         });
-        partialRec = pRec;
+        run.partialRec = pRec;
         const txHash = await withNonceLock(
             ctx.chain.name,
             ctx.wallet.address,
@@ -372,7 +219,7 @@ export async function executePartialSell(
                 // a promoted body returns here without signing, leaving it unsettled).
                 const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
                 if (ticket.promoted) {
-                    yielded = true;
+                    run.yielded = true;
                     return null;
                 }
                 // AUD-TX-010 (OD-55, D-17): a partial sell is a sell: the sell tip ceiling, no further sell reserved.
@@ -386,8 +233,8 @@ export async function executePartialSell(
             },
             nonceLockOptsForExit('partial-sell', 'sell', ticket),
         );
-        if (yielded || txHash === null) return yieldToAntiRug('sell');
-        partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
+        if (run.yielded || txHash === null) return yieldToAntiRug('sell');
+        run.partialDeadlineSec = Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC;
 
         ctx.log.info({ token: tokenAddress, tiers: tierLabels, txHash, op: 'exit.partial.executed' }, 'Partial sell TX confirmed');
 
@@ -447,7 +294,7 @@ export async function executePartialSell(
                     `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`,
                 );
             }
-            partialRowId = intentPartial.rowId;
+            run.partialRowId = intentPartial.rowId;
         } else {
             // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): the partial_sell row, the completed tiers (D-11: the
             // high-water mark is NOT reset) and the attempt's resolution in ONE transaction, keyed by the hash; the
@@ -460,7 +307,7 @@ export async function executePartialSell(
                       if (!monitorClosed(state)) persistMonitorState({ ...state, completedTierIndices: marked });
                   })
                 : { rowId: Number(insertTrade.run(partialRow).lastInsertRowid) };
-            partialRowId = recorded.rowId;
+            run.partialRowId = recorded.rowId;
             for (const { index } of tiers) state.completedTierIndices.add(index);
             if (!txHash) persistMonitorState(state);
         }
@@ -482,9 +329,9 @@ export async function executePartialSell(
         }
         if (heldAfter >= 0n && heldAfter <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
             if (ref.kind === 'trade' && txHash) {
-                closeSaved = getExitState.get(ref.tradeId) as ExitStateRow | undefined;
+                run.closeSaved = getExitState.get(ref.tradeId) as ExitStateRow | undefined;
                 beginPendingClose(ctx, tokenAddress, ref);
-                partialClosePending = true;
+                run.partialClosePending = true;
             } else {
                 teardownGenuineClose(ctx, tokenAddress, ref);
             }
@@ -494,7 +341,7 @@ export async function executePartialSell(
                     ...positionLogFields(ref),
                     txHash,
                     heldBalance: heldAfter.toString(),
-                    closePending: partialClosePending,
+                    closePending: run.partialClosePending,
                     op: 'exit.partial.closed-position',
                 },
                 'The partial sell left the wallet at or below dust: the position is closed',
@@ -533,17 +380,17 @@ export async function executePartialSell(
                 },
                 'Partial sell cancelled: an anti-rug op took its settling nonce over',
             );
-            if (partialRec !== null && e.outcome.cancelledHashes.some((h) => partialRec!.owns(h)))
-                partialRec.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce });
+            if (run.partialRec !== null && e.outcome.cancelledHashes.some((h) => run.partialRec!.owns(h)))
+                run.partialRec.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce });
             return false;
         }
         // Pitfall 6: partial sell failure does NOT kill exit monitor
         ctx.log.warn({ err: e, token: tokenAddress, op: 'exit.partial.failed' }, 'Partial sell failed, will retry next cycle');
         return false;
     } finally {
-        partialRowSettled();
+        run.partialRowSettled();
         // Plan 24-17 Task 10 (D-36): an attempt this sell did not settle is decided from chain truth each block.
-        const pr = partialRec as ExitAttemptRecorder | null;
+        const pr = run.partialRec;
         if (pr !== null && pr.id !== null && pr.unresolved()) watchExitAttempt(ctx, pr.id);
         const released: SellLockRelease = releaseSellLock(ctx.chain.name, tokenAddress);
         // AUD-TX-032 (D-93): as in executeFullSell, the run's wallet hold ends here unless it passed
