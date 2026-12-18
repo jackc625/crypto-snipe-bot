@@ -37,12 +37,11 @@
 // replacement. A taker's settle passes the lender's hashes as priorHashes: a receipt for one of them is
 // the outcome 'lost-race' (the stuck transaction mined first).
 
-import { type TransactionReceipt, type Wallet, formatUnits, keccak256 } from 'ethers';
+import { type TransactionReceipt, type Wallet, keccak256 } from 'ethers';
 import type { ChainContext } from '../chain/index.ts';
 import type { FeeLeg } from './mev/types.ts';
 import {
     buildReconcileConfig,
-    capFeeToCeiling,
     feeMarketBaseWei,
     gasPriceCeiling,
     latestFeeMarket,
@@ -69,74 +68,13 @@ import {
     publicTxWaitMs,
 } from './settleTakeover.ts';
 import { settingsEnv } from '../config/envNumber.ts';
+import { MAX_EMPTY_SCANS, MAX_SCAN_BLOCKS, sameAddr, bidOf, bounded } from './txSettle.steps.ts';
+import { gwei, bidText, higherBid, nodeErrorText, marketBid } from './txSettle.steps.replace.ts';
+export { MAX_SCAN_BLOCKS } from './txSettle.steps.ts';
 export { TAKEOVER_ELIGIBLE_OPS, isTakeoverEligibleOp, takeoverPayloadOf, currentTakeover, settleTakeover, publicTxWaitMs } from './settleTakeover.ts';
 export type { SettleContext, SentTransaction, SettleOptions, TakeoverPayload, SettleOutcome } from './settleTakeover.ts';
 
 const log = logger.child({ module: 'tx-settle' });
-
-/**
- * The longest block range the consumed-nonce scan reads back from the head. Plan 24-31 (AUD-EXIT-052, WR-68):
- * exported as the one bound for the exit attempt's nonce scan too, when its start block is unknown and the node
- * refuses historical state (src/exitEngine.ts exitAttemptScanStart).
- */
-export const MAX_SCAN_BLOCKS = 256;
-/** Scans in a row that may find no transaction at the consumed nonce before the settle stops looking. */
-const MAX_EMPTY_SCANS = 3;
-
-const sameAddr = (a: string | null | undefined, b: string | null | undefined): boolean => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
-
-function bidOf(sent: SentTransaction): FeeBid {
-    if (sent.type === 2 || (sent.maxFeePerGas != null && sent.gasPrice == null)) {
-        return { maxFeePerGas: BigInt(sent.maxFeePerGas ?? 0n), maxPriorityFeePerGas: BigInt(sent.maxPriorityFeePerGas ?? 0n) };
-    }
-    return { gasPrice: BigInt(sent.gasPrice ?? 0n) };
-}
-
-function gwei(x: bigint): string {
-    return formatUnits(x, 'gwei');
-}
-
-function bidText(b: FeeBid): string {
-    return 'gasPrice' in b ? `gasPrice ${gwei(b.gasPrice)} gwei` : `maxFee ${gwei(b.maxFeePerGas)} gwei, tip ${gwei(b.maxPriorityFeePerGas)} gwei`;
-}
-
-/** AUD-TX-041: each fee field the higher of the two bids (one fee market; a mixed pair keeps `b`). */
-function higherBid(a: FeeBid, b: FeeBid): FeeBid {
-    if ('gasPrice' in a && 'gasPrice' in b) return { gasPrice: a.gasPrice > b.gasPrice ? a.gasPrice : b.gasPrice };
-    if (!('gasPrice' in a) && !('gasPrice' in b)) {
-        return {
-            maxFeePerGas: a.maxFeePerGas > b.maxFeePerGas ? a.maxFeePerGas : b.maxFeePerGas,
-            maxPriorityFeePerGas: a.maxPriorityFeePerGas > b.maxPriorityFeePerGas ? a.maxPriorityFeePerGas : b.maxPriorityFeePerGas,
-        };
-    }
-    return b;
-}
-
-/** The node's own error text of a failed RPC call (ethers keeps it under info.error), else the error's message. */
-function nodeErrorText(err: unknown): string {
-    const e = err as { info?: { error?: { message?: unknown } }; error?: { message?: unknown }; shortMessage?: unknown; message?: unknown } | null;
-    const text = e?.info?.error?.message ?? e?.error?.message ?? e?.shortMessage ?? e?.message;
-    return typeof text === 'string' && text !== '' ? text : String(err);
-}
-
-/** One bounded RPC read; a failure is logged and read as `undefined` (the settle keeps the lock and tries again). */
-async function bounded<T>(sink: ReconcileLogger, what: string, fn: () => Promise<T>): Promise<T | undefined> {
-    try {
-        return await withTimeout(fn, rpcTimeoutMs(), what);
-    } catch (err) {
-        sink.warn({ op: 'tx.settle.read-failed', what, err }, `Settle read failed (${what}); retrying at the next check with the lock held`);
-        return undefined;
-    }
-}
-
-/** The bid this settle would sign now with no previous one, capped by the leg's total ceiling. */
-async function marketBid(ctx: SettleContext, sink: ReconcileLogger, market: FeeMarket, ceilingWei: bigint): Promise<FeeBid | undefined> {
-    if (market.kind === 'legacy') return capFeeToCeiling({ gasPrice: market.gasPriceWei }, ceilingWei);
-    const feeData = await bounded(sink, 'fee data', () => ctx.httpProvider.getFeeData());
-    if (feeData === undefined) return undefined;
-    const tip = feeData.maxPriorityFeePerGas ?? 0n;
-    return capFeeToCeiling({ maxFeePerGas: 2n * market.baseFeeWei + tip, maxPriorityFeePerGas: tip }, ceilingWei);
-}
 
 /**
  * Settle a public transaction sent by `signer` inside its wallet lock (see the file header). `leg` prices
