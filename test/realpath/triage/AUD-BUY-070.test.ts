@@ -19,6 +19,11 @@
 //   - implementation-unlisted-upgrade-bought: the token is AUD-BUY-014's minimal EIP-1967 proxy, and its
 //     implementation's dispatcher has migrateTo(address), whose body stores calldata word 1 in the EIP-1967 slot (a
 //     UUPS implementation with a custom upgrade name). Correct: refused. Today: bought.
+// Proven on today's code by two knownBug calls (bf349a6c). Card OD-85 (D-48, fix-now): each claim is now a plain
+// assertion of the correct behavior, the buy refused with the hit 'proxy-upgradeable-slot-write' (D-256: fail closed
+// when the proxy or its implementation can write the implementation slot by a path not proven safe), so these two
+// cases fail until the behavior(27-findings) fix lands. A third, plain case is the false-refusal control: a proxy
+// whose own code stores only at a known slot other than the implementation slot (its owner word) is still bought.
 // Each outcome is read after a bounded window of 20 s of fake time from the launch; a buy that was sent is then
 // landed and armed so nothing is left in flight.
 //
@@ -28,7 +33,6 @@ import { describe, expect, it } from 'vitest';
 import { ethers } from 'ethers';
 import { labelAddress } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
-import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
 import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 
@@ -43,6 +47,10 @@ const ERC20_SELECTORS = ['06fdde03', '95d89b41', '313ce567', '18160ddd', '70a082
 /** The two unlisted upgrade functions: switchImplementation(address) (the proxy's own) and migrateTo(address) (the implementation's). */
 const SWITCH_IMPLEMENTATION = ethers.id('switchImplementation(address)').slice(2, 10);
 const MIGRATE_TO = ethers.id('migrateTo(address)').slice(2, 10);
+/** The control's own function, setOwner(address), which writes only the owner word (slot 0). */
+const SET_OWNER = ethers.id('setOwner(address)').slice(2, 10);
+/** The hit the gate gives an EIP-1967 proxy that can write its implementation slot (OD-85). */
+const SLOT_WRITE_HIT = 'proxy-upgradeable-slot-write';
 
 function dispatcher(selectors: string[]): string {
     return DISPATCHER_PREFIX + selectors.map((s) => `8063${s}14`).join('');
@@ -74,45 +82,53 @@ function asm(...parts: Part[]): string {
 }
 
 /**
- * The proxy's own code: the selector (calldata word 0 >> 224) equal to switchImplementation jumps to the upgrade;
- * anything else runs the minimal stub (copy calldata, DELEGATECALL sload(slot), return or revert). The upgrade
- * reverts unless CALLER equals sload(0) (the owner), then SSTOREs calldata word 1 at the EIP-1967 slot and stops.
+ * A proxy's own code: the selector (calldata word 0 >> 224) equal to `selector` jumps to the write; anything else
+ * runs the minimal stub (copy calldata, DELEGATECALL sload(slot), return or revert). The write reverts unless CALLER
+ * equals sload(0) (the owner), then SSTOREs calldata word 1 at the key `pushKey` pushes and stops.
  */
-const OWN_UPGRADE_PROXY =
-    '0x' +
-    asm(
-        push1(0),
-        '35', // CALLDATALOAD
-        push1(0xe0),
-        '1c', // SHR
-        `63${SWITCH_IMPLEMENTATION}`,
-        '14', // EQ
-        { pushLabel: 'upgrade' },
-        '57', // JUMPI
-        `363d3d373d3d363d7f${SLOT}545af43d6000803e`,
-        { pushLabel: 'ok' },
-        '57', // JUMPI
-        '3d6000fd', // RETURNDATASIZE PUSH1 0 REVERT
-        { label: 'ok' },
-        '3d6000f3', // RETURNDATASIZE PUSH1 0 RETURN
-        { label: 'upgrade' },
-        push1(0),
-        '54', // SLOAD (the owner)
-        '33', // CALLER
-        '14', // EQ
-        '15', // ISZERO
-        { pushLabel: 'deny' },
-        '57', // JUMPI
-        push1(4),
-        '35', // CALLDATALOAD (the new implementation)
-        `7f${SLOT}`, // PUSH32 the EIP-1967 slot
-        '55', // SSTORE
-        '00', // STOP
-        { label: 'deny' },
-        push1(0),
-        '80', // DUP1
-        'fd', // REVERT
+function ownWriteProxy(selector: string, pushKey: string): string {
+    return (
+        '0x' +
+        asm(
+            push1(0),
+            '35', // CALLDATALOAD
+            push1(0xe0),
+            '1c', // SHR
+            `63${selector}`,
+            '14', // EQ
+            { pushLabel: 'upgrade' },
+            '57', // JUMPI
+            `363d3d373d3d363d7f${SLOT}545af43d6000803e`,
+            { pushLabel: 'ok' },
+            '57', // JUMPI
+            '3d6000fd', // RETURNDATASIZE PUSH1 0 REVERT
+            { label: 'ok' },
+            '3d6000f3', // RETURNDATASIZE PUSH1 0 RETURN
+            { label: 'upgrade' },
+            push1(0),
+            '54', // SLOAD (the owner)
+            '33', // CALLER
+            '14', // EQ
+            '15', // ISZERO
+            { pushLabel: 'deny' },
+            '57', // JUMPI
+            push1(4),
+            '35', // CALLDATALOAD (the new value)
+            pushKey,
+            '55', // SSTORE
+            '00', // STOP
+            { label: 'deny' },
+            push1(0),
+            '80', // DUP1
+            'fd', // REVERT
+        )
     );
+}
+
+/** switchImplementation(address) stores the new implementation at the EIP-1967 slot (PUSH32 the slot). */
+const OWN_UPGRADE_PROXY = ownWriteProxy(SWITCH_IMPLEMENTATION, `7f${SLOT}`);
+/** The control: setOwner(address) stores only at slot 0, a known word other than the implementation slot. */
+const OWNER_WRITE_PROXY = ownWriteProxy(SET_OWNER, push1(0));
 
 /** The implementation's migrateTo(address) body: JUMPDEST, SSTORE(EIP-1967 slot, calldata word 1), STOP. */
 const MIGRATE_BODY = '5b' + push1(4) + '35' + `7f${SLOT}` + '55' + '00';
@@ -142,13 +158,13 @@ type ScanModule = typeof import('../../../src/safety/honeypot/bytecodeScan.ts');
 function expectUnlisted(scan: ScanModule, proxyCode: string, implCode: string): void {
     const listed = [...scan.MUTABLE_SELECTORS, ...scan.UUPS_UPGRADE_SELECTORS];
     expect(listed.filter((s) => scan.push4Operands(proxyCode).has(s) || scan.push4Operands(implCode).has(s))).toEqual([]);
-    expect(listed.includes(SWITCH_IMPLEMENTATION) || listed.includes(MIGRATE_TO)).toBe(false);
+    expect(listed.includes(SWITCH_IMPLEMENTATION) || listed.includes(MIGRATE_TO) || listed.includes(SET_OWNER)).toBe(false);
     expect(scan.hasDelegatecall(proxyCode)).toBe(true);
     expect(scan.hasDelegatecall(implCode)).toBe(false);
 }
 
-describe('AUD-BUY-070: the bytecode gate passes an EIP-1967 proxy that can rewrite its slot through an unlisted function', () => {
-    it('proxy-own-unlisted-upgrade-bought: a proxy whose own code stores a new address in the slot is bought', async (ctx) => {
+describe('AUD-BUY-070: the bytecode gate refuses an EIP-1967 proxy that can rewrite its slot through an unlisted function (OD-85)', () => {
+    it('proxy-own-unlisted-upgrade-bought: a proxy whose own code stores a new address in the slot is refused', async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const impl = labelAddress('AUD-BUY-070.own-upgrade-implementation');
         const implCode = dispatcher(ERC20_SELECTORS);
@@ -162,18 +178,12 @@ describe('AUD-BUY-070: the bytecode gate passes an EIP-1967 proxy that can rewri
         expect(delegatesOnlyToImplementationSlot(OWN_UPGRADE_PROXY)).toBe(true);
         const r = await launchAndWatch(sc);
 
-        knownBug(ctx, 'AUD-BUY-070', {
-            claim: 'proxy-own-unlisted-upgrade-bought',
-            correct: { ownUpgradeProxyBought: false },
-            observed: { ownUpgradeProxyBought: true },
-            actual: { ownUpgradeProxyBought: r.bought },
-            expectedPlain:
-                'An EIP-1967 proxy whose own code can store a new implementation address in its slot is treated as upgradeable (D-256) and the buy is refused',
-            actualPlain: 'The proxy passes the bytecode gate because its upgrade function is on neither selector list, and the token is bought',
-        });
+        // Correct behavior (D-256): treated as upgradeable, the buy refused on the slot write alone.
+        expect({ ownUpgradeProxyBought: r.bought }).toEqual({ ownUpgradeProxyBought: false });
+        expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: [SLOT_WRITE_HIT] }));
     });
 
-    it('implementation-unlisted-upgrade-bought: a proxy whose implementation stores a new address in the slot is bought', async (ctx) => {
+    it('implementation-unlisted-upgrade-bought: a proxy whose implementation stores a new address in the slot is refused', async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const impl = labelAddress('AUD-BUY-070.migrate-implementation');
         const implCode = dispatcher([...ERC20_SELECTORS, MIGRATE_TO]) + MIGRATE_BODY;
@@ -184,15 +194,24 @@ describe('AUD-BUY-070: the bytecode gate passes an EIP-1967 proxy that can rewri
         expectUnlisted(scan, PROXY_RUNTIME, implCode);
         const r = await launchAndWatch(sc);
 
-        knownBug(ctx, 'AUD-BUY-070', {
-            claim: 'implementation-unlisted-upgrade-bought',
-            correct: { migrateImplementationBought: false },
-            observed: { migrateImplementationBought: true },
-            actual: { migrateImplementationBought: r.bought },
-            expectedPlain:
-                'An EIP-1967 proxy whose implementation can store a new address in the implementation slot is treated as upgradeable (D-256) and the buy is refused',
-            actualPlain:
-                'The proxy passes the bytecode gate because the implementation upgrade function is not named upgradeTo or upgradeToAndCall, and the token is bought',
-        });
+        // Correct behavior (D-256): treated as upgradeable, the buy refused on the slot write alone.
+        expect({ migrateImplementationBought: r.bought }).toEqual({ migrateImplementationBought: false });
+        expect(r.skippedChecks).toEqual(expect.objectContaining({ mutable: true, mutableHits: [SLOT_WRITE_HIT] }));
+    });
+
+    // Plain control (passes before and after the fix): a write the proof can place off the slot is not a refusal.
+    it('owner-write-proxy-bought: a proxy whose own code stores only at a known slot other than the implementation slot is bought', async () => {
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+        const impl = labelAddress('AUD-BUY-070.owner-write-implementation');
+        const implCode = dispatcher(ERC20_SELECTORS);
+        sc.node.setCode(sc.token, OWNER_WRITE_PROXY);
+        sc.node.setStorage(sc.token, IMPLEMENTATION_SLOT, ethers.zeroPadValue(impl, 32));
+        sc.node.setCode(impl, implCode);
+        const scan = await import('../../../src/safety/honeypot/bytecodeScan.ts');
+        expectUnlisted(scan, OWNER_WRITE_PROXY, implCode);
+        const r = await launchAndWatch(sc);
+
+        expect(r.skippedChecks).toBeUndefined();
+        expect(r.bought).toBe(true);
     });
 });
