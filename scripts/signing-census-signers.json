@@ -5,6 +5,7 @@
     "src/exit/publicFallbackV2.ts",
     "src/exit/publicFallbackV3.ts",
     "src/submission/mev/bloxroute.ts",
+    "src/submission/mev/bloxroute.steps.ts",
     "src/submission/mev/flashbots.ts",
     "src/submission/mev/flashbots.steps.ts",
     "src/submission/mev/passthrough.ts",
