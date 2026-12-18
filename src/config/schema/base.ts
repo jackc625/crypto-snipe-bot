@@ -87,12 +87,14 @@ export interface EnvStringSpec {
 }
 
 /**
- * The enabled chain names, as the chain registry reads ENABLED_CHAINS: unset or '' means eth; each
+ * The enabled chain names, as the chain registry reads ENABLED_CHAINS: unset, '' or only whitespace
+ * means eth (D-19 / AC-29; OD-84, AUD-DB-048: the value is trimmed before the fallback); each
  * comma-separated name trimmed and lowercased; empty names dropped. Plan 27-17 (AC-28): the registry
  * and the eth RPC URL's required-when rule share it, so they cannot disagree on whether eth is enabled.
+ * src/app/main.ts repeats this parse (its boot entry may load no config module before the lock).
  */
 export function enabledChainNames(env: NodeJS.ProcessEnv = process.env): string[] {
-    return (env.ENABLED_CHAINS || 'eth')
+    return ((env.ENABLED_CHAINS ?? '').trim() || 'eth')
         .split(',')
         .map((s) => s.trim().toLowerCase())
         .filter(Boolean);

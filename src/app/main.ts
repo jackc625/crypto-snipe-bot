@@ -91,7 +91,9 @@ export function parseMainArgs(argv: readonly string[], env: NodeJS.ProcessEnv): 
     }
     if (v.chain === undefined || v.token === undefined || v.amount === undefined) throw badArgs('--deliberate-buy needs --chain, --token and --amount');
     const chain = v.chain.trim().toLowerCase();
-    const enabled = (env.ENABLED_CHAINS || 'eth')
+    // The chain registry's parse (src/config/schema/base.ts enabledChainNames), repeated: this entry may load
+    // no config module before the lock. Only whitespace means eth, as unset or '' does (OD-84, AUD-DB-048).
+    const enabled = ((env.ENABLED_CHAINS ?? '').trim() || 'eth')
         .split(',')
         .map((c) => c.trim().toLowerCase())
         .filter(Boolean);
