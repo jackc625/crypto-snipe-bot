@@ -1,17 +1,19 @@
 import { ethers, Contract } from 'ethers';
 import type { ChainContext } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
-import { getExitState, updateTradeBlockById, markExitAttemptReorgedOut } from '../infra/db/index.ts';
-import type { ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt } from '../infra/db/index.ts';
+import { upsertExitState, getExitState, updateTradeBlockById, markExitAttemptReorgedOut, recordLandedExitSell } from '../infra/db/index.ts';
+import type { ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt, InsertTradeParams } from '../infra/db/index.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { startInclusionRecheck } from '../submission/mev/reconciliation.ts';
-import type { PositionRef } from '../chain/positionRef.ts';
-import type { ExitStateRow } from './strategyMath.ts';
+import { positionLabel, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
+import { alertNoWait } from './log.ts';
+import { type ExitStateData, type ExitStateRow, serializeExitState, deserializeExitState, markTargetsCompleted } from './strategyMath.ts';
+import { liveExitState } from './liveState.ts';
 import { sellRowForRemoval, removedRowText, logRemovedSellRow, deleteRemovedSellRow, restoreHeldAfterReorg } from './reorg.ts';
-import { dustThresholdFor, teardownGenuineClose, beginPendingClose } from './positionMemory.ts';
+import { dustThresholdFor, landedSaleEndsFailures, teardownGenuineClose, beginPendingClose } from './positionMemory.ts';
 
 /** The tier targets a partial attempt sells (its tier_target JSON). */
-export function attemptTargets(row: Pick<ExitAttemptRow, 'tier_target'>): string[] {
+function attemptTargets(row: Pick<ExitAttemptRow, 'tier_target'>): string[] {
     try {
         const v: unknown = row.tier_target ? JSON.parse(row.tier_target) : [];
         return Array.isArray(v) ? v.map((x) => String(x)) : [];
@@ -82,4 +84,90 @@ export async function closeRecordedSale(
         },
     });
     return { kind: 'resolved', state: 'landed' };
+}
+
+export interface RecordedAttemptRun {
+    readonly row: UnresolvedExitAttempt;
+    readonly ref: PositionRef;
+    readonly tokenAddress: string;
+    readonly hash: string;
+    readonly receipt: ethers.TransactionReceipt;
+    readonly base: Omit<InsertTradeParams, 'action'>;
+}
+
+export async function recordPartialFromChain(ctx: ChainContext, run: RecordedAttemptRun): Promise<ExitAttemptDecision> {
+    const { row, ref, tokenAddress, hash, receipt, base } = run;
+    const targets = attemptTargets(row);
+    const live = liveExitState(ref);
+    const rec = recordLandedExitSell(row.id, { ...base, action: 'partial_sell' }, () => {
+        if (row.trade_id === null) return;
+        if (live) {
+            const copy: ExitStateData = {
+                ...live,
+                completedTierIndices: new Set(live.completedTierIndices),
+                extraCompletedTargets: [...(live.extraCompletedTargets ?? [])],
+            };
+            markTargetsCompleted(copy, targets);
+            upsertExitState.run(serializeExitState(copy));
+            return;
+        }
+        const stored = getExitState.get(row.trade_id) as ExitStateRow | undefined;
+        if (!stored) return;
+        const fresh = deserializeExitState(stored);
+        markTargetsCompleted(fresh, targets);
+        upsertExitState.run(serializeExitState(fresh));
+    });
+    if (live) markTargetsCompleted(live, targets);
+    // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a landed sale, recorded from chain truth, ends the run of failures.
+    landedSaleEndsFailures(ctx, tokenAddress, ref);
+    ctx.log.warn(
+        {
+            token: tokenAddress,
+            ...positionLogFields(ref),
+            attemptId: row.id,
+            hash,
+            block: receipt.blockNumber,
+            targets,
+            sellRowId: rec.rowId,
+            inserted: rec.inserted,
+            op: 'exit.attempt.recovered-partial',
+        },
+        'A landed partial sell recorded from chain truth: its row and its tiers completed, once',
+    );
+    if (rec.inserted)
+        alertNoWait(
+            ctx,
+            `*[EXIT RECOVERED]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${hash} landed while the bot was not tracking it; recorded from the chain (tiers ${targets.join(', ')} completed), it is not sold again.`,
+        );
+    // Plan 24-31 Task 4 (AUD-EXIT-053, 24-REVIEW.md WR-71; OD-42, D-36): balance-is-truth after a partial sale
+    // recorded from chain truth, as the live path (AUD-EXIT-040): a sale that left the wallet at or below dust
+    // closed the position. A trade position's close waits for the sale to be final at the confirmation depth
+    // (exit_state kept until then); an intent-identity position closes at once. A failed read keeps it open
+    // (fail safe: it stays monitored and its next poll decides from the balance).
+    let heldAfter = -1n;
+    try {
+        heldAfter = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+    } catch (err) {
+        ctx.log.warn(
+            { err, token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, op: 'exit.attempt.recovered-partial.balance-failed' },
+            'Could not re-read the balance after the partial sale recorded from chain truth: the position stays open (fail safe)',
+        );
+    }
+    if (heldAfter < 0n || heldAfter > (await dustThresholdFor(ctx, tokenAddress, ref))) return { kind: 'resolved', state: 'landed' };
+    ctx.log.info(
+        {
+            token: tokenAddress,
+            ...positionLogFields(ref),
+            attemptId: row.id,
+            hash,
+            held: heldAfter.toString(),
+            op: 'exit.attempt.recovered-partial.closed-position',
+        },
+        'The partial sale recorded from chain truth left the wallet at or below dust: the position is closed',
+    );
+    if (ref.kind !== 'trade') {
+        teardownGenuineClose(ctx, tokenAddress, ref);
+        return { kind: 'resolved', state: 'landed' };
+    }
+    return await closeRecordedSale(ctx, row, ref, tokenAddress, hash, receipt, rec.rowId);
 }
