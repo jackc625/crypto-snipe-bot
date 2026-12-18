@@ -7,6 +7,7 @@ import { log, alertQuietly } from '../detectorLog.ts';
 import { type RugEventHandle, holdForGate, releaseGateHold } from '../eventState.ts';
 import { startAntiRugEscape } from '../escape.ts';
 import { evaluateV2Signals, evaluateV3Signals } from './rules.ts';
+import { type ConfirmGateState, logDetripped, reReadFailed } from './confirmGate.steps.ts';
 
 // ---------------------------------------------------------------------------
 // Confirm-after-N-blocks gate
@@ -66,22 +67,28 @@ export async function scheduleConfirmBlocksGate(
         throw err;
     }
     const confirmBlock = triggerBlock + confirmBlocks;
-    const retryBlocks = ctx.chain.antiRug.retryBlocks;
-    let failedReads = 0;
-    let done = false;
-    let running = false;
-    let lastBlock: number | null = null;
+    const gate: ConfirmGateState = {
+        ctx,
+        position,
+        evaluation,
+        rugEventId,
+        retryBlocks: ctx.chain.antiRug.retryBlocks,
+        failedReads: 0,
+        done: false,
+        running: false,
+        lastBlock: null,
+    };
     const finish = (): void => {
-        done = true;
+        gate.done = true;
         releaseGateHold(ctx.chain.name, gateKey);
         offBlockQuietly(ctx, blockHandler);
     };
 
     const blockHandler = async (currentBlock: number): Promise<void> => {
-        if (done || running || currentBlock < confirmBlock) return;
-        if (lastBlock !== null && currentBlock <= lastBlock) return;
-        lastBlock = currentBlock;
-        running = true;
+        if (gate.done || gate.running || currentBlock < confirmBlock) return;
+        if (gate.lastBlock !== null && currentBlock <= gate.lastBlock) return;
+        gate.lastBlock = currentBlock;
+        gate.running = true;
         try {
             // Plan 24-19 Task 1 (AUD-ANTIRUG-003 sub-claim 3): a gate of a position that closed meanwhile
             // dispatches nothing (before, it still fired an exit for the closed position and counted).
@@ -108,69 +115,25 @@ export async function scheduleConfirmBlocksGate(
                     reTripped = reEval.signal1Tripped && reEval.signal2Tripped && reEval.signal3Tripped;
                 }
             } catch (err) {
-                failedReads += 1;
-                if (failedReads > retryBlocks) {
-                    finish();
-                    log.error(
-                        {
-                            err: err instanceof Error ? err.message : String(err),
-                            ...positionLogFields(position.ref),
-                            chain: ctx.chain.name,
-                            token: position.tokenAddress,
-                            rugEventId,
-                            failedReads,
-                            retryBlocks,
-                            op: 'antirug.confirm-gate.confirm-failed',
-                        },
-                        'Confirm-blocks re-read kept failing — the gate ends without a decision',
-                    );
-                    alertQuietly(
-                        ctx,
-                        `*[ANTI-RUG CONFIRM FAILED]* ${ctx.chain.name} — token ${position.tokenAddress.toLowerCase()} (${positionLabel(position.ref)}): an unsafe liquidity event could not be confirmed, the confirm re-read failed ${failedReads} time(s) (RPC errors), so no anti-rug exit was sent. The position is still held and the exit monitor still runs; check it now.`,
-                    );
-                    return;
-                }
-                log.error(
-                    {
-                        err: err instanceof Error ? err.message : String(err),
-                        ...positionLogFields(position.ref),
-                        chain: ctx.chain.name,
-                        rugEventId,
-                        failedReads,
-                        retryBlocks,
-                        op: 'antirug.confirm-gate.reeval-error',
-                    },
-                    'Confirm-blocks re-evaluation threw — the gate stays armed and re-reads on the next block',
-                );
-                return;
+                return reReadFailed(gate, finish, err);
             }
 
             finish();
             if (!reTripped) {
-                log.info(
-                    {
-                        ...positionLogFields(position.ref),
-                        chain: ctx.chain.name,
-                        originalSignals: 'signals' in evaluation ? evaluation.signals : undefined,
-                        currentSignals: reSignals,
-                        op: 'antirug.signal-detripped',
-                    },
-                    'Signal de-tripped during confirm-blocks delay — aborting dispatch',
-                );
-                return;
+                return logDetripped(gate, reSignals);
             }
 
             // Still unsafe at confirm block → fire the exit (plan 24-19 Task 2: through the position's
             // escape, retried each block while it fails and the position is held).
             await startAntiRugEscape(ctx, position, evaluation, rugEventId, eventBlock);
         } finally {
-            running = false;
+            gate.running = false;
         }
     };
 
     const installFailed = (err: unknown): void => {
-        if (done) return;
-        done = true;
+        if (gate.done) return;
+        gate.done = true;
         releaseGateHold(ctx.chain.name, gateKey);
         offBlockQuietly(ctx, blockHandler);
         blockListenerFailed(ctx, position, 'confirm gate', `confirm:${rugEventId ?? positionKey(position.ref)}`, 'antirug.confirm-gate.install-failed', err);
