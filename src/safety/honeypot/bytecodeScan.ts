@@ -34,6 +34,13 @@
 //     trailing CBOR metadata) whose target could not be resolved, the token's own code with no proxy
 //     resolved or an implementation's code, gives 'delegatecall-proxy-unscanned'.
 //
+// Phase 27 plan 27-34 (AUD-BUY-070, card OD-85, operator ruling D-48 under D-256): an EIP-1967 proxy whose
+// owner can rewrite the implementation slot through an upgrade function of any other name is upgradeable
+// too. When nothing else refused it, the proxy is refused ('proxy-upgradeable-slot-write') if its own code
+// is not proven never to SSTORE at the slot (delegatesOnlyToImplementationSlot with refuseSlotWrites) or its
+// implementation's code pushes the slot constant (a non-upgradeable implementation has no reason to name
+// it). A slot computed at run time is not seen, the same limit as an unlisted setter name.
+//
 // FAIL-CLOSED contract (Phase 18 PATTERNS.md line 446 + RESEARCH.md §7
 // lines 1026-1030): on a `getCode` or implementation-slot read throw the
 // function returns `{ isMutable: true, hits: ['scan-failed'] }`, and a proxy
@@ -139,6 +146,22 @@ export function hasDelegatecall(code: string): boolean {
     return false;
 }
 
+/**
+ * Whether `code` pushes the EIP-1967 implementation slot as a PUSH32 operand (OD-85, AUD-BUY-070), walking
+ * the opcodes as push4Operands does. Every PUSH32 counts, reachable or not: naming the slot fails closed.
+ */
+function namesImplementationSlot(code: string): boolean {
+    const hex = bareHex(code);
+    const slot = bareHex(EIP1967_IMPLEMENTATION_SLOT);
+    for (let i = 0; i + 2 <= hex.length;) {
+        const op = parseInt(hex.slice(i, i + 2), 16);
+        if (Number.isNaN(op)) break;
+        if (op === 0x7f && hex.slice(i + 2, i + 66) === slot) return true;
+        i += op >= 0x60 && op <= 0x7f ? 2 + (op - 0x5f) * 2 : 2;
+    }
+    return false;
+}
+
 /** The address in the low 20 bytes of a 32-byte storage word (lowercase 0x). */
 function slotAddress(word: string): string {
     return `0x${word.slice(-40).toLowerCase()}`;
@@ -183,7 +206,8 @@ function setterHits(code: string): string[] {
  * `isMutable: true` means the parallel safety bank should BLOCK the buy.
  * `hits` lists the matched 4-byte selectors (lowercase, no `0x` prefix),
  * then any proxy marker ('proxy-upgrade-admin', 'beacon-proxy',
- * 'proxy-upgradeable-uups', 'delegatecall-proxy-unscanned'), OR the single
+ * 'proxy-upgradeable-uups', 'delegatecall-proxy-unscanned',
+ * 'proxy-upgradeable-slot-write'), OR the single
  * fail-closed sentinel 'scan-failed' (a read threw) or
  * 'proxy-implementation-empty' (the resolved implementation has no code).
  */
@@ -211,7 +235,10 @@ type ProxyKind = 'eip1967' | 'beacon' | 'eip1167';
  *   - 'delegatecall-proxy-unscanned': a reachable DELEGATECALL or CALLCODE whose target was not
  *     resolved (the token's code when no proxy kind resolved, or the implementation's code), or an
  *     EIP-1967 token whose own code is not proven to delegate only to its slot's address
- *     (delegatesOnlyToImplementationSlot; plan 24-31, AUD-BUY-059), when nothing else refused it.
+ *     (delegatesOnlyToImplementationSlot; plan 24-31, AUD-BUY-059), when nothing else refused it;
+ *   - 'proxy-upgradeable-slot-write': an EIP-1967 proxy whose own code is not proven never to SSTORE at the
+ *     implementation slot, or whose implementation pushes the slot constant (OD-85, AUD-BUY-070), when
+ *     nothing else refused it.
  *
  * Fail-closed contract:
  *   - If `getCode`, a slot read or the beacon call throws, or the beacon's answer is not an
@@ -236,6 +263,7 @@ export async function isMutableTokenForChain(ctx: ChainContext, tokenAddress: st
         const markers: string[] = [];
         let implementation: string | null = null;
         let kind: ProxyKind | null = null;
+        let implementationNamesSlot = false;
         // EIP-1967: a non-zero implementation slot makes this a proxy; its implementation's
         // dispatcher is what the token really runs (plan 24-11, AUD-BUY-014).
         const slot = await ctx.httpProvider.getStorage(tokenAddress, EIP1967_IMPLEMENTATION_SLOT);
@@ -271,6 +299,7 @@ export async function isMutableTokenForChain(ctx: ChainContext, tokenAddress: st
             if (kind === 'eip1967') {
                 const operands = push4Operands(implCode);
                 if (UUPS_UPGRADE_SELECTORS.some((sel) => operands.has(sel))) markers.push('proxy-upgradeable-uups');
+                implementationNamesSlot = namesImplementationSlot(implCode);
             }
             if (hasDelegatecall(implCode)) markers.push('delegatecall-proxy-unscanned');
             ctx.log.info({ token: tokenAddress, implementation, proxy: kind, check: 'bytecodeScan' }, 'Proxy: implementation scanned too');
@@ -286,6 +315,18 @@ export async function isMutableTokenForChain(ctx: ChainContext, tokenAddress: st
                 { token: tokenAddress, implementation, proxy: kind, check: 'bytecodeScan' },
                 'EIP-1967 slot set, but the token code delegates to an address other than the slot',
             );
+        }
+        // OD-85, AUD-BUY-070 (D-256): the owner can rewrite the slot through a function of any name when the
+        // token's own code may SSTORE at it or its implementation names it. Added only when nothing else
+        // refused the token, so every earlier refusal keeps its exact hits.
+        if (
+            kind === 'eip1967' &&
+            hits.size === 0 &&
+            markers.length === 0 &&
+            (implementationNamesSlot || (hasDelegatecall(code) && !delegatesOnlyToImplementationSlot(code, { refuseSlotWrites: true })))
+        ) {
+            markers.push('proxy-upgradeable-slot-write');
+            ctx.log.warn({ token: tokenAddress, implementation, proxy: kind, check: 'bytecodeScan' }, 'EIP-1967 proxy can rewrite its implementation slot');
         }
         const ordered = MUTABLE_SELECTORS.filter((sel) => hits.has(sel));
         if (markers.length > 0) {

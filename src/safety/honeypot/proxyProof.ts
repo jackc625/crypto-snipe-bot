@@ -112,8 +112,13 @@ function jumpDestinations(hex: string): Set<number> {
  * operand is not the slot's value, any CALLCODE, an opcode the proof does not model, or more than
  * PROOF_STEP_BUDGET steps: not proven (false). Over-approximating the reachable paths can only fail
  * the proof, never pass one that should fail.
+ *
+ * With `refuseSlotWrites` (card OD-85, AUD-BUY-070; D-256), every reachable SSTORE must also have a known
+ * key other than the implementation slot, so true then also means the code cannot rewrite its own
+ * implementation slot by any function name. A write at the slot, or at a key the proof cannot place (a
+ * computed word), is not proven. Without it, SSTORE is a plain effect, as before.
  */
-export function delegatesOnlyToImplementationSlot(code: string): boolean {
+export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSlotWrites?: boolean } = {}): boolean {
     const hex = bareHex(code);
     const size = hex.length / 2;
     const dests = jumpDestinations(hex);
@@ -211,6 +216,10 @@ export function delegatesOnlyToImplementationSlot(code: string): boolean {
                 stack.push(binaryWord(op, a, b));
                 pc += 1;
                 continue;
+            }
+            if (op === 0x55 && opts.refuseSlotWrites && stack.length >= 2) {
+                const key = stack[stack.length - 1];
+                if (!(key.k === 'const' && key.v !== IMPLEMENTATION_SLOT_WORD)) return false; // may rewrite the slot (OD-85)
             }
             const effect = PLAIN_EFFECTS.get(op);
             if (effect === undefined) return false; // an opcode the proof does not model
