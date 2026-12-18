@@ -13,21 +13,18 @@ import {
     type SellLockRelease,
 } from '../infra/concurrency/exitManager.ts';
 import { createNonceLockTicket, type NonceLockOptions } from '../infra/concurrency/nonceAuthority.ts';
-import { sendCtxAlert } from '../infra/notifier.ts';
-import { startInclusionRecheck } from '../submission/mev/reconciliation.ts';
 import { positionLogFields, type PositionRef } from '../chain/positionRef.ts';
-import { alertNoWait } from './log.ts';
 import { type FullSellReason, isOperatorSellReason, type FullSellReport, privateAttemptBudget } from './sellPolicy.ts';
 import type { ExitStateData } from './strategyMath.ts';
 import { monitorClosed } from './liveState.ts';
-import { dustThresholdFor, isRoutinePaused, landedSaleEndsFailures, teardownGenuineClose, beginPendingClose } from './positionMemory.ts';
+import { dustThresholdFor, isRoutinePaused, teardownGenuineClose } from './positionMemory.ts';
 import { routinePausedSkip, rearmPollIfHeld, rearmPollOrAlert } from './nonClosing.ts';
 import { watchExitAttempt } from './attempts.ts';
 import { openFullSellRun, exitAfterError, sellFinalityHandler } from './fullSell.steps.ts';
 import { takeRoutineFloor, approveForSell, requoteAfterApproval } from './fullSell.steps.approval.ts';
 import { sellPrivately } from './fullSell.steps.private.ts';
 import { guardOrFallback } from './fullSell.steps.fallback.ts';
-import { recordSell } from './fullSell.steps.record.ts';
+import { recordSell, closeAfterSell } from './fullSell.steps.record.ts';
 
 /**
  * Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): when an exit's watchdog gives the exit up (aborts its
@@ -277,7 +274,7 @@ async function fullSellLocked(
     budget?: ExitBudget,
 ): Promise<boolean> {
     const run = openFullSellRun(ctx, dex, tokenAddress, feeTier, reason, ref, reasonDetail, lockOpts, sellLock, report, budget);
-    const { position, attempt, nonClosing, markSigned, adoptUpgrade, finishClose } = run;
+    const { position, attempt, nonClosing, markSigned, adoptUpgrade } = run;
     const onSellFinality = sellFinalityHandler(ctx, run);
 
     try {
@@ -352,87 +349,8 @@ async function fullSellLocked(
 
         const sold = await guardOrFallback(ctx, run, sellLock, token, balance, priv, guard, createdBlock);
         if (typeof sold === 'boolean') return sold;
-        const { txHash, soldAmountIn } = sold;
-        const { postSellBalance, stillHeldAfterSell } = await recordSell(ctx, run, sellLock, token, txHash, soldAmountIn);
-        // Finding D balance-truth teardown (D-BALANCE-IS-TRUTH), SUCCESS PATH, decided by the balance read above:
-        // <= dust: genuine close; > dust: still held (keep anti-rug, re-arm the timer, persist exit_failed_held).
-        if (!stillHeldAfterSell) {
-            if (ref.kind === 'intent') {
-                // No exit_state row to keep until the confirmation depth: the close of an intent-identity
-                // position resolves its buy intent closed-before-row at once (teardownIntentClose).
-                teardownGenuineClose(ctx, tokenAddress, ref);
-            } else if (txHash) {
-                // AUD-EXIT-020 (OD-42, D-36): the close of a sell of ours waits for the confirmation
-                // depth before its exit_state is deleted (onSellFinality). The private leg's
-                // inclusion is already re-checked by the shared reconciliation; a late-landed private
-                // sell (the guard's reconcile) and a public fallback sell are watched here.
-                // AUD-EXIT-023 (OD-42, D-36): the monitor is closed from here; a restore at depth re-arms a fresh one.
-                // Plan 24-27 Task 3 (AUD-EXIT-043, IN-10): with the in-memory part of the teardown (the monitor
-                // state, the decimals cache, the alert streak), as a genuine close.
-                beginPendingClose(ctx, tokenAddress, ref);
-                run.closePending = true;
-                let watched = priv.landed && priv.txHash === txHash;
-                if (!watched) {
-                    let nonce: number | undefined;
-                    if (priv.lastSignedHash === txHash && priv.lastNonce != null) nonce = priv.lastNonce;
-                    else {
-                        try {
-                            nonce = (await ctx.httpProvider.getTransaction(txHash))?.nonce;
-                        } catch (err) {
-                            ctx.log.warn(
-                                { token: tokenAddress, ...positionLogFields(ref), txHash, err, op: 'exit.full.close-nonce-read-failed' },
-                                "Could not read the landed sell's nonce for its finality re-check; closing now",
-                            );
-                        }
-                    }
-                    if (nonce != null) {
-                        startInclusionRecheck({
-                            hash: txHash,
-                            submittedNonce: nonce,
-                            receipt: null,
-                            lastTargetBlock: null,
-                            wallet: ctx.wallet,
-                            provider: ctx.httpProvider,
-                            finality: {
-                                depth: ctx.chain.confirmDepth ?? 3,
-                                blockTimeMs: ctx.chain.blockTimeMs ?? 12_000,
-                                alert: (m: string) => sendCtxAlert(ctx, m),
-                            },
-                            onFinality: onSellFinality,
-                        });
-                        watched = true;
-                    }
-                }
-                if (!watched) {
-                    // The sell's nonce could not be read, so no re-check can run: close now, as before.
-                    run.closePending = false;
-                    finishClose();
-                }
-                ctx.log.info(
-                    { token: tokenAddress, ...positionLogFields(ref), txHash, watched, op: 'exit.full.close-pending' },
-                    'Position closed; exit_state is kept until the sell is final at the confirmation depth',
-                );
-            } else {
-                teardownGenuineClose(ctx, tokenAddress, ref);
-            }
-            const confirmHeader = run.reason === 'anti-rug' ? '*[ANTI-RUG EXIT] confirmed*' : `*${run.reason} confirmed*`;
-            alertNoWait(ctx, confirmHeader);
-            return true;
-        }
-        // The sell "succeeded" but the position is STILL HELD (dust check). Keep
-        // monitoring rather than tear down — the trade row already recorded the
-        // partial sell above; the position keeps anti-rug + a poll timer.
-        // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a sale landed, so this is not a failed exit (not counted, no
-        // pause), and it ends the run of failed exits (the count is reset); the operator is told once per such
-        // sale that the wallet still holds the position. (A sale that closed the position resets nothing: its
-        // exit_state goes at the confirmation depth, and a reorg that restores it means the sale did not land.)
-        if (txHash) landedSaleEndsFailures(ctx, tokenAddress, ref);
-        await nonClosing(position, run.reason, 'still-held-after-sell', { heldBalance: postSellBalance, heldAboveDust: true, countsAsFailure: false });
-        alertNoWait(
-            ctx,
-            `${run.reason === 'anti-rug' ? '*[ANTI-RUG EXIT]' : `*${run.reason}`} sell left tokens:* \`${tokenAddress}\`: a sell landed but the wallet still holds more than dust (balance ${postSellBalance.toString()}). Not a failed exit: the position stays monitored, anti-rug is kept and the poll timer is armed.`,
-        );
-        return false;
+        const { postSellBalance, stillHeldAfterSell } = await recordSell(ctx, run, sellLock, token, sold.txHash, sold.soldAmountIn);
+        return await closeAfterSell(ctx, run, sellLock, priv, sold.txHash, postSellBalance, stillHeldAfterSell, onSellFinality);
     } catch (e) {
         return await exitAfterError(ctx, run, sellLock, e);
     } finally {
