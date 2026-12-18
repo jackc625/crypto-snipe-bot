@@ -162,7 +162,7 @@ The src/infra/providers modules at the end: wsOwner 380, wsHealth 130, wsBackfil
 - `exitTrigger.steps.ts` (fenced): log, formatReasonDetail, AntiRugDispatchCall, dispatchDryRun
 - `signals/confirmGate.steps.ts` (fenced): ConfirmGateState, reReadFailed, logDetripped
 - `proxyProof.steps.ts` (fenced): AbstractWord, WORD_MOD, UNKNOWN, isImpl, isFoldedBinaryOp, binaryWord; private: ADDRESS_MASK, modPow, foldBinary
-- `controls.steps.ts` (fenced): handleForceSell, handleEmergencySell, handlePause, handleResume, handlePauseRead; private: logger, findDex, pauseForEmergency
+- `controls.steps.ts` (fenced): handleForceSell, handleEmergencySell, handlePause, handleResume, handlePauseRead; private: log, findDex, DEX_UNRESOLVED_ERROR, EMERGENCY_PAUSED_BY, pauseForEmergency
 
 ## Task 2b detail (scheduleConfirmBlocksGate)
 
