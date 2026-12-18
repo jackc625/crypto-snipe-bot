@@ -5,7 +5,7 @@ import { ERC20_ABI } from '../infra/abis.ts';
 import { tryAcquireSellLock, releaseSellLock, type SellLockRelease } from '../infra/concurrency/exitManager.ts';
 import { withNonceLock, createNonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 import { currentTakeover } from '../submission/txSettle.ts';
-import { insertTrade, getExitState, hasUnresolvedExitAttempt, recordLandedExitSell } from '../infra/db/index.ts';
+import { insertTrade, getExitState, recordLandedExitSell } from '../infra/db/index.ts';
 import { sendTxWithRetry } from '../submission/txManager.ts';
 import { decodeReceipt } from '../submission/receiptDecoder.ts';
 import { asTradeId, positionLabel, positionLogFields } from '../chain/positionRef.ts';
@@ -22,6 +22,7 @@ import { dustThresholdFor, landedSaleEndsFailures, teardownGenuineClose, beginPe
 import { rearmPollOrAlert } from './nonClosing.ts';
 import { watchExitAttempt } from './attempts.ts';
 import { openPartialSellRun, partialFinalityHandler } from './partialSell.steps.ts';
+import { partialSellAllowed } from './partialSell.steps.sell.ts';
 
 /**
  * Execute a partial sell for one or more tiers combined.
@@ -59,24 +60,7 @@ export async function executePartialSell(
     const onPartialFinality = partialFinalityHandler(ctx, run);
 
     try {
-        // Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): a partial sell dispatched by a monitor whose position was
-        // closed before it got the sell lock does nothing (no balance read, no sale, no write).
-        if (monitorClosed(state)) {
-            ctx.log.info(
-                { token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.closed-skip' },
-                'Partial sell dropped: its position was closed after it was dispatched',
-            );
-            return false;
-        }
-        // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): while an exit attempt of this position is unresolved (its
-        // sale may have landed and is not recorded yet), no partial sell is sent: a tier is never sold twice.
-        if (hasUnresolvedExitAttempt(ref)) {
-            ctx.log.info(
-                { token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.attempt-unresolved' },
-                'An exit attempt of this position is still unresolved: no partial sell this cycle',
-            );
-            return false;
-        }
+        if (!partialSellAllowed(ctx, run, sellLock)) return false;
         const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
         const balance: bigint = await token.balanceOf(ctx.wallet.address);
 
