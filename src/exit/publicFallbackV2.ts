@@ -1,6 +1,5 @@
 import { ethers, Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
-import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts';
 import type { ChainContext, DexConfigV2 } from '../chain/index.ts';
 import { ROUTER_ABI } from '../infra/abis.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
@@ -8,13 +7,12 @@ import { withNonceLock, type NonceLockOptions } from '../infra/concurrency/nonce
 import { currentTakeover } from '../submission/txSettle.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { publicFeeOverrides } from '../submission/mev/reconciliation.ts';
-import { directApprovalEstimate } from '../submission/privateApproval.ts';
-import { positionLogFields, type PositionRef } from '../chain/positionRef.ts';
-import { alertNoWait } from './log.ts';
+import type { PositionRef } from '../chain/positionRef.ts';
 import { type FullSellReason, nonceLockOptsForExit, fallbackSlippagePct, PUBLIC_SELL_DEADLINE_SEC } from './sellPolicy.ts';
-import { fallbackSellSignedHook, ExitAttemptRecorder } from './attemptRecorder.ts';
+import type { ExitAttemptRecorder } from './attemptRecorder.ts';
 import { sendAsTakeover, exitSettleLeg, settleExitSend } from './sellTx.ts';
-import { type SellQuotePosition, sellQuoteForFloor, adoptFallbackUpgrade } from './sellFloor.ts';
+import { adoptFallbackUpgrade } from './sellFloor.ts';
+import { openPublicFallbackV2Run, approveFallbackV2 } from './publicFallbackV2.steps.ts';
 
 /**
  * The GUARANTEED public-mempool fallback sell (Finding A). Promotes the
@@ -48,36 +46,10 @@ export async function executePublicFallbackSell(
     beforeSend?: () => void,
 ): Promise<{ sent: true; hash: string } | { sent: false; cause: string }> {
     const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.wallet);
-    // Plan 24-28 slice 2 (AUD-API-032, the WR-39 window on the fallback): `beforeSend` runs synchronously after the
-    // sell is signed and before anything of it is sent (on the takeover path too, through its onSigned); a throw there
-    // (a dashboard sell whose budget ended during the body's own reads) broadcasts nothing.
-    // Plan 24-30 (D-600): a bloXroute nonce cancel is not this sell: recorded, never refused by beforeSend. Plan 24-31
-    // (T-24-11213, D-635): nor is a D-57 taker's transaction tagged takeover (fallbackSellSignedHook).
-    const sellSigned = fallbackSellSignedHook(beforeSend, rec?.onSigned);
-    const path = [tokenAddress, ctx.chain.wethAddress];
-    const position: SellQuotePosition = { dex, tokenAddress, feeTier: null, ref };
+    const run = openPublicFallbackV2Run(ctx, sellLock, dex, tokenAddress, heldBalance, reason, ref, lockOpts, onSent, rec, beforeSend);
+    const { floorFor, refuse, sent, sellSigned, path } = run;
 
-    // Fresh net-of-tax quote → reason-aware floor (anti-rug widens to maximize landing), never 0.
-    let slippagePct = fallbackSlippagePct(reason);
-    const floorFor = async (amount: bigint, slippage: number): Promise<{ ok: true; quote: bigint; floor: bigint } | { ok: false; cause: string }> => {
-        const quote = await sellQuoteForFloor(ctx, position, amount);
-        if (quote === null) return { ok: false, cause: 'the V2 quote of the held amount failed or was 0' };
-        try {
-            return { ok: true, quote, floor: floorFromQuote(quote, pctToBps(slippage)) };
-        } catch (e) {
-            if (e instanceof FloorRefused) return { ok: false, cause: e.message };
-            throw e;
-        }
-    };
-    const refuse = (cause: string, stage: string): { sent: false; cause: string } => {
-        ctx.log.error(
-            { token: tokenAddress, ...positionLogFields(ref), reason, amountIn: heldBalance.toString(), cause, stage, op: 'exit.sell.no-floor' },
-            'V2 public fallback NOT sent: no usable floor (a public sell never uses a 0 floor); the position stays held and armed',
-        );
-        return { sent: false, cause };
-    };
-
-    let f = await floorFor(heldBalance, slippagePct);
+    let f = await floorFor(heldBalance, run.slippagePct);
     if (!f.ok) return refuse(f.cause, 'v2-public-fallback');
     const expectedOut = f.quote;
     let minOut = f.floor;
@@ -89,116 +61,22 @@ export async function executePublicFallbackSell(
             amountIn: heldBalance.toString(),
             expectedOut: expectedOut.toString(),
             minOut: minOut.toString(),
-            slippagePct,
+            slippagePct: run.slippagePct,
             op: 'exit.fallback.public.submit',
         },
         'Public-mempool fallback sell (private escalation did not land)',
     );
-    // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): each signed send of the fallback reports to the exit's
-    // signedAny flag (onSent), and the fallback's alert goes out with its first one, so a fallback that
-    // signs nothing (its gas estimate reverted) sends no alert of its own.
-    let fallbackAnnounced = false;
-    const sent = (): void => {
-        onSent();
-        if (fallbackAnnounced) return;
-        fallbackAnnounced = true;
-        alertNoWait(
-            ctx,
-            `*[EXIT FALLBACK → PUBLIC]* ${reason}: private escalation did not land — selling on the public mempool ` +
-                `(slippage ${slippagePct}%). Remediation: if this recurs at calm gas, raise MEV_SELL_MAX_PRIORITY_FEE_GWEI ` +
-                `or inspect relay inclusion.`,
-        );
-    };
-
     // Approval (nonce-locked). Only fires when the current allowance is short.
     const currentAllowance: bigint = await token.allowance(ctx.wallet.address, dex.routerAddress);
     if (currentAllowance < heldBalance) {
-        await withNonceLock(
-            ctx.chain.name,
-            ctx.wallet.address,
-            async () => {
-                // Plan 24-12 Task 10 (D-57; plan check round 3): every exit acquisition body reads its
-                // takeover grant first, whatever its call-time reason (a promoted waiter can hold one).
-                const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
-                const buildApprove = async (): Promise<TransactionRequest> => ({
-                    ...(await token.approve.populateTransaction(dex.routerAddress, heldBalance)),
-                    from: undefined,
-                });
-                if (takeover !== null && (await sendAsTakeover(ctx, takeover, buildApprove, tokenAddress, 'approval')) !== null) {
-                    sent();
-                    return;
-                }
-                // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31, D-17): the fallback's approval precedes a public
-                // sell, so it stays public (it announces nothing the sell itself does not, and needs no relay
-                // that may be the reason the private leg missed), capped by the exit leg's total ceiling.
-                const approveLeg = exitSettleLeg({ reason, ticket: lockOpts.ticket });
-                // AUD-EXIT-024 (OD-37, D-31): as in approvePrivatelyLocked, reset first only when the token
-                // needs it: over a non-zero allowance the direct approval is estimated, and on an execution
-                // revert or a failed estimate approve(router, 0) is sent (public, capped, D-92) and settled
-                // before approve(router, held).
-                if (currentAllowance > 0n) {
-                    const estimate = await directApprovalEstimate(ctx, tokenAddress, dex.routerAddress, heldBalance);
-                    if (estimate === 'ok') {
-                        ctx.log.info(
-                            {
-                                op: 'approval.direct',
-                                token: tokenAddress,
-                                spender: dex.routerAddress,
-                                current: currentAllowance.toString(),
-                                amount: heldBalance.toString(),
-                                caller: 'exitEngine.publicFallback',
-                            },
-                            'Fallback approval over a short non-zero allowance: the direct approval estimates, sent alone',
-                        );
-                    } else {
-                        ctx.log.info(
-                            {
-                                op: 'approval.reset-first',
-                                token: tokenAddress,
-                                spender: dex.routerAddress,
-                                current: currentAllowance.toString(),
-                                amount: heldBalance.toString(),
-                                estimate,
-                                caller: 'exitEngine.publicFallback',
-                            },
-                            'Fallback approval over a short non-zero allowance: the direct approval would not execute here, so the allowance is reset to 0 first',
-                        );
-                        const zeroFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-                        const zeroTx = await token.approve(dex.routerAddress, 0n, zeroFees);
-                        sent();
-                        const buildZero = async (): Promise<TransactionRequest> => ({
-                            ...(await token.approve.populateTransaction(dex.routerAddress, 0n)),
-                            from: undefined,
-                        });
-                        await settleExitSend(ctx, zeroTx, {
-                            reason,
-                            ticket: lockOpts.ticket,
-                            what: 'approval',
-                            tokenAddress,
-                            spender: dex.routerAddress,
-                            rebuild: buildZero,
-                        });
-                    }
-                }
-                const approveFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-                const approveTx = await token.approve(dex.routerAddress, heldBalance, approveFees);
-                sent();
-                // Plan 24-12 Task 12 (AUD-EXIT-009; D-04, D-05, D-57, D-58): settled through the settle helper.
-                await settleExitSend(ctx, approveTx, {
-                    reason,
-                    ticket: lockOpts.ticket,
-                    what: 'approval',
-                    tokenAddress,
-                    spender: dex.routerAddress,
-                    rebuild: buildApprove,
-                });
-            },
-            { ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket), ...lockOpts },
-        );
+        await withNonceLock(ctx.chain.name, ctx.wallet.address, (held) => approveFallbackV2(ctx, run, sellLock, held, token, currentAllowance), {
+            ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket),
+            ...lockOpts,
+        });
         // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): the approval waited (a bounded settle) while the
         // pool may have moved, so the floor's quote is taken again now, right before the swap.
         // Plan 24-27 (AUD-EXIT-030, D-250): the requote refuses a 0 floor too.
-        f = await floorFor(heldBalance, slippagePct);
+        f = await floorFor(heldBalance, run.slippagePct);
         if (!f.ok) return refuse(f.cause, 'v2-public-fallback-requote');
         minOut = f.floor;
         ctx.log.info(
@@ -209,7 +87,7 @@ export async function executePublicFallbackSell(
                 preApproveQuote: expectedOut.toString(),
                 quote: f.quote.toString(),
                 minOut: minOut.toString(),
-                slippagePct,
+                slippagePct: run.slippagePct,
                 op: 'exit.fallback.public.requoted',
             },
             'Public fallback floor taken again after its approval settled (D-32)',
@@ -228,11 +106,11 @@ export async function executePublicFallbackSell(
             // Plan 24-27 Task 5 (AUD-EXIT-037, WR-12): an anti-rug exit of the token may have promoted this routine
             // exit since the fallback began (its quote, its approval, its wait for this lock). The swap is then an
             // anti-rug sell: its floor is taken again at the anti-rug slippage, and it is priced on the anti-rug leg.
-            const upgraded = await adoptFallbackUpgrade(ctx, { reason, ticket: lockOpts.ticket, tokenAddress, ref, slippagePct }, (pct) =>
+            const upgraded = await adoptFallbackUpgrade(ctx, { reason, ticket: lockOpts.ticket, tokenAddress, ref, slippagePct: run.slippagePct }, (pct) =>
                 floorFor(heldBalance, pct),
             );
             if (upgraded !== null) {
-                slippagePct = upgraded.slippagePct;
+                run.slippagePct = upgraded.slippagePct;
                 minOut = upgraded.floor;
             }
             if (takeover !== null) {

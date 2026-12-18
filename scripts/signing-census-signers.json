@@ -3,6 +3,7 @@
   "files": [
     "src/execution/deliberateBuy.ts",
     "src/exit/publicFallbackV2.ts",
+    "src/exit/publicFallbackV2.steps.ts",
     "src/exit/publicFallbackV3.ts",
     "src/submission/mev/bloxroute.ts",
     "src/submission/mev/bloxroute.steps.ts",
