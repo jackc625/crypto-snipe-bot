@@ -1,17 +1,28 @@
 import { Contract } from 'ethers';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { delay } from '../infra/timers.ts';
 import { isExitAbort, type ExitBudget } from './exitBudget.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import type { NonceLockErrorCode, NonceLockOptions, NonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
-import { getExitState, deleteExitState } from '../infra/db/index.ts';
+import { getExitState, deleteExitState, updateTradeBlockById, markExitAttemptReorgedOut } from '../infra/db/index.ts';
+import type { FinalityHandler } from '../submission/mev/types.ts';
 import { positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import { alertNoWait } from './log.ts';
-import { type FullSellReason, type FullSellReport, lockWaitEnded } from './sellPolicy.ts';
+import { type FullSellReason, type FullSellReport, lockWaitEnded, PUBLIC_SELL_DEADLINE_SEC } from './sellPolicy.ts';
 import type { ExitAttemptRecorder } from './attemptRecorder.ts';
 import type { ExitStateRow } from './strategyMath.ts';
 import { ExitPreemptedByAntiRug } from './sellTx.ts';
 import { readOriginalTokenAmount } from './liveState.ts';
+import {
+    reorgedSellState,
+    settleReorgedSell,
+    sellRowForRemoval,
+    removedRowText,
+    logRemovedSellRow,
+    deleteRemovedSellRow,
+    restoreHeldOrAlert,
+} from './reorg.ts';
 import { dustThresholdFor, teardownGenuineClose } from './positionMemory.ts';
 import { type NonClosingReason, type NonClosingPosition, type NonClosingOpts, handleNonClosingExit } from './nonClosing.ts';
 
@@ -317,4 +328,100 @@ export async function exitAfterError(ctx: ChainContext, run: FullSellRun, sellLo
     // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): counted, the error named in the one alert of its streak.
     await nonClosing(position, run.reason, 'exit-error', { heldBalance, heldAboveDust: true, detail: errMsg });
     return false;
+}
+
+export function sellFinalityHandler(ctx: ChainContext, run: FullSellRun): FinalityHandler {
+    const { tokenAddress, ref, savedExitState, sellRowReady, dustAtSell, recOf, finishClose } = run;
+    return async (outcome, info) => {
+        await Promise.race([sellRowReady, delay('exit.full-sell-row-wait', 120_000, { unref: true })]);
+        if (outcome.kind === 'final') {
+            if (!run.closePending) return;
+            run.closePending = false;
+            const heldAtDepth: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+            if (heldAtDepth <= (await dustAtSell())) {
+                finishClose();
+                return;
+            }
+            ctx.log.warn(
+                { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: heldAtDepth.toString(), op: 'exit.full.held-at-depth' },
+                'Sell final, but the re-read balance is above dust: the position is restored as held',
+            );
+            await restoreHeldOrAlert(ctx, ref, tokenAddress, 'held-at-depth', savedExitState);
+            return;
+        }
+        if (outcome.kind === 'relanded') {
+            if (run.sellRowId !== null) updateTradeBlockById.run(outcome.blockNumber, run.sellRowId);
+            ctx.log.warn(
+                {
+                    token: tokenAddress,
+                    ...positionLogFields(ref),
+                    sellRowId: run.sellRowId,
+                    hash: info.hash,
+                    block: outcome.blockNumber,
+                    op: 'exit.sell.relanded',
+                },
+                'Sell relanded in another block after a reorg',
+            );
+            return;
+        }
+        const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        if (held <= (await dustAtSell())) {
+            ctx.log.warn(
+                { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: held.toString(), op: 'exit.sell.reorged-closed' },
+                'Sell reorged out, but the wallet no longer holds the position; nothing to restore',
+            );
+            if (run.closePending) {
+                run.closePending = false;
+                finishClose();
+            }
+            return;
+        }
+        run.closePending = false;
+        // AUD-TX-031: decide the sell row's fate from chain truth before the restore's one alert.
+        const deadlineSec = run.sellDeadlineSec ?? Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
+        const state = run.sellRowId !== null ? await reorgedSellState(ctx, outcome, info, deadlineSec) : 'landed';
+        const removable = state === 'cannot-land' && run.sellRowId !== null ? await sellRowForRemoval(ctx, run.sellRowId) : null;
+        if (removable) logRemovedSellRow(ctx, removable, 'reorged-out', info.hash);
+        const note = removable
+            ? `The sell can no longer land: ${removedRowText(removable)}`
+            : state === 'can-land'
+              ? `The sell could still land, so its trade row ${String(run.sellRowId)} is kept until it lands again or can no longer land.`
+              : '';
+        await restoreHeldOrAlert(ctx, ref, tokenAddress, 'reorged-out', savedExitState, note);
+        if (removable) {
+            deleteRemovedSellRow(ctx, removable);
+            const r = recOf(info.hash);
+            if (r?.id != null) markExitAttemptReorgedOut(r.id, { hash: info.hash });
+            return;
+        }
+        if (state !== 'can-land' || run.sellRowId === null) return;
+        const settled = await settleReorgedSell(ctx, outcome, info, deadlineSec);
+        if (settled === 'landed') {
+            const r = await ctx.httpProvider.getTransactionReceipt(info.hash);
+            if (r) updateTradeBlockById.run(r.blockNumber, run.sellRowId);
+            ctx.log.warn(
+                {
+                    token: tokenAddress,
+                    ...positionLogFields(ref),
+                    sellRowId: run.sellRowId,
+                    hash: info.hash,
+                    block: r?.blockNumber ?? null,
+                    op: 'exit.sell.relanded-after-reorg',
+                },
+                'The reorged-out sell landed again; its trade row stays',
+            );
+            alertNoWait(
+                ctx,
+                `*[REORG]* ${tokenAddress} sell ${info.hash} landed again after the reorg; its trade row stays and the restored monitor sees the balance.`,
+            );
+            return;
+        }
+        const later = await sellRowForRemoval(ctx, run.sellRowId);
+        if (!later) return;
+        logRemovedSellRow(ctx, later, 'reorged-out', info.hash);
+        alertNoWait(ctx, `*[REORG]* ${tokenAddress} sell ${info.hash} was reorged out and can no longer land: ${removedRowText(later)}`);
+        deleteRemovedSellRow(ctx, later);
+        const r = recOf(info.hash);
+        if (r?.id != null) markExitAttemptReorgedOut(r.id, { hash: info.hash });
+    };
 }
