@@ -366,8 +366,9 @@ async function consumerOutcome(
     const r = await bounded(sink, `receipt ${found.hash}`, () => ctx.httpProvider.getTransactionReceipt(found.hash));
     const taken = takeoverHashes.find((t) => t.hash.toLowerCase() === found.hash.toLowerCase());
     if (r && taken) {
-        const o = await takenOver(taken, r);
-        if (o !== undefined) return o;
+        // OD-83 (AUD-TX-068): undefined is "decide at the next check" (the taker's transaction read failed), as
+        // receiptOutcome treats it; the lock stays held, never a nonce-consumed by the taker's own hash.
+        return takenOver(taken, r);
     }
     if (r && prior.some((h) => h.toLowerCase() === found.hash.toLowerCase())) return finish(st, { kind: 'lost-race', nonce, hash: found.hash, receipt: r });
     if (r && found.ours) {
