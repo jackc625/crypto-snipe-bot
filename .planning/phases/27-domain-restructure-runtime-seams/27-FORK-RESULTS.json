@@ -1,0 +1,27 @@
+{
+  "plan": "27-35",
+  "status": "prepared",
+  "final_code_commit": "6fd2a1f62373ecacf94232e4cd5a723dbef55450",
+  "final_code_commit_subject": "behavior(27-findings): a whitespace-only ENABLED_CHAINS means the default eth (OD-84)",
+  "final_code_commit_method": "git log -1 --format=%H -- src test scripts at HEAD cf1d2fd0 (the last commit touching src/, test/ or scripts/); AC-50: no code commit may follow the recorded fork run",
+  "static_fork_case_count": 66,
+  "static_fork_files": 19,
+  "static_fork_call_sites": 56,
+  "static_count_method": "static only, no test run (D-02): per-file it()/test() call sites counted by grep on the current tree (56 over 19 files, identical per file to 26-VITEST-COUNT-DIFF.json fork.perFile at 743b8a15), no it/test/describe line changed in test/fork since 743b8a15 (the diff is import paths only), and the four expansions re-read unchanged: antiRugDetector describe.each([0,1,2,3,4]) (+4), honeypotChecker describe.each([0,1,2,3]) (+3), realLaunchReplay FIXTURE_FILES 3 names (+2), ufv09-price-probe loop over 2 fixtures (+1)",
+  "expected_run": {
+    "passed": 65,
+    "skipped": 1,
+    "failed": 0,
+    "labelled_skip": "test/fork/honeypotChecker.fork.test.ts V3 honeypot fixture (eth-v3-honeypot.json unpinned; testCtx.skip naming Phase 28, AUD-TESTI-021)",
+    "node_free_cases": 11,
+    "node_free_files": ["test/fork/rails/forkRails.fork.test.ts (6)", "test/fork/realMainnetGate.fork.test.ts (5)"],
+    "expected_executed_node_talking": 54,
+    "previous_durations_s": { "25-26 run 4": 903.68, "25-26 run 5": 731.97, "26-16": 703.30 }
+  },
+  "preparation_checks": {
+    "typecheck": "pass (npm run typecheck: tsc 7 on tsconfig.json incl. test/, dashboard tsconfig, tsc 6; exit 0)",
+    "check_vi_mock": "pass (680 mock calls checked in 667 files, 0 violations)",
+    "fork_setupFiles": "vitest.config.ts fork project: ['test/rails/setup-fork.cjs', 'test/rails/initSetup.ts'] (initSetup present); globalSetup ['test/rails/ledgerRun.ts', 'test/fork/setup.ts']",
+    "zero_tests_guard_unchanged": "git log --format=%h 73deafb9..HEAD -- scripts/run-fork-suite.ts prints nothing (AC-51)"
+  }
+}
