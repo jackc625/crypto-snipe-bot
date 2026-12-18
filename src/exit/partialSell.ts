@@ -3,19 +3,15 @@ import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
 import { tryAcquireSellLock, releaseSellLock, type SellLockRelease } from '../infra/concurrency/exitManager.ts';
 import { createNonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
-import { getExitState } from '../infra/db/index.ts';
-import { positionLogFields } from '../chain/positionRef.ts';
-import { alertNoWait } from './log.ts';
-import { type PartialTier, exitConfig } from './config.ts';
-import type { ExitStateData, ExitStateRow } from './strategyMath.ts';
+import type { PartialTier } from './config.ts';
+import type { ExitStateData } from './strategyMath.ts';
 import { ExitPreemptedByAntiRug } from './sellTx.ts';
 import { monitorClosed } from './liveState.ts';
-import { dustThresholdFor, landedSaleEndsFailures, teardownGenuineClose, beginPendingClose } from './positionMemory.ts';
 import { rearmPollOrAlert } from './nonClosing.ts';
 import { watchExitAttempt } from './attempts.ts';
 import { openPartialSellRun, partialFinalityHandler } from './partialSell.steps.ts';
 import { partialSellAllowed, floorAndApprove, submitPartial } from './partialSell.steps.sell.ts';
-import { recordPartial } from './partialSell.steps.record.ts';
+import { recordPartial, closeAfterPartial } from './partialSell.steps.record.ts';
 
 /**
  * Execute a partial sell for one or more tiers combined.
@@ -72,59 +68,7 @@ export async function executePartialSell(
 
         await recordPartial(ctx, run, sellLock, txHash, pRec, actualSellAmount);
 
-        const totalPctSold = tiers.reduce((sum, t) => sum + t.tier.percent, 0);
-
-        // Plan 24-27 Task 3 (AUD-EXIT-040, WR-15): balance-is-truth after the partial sale. A sale that left the
-        // wallet at or below dust (a tier clamped to the whole balance) closed the position: a trade position's
-        // close waits for the sale to be final at the confirmation depth (exit_state kept until then), an
-        // intent-identity position or a sale with no hash closes at once. A failed read keeps it open (fail safe).
-        let heldAfter = -1n;
-        try {
-            heldAfter = await token.balanceOf(ctx.wallet.address);
-        } catch (err) {
-            ctx.log.warn(
-                { err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.balance-reread-failed' },
-                'Could not re-read the balance after the partial sell: the position stays open (fail safe)',
-            );
-        }
-        if (heldAfter >= 0n && heldAfter <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
-            if (ref.kind === 'trade' && txHash) {
-                run.closeSaved = getExitState.get(ref.tradeId) as ExitStateRow | undefined;
-                beginPendingClose(ctx, tokenAddress, ref);
-                run.partialClosePending = true;
-            } else {
-                teardownGenuineClose(ctx, tokenAddress, ref);
-            }
-            ctx.log.info(
-                {
-                    token: tokenAddress,
-                    ...positionLogFields(ref),
-                    txHash,
-                    heldBalance: heldAfter.toString(),
-                    closePending: run.partialClosePending,
-                    op: 'exit.partial.closed-position',
-                },
-                'The partial sell left the wallet at or below dust: the position is closed',
-            );
-            alertNoWait(
-                ctx,
-                `*Partial sell confirmed:* sold ${totalPctSold}% (the whole remaining balance) | the wallet holds no more than dust: the position is closed`,
-            );
-            return true;
-        }
-
-        // Plan 24-27 Task 4 (AUD-EXIT-036, WR-11): a landed partial sale that leaves the position held ends its run
-        // of failed exits.
-        if (txHash) landedSaleEndsFailures(ctx, tokenAddress, ref);
-        const remainingPct =
-            100 -
-            Array.from(state.completedTierIndices).reduce((sum, i) => {
-                const tier = exitConfig.partialSellTiers[i];
-                return tier ? sum + tier.percent : sum;
-            }, 0);
-
-        alertNoWait(ctx, `*Partial sell confirmed:* sold ${totalPctSold}% | Remaining: ${remainingPct}% trailing`);
-        return true;
+        return await closeAfterPartial(ctx, run, sellLock, token, txHash);
     } catch (e) {
         if (e instanceof ExitPreemptedByAntiRug) {
             // Plan 24-12 Task 12 (D-57): the partial sell's settling approval was taken over by an anti-rug op;
