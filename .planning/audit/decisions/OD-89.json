@@ -1,0 +1,41 @@
+{
+  "id": "OD-89",
+  "title": "Three public sends release the wallet lock when their broadcast times out (AUD-TX-070, 27-REVIEW.md WR-03)",
+  "area": "TX",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-89: Move passthrough's ambiguous-broadcast rule (broadcastMayHaveLanded and the SentTransaction built from the signed bytes) into one helper under src/submission/ and use it at the three sends, so an ambiguous broadcast goes on to the settle with the lock held; a refusal the node answered is rethrown as today.",
+      "behavior_impact": "A fallback sell or deliberate public buy whose broadcast got no answer is settled under the lock like any sent transaction (watched, replaced while it fits, alerted). A refusal the node answered still throws. Passthrough's and bloXroute's behavior and log lines do not change.",
+      "risk": "When such a transaction never reached the node, the lock is held until the settle resends it at the wait bound, as passthrough sends already do."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until fixed, the wallet can sign a second transaction at the nonce of a sell that may still land, and that sell is counted as a failed exit."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: the rule exists and is proven in passthrough; the three sites only need to share it.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "A fallback sell or deliberate public buy whose broadcast got no answer is settled under the lock like any sent transaction (watched, replaced while it fits, alerted). A refusal the node answered still throws. Passthrough's and bloXroute's behavior and log lines do not change.",
+  "findings": [
+    "AUD-TX-070"
+  ],
+  "needed_by": "The Phase 27 code review fixes, before the next operator fork run",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-53 (OD-89; operator, 2026-12-20, the Phase 27 code review findings):** Card OD-89 is AUD-TX-070 (27-REVIEW.md WR-03, S2, capital STRAND): the V2 and V3 fallback sells and the deliberate public buy release the wallet lock when their broadcast times out or fails in transport. Same question and answer as D-50 (\"Fix all 7 now (Recommended)\"), so OD-89 takes option `fix-now`.\n  - What changes: passthrough's rule for a broadcast that may have been accepted (AUD-TX-039) moves into one helper under `src/submission/`, used there and at the three sends, so such a send goes on to the settle with the lock held. A refusal the node answered is rethrown as today. Passthrough's and bloXroute's behavior and log lines do not change.\n  - Not covered: the four fallback approvals have the same gap. They are recorded in `deferred-items.md` as open for the operator.\n  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-89 with `Fixes: AUD-TX-070`, then the closure record.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-53"
+    ],
+    "ruling_sha256": "6d63635840dbf37d8b67f2ae685c902a88885c2006481f5a9fb91f95ea168711",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

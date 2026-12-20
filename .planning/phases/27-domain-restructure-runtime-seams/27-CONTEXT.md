@@ -302,6 +302,40 @@ Plan 27-04's D-10 checkpoint (Task 2), held on 2026-12-16 before the first move.
   - BSC's 3000 ms block time in `src/chain/templates.ts`: Phase 29, checked when BSC is revisited.
   - Reversibility: reversible (owners only; no code changes).
 
+- **D-50 (OD-86; operator, 2026-12-20, the Phase 27 code review findings):** Card OD-86 is AUD-BUY-071 (27-REVIEW.md CR-01, S2, capital LOSS): the buy gate passes an EIP-7702 delegated account as an immutable token. The orchestrator asked one question on 2026-12-20 about seven items together: the six findings of 27-REVIEW.md (CR-01, WR-01, WR-02, WR-03, IN-01, IN-02) and the security audit's open item T-27-34. Operator's answer, verbatim: "Fix all 7 now (Recommended)". The question's wording and its "(Recommended)" label were the orchestrator's, not the operator's. So OD-86 takes option `fix-now`.
+  - What changes: D-STOP-THE-LINE handling (its own commits). `isMutableTokenForChain` refuses a delegation designator (exactly `0xef0100` and 20 bytes) as the token's code and as a resolved implementation's code, with the hit `eip7702-delegated-account` and its own log line (D-256, fail closed). Every existing refusal keeps its exact hits. A failing `test(27-findings):` commit comes first, then one `behavior(27-findings)` commit citing OD-86 with `Fixes: AUD-BUY-071`, then the Phase 27 closure record.
+  - Reversibility: reversible.
+
+- **D-51 (OD-87; operator, 2026-12-20, the Phase 27 code review findings):** Card OD-87 is AUD-BUY-072 (27-REVIEW.md WR-01, S3, capital none): the 27-32 break-up (`598e07af`) lost `submittedHash = realHash` in the V2 snipe, so a retry after a failed bookkeeping read no longer records the buy's gas. Same question and answer as D-50 ("Fix all 7 now (Recommended)"), so OD-87 takes option `fix-now`.
+  - What changes: the assignment is restored in `src/execution/snipeV2.ts`, as V3 has it. Test first, with a V3 twin case. Then one `behavior(27-findings)` commit citing OD-87 with `Fixes: AUD-BUY-072`, then the closure record.
+  - Reversibility: reversible.
+
+- **D-52 (OD-88; operator, 2026-12-20, the Phase 27 code review findings):** Card OD-88 is AUD-TX-069 (27-REVIEW.md WR-02, S2, capital STRAND): an undecided anti-rug takeover holds the wallet lock without limit while the taker's transaction cannot be read. Same question and answer as D-50 ("Fix all 7 now (Recommended)"), so OD-88 takes option `fix-now`.
+  - Correction: commit `3c2623c3` (AUD-TX-068, OD-83, D-46) says "The attribution deadline still bounds the wait". That is wrong, and so is card OD-83's "bounded by the settle's existing checks". The deadline was read only while the taker's receipt stayed hidden; once it was visible, nothing bounded the wait. The history is not rewritten; this record is the correction.
+  - What changes: the undecided state is bounded by the attribution deadline (PUBLIC_TX_WAIT_MS from when the nonce was first seen consumed; a reorg that un-mines it starts the clock again). Then the settle ends `preempted-by-antirug` by the taker's hash, sends one TAKEN OVER alert that says the taker's transaction could not be read, and releases the lock. Both ways in are covered (the main receipt check and OD-83's consumed-nonce scan). One failed read is still decided at the next check (AUD-TX-068).
+  - Caller check, for the case where the taker had in fact re-sent the caller's own transaction. A taker signs only an approval or a sell, so only an approval can be re-sent unchanged:
+    - Approve-at-buy (`armPosition.ts` through `privateApproval.ts`) reads the allowance again and leaves any shortfall to the exit.
+    - An exit's approval (`sellTx.ts`, the V2 and V3 fallbacks, the reset to 0) throws `ExitPreemptedByAntiRug`: no failed exit is counted, the position stays armed, and the next poll reads the allowance again.
+    - A fallback sell cannot be re-sent by another op, because the token's sell lock is held. If it were, the balance is read again and a sold position closes.
+    - The passthrough and deliberate buys, and the bloXroute cancel, are never equal to a taker's transaction. Their intents and exit attempts are decided from chain receipts.
+  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-88 with `Fixes: AUD-TX-069`, then the closure record.
+  - Reversibility: reversible.
+
+- **D-53 (OD-89; operator, 2026-12-20, the Phase 27 code review findings):** Card OD-89 is AUD-TX-070 (27-REVIEW.md WR-03, S2, capital STRAND): the V2 and V3 fallback sells and the deliberate public buy release the wallet lock when their broadcast times out or fails in transport. Same question and answer as D-50 ("Fix all 7 now (Recommended)"), so OD-89 takes option `fix-now`.
+  - What changes: passthrough's rule for a broadcast that may have been accepted (AUD-TX-039) moves into one helper under `src/submission/`, used there and at the three sends, so such a send goes on to the settle with the lock held. A refusal the node answered is rethrown as today. Passthrough's and bloXroute's behavior and log lines do not change.
+  - Not covered: the four fallback approvals have the same gap. They are recorded in `deferred-items.md` as open for the operator.
+  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-89 with `Fixes: AUD-TX-070`, then the closure record.
+  - Reversibility: reversible.
+
+- **D-54 (OD-90; operator, 2026-12-20, the Phase 27 code review findings):** Card OD-90 is AUD-DB-049 (27-REVIEW.md IN-02, S4, capital none): a whitespace-only `<PREFIX>_WS_URL` or `<PREFIX>_HONEYPOT_CHECKER_ADDRESS` is unset to the settings schema but a value to the chain registry. Same question and answer as D-50 ("Fix all 7 now (Recommended)"), so OD-90 takes option `fix-now`.
+  - What changes: both reads in `src/chain/registry.ts` trim before their fallback, so a whitespace-only value means unset (D-19). Test first, then one `behavior(27-findings)` commit citing OD-90 with `Fixes: AUD-DB-049`, then the closure record.
+  - Reversibility: reversible.
+
+- **D-55 (27-REVIEW.md IN-01 and security item T-27-34; operator, 2026-12-20, the Phase 27 code review findings):** Same question and answer as D-50 ("Fix all 7 now (Recommended)"). Neither item changes the bot's behavior, so neither has a card.
+  - IN-01: the doc comments of `liveExitState` (`src/exit/liveState.ts`) and `rebaselineLegacyState` (`src/exit/pollStrategy.ts`) move above their own functions, text unchanged.
+  - T-27-34 (27-17's threat row): `scripts/audit-honeypot-checker.ts` takes the eth RPC URL from `resolveEthRpcUrl()`, and the invariant in `test/unit/config/od63Rules.test.ts` fails, by file and line, on any direct read of ETH_RPC_URL outside the config module.
+  - Reversibility: reversible.
+
 ### Claude's Discretion
 - The config accessor style (for example one typed `get('KEY')` that reads and parses `process.env` on every call) and the shape for chain-prefixed keys. Bound: AC-30 (a per-call key stays per-call; boot-time reads move into `init()`; precedence shell → `.env` → default; `.env` loads once).
 - The init order, and whether the bot and the scripts share one init sequence. Bound: NAC-6 (single-instance lock before anything stateful, carried from `test/unit/mainEntry.test.ts`), AC-25 (preflight reads a probe copy and never migrates) and today's boot order (AUD-BUY-038 pins).

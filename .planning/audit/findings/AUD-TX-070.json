@@ -1,0 +1,72 @@
+{
+  "id": "AUD-TX-070",
+  "title": "Three public sends (the V2 and V3 fallback sells and the deliberate public buy) release the wallet lock when their broadcast times out or fails in transport, although the node may have accepted the transaction (Phase 27 27-REVIEW.md WR-03)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/exit/publicFallbackV2.steps.ts",
+    "src/exit/publicFallbackV3.steps.ts",
+    "src/execution/deliberateBuy.steps.publicleg.ts",
+    "src/submission/mev/passthrough.steps.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exit/publicFallbackV2.steps.ts:268-271@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "broadcastTransaction throws out of the locked body before settleExitSend runs"
+    },
+    {
+      "type": "code",
+      "ref": "src/exit/publicFallbackV3.steps.ts:219-222@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "the same in the V3 fallback sell"
+    },
+    {
+      "type": "code",
+      "ref": "src/execution/deliberateBuy.steps.publicleg.ts:267-278@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "the same in the deliberate public buy, before settleUnderLock"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/mev/passthrough.steps.ts:158-188@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "signAndBroadcast settles such a send under the lock since AUD-TX-039; its record does not cover the three sites"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-070.test.ts (realpath project)",
+      "note": "for each of the three sends, its eth_sendRawTransaction parked at the node past RPC_TIMEOUT_MS and then accepted, with a second op of the wallet queued on the same lock"
+    }
+  ],
+  "sibling_sites_checked": "The four fallback approvals (publicFallbackV2.steps.ts:163, :180; publicFallbackV3.steps.ts:138, :155) and privateApproval.ts send through an ethers contract call and have the same gap; they are outside the operator ruling D-53 and recorded open in deferred-items.md.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts): AUD-TX-039 (S1) is the same fault, but here the signed hash is recorded first, so the watchers still find a landing, and one nonce cannot mine twice. The next op can sign on the same nonce and compete with the exit, and the exit is counted as failed although its sell may land. Existed before Phase 27.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-039",
+    "AUD-TX-053"
+  ],
+  "tags": [
+    "phase-27",
+    "27-review-wr-03",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-89",
+  "recommendation": "Move passthrough's ambiguous-broadcast rule (broadcastMayHaveLanded and the SentTransaction built from the signed bytes) into one helper under src/submission/ and use it at the three sends, so an ambiguous broadcast goes on to the settle with the lock held; a refusal the node answered is rethrown as today.",
+  "reported_by": [
+    "claude (gsd-code-reviewer, 27-REVIEW.md)",
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+  "owner_phase": "27",
+  "found_phase": "27"
+}

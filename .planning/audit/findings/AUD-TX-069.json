@@ -1,0 +1,61 @@
+{
+  "id": "AUD-TX-069",
+  "title": "An undecided anti-rug takeover has no time bound: while the taker's receipt is visible and its transaction read keeps failing, the settle holds the wallet lock forever (Phase 27 27-REVIEW.md WR-02)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/submission/txSettle.ts",
+    "src/submission/txSettle.steps.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.ts:120-127@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "an 'undecided' receiptOutcome sleeps and continues before consumedOutcome, the only place the attribution deadline (PUBLIC_TX_WAIT_MS) is read, and consumedSeenAt is never set on this path"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.steps.ts:357-372@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "consumerOutcome returns undefined for an undecided takeover (OD-83), and the next check's visible receipt enters the same unbounded loop"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-069.test.ts (realpath project)",
+      "note": "a public send whose nonce an anti-rug taker took and mined while every eth_getTransactionByHash of the taker's hash fails, entered through the main receipt check and through the consumed-nonce scan"
+    }
+  ],
+  "sibling_sites_checked": "The consumed-nonce path with no visible receipt is bounded (AUD-TX-054, 'unattributed'). takerCanStillLand concerns an unmined taker. The taker's own settle is never lent, so it cannot enter this state.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts): while it lasts no other op signs on the wallet, anti-rug exits included, the wallet is not marked stuck and no alert is sent. It needs a provider that serves one call and fails another for as long, so it is below AUD-TX-054 (S1). The loop predates Phase 27; 3c2623c3 (OD-83) added a second way in, and its message and card OD-83 wrongly say the wait was already bounded.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-068",
+    "AUD-TX-054",
+    "AUD-TX-047"
+  ],
+  "tags": [
+    "phase-27",
+    "27-review-wr-02",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-88",
+  "recommendation": "Bound the undecided state by the attribution deadline (st.boundMs from when the nonce was first seen consumed, restarted when a reorg un-mines it), then end the settle preempted-by-antirug by the taker's hash with one TAKEN OVER alert that says its transaction could not be read.",
+  "reported_by": [
+    "claude (gsd-code-reviewer, 27-REVIEW.md)",
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+  "owner_phase": "27",
+  "found_phase": "27"
+}

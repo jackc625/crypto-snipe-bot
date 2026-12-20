@@ -1,0 +1,41 @@
+{
+  "id": "OD-90",
+  "title": "A whitespace-only WebSocket URL or checker address is a value to the chain registry (AUD-DB-049, 27-REVIEW.md IN-02)",
+  "area": "DB",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-90: Trim before the fallback at both reads, so a whitespace-only value means unset, as D-19 and the schema say.",
+      "behavior_impact": "A whitespace-only <PREFIX>_WS_URL gives HTTP polling and a whitespace-only <PREFIX>_HONEYPOT_CHECKER_ADDRESS gives the template address, as unset values do. Spaces around a real value are dropped.",
+      "risk": "None found."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until Phase 29, a blank-but-set value gives the chain an unusable WebSocket address or checker address."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: the same one-word rule as OD-84 on two more keys.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "A whitespace-only <PREFIX>_WS_URL gives HTTP polling and a whitespace-only <PREFIX>_HONEYPOT_CHECKER_ADDRESS gives the template address, as unset values do. Spaces around a real value are dropped.",
+  "findings": [
+    "AUD-DB-049"
+  ],
+  "needed_by": "The Phase 27 code review fixes, before the next operator fork run",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-54 (OD-90; operator, 2026-12-20, the Phase 27 code review findings):** Card OD-90 is AUD-DB-049 (27-REVIEW.md IN-02, S4, capital none): a whitespace-only `<PREFIX>_WS_URL` or `<PREFIX>_HONEYPOT_CHECKER_ADDRESS` is unset to the settings schema but a value to the chain registry. Same question and answer as D-50 (\"Fix all 7 now (Recommended)\"), so OD-90 takes option `fix-now`.\n  - What changes: both reads in `src/chain/registry.ts` trim before their fallback, so a whitespace-only value means unset (D-19). Test first, then one `behavior(27-findings)` commit citing OD-90 with `Fixes: AUD-DB-049`, then the closure record.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-54"
+    ],
+    "ruling_sha256": "e4278b979fb2e0c52eababea939e065987f07c6edaa390f7b8713ee744e668c4",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

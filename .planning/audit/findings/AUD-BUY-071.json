@@ -1,0 +1,55 @@
+{
+  "id": "AUD-BUY-071",
+  "title": "The buy gate passes an EIP-7702 delegated account as an immutable token: it scans the 23-byte delegation designator as the token's program and never sees the delegate, which the key holder can change after the buy (Phase 27 27-REVIEW.md CR-01)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S2",
+  "capital_impact": "LOSS",
+  "classes": [],
+  "files": [
+    "src/safety/honeypot/bytecodeScan.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/safety/honeypot/bytecodeScan.ts:256-345@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "isMutableTokenForChain reads the token's code (:258) and a resolved implementation's code (:293) and scans whatever bytes it gets; 0xef0100 plus 20 address bytes has no PUSH4 setter, no reachable DELEGATECALL and empty EIP-1967 slots, so the answer is { isMutable: false, hits: [] }"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-BUY-071.test.ts (realpath project)",
+      "note": "two real ETH V2 launches through the real listener and safety bank: the token itself is a delegated account, and the token is an EIP-1167 clone whose implementation is one"
+    }
+  ],
+  "sibling_sites_checked": "isKnownBadTokenForChain only checks that code exists, and the metadata and round-trip checks call the token, which works normally until the switch. The beacon branch is refused already ('beacon-proxy'), so the implementation case adds only EIP-1967 proxies and EIP-1167 clones.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital LOSS, graded by the 27-REVIEW fixer under the operator standing instruction (all bugs get fixed; no severity interrupts): the harm and the grade of its sibling AUD-BUY-070 in the same gate. The key holder can point the account at sell-blocking code with one transaction after the buy; bounded to one position per crafted token. No live exposure: the bot is off for v7.0. Existed before Phase 27.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-070",
+    "AUD-BUY-046",
+    "AUD-BUY-059",
+    "AUD-BUY-014"
+  ],
+  "tags": [
+    "phase-27",
+    "27-review-cr-01",
+    "d-stop-the-line",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-86",
+  "recommendation": "Refuse the delegation designator (exactly 0xef0100 and 20 bytes) as the token's code and as a resolved implementation's code, with its own hit 'eip7702-delegated-account' and log line; every existing refusal keeps its exact hits.",
+  "reported_by": [
+    "claude (gsd-code-reviewer, 27-REVIEW.md)",
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+  "owner_phase": "27",
+  "found_phase": "27"
+}
