@@ -27,7 +27,7 @@
       "note": "buildChainRegistry with both keys set to spaces, beside the schema fields, which read them as unset"
     }
   ],
-  "sibling_sites_checked": "AUD-DB-048 (ENABLED_CHAINS) was the same fault on another key. The registry's numbers and eth's HTTP URL already read blank as unset (chainText, chainDefaultChecked, resolveEthRpcUrl). Two more reads of the same form stay (outside D-54): <PREFIX>_RPC_URL of the chains other than eth (src/chain/registry.ts:207) and FLASHBOTS_AUTH_KEY; recorded in deferred-items.md.",
+  "sibling_sites_checked": "AUD-DB-048 (ENABLED_CHAINS) was the same fault on another key. The registry's numbers and eth's HTTP URL already read blank as unset (chainText, chainDefaultChecked, resolveEthRpcUrl). Two more reads of the same form stay (outside D-54): <PREFIX>_RPC_URL of the chains other than eth (src/chain/registry.ts:207) and FLASHBOTS_AUTH_KEY; recorded in deferred-items.md. Since fixed as AUD-DB-050 (OD-92).",
   "status": "fixed",
   "origin": "independent",
   "rc": [],
@@ -35,7 +35,8 @@
   "severity_rationale": "S4, capital none, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts). It needs a quoted blank in .env or a blank shell value; the effect further on was not traced by the review.",
   "duplicate_of": null,
   "related": [
-    "AUD-DB-048"
+    "AUD-DB-048",
+    "AUD-DB-050"
   ],
   "tags": [
     "phase-27",

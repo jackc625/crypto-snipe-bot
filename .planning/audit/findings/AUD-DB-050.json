@@ -39,7 +39,7 @@
     }
   ],
   "sibling_sites_checked": "Every readEnvText call of src/chain/registry.ts was read: the WebSocket URL and checker address are fixed (AUD-DB-049), the allowlist extras trim already, and <PREFIX>_ANTIRUG_LIVE_EXECUTE is compared with the exact text true, so blank already reads as off.",
-  "status": "candidate",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -63,5 +63,12 @@
   "found_date": "2026-12-20",
   "audited_sha": "d5c24046d09b0665df2e8e1187d6ff05141217ba",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the chain registry and preflight rules 1, 2 and 4 trim FLASHBOTS_AUTH_KEY, BLOXROUTE_AUTH_HEADER and <PREFIX>_RPC_URL, so a whitespace-only value gives the existing missing refusal (OD-92, D-57)",
+    "test_id": "AUD-DB-050",
+    "fix_commit": "eebc9723ca774a195d72ac6ed10035949c8f6ba9"
+  }
 }
