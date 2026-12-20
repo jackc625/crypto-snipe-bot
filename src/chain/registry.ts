@@ -205,7 +205,8 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
 
         // Read per-chain env vars
         const httpRpcUrl = readEnvText(template.httpRpcEnv) || '';
-        const wsRpcUrl = readEnvText(template.wsRpcEnv) || null;
+        // OD-90 (AUD-DB-049, D-19): blank text means unset here too, as the settings schema reads it.
+        const wsRpcUrl = readEnvText(template.wsRpcEnv)?.trim() || null;
         // Phase 24 plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): every per-chain risk and config
         // number goes through the one strict parser (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS).
         // Unset or empty means the template default (unchanged); a malformed or out-of-range value
@@ -231,13 +232,13 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         //     literal `defaultHoneypotCheckerAddress` committed in
         //     CHAIN_TEMPLATES (plan 18-07 iter-2 Blocker #3 — canonical
         //     source-of-truth lives in the source file).
-        //   Falls back to template default; null when neither is set
+        //   Falls back to template default when unset or blank (OD-90); null when neither is set
         //     (dispatch layer returns verdict='unknown' per D-UNKNOWN-POLICY).
         //   <PREFIX>_MAX_BUY_TAX_BPS, <PREFIX>_MAX_SELL_TAX_BPS — fail-loud
         //     validated as whole bps in [0, 10000] (plan 24-09: through the parser,
         //     so `10.5` or `500bps` is refused, never read as 10 or 500). Default
         //     1000 (10%) per D-TAX-THRESHOLDS.
-        const honeypotCheckerAddress = readEnvText(`${template.envPrefix}_HONEYPOT_CHECKER_ADDRESS`) || template.defaultHoneypotCheckerAddress;
+        const honeypotCheckerAddress = readEnvText(`${template.envPrefix}_HONEYPOT_CHECKER_ADDRESS`)?.trim() || template.defaultHoneypotCheckerAddress;
         const maxBuyTaxBps = chainDefaultChecked(prefix, 'MAX_BUY_TAX_BPS', template.defaultMaxBuyTaxBps);
         const maxSellTaxBps = chainDefaultChecked(prefix, 'MAX_SELL_TAX_BPS', template.defaultMaxSellTaxBps);
 
