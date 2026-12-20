@@ -24,6 +24,11 @@ export interface SentTransaction {
     maxFeePerGas?: bigint | null;
     maxPriorityFeePerGas?: bigint | null;
     gasPrice?: bigint | null;
+    /**
+     * AUD-TX-073 (OD-93, D-58): the signed bytes of a send whose broadcast got no answer (set by broadcastSigned only),
+     * which the settle re-sends while the nonce is pending. Absent on every send a node answered.
+     */
+    unansweredRaw?: string;
 }
 
 export interface SettleOptions {

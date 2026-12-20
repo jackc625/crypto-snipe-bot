@@ -13,6 +13,8 @@
 //     replacementBid gives (both fee fields at least 12.5% higher on an EIP-1559 market, the one gas
 //     price on a legacy one, capped by the leg's ceilings), each replacement's hash handed to the
 //     caller's onSigned BEFORE it is broadcast (a throwing onSigned sends nothing), and alerts;
+//   - while the nonce is pending, sends a transaction whose broadcast got no answer again, byte for byte (AUD-TX-073,
+//     D-58; SentTransaction.unansweredRaw), since it may be in no mempool; a send the node answered is never re-sent;
 //   - when the ceiling blocks a valid replacement, keeps the lock (D-05): the wallet is marked stuck
 //     (nonceAuthority.markWalletStuck, reported by GET /api/health), alerted at most once per
 //     10 x PUBLIC_TX_WAIT_MS, re-checked every block with a replacement retried whenever one fits, and
@@ -58,7 +60,8 @@ import {
     type SettleState,
     type TakenOver,
 } from './txSettle.steps.ts';
-import { armWaits, lendToTaker, markTakeoverBlocked, quoteTakeover, replaceStuck, takeoverDue, type TakeoverBlockedNow } from './txSettle.steps.replace.ts';
+import { lendToTaker, markTakeoverBlocked, quoteTakeover, replaceStuck, takeoverDue, type TakeoverBlockedNow } from './txSettle.steps.replace.ts';
+import { armWaits, resendUnanswered } from './txSettle.steps.resend.ts';
 export { MAX_SCAN_BLOCKS } from './txSettle.steps.ts';
 export { TAKEOVER_ELIGIBLE_OPS, isTakeoverEligibleOp, takeoverPayloadOf, currentTakeover, settleTakeover, publicTxWaitMs } from './settleTakeover.ts';
 export type { SettleContext, SentTransaction, SettleOptions, TakeoverPayload, SettleOutcome } from './settleTakeover.ts';
@@ -107,6 +110,8 @@ export async function settleUnderLock(
         prior: opts.priorHashes ?? [],
         takeoverHashes: [],
         lastBid: bidOf(sent),
+        unanswered: sent.unansweredRaw === undefined ? null : { raw: sent.unansweredRaw, hash: sent.hash, reached: false, lastAnswer: null },
+        lent: false,
         waitStart: Date.now(),
         startBlock: (await bounded(sink, 'block number', () => ctx.httpProvider.getBlockNumber())) ?? null,
         stuckSince: null,
@@ -166,11 +171,17 @@ export async function settleUnderLock(
                 } else if (t !== undefined && t.r.kind === 'below-bump' && Date.now() - st.waitStart >= st.boundMs) {
                     await takeoverBlockedNow(t.r, t.r.field === 'maxPriorityFeePerGas' ? 'MEV_SELL_MAX_PRIORITY_FEE_GWEI' : t.knob);
                 }
-            } else if ((Date.now() - st.waitStart >= st.boundMs || st.blocked) && !(await takerMayStillLand())) {
-                // Still pending at the bound (or stuck at the ceiling: re-tried every block). A nonce a taker
-                // signed on (an unsettled grant came back) is never outbid by a replacement of ours while the
-                // taker's transaction can still land (AUD-TX-040: a Flashbots one only until its last target block).
-                await tryReplace();
+            } else {
+                const signed = st.hashes.length;
+                if ((Date.now() - st.waitStart >= st.boundMs || st.blocked) && !(await takerMayStillLand())) {
+                    // Still pending at the bound (or stuck at the ceiling: re-tried every block). A nonce a taker
+                    // signed on (an unsettled grant came back) is never outbid by a replacement of ours while the
+                    // taker's transaction can still land (AUD-TX-040: a Flashbots one only until its last target block).
+                    await tryReplace();
+                }
+                // AUD-TX-073 (OD-93, D-58): bytes whose broadcast got no answer are sent again, unless a replacement went
+                // out in this check or the nonce could not be read. An anti-rug op that queued meanwhile is served at once.
+                if (latest !== undefined && st.hashes.length === signed && (await resendUnanswered(st, ctx.httpProvider))) continue;
             }
             if (st.lendable && scope !== null && eligibleWaiter(st) === undefined && !upgraded(st)) {
                 // D-58 (b): every wait races the per-block re-check with an eligible op queueing and the upgrade.

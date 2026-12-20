@@ -14,7 +14,7 @@
 //   - broadcast times out: eth_sendRawTransaction is parked at the node past RPC_TIMEOUT_MS (15 s), then accepted, and
 //     mined 20 s later. Correct: the lock is kept until then, and the sell or buy ends landed under its own hash.
 //   - gateway error (V2 sell): the broadcast is answered with a 502 and never reaches the node. Correct: the lock is
-//     kept, the settle resends the sell on its nonce at the wait bound, and that one lands.
+//     kept, the settle sends the same signed sell again at its next check (AUD-TX-073), and it lands.
 //   - refused: the node answers the broadcast with a refusal. Correct, and so today: the op fails at once, and the next
 //     op gets the lock.
 // The first two kinds fail before the behavior(27-findings) fix (the probe starts while the nonce is open).
