@@ -23,7 +23,7 @@
     }
   ],
   "sibling_sites_checked": "isKnownBadTokenForChain only checks that code exists, and the metadata and round-trip checks call the token, which works normally until the switch. The beacon branch is refused already ('beacon-proxy'), so the implementation case adds only EIP-1967 proxies and EIP-1167 clones.",
-  "status": "candidate",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -51,5 +51,12 @@
   "found_date": "2026-12-20",
   "audited_sha": "fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the buy gate refuses an EIP-7702 delegated account, as the token or as a resolved implementation ('eip7702-delegated-account'; OD-86, D-50, D-256)",
+    "test_id": "AUD-BUY-071",
+    "fix_commit": "83d42eaf5a5afa661553692bd07f6b1fda9ec3d6"
+  }
 }
