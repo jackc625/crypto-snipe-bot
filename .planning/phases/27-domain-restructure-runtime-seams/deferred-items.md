@@ -77,3 +77,12 @@ The operator ruled the 27-FINDINGS.md batch (27-CONTEXT.md D-44 to D-49). Fixed 
 - **Register tool: a Phase 27 confirmed record carries a phase-24 label** (27-33). Owner: **Phase 29** (D-49). D-49 is the operator's approval NAC-4 requires for that checker change; the checker is not changed in Phase 27.
 - **Preflight reads an unset ENABLED_CHAINS as no chain, the boot as eth** (`src/ops/preflight/checks/crossEnv.ts:20-23`; no wrong PASS found). Owner: **Phase 29**, with AUD-DB-041 (D-49).
 - **BSC block time 3000 ms** (`src/chain/templates.ts:137`; unchecked against BSC's 2025 forks). Owner: **Phase 29**, when BSC is revisited (D-49).
+
+## From the Phase 27 code review fixes (2026-12-20)
+
+- **OPEN for the operator: an approval whose broadcast got no answer still releases the wallet lock.** The operator ruling on 27-REVIEW.md WR-03 (D-53, card OD-89) covered three sends; `909ebf2d` fixed those (AUD-TX-070). The approvals have the same gap and are not fixed:
+  - The four fallback approvals: `src/exit/publicFallbackV2.steps.ts:164` (reset to 0) and `:181`, `src/exit/publicFallbackV3.steps.ts:139` (reset to 0) and `:156`.
+  - One more of the same kind, found while fixing: `src/submission/privateApproval.ts:215`, the public approval on a chain whose strategy is passthrough (Base, Arbitrum). The boot refuses those chains today.
+  - What goes wrong: each sends through ethers' `token.approve(...)`, which signs and broadcasts in one call. When the node accepts the approval but its answer is lost, the error leaves the locked body before the settle. The next op can then sign at the same nonce, and the exit is counted as failed. The next exit reads the allowance again, so nothing is approved or sold twice.
+  - Fix direction: sign first, then use `src/submission/broadcastSigned.ts`, as the three sends do.
+  - Not registered and no card: the operator decides whether to fix it now or give it to a later phase.
