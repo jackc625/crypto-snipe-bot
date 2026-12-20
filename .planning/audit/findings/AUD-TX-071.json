@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "With these, every public send of src/ goes through broadcastSigned.ts except the settle's own replacement (txSettle.steps.replace.ts), which keeps the lock on a failed broadcast by itself (AUD-TX-041).",
-  "status": "candidate",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,5 +61,12 @@
   "found_date": "2026-12-20",
   "audited_sha": "d5c24046d09b0665df2e8e1187d6ff05141217ba",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the four fallback approvals and the public approval of privateApproval.ts are signed first and broadcast through broadcastSigned.ts, so an unanswered broadcast settles under the wallet lock (OD-91, D-56)",
+    "test_id": "AUD-TX-071",
+    "fix_commit": "cd3a2ceba6b47b2a72c5d4d205903a8277d5935d"
+  }
 }
