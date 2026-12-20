@@ -31,7 +31,7 @@
     }
   ],
   "sibling_sites_checked": "The consumed-nonce path with no visible receipt is bounded (AUD-TX-054, 'unattributed'). takerCanStillLand concerns an unmined taker. The taker's own settle is never lent, so it cannot enter this state.",
-  "status": "candidate",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -57,5 +57,12 @@
   "found_date": "2026-12-20",
   "audited_sha": "fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "an undecided anti-rug takeover ends at PUBLIC_TX_WAIT_MS from the nonce first seen consumed: preempted-by-antirug by the taker's hash, one alert, the lock released (OD-88, D-52)",
+    "test_id": "AUD-TX-069",
+    "fix_commit": "36e91c9c9ead2599d99a8161cc3dbccba6b46f17"
+  }
 }

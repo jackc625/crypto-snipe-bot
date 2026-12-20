@@ -30,7 +30,7 @@
       "note": "an ETH public send that never mines, an anti-rug taker granted the nonce whose transaction mines with its receipt hidden twice and whose transaction read fails once: the settle returns kind nonce-consumed with the taker's hash and no TAKEN OVER BY ANTI-RUG alert, and tx.settle.read-failed names the taker's transaction (knownBug claim scan-found-taker-undecided-read-as-nonce-consumed passes on today's code)"
     }
   ],
-  "sibling_sites_checked": "receiptOutcome (the main check, src/submission/txSettle.steps.ts:242-) returns 'undecided' when takenOver is undefined, so the main path does decide at the next check; only the consumed-nonce scan's consumerOutcome falls through. The bloXroute settle (src/submission/mev/bloxroute.steps.ts) does not go through consumerOutcome and was not examined for this path here.",
+  "sibling_sites_checked": "receiptOutcome (the main check, src/submission/txSettle.steps.ts:242-) returns 'undecided' when takenOver is undefined, so the main path does decide at the next check; only the consumed-nonce scan's consumerOutcome falls through. The bloXroute settle (src/submission/mev/bloxroute.steps.ts) does not go through consumerOutcome and was not examined for this path here. Correction (2026-12-20, D-52): the fix commit 3c2623c3 and card OD-83 say the settle's existing attribution deadline bounds the wait for the next check. That was wrong: once the taker's receipt was visible nothing bounded it, so a transaction read that kept failing held the wallet lock without limit. Registered as AUD-TX-069 and fixed under card OD-88.",
   "status": "fixed",
   "origin": "independent",
   "rc": [],
@@ -39,7 +39,8 @@
   "duplicate_of": null,
   "related": [
     "AUD-TX-047",
-    "AUD-TX-054"
+    "AUD-TX-054",
+    "AUD-TX-069"
   ],
   "tags": [
     "phase-27",
