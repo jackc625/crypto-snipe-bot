@@ -189,6 +189,7 @@ async function snipeNewPair(
             finality.broadcast,
             intent,
         );
+        run.submittedHash = realHash;
         await recordAndArmSnipeV2(ctx, dex, run, realHash);
     } catch (e) {
         await settleSnipeV2Error(ctx, run, e);
