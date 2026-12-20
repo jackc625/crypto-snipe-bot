@@ -312,7 +312,10 @@ function scrubCoverageKeys(): Set<string> {
 }
 
 describe('scrub coverage (D-02)', () => {
-    it('every process.env key read by src/ and scripts/ is scrubbed by the rails (or is an OS essential)', () => {
+    // The src/ and scripts/ walk: 3.8 s and 4.2 s under the W4 and W4R full parallel runs, 5.06 s under the second W4R run
+    // (2026-12-20), where it exceeded the 5 s default; alone the file runs in 1.5 s. It gets the walk's usual 60 s, as the
+    // od63Rules invariant walk does.
+    it('every process.env key read by src/ and scripts/ is scrubbed by the rails (or is an OS essential)', { timeout: 60_000 }, () => {
         const keys = scrubCoverageKeys();
         expect(keys.size).toBeGreaterThan(40);
         const essential = [...keys].filter((k) => ESSENTIAL.includes(k.toUpperCase()) || /^VITEST/i.test(k) || /^CSB_RAIL_/i.test(k));
