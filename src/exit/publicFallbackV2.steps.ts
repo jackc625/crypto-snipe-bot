@@ -5,6 +5,7 @@ import type { ChainContext, DexConfigV2 } from '../chain/index.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import type { NonceLockHeld, NonceLockOptions } from '../infra/concurrency/nonceAuthority.ts';
 import { currentTakeover } from '../submission/txSettle.ts';
+import { broadcastSigned } from '../submission/broadcastSigned.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { publicFeeOverrides } from '../submission/mev/reconciliation.ts';
 import { directApprovalEstimate } from '../submission/privateApproval.ts';
@@ -267,7 +268,14 @@ export async function swapFallbackV2(
     const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
     sellSigned({ hash: ethers.keccak256(swapRaw), nonce: Number(swapPop.nonce) });
     if (!ctx.wallet.provider) throw new Error('the wallet has no provider to broadcast the fallback sell through');
-    const stx = await ctx.wallet.provider.broadcastTransaction(swapRaw);
+    // OD-89 (AUD-TX-070, D-04): a broadcast that got no answer may have been accepted, so it is settled below like a sent
+    // one, the wallet lock held; a refusal the node answered is thrown.
+    const stx = await broadcastSigned(ctx.wallet.provider, swapRaw, (err, signed) =>
+        ctx.log.warn(
+            { err, token: tokenAddress, reason, signedTxHash: signed.hash, nonce: signed.nonce, op: 'exit.fallback.public.unconfirmed' },
+            'The fallback sell broadcast did not answer (timeout or transport failure) and may have been accepted: settling it with the wallet lock held',
+        ),
+    );
     sent();
     // Plan 24-12 Task 12 (AUD-EXIT-009, AUD-EXIT-010; OD-54, OD-42; D-04, D-05, D-36, D-57, D-58): the
     // fallback sell settles through the settle helper (was an unbounded wait() whose errors fell into

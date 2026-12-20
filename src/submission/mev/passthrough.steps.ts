@@ -1,8 +1,9 @@
-import { type JsonRpcProvider, type Wallet, type TransactionRequest, Transaction, keccak256, isError } from 'ethers';
+import { type JsonRpcProvider, type Wallet, type TransactionRequest, Transaction, keccak256 } from 'ethers';
 import { type BroadcastHandle, type StrategyChainConfig, type TakeoverInput } from './types.ts';
 import { capFeeToCeiling, attemptBid, attemptRequest, type AttemptContext, type FeeBid, type FeeMarket, type SubmitResult } from './reconciliation.ts';
 import { logger } from '../../infra/logger.ts';
 import { takeoverBidOrThrow } from './takeoverBid.ts';
+import { broadcastSigned } from '../broadcastSigned.ts';
 import { settleUnderLock, type SentTransaction, type SettleOutcome } from '../txSettle.ts';
 import { NonceLockError } from '../../infra/concurrency/nonceAuthority.ts';
 
@@ -20,19 +21,6 @@ interface PassthroughRun {
 }
 
 export const log = logger.child({ module: 'mev-passthrough' });
-
-/**
- * AUD-TX-039 (WR-24, D-04): a broadcast error after which the node may still hold the transaction: a
- * timeout (RPC_TIMEOUT_MS), a transport or server failure, or the node already knowing it. Every other
- * error is the node's own refusal of the transaction, which then never reached its pool.
- */
-function broadcastMayHaveLanded(err: unknown): boolean {
-    if (isError(err, 'TIMEOUT') || isError(err, 'NETWORK_ERROR') || isError(err, 'SERVER_ERROR')) return true;
-    const text = String(
-        (err as { info?: { error?: { message?: unknown } } } | null)?.info?.error?.message ?? (err as { message?: unknown } | null)?.message ?? '',
-    );
-    return /already known/i.test(text);
-}
 
 /** D-57: the takeover bid over the settling transaction (replacementBid in takeover mode), or not sent. */
 const takeoverBid = (tk: TakeoverInput, market: FeeBid, feeMarket: 'eip1559' | 'legacy'): FeeBid => takeoverBidOrThrow(log, tk, market, feeMarket);
@@ -157,32 +145,18 @@ export async function signAndBroadcast(
     }
     let tx: SentTransaction;
     try {
-        tx = await sendProvider.broadcastTransaction(signedRaw);
-    } catch (sendErr) {
-        if (!broadcastMayHaveLanded(sendErr)) {
-            // Plan 24-31 Task 1 (AUD-TX-053, 24-REVIEW.md WR-73; D-05, D-57): the node refused the takeover outright, so
-            // it never reached the pool: its hash no longer holds back the lender's own replacement ladder.
-            if (tk !== null) tk.withdrawSigned(signedHash);
-            throw sendErr;
-        }
-        const signed = Transaction.from(signedRaw);
-        tx = {
-            hash: signedHash,
-            nonce: signed.nonce,
-            to: signed.to,
-            data: signed.data,
-            value: signed.value,
-            gasLimit: signed.gasLimit,
-            chainId: signed.chainId,
-            type: signed.type,
-            maxFeePerGas: signed.maxFeePerGas,
-            maxPriorityFeePerGas: signed.maxPriorityFeePerGas,
-            gasPrice: signed.gasPrice,
-        };
-        log.warn(
-            { op: 'passthrough.send.unconfirmed', attempt: a.attempt, signedTxHash: signedHash, nonce: signed.nonce, err: sendErr },
-            'The broadcast did not answer (timeout or transport failure) and may have been accepted — settling the signed transaction with the wallet lock held',
+        // OD-89: the rule for a broadcast with no answer is shared with the other public sends (src/submission/broadcastSigned.ts).
+        tx = await broadcastSigned(sendProvider, signedRaw, (sendErr, signed) =>
+            log.warn(
+                { op: 'passthrough.send.unconfirmed', attempt: a.attempt, signedTxHash: signedHash, nonce: signed.nonce, err: sendErr },
+                'The broadcast did not answer (timeout or transport failure) and may have been accepted — settling the signed transaction with the wallet lock held',
+            ),
         );
+    } catch (sendErr) {
+        // Plan 24-31 Task 1 (AUD-TX-053, 24-REVIEW.md WR-73; D-05, D-57): the node refused the takeover outright, so
+        // it never reached the pool: its hash no longer holds back the lender's own replacement ladder.
+        if (tk !== null) tk.withdrawSigned(signedHash);
+        throw sendErr;
     }
     log.info({ txHash: tx.hash, attempt: a.attempt + 1 }, 'TX sent (passthrough)');
     return tx;
