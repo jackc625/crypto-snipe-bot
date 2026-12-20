@@ -146,7 +146,11 @@ export type SettleOutcome =
     | { kind: 'reverted'; hash: string; receipt: TransactionReceipt }
     /** The nonce was consumed by a transaction that is not ours (`hash` null when the scan could not find it). */
     | { kind: 'nonce-consumed'; nonce: number; hash: string | null; receipt: TransactionReceipt | null }
-    /** D-57: the nonce was consumed by the anti-rug op this settle lent it to; nothing of ours executed. */
+    /**
+     * D-57: the nonce was consumed by the anti-rug op this settle lent it to; nothing of ours executed. OD-88: also when
+     * the taker's transaction could not be read until the attribution deadline; it may then have re-sent our own
+     * approval, so a caller reads the chain again (the allowance, the balance) before it acts.
+     */
     | { kind: 'preempted-by-antirug'; nonce: number; cancelledHashes: string[]; takeoverHash: string; takenBy: string }
     /** D-57 / D-58 (b): a taker's prior hash (the stuck transaction it tried to take over) mined first. */
     | { kind: 'lost-race'; nonce: number; hash: string; receipt: TransactionReceipt }

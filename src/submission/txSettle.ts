@@ -30,7 +30,8 @@
 // mode, under the anti-rug ceilings) is a valid replacement it lends the lock with a takeover grant
 // (nonceAuthority lendToPriority), and when it holds the lock again decides from chain truth: a receipt
 // for one of its own hashes is its outcome; the nonce consumed by the taker's hash returns
-// 'preempted-by-antirug' with ONE alert naming both transactions. A routine exit upgraded by the anti-rug
+// 'preempted-by-antirug' with ONE alert naming both transactions; when the taker's transaction cannot be read, it
+// does so once the attribution deadline (PUBLIC_TX_WAIT_MS) passed (OD-88). A routine exit upgraded by the anti-rug
 // exit of its token gets 'antirug-takeover-due' (the grant, not lent) instead. A settle on the
 // 'antirug-sell' leg is never lent (AC-24 arrival order): it keeps its own D-05 ladder under the anti-rug
 // ceiling, and marks the wallet takeoverBlocked only once its wait bound elapsed with no valid
@@ -52,6 +53,7 @@ import {
     receiptOutcome,
     takenOverOutcome,
     takerCanStillLand,
+    undecidedAtDeadline,
     upgraded,
     type SettleState,
     type TakenOver,
@@ -114,6 +116,7 @@ export async function settleUnderLock(
         blockedAlertAt: new Map<string, number>(),
         emptyScans: 0,
         consumedSeenAt: null,
+        undecidedTaker: null,
         upgradeWait: null,
         yieldWait: null,
         takeoverRecordAlerted: false,
@@ -130,13 +133,20 @@ export async function settleUnderLock(
             const latest = await bounded(sink, 'latest nonce', () => ctx.httpProvider.getTransactionCount(wallet, 'latest'));
             const seen = await receiptOutcome(st, takenOver);
             if (seen === 'undecided') {
+                // OD-88 (AUD-TX-069): the nonce is used, and only "did the taker re-send ours?" is open: at most until the
+                // attribution deadline, never with the lock held for as long as that one read fails.
+                const o = await undecidedAtDeadline(st);
+                if (o !== undefined) return o;
                 await delay('tx.settle-poll', st.pollMs, { unref: true });
                 continue;
             }
             if (seen !== undefined) return seen;
             // Plan 24-31 (AUD-TX-054, CR-23; D-04): a nonce seen consumed stays decided through a failed nonce read (a
             // consumed nonce is never lent or replaced on a missing read); a read at or below it (a reorg) starts over.
-            if (latest !== undefined && latest <= st.nonce) st.consumedSeenAt = null;
+            if (latest !== undefined && latest <= st.nonce) {
+                st.consumedSeenAt = null;
+                st.undecidedTaker = null;
+            }
             const consumed = latest !== undefined ? latest > st.nonce : st.consumedSeenAt !== null;
             if (consumed) {
                 const o = await consumedOutcome(st, takenOver);

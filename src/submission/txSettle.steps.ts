@@ -36,6 +36,13 @@ export async function bounded<T>(sink: ReconcileLogger, what: string, fn: () => 
     }
 }
 
+/** A taker's transaction on the settling nonce: its hash, the taker's op and the taker's token. */
+interface Taker {
+    hash: string;
+    by: string;
+    token?: string;
+}
+
 export interface SettleState {
     readonly sent: SentTransaction;
     readonly ctx: SettleContext;
@@ -73,6 +80,11 @@ export interface SettleState {
      */
     consumedSeenAt: number | null;
     /**
+     * OD-88 (AUD-TX-069): the mined taker whose transaction could not be read, so whether it re-sent ours is unknown. At
+     * the attribution deadline the settle ends preempted by it. Cleared with consumedSeenAt when a reorg un-mines the nonce.
+     */
+    undecidedTaker: Taker | null;
+    /**
      * AUD-TX-045 (IN-21): one upgrade wait per settle and one yield listener per lend cycle (a lend drops the
      * holder's listeners), the same two raced on every poll. AUD-EXIT-029 (IN-12): the upgrade wait is
      * disposed when the settle ends (on every return and throw).
@@ -83,7 +95,7 @@ export interface SettleState {
     takeoverRecordAlerted: boolean;
 }
 
-export type TakenOver = (t: { hash: string; by: string; token?: string }, r: TransactionReceipt) => Promise<SettleOutcome | undefined>;
+export type TakenOver = (t: Taker, r: TransactionReceipt) => Promise<SettleOutcome | undefined>;
 
 // AUD-TX-043 (WR-28, D-33): an alert is sent and never awaited. The settle holds the wallet lock, and its
 // next poll, replacement or lend never waits on the operator channel (a stalled Telegram call included);
@@ -143,8 +155,12 @@ const finish = async (st: SettleState, outcome: SettleOutcome): Promise<SettleOu
     return outcome;
 };
 
-/** D-57: the nonce was consumed by the taker's hash: ONE alert naming both transactions, the stuck mark cleared. */
-const preempted = async (st: SettleState, t: { hash: string; by: string; token?: string }): Promise<SettleOutcome> => {
+/**
+ * D-57: the nonce was consumed by the taker's hash: ONE alert naming both transactions, the stuck mark cleared.
+ * `unreadForMs` (OD-88): the taker's transaction could not be read for that long, so the alert does not claim that
+ * nothing of ours executed (the taker may have re-sent this very approval).
+ */
+const preempted = async (st: SettleState, t: Taker, unreadForMs?: number): Promise<SettleOutcome> => {
     const { ctx, sink, wallet, nonce, what, opts, hashes, ownerOp } = st;
     if (st.stuckSince !== null) {
         clearWalletStuck(ctx.chain.name, wallet);
@@ -153,7 +169,9 @@ const preempted = async (st: SettleState, t: { hash: string; by: string; token?:
     const msg =
         `*[TX TAKEN OVER BY ANTI-RUG]* ${ctx.chain.name}: the ${what}${opts.token ? ` of \`${opts.token}\`` : ''} at nonce ${nonce} of wallet \`${wallet}\` ` +
         `(${hashes.join(', ')}; op ${ownerOp}) was cancelled: the anti-rug op ${t.by}${t.token ? ` of \`${t.token}\`` : ''} took the nonce over with ${t.hash}, which mined. ` +
-        `Nothing of the cancelled ${what} executed.`;
+        (unreadForMs === undefined
+            ? `Nothing of the cancelled ${what} executed.`
+            : `That transaction could not be read for ${Math.round(unreadForMs / 1000)} s (PUBLIC_TX_WAIT_MS), so it is not known whether it re-sent this ${what} unchanged; the bot decides again from the chain. The wallet lock is released.`);
     sink.warn(
         {
             op: 'tx.preempted.antirug',
@@ -166,11 +184,24 @@ const preempted = async (st: SettleState, t: { hash: string; by: string; token?:
             takenBy: t.by,
             token: opts.token ?? null,
             takerToken: t.token ?? null,
+            ...(unreadForMs !== undefined ? { attribution: 'incomplete', consumedForMs: unreadForMs } : {}),
         },
         msg,
     );
     settleAlert(st, msg);
     return finish(st, { kind: 'preempted-by-antirug', nonce, cancelledHashes: [...hashes], takeoverHash: t.hash, takenBy: t.by });
+};
+
+/**
+ * OD-88 (AUD-TX-069): a mined taker whose transaction still cannot be read once the attribution deadline
+ * (PUBLIC_TX_WAIT_MS from first seeing the nonce consumed) passed: the settle ends preempted by it, so the lock an
+ * anti-rug exit needs is never held longer for one failing read. Every caller decides again from the chain after that
+ * outcome (27-CONTEXT.md D-52). undefined before the deadline, or with no such taker: decide at the next check.
+ */
+export const undecidedAtDeadline = async (st: SettleState): Promise<SettleOutcome | undefined> => {
+    if (st.undecidedTaker === null || st.consumedSeenAt === null) return undefined;
+    const unreadForMs = Date.now() - st.consumedSeenAt;
+    return unreadForMs >= st.boundMs ? preempted(st, st.undecidedTaker, unreadForMs) : undefined;
 };
 
 /**
@@ -190,11 +221,7 @@ export const takerCanStillLand = async (st: SettleState): Promise<boolean> => {
 };
 
 /** D-57 / AUD-TX-047: the taker's hash mined: our outcome when it re-sent our transaction, else preempted (undefined: decide at the next check). */
-export const takenOverOutcome = async (
-    st: SettleState,
-    t: { hash: string; by: string; token?: string },
-    r: TransactionReceipt,
-): Promise<SettleOutcome | undefined> => {
+export const takenOverOutcome = async (st: SettleState, t: Taker, r: TransactionReceipt): Promise<SettleOutcome | undefined> => {
     const { ctx, sink, sent, wallet, nonce, what, opts, hashes, ownerOp } = st;
     /**
      * AUD-TX-047 (IN-23, D-57): the taker's mined transaction is ours in substance (the same target, calldata
@@ -208,7 +235,11 @@ export const takenOverOutcome = async (
         return sameAddr(tx.to, sent.to) && String(tx.data).toLowerCase() === String(sent.data).toLowerCase() && BigInt(tx.value) === BigInt(sent.value);
     };
     const same = await takerSentOurs(t.hash);
-    if (same === 'unknown') return undefined;
+    if (same === 'unknown') {
+        st.undecidedTaker = t;
+        st.consumedSeenAt ??= Date.now();
+        return undefined;
+    }
     if (!same) return preempted(st, t);
     if (st.stuckSince !== null) {
         clearWalletStuck(ctx.chain.name, wallet);
@@ -265,9 +296,12 @@ export async function receiptOutcome(st: SettleState, takenOver: TakenOver): Pro
 
 // Past the deadline, whatever the head read or the last pass returned: the nonce is decided and its consumer
 // could not be attributed in time. Callers treat a null hash as before (a buy intent or exit attempt is
-// decided later from chain truth outside the lock, D-599); the lock is released.
-const unattributed = (st: SettleState, seenAt: number): Promise<SettleOutcome> => {
+// decided later from chain truth outside the lock, D-599); the lock is released. OD-88: a taker seen mined but never
+// readable is that consumer, so the settle ends preempted by it instead.
+const unattributed = async (st: SettleState, seenAt: number): Promise<SettleOutcome> => {
     const { ctx, sink, wallet, nonce, boundMs } = st;
+    const taken = await undecidedAtDeadline(st);
+    if (taken !== undefined) return taken;
     sink.warn(
         {
             op: 'tx.settle.nonce-consumed',
@@ -367,9 +401,11 @@ async function consumerOutcome(
     const taken = takeoverHashes.find((t) => t.hash.toLowerCase() === found.hash.toLowerCase());
     if (r && taken) {
         // OD-83 (AUD-TX-068): undefined is "decide at the next check" (the taker's transaction read failed), as
-        // receiptOutcome treats it; the lock stays held, never a nonce-consumed by the taker's own hash.
+        // receiptOutcome treats it; the lock stays held until the attribution deadline (OD-88), never a nonce-consumed
+        // by the taker's own hash.
         return takenOver(taken, r);
     }
+    if (taken === undefined) st.undecidedTaker = null; // the scan found another consumer at the nonce
     if (r && prior.some((h) => h.toLowerCase() === found.hash.toLowerCase())) return finish(st, { kind: 'lost-race', nonce, hash: found.hash, receipt: r });
     if (r && found.ours) {
         hashes.push(found.hash);
