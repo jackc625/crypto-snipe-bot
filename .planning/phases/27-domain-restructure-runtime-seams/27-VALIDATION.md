@@ -220,3 +220,11 @@ Requirement-level map, from RESEARCH:
 - [x] `nyquist_compliant: true` set in frontmatter
 
 **Approval:** validated 2026-12-20 (27-35 sign-off, from the plan SUMMARYs, the gate records and the operator's fork run; no test was run for it)
+
+## Validation Audit 2026-12-20
+
+| Metric | Count |
+|---|---|
+| Gaps found | 0 |
+| Resolved | 0 |
+| Escalated | 0 |
