@@ -89,20 +89,20 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 
 ### Restructure (STRUCT)
 
-- [ ] **STRUCT-01**: `src/` is organized by domain (`infra`, `config`, `chain`, `safety`, `risk`, `submission`, `exit`, `anti-rug`, `execution`, `detection`, `ops`, `api`, `app`), and `src/utils/` no longer exists.
-- [ ] **STRUCT-02**: `bot.ts`, `anti-rug/detector.ts`, `exitEngine.ts`, `chainRegistry.ts`, and `preflight.ts` are split into focused modules, and no `src/` file exceeds 400 lines (comments excluded).
-- [ ] **STRUCT-03**: The restructure is done as pure-move commits followed by split commits, each with zero decision-trace diff, with every importer and `vi.mock` specifier updated in the same commit and no compatibility shims at old paths.
-- [ ] **STRUCT-04**: Only `app/main.ts` starts anything; importing any other module has no side effects beyond declarations (explicit `init()` replaces import-time DB open/migrate, dotenv, and `db.prepare`).
-- [ ] **STRUCT-05**: dependency-cruiser enforces in CI the dependency-direction matrix, no cycles, and money-path rules: every signing call goes through the nonce-authority signer module, snipe paths cannot reach public-mempool submission, and `api/` is a leaf.
-- [ ] **STRUCT-06**: Functions over the size limit are decomposed; money-path functions (`executeFullSell`, snipe handlers, `executeDeliberateBuy`) only with characterization + RED tests and operator sign-off (OD-12).
+- [x] **STRUCT-01**: `src/` is organized by domain (`infra`, `config`, `chain`, `safety`, `risk`, `submission`, `exit`, `anti-rug`, `execution`, `detection`, `ops`, `api`, `app`), and `src/utils/` no longer exists.
+- [x] **STRUCT-02**: `bot.ts`, `anti-rug/detector.ts`, `exitEngine.ts`, `chainRegistry.ts`, and `preflight.ts` are split into focused modules, and no `src/` file exceeds 400 lines (comments excluded).
+- [x] **STRUCT-03**: The restructure is done as pure-move commits followed by split commits, each with zero decision-trace diff, with every importer and `vi.mock` specifier updated in the same commit and no compatibility shims at old paths.
+- [x] **STRUCT-04**: Only `app/main.ts` starts anything; importing any other module has no side effects beyond declarations (explicit `init()` replaces import-time DB open/migrate, dotenv, and `db.prepare`).
+- [x] **STRUCT-05**: dependency-cruiser enforces in CI the dependency-direction matrix, no cycles, and money-path rules: every signing call goes through the nonce-authority signer module, snipe paths cannot reach public-mempool submission, and `api/` is a leaf.
+- [x] **STRUCT-06**: Functions over the size limit are decomposed; money-path functions (`executeFullSell`, snipe handlers, `executeDeliberateBuy`) only with characterization + RED tests and operator sign-off (OD-12).
 
 ### Code Quality (QUAL)
 
 - [ ] **QUAL-01**: ESLint reports zero errors and zero warnings under `strictTypeChecked` across `src/`, `test/`, `scripts/`, and `dashboard/`, with zero inline disables in `src/` (baseline: 350 errors / 22 warnings).
 - [ ] **QUAL-02**: No floating or misused promises remain; every former site is classified in the register and fixed per the agreed policy (no `await` added inside event handlers or poll loops in lint commits; listener identity preserved for `.off()`).
 - [ ] **QUAL-03**: Contract calls use typed bindings with runtime asserts at money-math boundaries; no `as number` / `as bigint` casts on contract results (OD-20).
-- [ ] **QUAL-04**: A single validated config module with read-through accessors is the only reader of `process.env`; no `process.env.X!` assertions outside it.
-- [ ] **QUAL-05**: Poll loops cannot overlap (no concurrent `setInterval(async …)` cycles), and a disposables registry owns every timer.
+- [x] **QUAL-04**: A single validated config module with read-through accessors is the only reader of `process.env`; no `process.env.X!` assertions outside it.
+- [x] **QUAL-05**: Poll loops cannot overlap (no concurrent `setInterval(async …)` cycles), and a disposables registry owns every timer.
 - [ ] **QUAL-06**: type-coverage is ≥ 99% and enforced in CI as a ratchet.
 - [ ] **QUAL-07**: `noUncheckedIndexedAccess` is enabled (in its own commit).
 
@@ -252,17 +252,17 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | TOOL-06 | Phase 26 | Complete |
 | TOOL-07 | Phase 26 | Complete |
 | TOOL-08 | Phase 28 | Pending |
-| STRUCT-01 | Phase 27 | Pending |
-| STRUCT-02 | Phase 27 | Pending |
-| STRUCT-03 | Phase 27 | Pending |
-| STRUCT-04 | Phase 27 | Pending |
-| STRUCT-05 | Phase 27 | Pending |
-| STRUCT-06 | Phase 27 | Pending |
+| STRUCT-01 | Phase 27 | Complete |
+| STRUCT-02 | Phase 27 | Complete |
+| STRUCT-03 | Phase 27 | Complete |
+| STRUCT-04 | Phase 27 | Complete |
+| STRUCT-05 | Phase 27 | Complete |
+| STRUCT-06 | Phase 27 | Complete |
 | QUAL-01 | Phase 28 | Pending |
 | QUAL-02 | Phase 28 | Pending |
 | QUAL-03 | Phase 28 | Pending |
-| QUAL-04 | Phase 27 | Pending |
-| QUAL-05 | Phase 27 | Pending |
+| QUAL-04 | Phase 27 | Complete |
+| QUAL-05 | Phase 27 | Complete |
 | QUAL-06 | Phase 28 | Pending |
 | QUAL-07 | Phase 28 | Pending |
 | TEST-06 | Phase 28 | Pending |

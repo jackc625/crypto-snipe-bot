@@ -4,17 +4,17 @@ milestone: v7.0
 milestone_name: Full Audit & Modernization
 current_phase: 27
 current_phase_name: Domain Restructure & Runtime Seams
-status: executing
-stopped_at: Completed 27-34-PLAN.md
-last_updated: "2026-12-18T16:35:58.834Z"
+status: verifying
+stopped_at: Completed 27-35-PLAN.md
+last_updated: "2026-12-20T16:07:43.289Z"
 last_activity: 2026-12-17
 last_activity_desc: Phase 27 execution started
-state_head: 1750351eaf508205488d0a6fa8c3692e4d1d46a6
+state_head: dc4d9f2ce9b3d340fc3965e85da8931884c98d3c
 progress:
   total_phases: 11
   completed_phases: 5
   total_plans: 170
-  completed_plans: 169
+  completed_plans: 170
   percent: 45
 ---
 
@@ -31,7 +31,7 @@ See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
 
 Phase: 27 (Domain Restructure & Runtime Seams) — EXECUTING
 Plan: 35 of 35
-Status: Ready to execute
+Status: Phase complete — ready for verification
 Last activity: 2026-12-17 — Phase 27 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
@@ -306,11 +306,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P32 | 30min | 3 tasks | 13 files |
 | Phase 27 P33 | about 1h 40m | 3 tasks | 14 files |
 | Phase 27 P34 | 1h 47m | 3 tasks | 28 files |
+| Phase 27 P35 | about 15 min + close-out | 3 tasks | 2 files |
 
 ## Session
 
-**Last session:** 2026-12-18T16:35:57.401Z
-**Stopped at:** Completed 27-34-PLAN.md
+**Last session:** 2026-12-20T16:07:41.883Z
+**Stopped at:** Completed 27-35-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -503,6 +504,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: D-48 (27-34): H4 reproduced and fixed as AUD-BUY-070 (S2, capital LOSS, card OD-85): the buy gate refuses an EIP-1967 proxy whose own code is not proven never to SSTORE at the implementation slot or whose implementation pushes the slot constant (proxy-upgradeable-slot-write), only when nothing else refused it (D-256, fail closed)
 - [Phase 27]: D-49 (27-34): the rest of the findings batch takes its recommended owner: H1, H2, H3 (D-626), shutdown sell-drain review, register phase-24 label (D-49 is the NAC-4 approval), preflight/boot chain list, BSC block time to Phase 29; cross-spawn to Phase 28; red-proof rows Phase 29 HYG-03; stale docs Phase 31; H5 no action
 - [Phase 27]: 27-34: W4R gate GATE_FAIL=0 at abf54431 (517 files, 3267/3267; 152/152 recordings equal; register triage and phase24 PASS); the code the 27-35 fork run tests is final
+- [Phase 27]: 27-35 (AC-50): operator fork run 2026-12-20 on final code commit 6fd2a1f6 passed (65 passed, 1 skipped, 0 failed = static 66; verdict untouched), through verify-prod-untouched --redact-fork-url; a later commit to src/, test/ or scripts/ needs a new fork run
+- [Phase 27]: 27-35: 27-VALIDATION.md validated and nyquist_compliant from the SUMMARYs, the W4R gate record and the fork run, with nothing re-run (D-02)
 
 ### Blockers
 None
