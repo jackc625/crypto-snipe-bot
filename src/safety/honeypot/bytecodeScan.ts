@@ -41,6 +41,11 @@
 // implementation's code pushes the slot constant (a non-upgradeable implementation has no reason to name
 // it). A slot computed at run time is not seen, the same limit as an unlisted setter name.
 //
+// Phase 27 code review CR-01 (AUD-BUY-071, card OD-86, operator ruling D-50 under D-256): an EIP-7702
+// delegated account is refused ('eip7702-delegated-account'), as the token or as the implementation a proxy
+// resolved to. Its code is only a 23-byte pointer to the code it runs, and its key holder can change that
+// pointer with one transaction after the buy.
+//
 // FAIL-CLOSED contract (Phase 18 PATTERNS.md line 446 + RESEARCH.md §7
 // lines 1026-1030): on a `getCode` or implementation-slot read throw the
 // function returns `{ isMutable: true, hits: ['scan-failed'] }`, and a proxy
@@ -162,6 +167,14 @@ function namesImplementationSlot(code: string): boolean {
     return false;
 }
 
+/**
+ * Whether `code` is an EIP-7702 delegation designator (OD-86, AUD-BUY-071): exactly 0xef0100 and the delegate's
+ * 20 bytes, the code eth_getCode returns for an ordinary account that runs the delegate's code.
+ */
+function isDelegatedAccount(code: string): boolean {
+    return /^ef0100[0-9a-f]{40}$/.test(bareHex(code));
+}
+
 /** The address in the low 20 bytes of a 32-byte storage word (lowercase 0x). */
 function slotAddress(word: string): string {
     return `0x${word.slice(-40).toLowerCase()}`;
@@ -207,7 +220,7 @@ function setterHits(code: string): string[] {
  * `hits` lists the matched 4-byte selectors (lowercase, no `0x` prefix),
  * then any proxy marker ('proxy-upgrade-admin', 'beacon-proxy',
  * 'proxy-upgradeable-uups', 'delegatecall-proxy-unscanned',
- * 'proxy-upgradeable-slot-write'), OR the single
+ * 'proxy-upgradeable-slot-write', 'eip7702-delegated-account'), OR the single
  * fail-closed sentinel 'scan-failed' (a read threw) or
  * 'proxy-implementation-empty' (the resolved implementation has no code).
  */
@@ -238,7 +251,9 @@ type ProxyKind = 'eip1967' | 'beacon' | 'eip1167';
  *     (delegatesOnlyToImplementationSlot; plan 24-31, AUD-BUY-059), when nothing else refused it;
  *   - 'proxy-upgradeable-slot-write': an EIP-1967 proxy whose own code is not proven never to SSTORE at the
  *     implementation slot, or whose implementation pushes the slot constant (OD-85, AUD-BUY-070), when
- *     nothing else refused it.
+ *     nothing else refused it;
+ *   - 'eip7702-delegated-account': the token, or the implementation a proxy resolved to, is an EIP-7702
+ *     delegated account (OD-86, AUD-BUY-071), when nothing else refused it.
  *
  * Fail-closed contract:
  *   - If `getCode`, a slot read or the beacon call throws, or the beacon's answer is not an
@@ -264,6 +279,7 @@ export async function isMutableTokenForChain(ctx: ChainContext, tokenAddress: st
         let implementation: string | null = null;
         let kind: ProxyKind | null = null;
         let implementationNamesSlot = false;
+        let delegatedAccount = isDelegatedAccount(code) ? tokenAddress : null;
         // EIP-1967: a non-zero implementation slot makes this a proxy; its implementation's
         // dispatcher is what the token really runs (plan 24-11, AUD-BUY-014).
         const slot = await ctx.httpProvider.getStorage(tokenAddress, EIP1967_IMPLEMENTATION_SLOT);
@@ -295,6 +311,7 @@ export async function isMutableTokenForChain(ctx: ChainContext, tokenAddress: st
                 ctx.log.warn({ token: tokenAddress, implementation, proxy: kind, check: 'bytecodeScan' }, 'Proxy implementation has no code');
                 return { isMutable: true, hits: ['proxy-implementation-empty'] };
             }
+            if (isDelegatedAccount(implCode)) delegatedAccount ??= implementation;
             for (const sel of setterHits(implCode)) hits.add(sel);
             if (kind === 'eip1967') {
                 const operands = push4Operands(implCode);
@@ -327,6 +344,15 @@ export async function isMutableTokenForChain(ctx: ChainContext, tokenAddress: st
         ) {
             markers.push('proxy-upgradeable-slot-write');
             ctx.log.warn({ token: tokenAddress, implementation, proxy: kind, check: 'bytecodeScan' }, 'EIP-1967 proxy can rewrite its implementation slot');
+        }
+        // OD-86, AUD-BUY-071 (D-256): the key holder of a delegated account can point it at other code at any time.
+        // Added only when nothing else refused the token, so every earlier refusal keeps its exact hits.
+        if (delegatedAccount !== null && hits.size === 0 && markers.length === 0) {
+            markers.push('eip7702-delegated-account');
+            ctx.log.warn(
+                { token: tokenAddress, implementation, proxy: kind, account: delegatedAccount, check: 'bytecodeScan' },
+                'EIP-7702 delegated account: its key holder can change the code the token runs',
+            );
         }
         const ordered = MUTABLE_SELECTORS.filter((sel) => hits.has(sel));
         if (markers.length > 0) {
