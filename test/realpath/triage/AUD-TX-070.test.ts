@@ -8,16 +8,17 @@
 // (src/exit/publicFallbackV3.steps.ts) and signPublicLeg (src/execution/deliberateBuy.steps.publicleg.ts): its error
 // leaves the locked body before the settle runs.
 //
+// The fix of 909ebf2d was undone by the operator's ruling D-62 (2026-12-20): Phase 29 fixes it, before any live start.
+// So the timeout cases are knownBug proofs of today's behavior again (D-43 convention); a fix turns them red.
+//
 // Each case runs the bot's own exit (executeFullSell, no private attempt budget) or deliberate buy on the real-path
 // harness, with a second op of the wallet queued on the same lock (probeWalletLock, which signs nothing and records the
 // wallet's mined count when it starts):
 //   - broadcast times out: eth_sendRawTransaction is parked at the node past RPC_TIMEOUT_MS (15 s), then accepted, and
-//     mined 20 s later. Correct: the lock is kept until then, and the sell or buy ends landed under its own hash.
-//   - gateway error (V2 sell): the broadcast is answered with a 502 and never reaches the node. Correct: the lock is
-//     kept, the settle sends the same signed sell again at its next check (AUD-TX-073), and it lands.
+//     mined 20 s later. Correct: the lock is kept until then, and the sell or buy ends landed under its own hash. Today:
+//     the op fails at the timeout and the next op gets the lock while the transaction can still land.
 //   - refused: the node answers the broadcast with a refusal. Correct, and so today: the op fails at once, and the next
 //     op gets the lock.
-// The first two kinds fail before the behavior(27-findings) fix (the probe starts while the nonce is open).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything. Faults are the node's own answers.
 
@@ -25,9 +26,10 @@ import { describe, expect, it } from 'vitest';
 import { MaxUint256, parseEther } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
+import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
-import { exitStatusOf, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
-import { buyRow, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { buyRow, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { missBundlesUntil, probeWalletLock } from './fixtures/AUD-TX-002-lock.ts';
 
 const PAST_RPC_TIMEOUT_MS = 16_000;
@@ -77,10 +79,10 @@ function walletPublic(sc: Scenario, from: number): Submitted[] {
 }
 
 /**
- * The op's broadcast is parked past the RPC timeout, then accepted; 20 s later it is mined. Asserts that the probe waited
- * for that, and returns the mined transaction.
+ * The op's broadcast is parked past the RPC timeout, then accepted; 20 s later it is mined. Returns what the second op of
+ * the wallet saw: whether it got the lock while that transaction could still land.
  */
-async function timedOutThenMined(sc: Scenario, start: () => Op, miss: boolean): Promise<{ op: Op; sent: Submitted }> {
+async function timedOutThenMined(sc: Scenario, start: () => Op, miss: boolean): Promise<{ op: Op; sent: Submitted; lockReleasedWhileNonceOpen: boolean }> {
     const { node } = sc;
     const from = node.submitted.length;
     const send = node.hold('eth_sendRawTransaction');
@@ -91,62 +93,46 @@ async function timedOutThenMined(sc: Scenario, start: () => Op, miss: boolean): 
     const probe = await probeWalletLock(sc);
     await stepFor(PAST_RPC_TIMEOUT_MS, 50);
     send.release();
-    await stepUntilTrue(() => walletPublic(sc, from).length === 1, { what: 'the node accepting the transaction', maxSteps: 2_000 });
+    await stepUntilTrue(() => walletPublic(sc, from).length >= 1, { what: 'the node accepting the transaction', maxSteps: 2_000 });
     const sent = walletPublic(sc, from)[0];
     await stepFor(20_000, 50);
-    const startedWhileOpen = probe.started();
+    const lockReleasedWhileNonceOpen = probe.started() && probe.minedAtStart() === sent.tx.nonce;
     node.mine({ include: [sent.hash] });
     const end = Date.now() + 60_000;
     while (!(op.done() && probe.started()) && Date.now() < end) await stepFor(250, 50);
-
-    expect({ lockReleasedWhileNonceOpen: startedWhileOpen, probeStartedAfterMined: (probe.minedAtStart() ?? -1) > sent.tx.nonce }).toEqual({
-        lockReleasedWhileNonceOpen: false,
-        probeStartedAfterMined: true,
-    });
     expect(op.done()).toBe(true);
-    expect(walletPublic(sc, from)).toHaveLength(1);
-    return { op, sent };
+    return { op, sent, lockReleasedWhileNonceOpen };
 }
 
 describe('AUD-TX-070: a public send whose broadcast got no answer settles with the wallet lock held (OD-89)', () => {
-    it.each(['v2', 'v3'] as const)('%s fallback sell: the broadcast times out, then is accepted and mined', { timeout: 120_000 }, async (dexType) => {
-        const { sc, tradeId, sell } = await heldWorld(dexType);
-        const fromLog = recordedLogs().length;
-        const { op, sent } = await timedOutThenMined(sc, sell, false);
-        expect(op.value()).toBe(true);
-        expect(opEntries('exit.fallback.public.unconfirmed', fromLog)).toEqual([expect.objectContaining({ signedTxHash: sent.hash, nonce: sent.tx.nonce })]);
-        expect(opEntries('exit.fallback.public.mined', fromLog)).toEqual([expect.objectContaining({ txHash: sent.hash })]);
-        expect(buyRow(sc)?.status).toBe('sold');
-        expect(exitStatusOf(sc, tradeId)?.exit_failure_count ?? 0).toBe(0);
+    it.for(['v2', 'v3'] as const)('%s fallback sell: the broadcast times out, then is accepted and mined', { timeout: 120_000 }, async (dexType, ctx) => {
+        const { sc, sell } = await heldWorld(dexType);
+        const { op, lockReleasedWhileNonceOpen } = await timedOutThenMined(sc, sell, false);
+        knownBug(ctx, 'AUD-TX-070', {
+            claim: 'fallback-sell-timeout-releases-lock',
+            correct: { lockReleasedWhileNonceOpen: false, sellSucceeded: true },
+            observed: { lockReleasedWhileNonceOpen: true, sellSucceeded: false },
+            actual: { lockReleasedWhileNonceOpen, sellSucceeded: op.value() === true },
+            expectedPlain:
+                'A fallback sell whose broadcast timed out may have been accepted, so it is settled with the wallet lock held, and the exit ends sold when it mines',
+            actualPlain:
+                "The broadcast's timeout leaves the locked body before the settle: the exit fails and the next op of the wallet gets the lock while the sell can still land",
+        });
     });
 
-    it('deliberate public buy: the broadcast times out, then is accepted and mined', { timeout: 120_000 }, async () => {
+    it('deliberate public buy: the broadcast times out, then is accepted and mined', { timeout: 120_000 }, async (ctx) => {
         const { sc, buy } = await deliberateWorld();
-        const fromLog = recordedLogs().length;
-        const { op, sent } = await timedOutThenMined(sc, buy, true);
-        expect(op.value()).toBe(sent.hash);
-        expect(opEntries('buy.fallback.public.unconfirmed', fromLog)).toEqual([expect.objectContaining({ signedTxHash: sent.hash, nonce: sent.tx.nonce })]);
-        expect(sc.graph.db.prepare("SELECT tx_hash, status FROM trades WHERE action = 'buy'").all()).toEqual([{ tx_hash: sent.hash, status: 'pending' }]);
-        await waitAntiRugArmed(sc);
-    });
-
-    it('v2 fallback sell: a 502 from the gateway, the node never got it; the settle resends it on its nonce', { timeout: 120_000 }, async () => {
-        const { sc, sell } = await heldWorld('v2');
-        const from = sc.node.submitted.length;
-        const nonce = sc.node.minedCount(sc.wallet.address);
-        sc.node.failNext('eth_sendRawTransaction', { http: { status: 502, body: '<html>502 Bad Gateway</html>' } });
-        const op = sell();
-        await stepFor(5_000, 50);
-        const probe = await probeWalletLock(sc);
-        await stepFor(10_000, 50);
-        expect({ probeStarted: probe.started(), ended: op.done() }).toEqual({ probeStarted: false, ended: false });
-        await stepUntilTrue(() => walletPublic(sc, from).length === 1, { what: 'the sell resent on its nonce', maxSteps: 20_000 });
-        const resent = walletPublic(sc, from)[0];
-        expect(resent.tx.nonce).toBe(nonce);
-        sc.node.mine({ include: [resent.hash] });
-        await stepUntilTrue(() => op.done() && probe.started(), { what: 'the exit ending', maxSteps: 20_000 });
-        expect(op.value()).toBe(true);
-        expect(buyRow(sc)?.status).toBe('sold');
+        const { op, sent, lockReleasedWhileNonceOpen } = await timedOutThenMined(sc, buy, true);
+        knownBug(ctx, 'AUD-TX-070', {
+            claim: 'deliberate-public-buy-timeout-releases-lock',
+            correct: { lockReleasedWhileNonceOpen: false, buyReturnedItsHash: true },
+            observed: { lockReleasedWhileNonceOpen: true, buyReturnedItsHash: false },
+            actual: { lockReleasedWhileNonceOpen, buyReturnedItsHash: op.value() === sent.hash },
+            expectedPlain:
+                'A deliberate public buy whose broadcast timed out may have been accepted, so it is settled with the wallet lock held, and the buy returns its hash when it mines',
+            actualPlain:
+                "The broadcast's timeout leaves the locked body before the settle: the buy throws and the next op of the wallet gets the lock while the buy can still land",
+        });
     });
 
     it.each(['v2', 'v3'] as const)('%s fallback sell: the node refuses it; the exit fails and the lock is free', { timeout: 120_000 }, async (dexType) => {

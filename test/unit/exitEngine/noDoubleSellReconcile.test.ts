@@ -199,11 +199,7 @@ vi.mock('ethers', async () => {
     function MockContract(this: Record<string, unknown>) {
         this.balanceOf = () => Promise.resolve(nextBalance());
         this.allowance = () => Promise.resolve(0n);
-        // Phase 27 OD-91 (AUD-TX-071): a public approval is populated, signed and broadcast through the wallet's provider;
-        // the request carries its arguments to the wallet stub, whose broadcast calls approveMock.
-        this.approve = Object.assign((...a: unknown[]) => approveMock(...a), {
-            populateTransaction: async (...a: unknown[]) => ({ to: TOKEN, data: '0x', approveArgs: a }),
-        });
+        this.approve = approveMock;
         this.getAmountsOut = getAmountsOutMock;
         this.swapExactTokensForETHSupportingFeeOnTransferTokens = swapFeeOnTransferMock;
         this.interface = {
@@ -230,7 +226,6 @@ const SUBMITTED_NONCE = 7;
 // A throwaway pre-sign would yield this DIFFERENT hash (keccak256 of a locally
 // re-signed tx). We assert the guard NEVER probes anything but H.
 function makeWallet() {
-    let approval: unknown[] | undefined; // the arguments of the approval last populated, if the last populated send was one (OD-91)
     return {
         address: WALLET,
         // The passthrough strategy broadcasts via sendTransaction and returns
@@ -247,23 +242,17 @@ function makeWallet() {
         // A VALID even-length hex raw tx so the pre-fix keccak256 succeeds and
         // yields a real-but-WRONG hash (the CR-02 bug we assert against). If the
         // fix removed the pre-sign, these are never called.
-        populateTransaction: vi.fn().mockImplementation(async (tx: Record<string, unknown>) => {
-            approval = tx.approveArgs as unknown[] | undefined;
-            return { ...tx };
-        }),
+        populateTransaction: vi.fn().mockImplementation(async (tx: Record<string, unknown>) => ({ ...tx })),
         signTransaction: vi.fn().mockResolvedValue('0xf86b808504a817c80082520894deadbeefdeadbeefdeadbeefdeadbeefdeadbeef880de0b6b3a764000080'),
         // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): an exit passes the strategy an onSigned hook (its
         // signedAny flag), so the passthrough strategy signs, reports the hash, then broadcasts through
         // the wallet's provider (the path buys already take). The broadcast answers the REAL broadcast
         // hash H, which the guard must reconcile, as wallet.sendTransaction did.
         provider: {
-            broadcastTransaction: vi
-                .fn()
-                .mockImplementation(async () =>
-                    approval
-                        ? approveMock(...approval)
-                        : { hash: BROADCAST_HASH_H, wait: vi.fn().mockRejectedValue(new Error('wait timeout — defer to reconcile')) },
-                ),
+            broadcastTransaction: vi.fn().mockResolvedValue({
+                hash: BROADCAST_HASH_H,
+                wait: vi.fn().mockRejectedValue(new Error('wait timeout — defer to reconcile')),
+            }),
         },
     };
 }

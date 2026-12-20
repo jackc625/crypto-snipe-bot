@@ -158,10 +158,7 @@ vi.mock('ethers', async () => {
     function MockContract(this: Record<string, unknown>) {
         this.balanceOf = () => Promise.resolve(nextBalance());
         this.allowance = () => Promise.resolve(0n); // < balance → approval fires
-        // Phase 27 OD-91 (AUD-TX-071): the fallback's own approval takes the same steps as its swap (below).
-        this.approve = Object.assign((...a: unknown[]) => approveMock(...a), {
-            populateTransaction: async (...a: unknown[]) => ({ to: '0x2222222222222222222222222222222222222222', data: '0x', approveArgs: a }),
-        });
+        this.approve = approveMock;
         this.getAmountsOut = getAmountsOutMock;
         // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the public fallback populates its swap, signs it, reports
         // the hash to its exit attempt and then broadcasts it (the wallet's own sendTransaction steps); the
@@ -183,20 +180,18 @@ const WALLET = '0x1111111111111111111111111111111111111111';
 /**
  * Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the wallet steps of the public fallback's own send (populate,
  * sign, broadcast). The broadcast calls swapFeeOnTransferMock with the arguments the swap was populated
- * with, so it is called once per sent fallback sell, exactly where the contract call was before. The fallback's own
- * approval (OD-91) does the same with approveMock.
+ * with, so it is called once per sent fallback sell, exactly where the contract call was before.
  */
 function fallbackSigner(): {
     provider: { broadcastTransaction: () => Promise<unknown> };
-    populateTransaction: (req: { swapArgs?: unknown[]; approveArgs?: unknown[] }) => Promise<Record<string, unknown>>;
+    populateTransaction: (req: { swapArgs?: unknown[] }) => Promise<Record<string, unknown>>;
     signTransaction: () => Promise<string>;
 } {
-    let send: () => Promise<unknown> = async () => undefined;
+    let last: unknown[] = [];
     return {
-        provider: { broadcastTransaction: async () => send() },
+        provider: { broadcastTransaction: async () => swapFeeOnTransferMock(...last) },
         populateTransaction: async (req) => {
-            const approval = req.approveArgs;
-            send = approval ? async () => approveMock(...approval) : async () => swapFeeOnTransferMock(...(req.swapArgs ?? []));
+            last = req.swapArgs ?? [];
             return {
                 type: 2,
                 chainId: 1n,

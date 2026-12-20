@@ -7,13 +7,18 @@
 //   unchanged), a gateway's 502 page, a 200 that is not JSON, a batch answer with the call's entry missing. A JSON-RPC
 //   error is the node's own answer. It wraps this node's handle(), so ethers' own transport and error code run; nothing
 //   of the bot is replaced.
-// - broadcastAndSettle: one public transaction of the bot wallet, signed, sent through broadcastSigned and settled through
-//   settleUnderLock inside the graph's real wallet lock, as every public send of src/ does.
+// - broadcastAndSettle: one public transaction of the bot wallet, signed, sent through the provider's broadcastTransaction
+//   and settled through settleUnderLock inside the graph's real wallet lock, as the public fallback sells and the deliberate
+//   public buy do (a failed broadcast throws out of the lock before the settle: AUD-TX-070, open since D-62).
+// - passthroughBuy: a buy through the bot's passthrough strategy (sendTxWithRetry, the call the snipe makes, as in
+//   AUD-TX-039) inside the graph's real wallet lock. Since D-62 the passthrough strategy is the one public send of src/
+//   with a rule for a broadcast that may have landed (broadcastMayHaveLanded in src/submission/mev/passthrough.steps.ts).
 
-import { Transaction, parseEther } from 'ethers';
+import { Contract, Transaction, parseEther } from 'ethers';
 import { labelAddress } from '../../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../../harness/capture.ts';
 import { stepFor, type Scenario } from '../../harness/world.ts';
+import { ROUTER_ABI } from '../../../../src/infra/abis.ts';
 
 export const GWEI = 1_000_000_000n;
 
@@ -77,7 +82,6 @@ export async function broadcastAndSettle(
     provider = sc.ctx.httpProvider,
 ): Promise<SendRun> {
     const settle = await import('../../../../src/submission/txSettle.ts');
-    const { broadcastSigned } = await import('../../../../src/submission/broadcastSigned.ts');
     const { withNonceLock } = await import('../../../../src/infra/concurrency/nonceAuthority.ts');
     const nonce = sc.node.minedCount(sc.wallet.address);
     const raw = await sc.ctx.wallet.signTransaction({
@@ -97,10 +101,46 @@ export async function broadcastAndSettle(
         value = v;
     };
     withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => {
-        const sent = await broadcastSigned(provider, raw, () => undefined);
+        const sent = await provider.broadcastTransaction(raw);
         return settle.settleUnderLock(sent, sc.ctx.wallet, sc.ctx, leg, opts);
     }).then(end, end);
     return { raw, hash: Transaction.from(raw).hash!, nonce, done: () => done, value: () => value };
+}
+
+export interface BuyRun {
+    done(): boolean;
+    value(): unknown;
+    /** The hashes the buy's write-ahead hook was given, in order. */
+    signed: string[];
+}
+
+/** The snipe's V2 buy of the scenario token (60 s deadline) through the passthrough strategy, inside the real wallet lock. */
+export async function passthroughBuy(sc: Scenario<'v2'>): Promise<BuyRun> {
+    const { withNonceLock } = await import('../../../../src/infra/concurrency/nonceAuthority.ts');
+    const { sendTxWithRetry } = await import('../../../../src/submission/txManager.ts');
+    const router = new Contract(sc.dex.routerAddress, ROUTER_ABI, sc.ctx.wallet);
+    const amountIn = parseEther(sc.ctx.chain.snipeAmount);
+    const deadline = Math.floor(Date.now() / 1000) + 60;
+    const build = () =>
+        sc.ctx.wallet.populateTransaction({
+            to: sc.dex.routerAddress,
+            data: router.interface.encodeFunctionData('swapExactETHForTokens', [0n, [sc.ctx.chain.wethAddress, sc.token], sc.ctx.wallet.address, deadline]),
+            value: amountIn,
+        });
+    const signed: string[] = [];
+    let done = false;
+    let value: unknown;
+    const end = (v: unknown): void => {
+        done = true;
+        value = v;
+    };
+    withNonceLock(
+        sc.ctx.chain.name,
+        sc.wallet.address,
+        () => sendTxWithRetry(build, sc.ctx, undefined, undefined, undefined, undefined, { leg: 'buy', onSigned: (a) => signed.push(a.hash) }),
+        { op: 'buy.snipe' },
+    ).then(end, end);
+    return { done: () => done, value: () => value, signed };
 }
 
 /** Step fake time, mining an empty block every 12 s, until `pred()` holds or `windowMs` passed. */
