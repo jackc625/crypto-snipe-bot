@@ -27,8 +27,8 @@
       "note": "buildChainRegistry with both keys set to spaces, beside the schema fields, which read them as unset"
     }
   ],
-  "sibling_sites_checked": "AUD-DB-048 (ENABLED_CHAINS) was the same fault on another key. The registry's numbers and eth's HTTP URL already read blank as unset (chainText, chainDefaultChecked, resolveEthRpcUrl).",
-  "status": "candidate",
+  "sibling_sites_checked": "AUD-DB-048 (ENABLED_CHAINS) was the same fault on another key. The registry's numbers and eth's HTTP URL already read blank as unset (chainText, chainDefaultChecked, resolveEthRpcUrl). Two more reads of the same form stay (outside D-54): <PREFIX>_RPC_URL of the chains other than eth (src/chain/registry.ts:207) and FLASHBOTS_AUTH_KEY; recorded in deferred-items.md.",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -52,5 +52,12 @@
   "found_date": "2026-12-20",
   "audited_sha": "fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the chain registry trims <PREFIX>_WS_URL and <PREFIX>_HONEYPOT_CHECKER_ADDRESS before their fallback, so a whitespace-only value means unset (OD-90, D-54)",
+    "test_id": "AUD-DB-049",
+    "fix_commit": "b6e4ae267dafda16cbbb19e09596a60cd62bbbea"
+  }
 }
