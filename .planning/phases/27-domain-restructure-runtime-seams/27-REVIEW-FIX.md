@@ -4,9 +4,9 @@ fixed_at: 2026-12-20T17:16:16Z
 review_path: .planning/phases/27-domain-restructure-runtime-seams/27-REVIEW.md
 iteration: 1
 findings_in_scope: 7
-fixed: 7
-skipped: 0
-status: all_fixed
+fixed: 6
+skipped: 1
+status: partial
 ---
 
 # Phase 27: Code Review Fix Report
@@ -17,7 +17,7 @@ status: all_fixed
 **Scope:** all 6 review findings, plus the security audit's open item T-27-34. Operator's answer, 2026-12-20: "Fix all 7 now (Recommended)", recorded as D-50 to D-55 in 27-CONTEXT.md (`808d1c56`).
 
 **Summary:**
-- Findings in scope: 7. Fixed: 7. Skipped: 0.
+- Findings in scope: 7. Fixed: 6. Undone: 1 (WR-03, by the operator's ruling D-62; see "Third review of the broadcast work"). All 7 were fixed first.
 - Two more fixes outside the review, ruled the same day, are under "Additions outside the review". They are not counted above.
 - The five `src/` bugs are registered as AUD-BUY-071, AUD-BUY-072, AUD-TX-069, AUD-TX-070 and AUD-DB-049, with cards OD-86 to OD-90. Each has a failing test commit, then the fix, then its closure record.
 - No recording changed. None of the protected invariant test files was touched.
@@ -56,6 +56,7 @@ status: all_fixed
 **Commits:** ceb94471 (failing test), 909ebf2d (fix), 0b89b250 (closure). AUD-TX-070, OD-89, D-53.
 **Applied fix:** Passthrough's rule for a broadcast with no answer is now one shared helper, used by the three sends as well. Such a transaction goes on to its settle with the lock held. A refusal the node answered is still thrown. Passthrough's behavior and log lines are the same, and bloXroute is not touched.
 **Not covered here:** the approvals, fixed afterwards (see Additions outside the review).
+**Undone** by `94d14300` (D-62, 2026-12-20). AUD-TX-070 is confirmed again, owner Phase 29, fix before any live start; see "Third review of the broadcast work".
 
 ### IN-01: Two doc comments sit on the wrong function
 
@@ -88,6 +89,7 @@ These are the two items the fixes above had left open in `deferred-items.md`. Op
 - **Census:** unchanged at 17 sites (15 locked, 2 unlocked scripts, 0 unknown). No signer-set or exceptions row changed.
 - **Test stubs:** three exitEngine unit files model the signed-first send too. No assertion changed.
 - **Base only:** the send in `privateApproval.ts` runs only on a passthrough chain, so its test uses Base, which the harness can drive and the boot refuses.
+- **Undone** by `94d14300` (D-62). AUD-TX-071 is confirmed again, owner Phase 29.
 
 ### Whitespace-only auth keys and RPC URLs
 
@@ -115,6 +117,8 @@ A review of `fe9ef95b..7d19d588` found five problems. Operator's answer, 2026-12
 - No answer to a re-send releases the lock. The stuck alerts say the transaction is being sent again.
 - **Left open:** AUD-TX-076, below.
 
+**Problems 1 and 2 undone** by `94d14300` (D-62). AUD-TX-072 and AUD-TX-073 are confirmed again, owner Phase 29.
+
 ### 3 and 4. The undecided takeover: empty scans, and the time in its alert
 
 **Files modified:** `src/submission/txSettle.steps.ts`, `src/submission/txSettle.ts`
@@ -135,6 +139,45 @@ Operator's answer, 2026-12-20: "Phase 29 (Recommended)" (the label and wording w
 
 1. **AUD-TX-075** (S2, capital LOSS, OD-96), to be fixed first: an Emergency Sell All takeover that an anti-rug exit upgrades can send a second bundle on the lent nonce without recording it with the lender, which may then sign a replacement against it. It is older than Phase 27.
 2. **AUD-TX-076** (S3, capital STRAND, OD-97): an unanswered send that never reached a node is not sent again once its nonce was lent. If no higher bid fits, the wallet lock is held until a later anti-rug op takes the nonce or the bot restarts.
+
+## Third review of the broadcast work
+
+A third review of the broadcast work (WR-03, the approvals, and problems 1 and 2 of the re-review) found 1 blocker, 3 warnings and 4 info items. Operator's answer, 2026-12-20: "Undo it, Phase 29 does it (Recommended)"; the label and wording were the orchestrator's. Recorded as D-62 in 27-CONTEXT.md. The option's description said that sends and approvals go back to exactly how they were before that day: a timeout releases the lock, which can cost gas and a false "failed exit"; no double buy or sale was found.
+
+### The undo
+
+| Commit | What |
+|--------|------|
+| `94d14300` | `behavior(27-findings)`, citing OD-89, OD-91 and OD-93: undoes `909ebf2d`, `cd3a2ceb` and `1a3158f2` in `src/` and nothing else |
+| `c75252da` | `test(27-findings)`: AUD-TX-070 to AUD-TX-073 proved again as knownBugs of today's code |
+| `33d69e1c` | `docs(27-findings)`: D-62, the register (cards and findings) and `deferred-items.md` |
+
+- **Back to `fe9ef95b`:** `publicFallbackV2.steps.ts`, `publicFallbackV3.steps.ts`, `deliberateBuy.steps.publicleg.ts`, `passthrough.steps.ts`, `privateApproval.ts`, `txSettle.steps.replace.ts`. Deleted: `broadcastSigned.ts`, `broadcastAnswer.ts`, `txSettle.steps.resend.ts`. `settleTakeover.ts` is as at `36e91c9c`. `txSettle.ts` and `txSettle.steps.ts` differ from `1a3158f2^` only by `cf0ab623` (AUD-TX-074, kept).
+- **Kept:** CR-01, WR-01, WR-02, AUD-TX-074, the blank settings, the script and the comment moves.
+- **Census:** 17 sites (15 locked, 2 unlocked), 0 unknown.
+- **Tests:** each of AUD-TX-070 to AUD-TX-073 keeps a knownBug proof in its own triage file (D-43 convention, as AUD-BUY-069). AUD-TX-072 and AUD-TX-073 now go through the passthrough strategy, the one public send with a may-have-landed rule today. The three exitEngine unit stubs and the integration mevStrategies stub are back to their `fe9ef95b` form.
+- **Removed test cases**, which tested only the undone re-send design: AUD-TX-070 "v2 fallback sell: a 502 from the gateway ... the settle resends it on its nonce"; and AUD-TX-073's ten cases (the V2 sell re-sent at a 50 gwei base fee, a reset socket re-sent, the block-number failure re-sent, an answered send never re-sent, a refused re-send keeps the lock, nothing re-sent once lent, an anti-rug op during a hanging re-send, an anti-rug op that waits, a replacement's bytes re-sent, a refused replacement's first bytes re-sent), replaced by one proof that an unanswered passthrough send is never sent again.
+- **Register:** AUD-TX-070 to AUD-TX-073 are confirmed again (`set-triage.ts --phase 24`, the form AUD-BUY-069 has), owner Phase 29, tagged fix before any live start. Cards OD-89, OD-91 and OD-93 take `later-phase` with D-62 (`set-ruling.ts`).
+
+### The findings (design input for Phase 29)
+
+1. **BLOCKER 1** (`broadcastAnswer.ts:69-70`): an unrecognised JSON-RPC error answered to eth_sendRawTransaction still counted as a proven refusal, so the lock was released and passthrough called `withdrawSigned`. A probe classed refused: "Post ...: EOF", "unexpected EOF", "write: broken pipe", "http2: client connection lost", "backend returned an invalid response" (-32014), "backend offline", "no response", "failed to get response from node", "failed to forward transaction to sequencer". Pre-existing in kind. Fix direction: refuse only on an explicit refusal list (underpriced, intrinsic gas, block gas limit, fee cap below base fee, fee cap exceeded, invalid sender or signature, unsupported type, pool full, nonce too high, oversized data, already reserved, plus the three ethers codes); default unanswered.
+2. **WARNING 1:** -32603 or -32005 with a clear refusal text ("intrinsic gas too low", "exceeds block gas limit") was held, possibly forever, because the code was checked before the text.
+3. **WARNING 2:** while replacements were refused, the original bytes were not sent again (the refused hash was pushed before the broadcast, so the "no replacement this check" test failed); the new test started at 80 gwei and hid it.
+4. **WARNING 3:** a hanging re-send delayed the settle's receipt check by up to RPC_TIMEOUT_MS; an anti-rug settle waited for it in full.
+5. **INFO 1:** "a transaction with the same nonce is already in the pool" was read as "already known".
+6. **INFO 4:** two "not re-sent" tests did not assert that a re-send could happen at all.
+
+### Open, owner Phase 29 (code that stays)
+
+- **INFO 2** (`cf0ab623`): `emptyScans` is reset on any nonce read that lags, not only after a reorg.
+- **INFO 3:** a blank `TELEGRAM_API_ID` still counts as set in `src/ops/preflight/checks/crossEnv.ts:55`.
+
+Both are in `deferred-items.md`, with AUD-TX-070 to AUD-TX-076. AUD-TX-076's re-send is gone with the undo, so until Phase 29 decides the re-send again its case is part of AUD-TX-073.
+
+### Checks for the undo
+
+Run once, in the main checkout (no worktree; `workflow.use_worktrees` is false), on the tree of `c75252da`: typecheck, check:vi-mock, check:census (17 sites, 0 unknown), check:deps, format:check, check:sizes `--files` and `--functions`; the triage files of AUD-TX-039, -041, -047, -048, -049, -054 and -068 to -074, the pins of `executePublicFallbackSell`, `executePublicFallbackSellV3`, `deliberateBuyBody`, `settleUnderLock` and `PassthroughMevStrategy.sendTransaction`, `test/unit/mevStrategies`, `test/unit/exitEngine` and `test/integration/mevStrategies.test.ts`: 45 files, 378/378. No recording changed. At the end, on `33d69e1c`: knip, check:cycles, check:realpath-mocks, check:commits, `check-restructure-commit.ts --phase 27` (546 commits judged, 0 failed) and `check.ts --stage triage` (fail=0), all passed. Not run: the full suite, the wave gate and the fork run.
 
 ## Verification
 
