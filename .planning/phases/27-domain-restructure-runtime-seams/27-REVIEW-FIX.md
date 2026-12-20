@@ -95,9 +95,46 @@ These are the two items the fixes above had left open in `deferred-items.md`. Op
 **Commits:** 170514d8 (failing test), eebc9723 (fix), 7d19d588 (closure). AUD-DB-050, OD-92, D-57.
 **Applied fix:** `FLASHBOTS_AUTH_KEY` and the RPC URLs of bsc, base and arb are trimmed before the "is it set" checks, so the existing "missing" refusal appears at the preflight and at the boot. `BLOXROUTE_AUTH_HEADER` had the same form and is fixed too. No other read in the registry has it. No value is logged.
 
-## Open item (deferred-items.md, for the operator)
+## Re-review of the fix diff
 
-- **Whitespace-only Telegram settings count as set** (not capital). The preflight's Telegram rule and the alert sender test `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` without trimming. Found by reading, not tested.
+A review of `fe9ef95b..7d19d588` found five problems. Operator's answer, 2026-12-20: "Finish it properly (Recommended)", recorded as D-58 to D-60 in 27-CONTEXT.md (`5edfd410`). All five are fixed in `5edfd410..c3e9b1f8` (10 commits). They are not counted in the summary above.
+
+### 1. Errors after which the node may hold the transaction were taken for a refusal
+
+**Files modified:** `src/submission/broadcastAnswer.ts` (new), `src/submission/broadcastSigned.ts`
+**Commits:** 8b56e7ae (failing test), 1a3158f2 (fix), 1701fbd0 (closure). AUD-TX-072, OD-93, D-58.
+**Applied fix:** The rule is reversed. Only a JSON-RPC error answered to eth_sendRawTransaction about this transaction is thrown. "Already known" is a success. Every other failure means it may have landed: a socket error, a failed eth_blockNumber beside the send, a missing batch entry, a 200 that is not JSON, or a node answer that says nothing about the transaction. The file's header lists each shape. This corrects WR-03 and the approvals fix above, and passthrough's older rule.
+
+### 2. An unanswered send that never reached the node was never sent again
+
+**Files modified:** `src/submission/txSettle.steps.resend.ts` (new), `src/submission/txSettle.ts`, `txSettle.steps.ts`, `txSettle.steps.replace.ts`, `settleTakeover.ts`, `broadcastSigned.ts`
+**Commits:** the same as problem 1 (one fix commit: the stricter rule holds the lock more often, so it needs the re-send). AUD-TX-073, OD-93, D-58.
+**Applied fix:** The signed bytes go to the settle, which sends them again at each check while the nonce is pending, until they land or a replacement takes their place. A send the node answered makes the same calls as before.
+- Not sent again while an anti-rug op waits or the exit was upgraded, nor once the nonce was lent. The last rule was the orchestrator's addition, not the operator's ruling, whose words were only "the bot keeps re-sending the same signed transaction until it lands or is replaced" (D-58, corrected). It stays for now because of AUD-TX-075 below.
+- An accepted or unanswered replacement takes the place of the older bytes. A replacement the node refused replaced nothing, so the older bytes are still sent.
+- No answer to a re-send releases the lock. The stuck alerts say the transaction is being sent again.
+- **Left open:** AUD-TX-076, below.
+
+### 3 and 4. The undecided takeover: empty scans, and the time in its alert
+
+**Files modified:** `src/submission/txSettle.steps.ts`, `src/submission/txSettle.ts`
+**Commits:** c09f6335 (failing test), cf0ab623 (fix), aa643037 (closure). AUD-TX-074, OD-94, D-59.
+**Applied fix:** Empty scans are not counted while a mined taker is undecided, and their count starts again after a reorg. The alert tells the time since the taker's transaction first could not be read. Both correct WR-02.
+
+### 5. Whitespace-only Telegram settings
+
+**Files modified:** `src/infra/notifier.ts`, `src/ops/preflight/checks/crossEnv.ts`
+**Commits:** 971c2041 (failing test), 04bf8466 (fix), c3e9b1f8 (closure). AUD-DB-051, OD-95, D-60.
+**Applied fix:** The alert sender and preflight rule 3 read blank as unset, with their existing messages.
+
+**Checks:** run in the main checkout. Per fix: the fast checks, the new tests, and the related AUD-TX tests and pins, all passed. At the end: knip, check:cycles, check:realpath-mocks, check:commits, `check-restructure-commit.ts --phase 27` (541 commits judged, 0 failed) and `check.ts --stage triage` (fail=0), all passed. No recording changed. Not run: the full suite, the wave gate and the fork run.
+
+### Open, owner Phase 29, fix before any live start
+
+Operator's answer, 2026-12-20: "Phase 29 (Recommended)" (the label and wording were the orchestrator's), recorded as D-61. Both were found by reading, have no test yet, and are register candidates. Details are in `deferred-items.md`.
+
+1. **AUD-TX-075** (S2, capital LOSS, OD-96), to be fixed first: an Emergency Sell All takeover that an anti-rug exit upgrades can send a second bundle on the lent nonce without recording it with the lender, which may then sign a replacement against it. It is older than Phase 27.
+2. **AUD-TX-076** (S3, capital STRAND, OD-97): an unanswered send that never reached a node is not sent again once its nonce was lent. If no higher bid fits, the wallet lock is held until a later anti-rug op takes the nonce or the bot restarts.
 
 ## Verification
 
