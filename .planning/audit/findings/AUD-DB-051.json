@@ -29,7 +29,7 @@
     }
   ],
   "sibling_sites_checked": "The Telegram listener's own check (telegramListenerConfigured) already reads blank as unset. The redactor trims each secret before it registers it.",
-  "status": "candidate",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -54,5 +54,12 @@
   "found_date": "2026-12-20",
   "audited_sha": "856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the alert sender and preflight rule 3 trim TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID, so a whitespace-only value gives the existing missing messages (OD-95, D-60)",
+    "test_id": "AUD-DB-051",
+    "fix_commit": "04bf8466aaac1644bc2ef62adbc85b5daa5f3ab7"
+  }
 }
