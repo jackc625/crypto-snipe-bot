@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "Every caller of broadcastSigned: passthrough (since AUD-TX-039), the V2 and V3 fallback sells, the deliberate public buy and the five public approvals. The bloXroute cancel enters the settle with a relayed transaction and sends its replacement at once. The settle's own replacement had the same gap and is covered.",
-  "status": "candidate",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -64,5 +64,12 @@
   "found_date": "2026-12-20",
   "audited_sha": "856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the settle sends the same signed bytes of an unanswered send again at each check while the nonce is pending, never beside or after a takeover (OD-93, D-58)",
+    "test_id": "AUD-TX-073",
+    "fix_commit": "1a3158f23eb83fec785e898016480e5d9d08a5f7"
+  }
 }
