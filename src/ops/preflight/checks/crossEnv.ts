@@ -53,8 +53,9 @@ export function validateCrossEnvRules(): PreflightResult[] {
 
     // Rule 3: TELEGRAM_API_ID set ⇒ full 5-tuple complete
     if (readEnvText('TELEGRAM_API_ID')) {
+        // OD-95 (AUD-DB-051, D-19): blank means unset here too, as the notifier and the listener read these keys.
         const tuple = ['TELEGRAM_API_HASH', 'TELEGRAM_SESSION', 'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'];
-        const missing = tuple.filter((k) => !readEnvText(k));
+        const missing = tuple.filter((k) => !readEnvText(k)?.trim());
         if (missing.length > 0) {
             results.push({
                 chain: 'global',

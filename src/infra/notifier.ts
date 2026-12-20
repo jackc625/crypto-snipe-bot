@@ -15,7 +15,10 @@ function telegramTimeoutMs(): number {
 
 const log = logger.child({ module: 'notifier' });
 
-const TELEGRAM_API = `https://api.telegram.org/bot${readEnvText('TELEGRAM_BOT_TOKEN')}/sendMessage`;
+/** OD-95 (AUD-DB-051, D-19): a notifier setting's text without the spaces around it; blank means unset. Never logged. */
+const telegramSetting = (key: 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID'): string | undefined => readEnvText(key)?.trim() || undefined;
+
+const TELEGRAM_API = `https://api.telegram.org/bot${telegramSetting('TELEGRAM_BOT_TOKEN')}/sendMessage`;
 
 /**
  * Phase 24 plan 24-14 (AUD-DB-009, OD-57, D-50): what a failed Telegram send logs. The request URL
@@ -114,7 +117,7 @@ async function postTelegram(message: string): Promise<void> {
         await axios.post(
             TELEGRAM_API,
             {
-                chat_id: readEnvText('TELEGRAM_CHAT_ID'),
+                chat_id: telegramSetting('TELEGRAM_CHAT_ID'),
                 text,
                 parse_mode: 'Markdown',
             },
@@ -133,7 +136,7 @@ async function postTelegram(message: string): Promise<void> {
             await axios.post(
                 TELEGRAM_API,
                 {
-                    chat_id: readEnvText('TELEGRAM_CHAT_ID'),
+                    chat_id: telegramSetting('TELEGRAM_CHAT_ID'),
                     text,
                 },
                 { timeout: telegramTimeoutMs() },
@@ -145,7 +148,7 @@ async function postTelegram(message: string): Promise<void> {
 }
 
 export async function sendTelegramAlert(message: string) {
-    if (!readEnvText('TELEGRAM_CHAT_ID') || !readEnvText('TELEGRAM_BOT_TOKEN')) {
+    if (!telegramSetting('TELEGRAM_CHAT_ID') || !telegramSetting('TELEGRAM_BOT_TOKEN')) {
         log.warn('Telegram alert skipped: missing chat ID or bot token');
         return;
     }
@@ -175,7 +178,7 @@ export async function sendChainAlert(chainDisplayName: string, message: string) 
  * Broadcasts to WebSocket with chain name and inferred severity/category.
  */
 export async function sendCtxAlert(ctx: ChainContext, message: string) {
-    if (!readEnvText('TELEGRAM_CHAT_ID') || !readEnvText('TELEGRAM_BOT_TOKEN')) {
+    if (!telegramSetting('TELEGRAM_CHAT_ID') || !telegramSetting('TELEGRAM_BOT_TOKEN')) {
         log.warn('Telegram alert skipped: missing chat ID or bot token');
     } else {
         await postTelegram(`${ctx.chain.displayName} ${message}`);
