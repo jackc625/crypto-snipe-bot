@@ -3,8 +3,8 @@ phase: "27"
 slug: "domain-restructure-runtime-seams"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
+status: validated
+nyquist_compliant: true
 wave_0_complete: true
 created: "2026-12-15"
 ---
@@ -149,69 +149,74 @@ Task-level map (filled at planning, 2026-12-15; gate plans 27-09, 27-22 and 27-3
 | 27-33-T1 | 27-33 | 32 | STRUCT-02, STRUCT-06 | tracer | `npm run check:sizes -- --files && npm run check:sizes -- --functions && npm run format:check && grep -q "check:sizes -- --files" .github/workflows/…` | ✅ green |
 | 27-33-T2 | 27-33 | 32 | STRUCT-02, STRUCT-06 | auto | `grep -x 'GATE_FAIL=0' "$TEMP/27-W4.log" && node -e "const r=require('./.planning/phases/27-domain-restructure-runtime-seams/W4-GATE-RESULT.json'); …` | ✅ green |
 | 27-33-T3 | 27-33 | 32 | STRUCT-02, STRUCT-06 | auto | `grep -qE "^\\| 27-33-T2 .*✅ green" .planning/phases/27-domain-restructure-runtime-seams/27-VALIDATION.md` | ✅ green |
-| 27-34-T1 | 27-34 | 33 | STRUCT-03, STRUCT-06 | tracer | `test -f .planning/phases/27-domain-restructure-runtime-seams/27-FINDINGS.md && node .planning/audit/tools/check.ts --stage triage` | ⬜ pending |
-| 27-34-T2 | 27-34 | 33 | STRUCT-03, STRUCT-06 | checkpoint:decision | `operator checkpoint (manual)` | ⬜ pending |
-| 27-34-T3 | 27-34 | 33 | STRUCT-03, STRUCT-06 | auto | `node .planning/audit/tools/check.ts --stage triage && npm run check:commits && { test ! -f "$TEMP/27-W4R.log" \|\| grep -x 'GATE_FAIL=0' "$TEMP/27-W4…` | ⬜ pending |
-| 27-35-T1 | 27-35 | 34 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04, STRUCT-05, STRUCT-06, QUAL-04, QUAL-05 | tracer | `npm run typecheck && npm run check:vi-mock && grep -q "initSetup" vitest.config.ts && node -e "const r=require('./.planning/phases/27-domain-restru…` | ⬜ pending |
-| 27-35-T2 | 27-35 | 34 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04, STRUCT-05, STRUCT-06, QUAL-04, QUAL-05 | checkpoint:human-action | `operator checkpoint (manual)` | ⬜ pending |
-| 27-35-T3 | 27-35 | 34 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04, STRUCT-05, STRUCT-06, QUAL-04, QUAL-05 | auto | `node -e "const r=require('./.planning/phases/27-domain-restructure-runtime-seams/27-FORK-RESULTS.json'); if(r.failed!==0\|\|!(r.passed>0)\|\|r.data_unt…` | ⬜ pending |
+| 27-34-T1 | 27-34 | 33 | STRUCT-03, STRUCT-06 | tracer | `test -f .planning/phases/27-domain-restructure-runtime-seams/27-FINDINGS.md && node .planning/audit/tools/check.ts --stage triage` | ✅ green |
+| 27-34-T2 | 27-34 | 33 | STRUCT-03, STRUCT-06 | checkpoint:decision | `operator checkpoint (manual)` | ✅ green |
+| 27-34-T3 | 27-34 | 33 | STRUCT-03, STRUCT-06 | auto | `node .planning/audit/tools/check.ts --stage triage && npm run check:commits && { test ! -f "$TEMP/27-W4R.log" \|\| grep -x 'GATE_FAIL=0' "$TEMP/27-W4…` | ✅ green |
+| 27-35-T1 | 27-35 | 34 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04, STRUCT-05, STRUCT-06, QUAL-04, QUAL-05 | tracer | `npm run typecheck && npm run check:vi-mock && grep -q "initSetup" vitest.config.ts && node -e "const r=require('./.planning/phases/27-domain-restru…` | ✅ green |
+| 27-35-T2 | 27-35 | 34 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04, STRUCT-05, STRUCT-06, QUAL-04, QUAL-05 | checkpoint:human-action | `operator checkpoint (manual)` | ✅ green |
+| 27-35-T3 | 27-35 | 34 | STRUCT-01, STRUCT-02, STRUCT-03, STRUCT-04, STRUCT-05, STRUCT-06, QUAL-04, QUAL-05 | auto | `node -e "const r=require('./.planning/phases/27-domain-restructure-runtime-seams/27-FORK-RESULTS.json'); if(r.failed!==0\|\|!(r.passed>0)\|\|r.data_unt…` | ✅ green |
 
 Requirement-level map, from RESEARCH:
 
 | Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-----------|-------------------|-------------|--------|
-| STRUCT-01 | 13 domains only, no `utils/` (AC-1/2) | unit (AST/dir walk) | `… --project unit test/unit/domainLayout.test.ts` | ❌ W0 | ⬜ pending |
+| STRUCT-01 | 13 domains only, no `utils/` (AC-1/2) | unit (AST/dir walk) | `… --project unit test/unit/domainLayout.test.ts` | ✅ `test/unit/domainLayout.test.ts` | ✅ green |
 | STRUCT-02 | ≤400 code lines per file (AC-11/12) | gate script | `node scripts/check-sizes.ts --files` | ✅ | ✅ green |
-| STRUCT-03 | pure move / split, D-04 await count (AC-5–8) | gate script per commit | `node scripts/check-restructure-commit.ts --rev HEAD` | ✅ | ⬜ pending |
-| STRUCT-03 | mock specifiers resolve (AC-4) | gate | `npm run check:vi-mock` | ✅ | ⬜ pending |
-| STRUCT-04 | no import side effects (AC-21; D-15, D-21 exceptions) | integration (railed child per module) | `… --project integration test/integration/importSideEffects.test.ts` | ✅ `test/integration/importSideEffects.test.ts` | ⬜ pending |
-| STRUCT-04 | named errors before init and on a second init (AC-23/24; incl. `initLogger`) | unit | `… --project unit test/unit/initGuards.test.ts` | ✅ `test/unit/initGuards.test.ts` | ⬜ pending |
-| STRUCT-04 | NAC-6 lock first, `app/main.ts` entry (D-20) | unit (child) | `… --project unit test/unit/mainEntry.test.ts` | ✅ `test/unit/mainEntry.test.ts` (tests 4–6 rewritten) | ⬜ pending |
-| STRUCT-05 | dependency-cruiser rules + zero-module refusal (AC-44/45; D-19, D-23) | gate script | `node scripts/check-deps.ts` | ✅ | ⬜ pending |
+| STRUCT-03 | pure move / split, D-04 await count (AC-5–8) | gate script per commit | `node scripts/check-restructure-commit.ts --rev HEAD` | ✅ | ✅ green |
+| STRUCT-03 | mock specifiers resolve (AC-4) | gate | `npm run check:vi-mock` | ✅ | ✅ green |
+| STRUCT-04 | no import side effects (AC-21; D-15, D-21 exceptions) | integration (railed child per module) | `… --project integration test/integration/importSideEffects.test.ts` | ✅ `test/integration/importSideEffects.test.ts` | ✅ green |
+| STRUCT-04 | named errors before init and on a second init (AC-23/24; incl. `initLogger`) | unit | `… --project unit test/unit/initGuards.test.ts` | ✅ `test/unit/initGuards.test.ts` | ✅ green |
+| STRUCT-04 | NAC-6 lock first, `app/main.ts` entry (D-20) | unit (child) | `… --project unit test/unit/mainEntry.test.ts` | ✅ `test/unit/mainEntry.test.ts` (tests 4–6 rewritten) | ✅ green |
+| STRUCT-05 | dependency-cruiser rules + zero-module refusal (AC-44/45; D-19, D-23) | gate script | `node scripts/check-deps.ts` | ✅ | ✅ green |
 | STRUCT-06 | ≤120 code lines per function (AC-13) | gate script | `node scripts/check-sizes.ts --functions` | ✅ | ✅ green |
 | STRUCT-06 | AC-16 branch coverage per money-path function: uncovered ids in its span ⊆ the approved unreachable list (27-23 AC16 lines) | one-time measurement per function, the 27-24 verify (exits 1 otherwise) | `… --project realpath <pins> --coverage --coverage.include=<file> --coverage.reporter=json …` plus the AC16 comparison | ✅ tool | ✅ green |
-| QUAL-04 | env ban (AC-26), schema sync (AC-27), alias (AC-28), blanks (AC-29) | unit | `… --project unit test/unit/envBan.test.ts test/unit/envExampleSpecs.test.ts test/unit/envExampleReadSync.test.ts` | ✅ `test/unit/envBan.test.ts`, `test/unit/envExampleSpecs.test.ts`, `test/unit/envExampleReadSync.test.ts` | ⬜ pending |
-| QUAL-04 | env recordings equal (AC-32) | realpath | `… --project realpath test/realpath/env/envMatrix.test.ts` | ✅ `test/realpath/env/envMatrix.test.ts` (harness change first, Pitfall 9) | ⬜ pending |
-| QUAL-05 | timer ban + async-interval ban, incl. `() => void fn()` (AC-40/36; D-18) | unit (AST) | `… --project unit test/unit/timerBan.test.ts` | ✅ `test/unit/timerBan.test.ts` | ⬜ pending |
-| QUAL-05 | skip / finally / drop for the four loops (AC-33–35; D-18), NAC-9 hung RPC | unit (fake timers) | `… --project unit test/unit/app/periodicChecks.test.ts` | ✅ `test/unit/app/periodicChecks.test.ts` | ⬜ pending |
-| QUAL-05 | zero live timers after shutdown, registry live count, backstop excluded by name (AC-41/42; D-17) | realpath (harness boot) | `… --project realpath test/realpath/shutdownTimers.test.ts` | ✅ `test/realpath/shutdownTimers.test.ts` | ⬜ pending |
-| AC-47–49 | invariant tests unchanged (only move commits, plus D-14's init line in a test-harness commit, may touch them); census ≥17 | existing + commit checker invariant rule + gate `invariant-tests` step | `npm run check:census` + the ordering and identity tests + `node scripts/check-restructure-commit.ts --phase 27` | ✅ | ⬜ pending |
+| QUAL-04 | env ban (AC-26), schema sync (AC-27), alias (AC-28), blanks (AC-29) | unit | `… --project unit test/unit/envBan.test.ts test/unit/envExampleSpecs.test.ts test/unit/envExampleReadSync.test.ts` | ✅ `test/unit/envBan.test.ts`, `test/unit/envExampleSpecs.test.ts`, `test/unit/envExampleReadSync.test.ts` | ✅ green |
+| QUAL-04 | env recordings equal (AC-32) | realpath | `… --project realpath test/realpath/env/envMatrix.test.ts` | ✅ `test/realpath/env/envMatrix.test.ts` (harness change first, Pitfall 9) | ✅ green |
+| QUAL-05 | timer ban + async-interval ban, incl. `() => void fn()` (AC-40/36; D-18) | unit (AST) | `… --project unit test/unit/timerBan.test.ts` | ✅ `test/unit/timerBan.test.ts` | ✅ green |
+| QUAL-05 | skip / finally / drop for the four loops (AC-33–35; D-18), NAC-9 hung RPC | unit (fake timers) | `… --project unit test/unit/app/periodicChecks.test.ts` | ✅ `test/unit/app/periodicChecks.test.ts` | ✅ green |
+| QUAL-05 | zero live timers after shutdown, registry live count, backstop excluded by name (AC-41/42; D-17) | realpath (harness boot) | `… --project realpath test/realpath/shutdownTimers.test.ts` | ✅ `test/realpath/shutdownTimers.test.ts` | ✅ green |
+| AC-47–49 | invariant tests unchanged (only move commits, plus D-14's init line in a test-harness commit, may touch them); census ≥17 | existing + commit checker invariant rule + gate `invariant-tests` step | `npm run check:census` + the ordering and identity tests + `node scripts/check-restructure-commit.ts --phase 27` | ✅ | ✅ green |
 
 `…` = `export PATH="/c/Users/jackc/AppData/Local/nvm/v26.15.0:$PATH"; node node_modules/vitest/vitest.mjs run`
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
+**Evidence for the rows set green at the 27-35 sign-off (2026-12-20; from records, nothing re-run, D-02):**
+- **Requirement rows:** the W4R gate (`W4R-GATE-RESULT.json`, GATE_FAIL=0 at `abf54431`; 517 files, 3267/3267, 0 skipped). Its Vitest report lists each test file these rows name as passed, and its check-restructure-commit, check-vi-mock-paths, check:deps, check-signing-census and invariant-tests steps exited 0. `src/`, `test/` and `scripts/` have not changed since `6fd2a1f6`, which that gate ran on.
+- **STRUCT-05 refusal of a zero-module run and AC-45's fixtures:** shown once in 27-14-SUMMARY.md (39 of 39 rules failed on their fixture).
+- **27-34 rows:** 27-34-SUMMARY.md and the W4R gate. **27-35-T1:** commit `69bd22e9`. **27-35-T2 and T3:** `27-FORK-RESULTS.json`.
+
 ---
 
 ## Wave 0 Requirements
 
-- [ ] `scripts/move-module.ts` (codemod, handles `?query` specifiers) and `scripts/check-restructure-commit.ts` (pure move + split + await count). These tools get no permanent tests of their own (SPEC Constraints: a one-time demonstration is a command whose output goes in the plan SUMMARY).
-- [ ] `scripts/check-sizes.ts`. Its counting of the edge cases (400/401, 120/121, a blank line inside a template, a trailing comment, JSDoc, an IIFE, nesting) is shown once, with the output in the SUMMARY; it is not a permanent test.
-- [ ] `scripts/check-deps.ts` wrapper (refuses a zero-module run). AC-45's violating fixtures are used once, with the output recorded in the SUMMARY.
-- [ ] D-12 AST ban tests (env, timers, async intervals), each with a non-empty-scan guard, finding the registry and config by exported symbol or directory, never by a named `src/` file (AC-37)
-- [ ] The shared init setup file, the init call in realpath `world.ts`, and the D-14 one-line inits in the 37 `resetModules` files (own test-harness commit)
-- [ ] CI steps in `.github/workflows/test.yml` for the size and dependency-cruiser checks (blocking; the function-size step blocks only from the end of the decomposition wave)
+- [x] `scripts/move-module.ts` (codemod, handles `?query` specifiers) and `scripts/check-restructure-commit.ts` (pure move + split + await count). These tools get no permanent tests of their own (SPEC Constraints: a one-time demonstration is a command whose output goes in the plan SUMMARY). — shown in 27-03-SUMMARY.md (demo commits 1 to 8b judged; codemod dry run on the logger)
+- [x] `scripts/check-sizes.ts`. Its counting of the edge cases (400/401, 120/121, a blank line inside a template, a trailing comment, JSDoc, an IIFE, nesting) is shown once, with the output in the SUMMARY; it is not a permanent test. — shown in 27-02-SUMMARY.md
+- [x] `scripts/check-deps.ts` wrapper (refuses a zero-module run). AC-45's violating fixtures are used once, with the output recorded in the SUMMARY. — wrapper 27-02; fixtures and the zero-module refusal in 27-14-SUMMARY.md
+- [x] D-12 AST ban tests (env, timers, async intervals), each with a non-empty-scan guard, finding the registry and config by exported symbol or directory, never by a named `src/` file (AC-37) — `envBan.test.ts` (27-16), `timerBan.test.ts` (27-20, AC-36 rule 27-21)
+- [x] The shared init setup file, the init call in realpath `world.ts`, and the D-14 one-line inits in the 37 `resetModules` files (own test-harness commit) — 27-18. Its own D-14 commit `e2b0e6f2` covers 34 files, not 37; 27-18-SUMMARY.md names the files left out and why, and the later commits that added the same line elsewhere
+- [x] CI steps in `.github/workflows/test.yml` for the size and dependency-cruiser checks (blocking; the function-size step blocks only from the end of the decomposition wave) — dependency step 27-14 (`1c5801e8`), both size steps 27-33 (`b5296a87`), none with continue-on-error. No CI run of them is recorded; each was run locally in the W4R gate
 
 ---
 
 ## Manual-Only Verifications
 
-| Behavior | Requirement | Why Manual | Test Instructions |
-|----------|-------------|------------|-------------------|
-| D-10 matrix and placement approval (AC-43) | STRUCT-01, STRUCT-05 | operator ruling | Operator reviews the full placement table, matrix differences M1–M8, the signer set (D-23) and the named import-time exceptions (D-15, D-21) before the first move |
-| AC-15 money-path list and OD-12 sign-off | STRUCT-06 | operator ruling | Operator approves the money-path list with lock attribution and unreachable branches before any money-path break-up |
-| D-13 findings batch | — | operator ruling | After the final wave gate, operator rules each finding card: fix now (`behavior(27-findings)`) or assign to a later phase |
-| Operator fork run on the final layout (AC-50) | all | needs the operator's fork environment | Operator runs the fork suite on the final code commit and records the result |
+| Behavior | Requirement | Why Manual | Test Instructions | Result |
+|----------|-------------|------------|-------------------|--------|
+| D-10 matrix and placement approval (AC-43) | STRUCT-01, STRUCT-05 | operator ruling | Operator reviews the full placement table, matrix differences M1–M8, the signer set (D-23) and the named import-time exceptions (D-15, D-21) before the first move | ✅ Approved 2026-12-16, no changes: "Approve all (Recommended)" (D-27; 27-PLACEMENT.md as committed in `8a562631`) |
+| AC-15 money-path list and OD-12 sign-off | STRUCT-06 | operator ruling | Operator approves the money-path list with lock attribution and unreachable branches before any money-path break-up | ✅ Approved 2026-12-17 (D-39; 27-MONEY-PATH.md as committed in `451051af`), then the unreachable list amended the same day (D-40) |
+| D-13 findings batch | — | operator ruling | After the final wave gate, operator rules each finding card: fix now (`behavior(27-findings)`) or assign to a later phase | ✅ Ruled 2026-12-18 (D-44 to D-49): AUD-BUY-070, AUD-API-041, AUD-TX-068 and AUD-DB-048 fixed, the rest assigned in deferred-items.md; W4R gate GATE_FAIL=0 at `abf54431` |
+| Operator fork run on the final layout (AC-50) | all | needs the operator's fork environment | Operator runs the fork suite on the final code commit and records the result | ✅ Passed 2026-12-20 on final code commit `6fd2a1f6`: 65 passed, 1 skipped, 0 failed (66 = the static count), verdict untouched (27-FORK-RESULTS.json) |
 
 ---
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency: one task's own tests
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies — 98 of 102 tasks; the other four are the operator checkpoints 27-04-T2, 27-23-T3, 27-34-T2 and 27-35-T2
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify — the longest run without one is 1 task
+- [x] Wave 0 covers all MISSING references — see Wave 0 Requirements above
+- [x] No watch-mode flags — none in the 35 plans
+- [x] Feedback latency: one task's own tests — no task's `<automated>` command runs a whole suite or a Vitest project without naming files or pins; the full suite belongs to the wave gates
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-20 (27-35 sign-off, from the plan SUMMARYs, the gate records and the operator's fork run; no test was run for it)

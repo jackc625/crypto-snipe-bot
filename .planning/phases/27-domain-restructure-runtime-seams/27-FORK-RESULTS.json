@@ -1,6 +1,6 @@
 {
   "plan": "27-35",
-  "status": "prepared",
+  "status": "recorded",
   "final_code_commit": "6fd2a1f62373ecacf94232e4cd5a723dbef55450",
   "final_code_commit_subject": "behavior(27-findings): a whitespace-only ENABLED_CHAINS means the default eth (OD-84)",
   "final_code_commit_method": "git log -1 --format=%H -- src test scripts at HEAD cf1d2fd0 (the last commit touching src/, test/ or scripts/); AC-50: no code commit may follow the recorded fork run",
@@ -23,5 +23,51 @@
     "check_vi_mock": "pass (680 mock calls checked in 667 files, 0 violations)",
     "fork_setupFiles": "vitest.config.ts fork project: ['test/rails/setup-fork.cjs', 'test/rails/initSetup.ts'] (initSetup present); globalSetup ['test/rails/ledgerRun.ts', 'test/fork/setup.ts']",
     "zero_tests_guard_unchanged": "git log --format=%h 73deafb9..HEAD -- scripts/run-fork-suite.ts prints nothing (AC-51)"
-  }
+  },
+  "run_date": "2026-12-20",
+  "passed": 65,
+  "skipped": 1,
+  "failed": 0,
+  "skips": [
+    {
+      "count": 1,
+      "label": "test/fork/honeypotChecker.fork.test.ts V3 honeypot fixture: eth-v3-honeypot.json is unpinned; Phase 28 owns pinning or deleting it (AUD-TESTI-021)",
+      "label_source": "matched by count, not read from the output: the pasted lines give only \"1 skipped\"; the static count (expected_run.labelled_skip) names this as the one expected skip"
+    }
+  ],
+  "verdict": "untouched",
+  "data_untouched": true,
+  "run": {
+    "run_by": "the operator, in their own terminal (which shell was not stated)",
+    "run_id": "vpu-20261220T155140-21044-ac4b3f",
+    "start_local": "10:51:41",
+    "duration_s": 709.01,
+    "test_files_passed": 19,
+    "test_files_total": 19,
+    "tests_total": 66,
+    "executed_node_talking": 54,
+    "child_exit": 0,
+    "manifest": "not checked",
+    "ledger": "not required",
+    "verdict_line": "verify-prod-untouched: verdict: untouched | run vpu-20261220T155140-21044-ac4b3f | child exit 0 | manifest: not checked | ledger: not required",
+    "command_form": "node scripts/verify-prod-untouched.ts --redact-fork-url -- npm run test:fork, with the fork URL entered at a hidden prompt (the form of the 26-16 run; the plan named a bare npm run test:fork, which prints no untouched verdict)",
+    "rail_counts": {
+      "data-access-blocked": 1,
+      "db-tripwire": 1,
+      "fork-shell-key": 38,
+      "net-allow": 131,
+      "notifier-refused": 21,
+      "worker-start": 19
+    },
+    "ledger_summary_check": {
+      "checked_by": "the orchestrator, after the run (counts, test-file names and the two totals only; no network entry read)",
+      "nonLoopbackAllowed": 0,
+      "telegramAllowed": 0,
+      "unparseableLines": 0,
+      "only_triggering_test_file": "test/fork/rails/forkRails.fork.test.ts (the rails self-test)"
+    },
+    "compared_with_26_16": "every rail count is equal except net-allow: 131 here, 132 in 26-16; the cause of the difference was not traced"
+  },
+  "matches_expected": "65 passed + 1 skipped = 66 = static_fork_case_count; 54 executed node-talking = expected_run.expected_executed_node_talking; 0 failed",
+  "final_code_commit_rechecked": "after the run, git log -1 --format=%H -- src test scripts at HEAD 69bd22e9 still prints final_code_commit (AC-50)"
 }
