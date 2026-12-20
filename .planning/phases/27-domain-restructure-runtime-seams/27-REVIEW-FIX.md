@@ -50,14 +50,6 @@ status: partial
 
 **Caller check (by reading; D-52 has the list):** A taker signs only an approval or a sell, so only an approval can be re-sent unchanged. Approve-at-buy reads the allowance again. An exit's approval ends that exit uncounted, and the next poll reads the allowance again. Buys and the bloXroute cancel can never equal a taker's transaction.
 
-### WR-03: Three public sends release the nonce lock when their broadcast times out
-
-**Files modified:** `src/submission/broadcastSigned.ts` (new), `src/submission/mev/passthrough.steps.ts`, `src/exit/publicFallbackV2.steps.ts`, `src/exit/publicFallbackV3.steps.ts`, `src/execution/deliberateBuy.steps.publicleg.ts`
-**Commits:** ceb94471 (failing test), 909ebf2d (fix), 0b89b250 (closure). AUD-TX-070, OD-89, D-53.
-**Applied fix:** Passthrough's rule for a broadcast with no answer is now one shared helper, used by the three sends as well. Such a transaction goes on to its settle with the lock held. A refusal the node answered is still thrown. Passthrough's behavior and log lines are the same, and bloXroute is not touched.
-**Not covered here:** the approvals, fixed afterwards (see Additions outside the review).
-**Undone** by `94d14300` (D-62, 2026-12-20). AUD-TX-070 is confirmed again, owner Phase 29, fix before any live start; see "Third review of the broadcast work".
-
 ### IN-01: Two doc comments sit on the wrong function
 
 **Files modified:** `src/exit/liveState.ts`, `src/exit/pollStrategy.ts`
@@ -75,6 +67,12 @@ status: partial
 **Files modified:** `scripts/audit-honeypot-checker.ts`, `test/unit/config/od63Rules.test.ts`
 **Commits:** 01c60097 (failing invariant), d5c24046 (fix). D-55.
 **Applied fix:** The script uses `resolveEthRpcUrl()`. The invariant now lists every direct read of ETH_RPC_URL outside `src/config/` by file and line; the script was the only hit.
+
+## Skipped Issues
+
+### WR-03: Three public sends release the nonce lock when their broadcast times out
+
+**Deferred to Phase 29 (fix before any live start), operator ruling D-62, 2026-12-20.** It was fixed (ceb94471 failing test, 909ebf2d fix, 0b89b250 closure; AUD-TX-070, OD-89, D-53), extended to the approvals (AUD-TX-071) and to the error rule and re-send (AUD-TX-072, AUD-TX-073), then undone by `94d14300` after three reviews of that work each found more (see "Re-review of the fix diff" and "Third review of the broadcast work"). The send and approval code is back to its `fe9ef95b` form; AUD-TX-070 to AUD-TX-073 are confirmed again with knownBug proofs, owner Phase 29.
 
 ## Additions outside the review
 
