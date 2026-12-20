@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "With these, every public send of src/ goes through broadcastSigned.ts except the settle's own replacement (txSettle.steps.replace.ts), which keeps the lock on a failed broadcast by itself (AUD-TX-041).",
-  "status": "fixed",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -50,7 +50,8 @@
   "tags": [
     "phase-27",
     "27-review-wr-03-approvals",
-    "capital"
+    "capital",
+    "fix-before-live-start"
   ],
   "escalation_ref": null,
   "od_ref": "OD-91",
@@ -60,13 +61,12 @@
   ],
   "found_date": "2026-12-20",
   "audited_sha": "d5c24046d09b0665df2e8e1187d6ff05141217ba",
-  "owner_phase": "27",
+  "owner_phase": "29",
   "found_phase": "27",
   "triage": {
-    "outcome": "fixed",
-    "phase": "27",
-    "note": "the four fallback approvals and the public approval of privateApproval.ts are signed first and broadcast through broadcastSigned.ts, so an unanswered broadcast settles under the wallet lock (OD-91, D-56)",
-    "test_id": "AUD-TX-071",
-    "fix_commit": "cd3a2ceba6b47b2a72c5d4d205903a8277d5935d"
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Fix cd3a2ceb undone by 94d14300 on D-62 (OD-91 later-phase); knownBug proof of today's behavior in AUD-TX-071.test.ts; phase \"24\" is the confirmed-record form check.ts accepts (as AUD-BUY-069); owner Phase 29, fix before any live start",
+    "test_id": "AUD-TX-071"
   }
 }

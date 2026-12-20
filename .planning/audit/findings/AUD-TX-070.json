@@ -43,7 +43,7 @@
     }
   ],
   "sibling_sites_checked": "The four fallback approvals (publicFallbackV2.steps.ts:163, :180; publicFallbackV3.steps.ts:138, :155) and privateApproval.ts send through an ethers contract call and have the same gap; they are outside the operator ruling D-53 and recorded open in deferred-items.md.",
-  "status": "fixed",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -56,7 +56,8 @@
   "tags": [
     "phase-27",
     "27-review-wr-03",
-    "capital"
+    "capital",
+    "fix-before-live-start"
   ],
   "escalation_ref": null,
   "od_ref": "OD-89",
@@ -67,13 +68,12 @@
   ],
   "found_date": "2026-12-20",
   "audited_sha": "fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
-  "owner_phase": "27",
+  "owner_phase": "29",
   "found_phase": "27",
   "triage": {
-    "outcome": "fixed",
-    "phase": "27",
-    "note": "the V2 and V3 fallback sells and the deliberate public buy settle an unanswered broadcast under the wallet lock through the shared src/submission/broadcastSigned.ts (OD-89, D-53)",
-    "test_id": "AUD-TX-070",
-    "fix_commit": "909ebf2dd7e396ed29f19bde0f800725c37e31d2"
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Fix 909ebf2d undone by 94d14300 on D-62 (OD-89 later-phase); knownBug proof of today's behavior in AUD-TX-070.test.ts; phase \"24\" is the confirmed-record form check.ts accepts (as AUD-BUY-069); owner Phase 29, fix before any live start",
+    "test_id": "AUD-TX-070"
   }
 }

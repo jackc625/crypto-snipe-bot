@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "The settle's own replacement (txSettle.steps.replace.ts) keeps the lock on every failed broadcast (AUD-TX-041). The bloXroute and Flashbots relays have their own rules for a relay answer and do not use this one.",
-  "status": "fixed",
+  "status": "confirmed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -51,7 +51,8 @@
   "tags": [
     "phase-27",
     "27-re-review",
-    "capital"
+    "capital",
+    "fix-before-live-start"
   ],
   "escalation_ref": null,
   "od_ref": "OD-93",
@@ -62,13 +63,12 @@
   ],
   "found_date": "2026-12-20",
   "audited_sha": "856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
-  "owner_phase": "27",
+  "owner_phase": "29",
   "found_phase": "27",
   "triage": {
-    "outcome": "fixed",
-    "phase": "27",
-    "note": "only a proven refusal of eth_sendRawTransaction is thrown (src/submission/broadcastAnswer.ts); every other failed broadcast is settled under the wallet lock (OD-93, D-58)",
-    "test_id": "AUD-TX-072",
-    "fix_commit": "1a3158f23eb83fec785e898016480e5d9d08a5f7"
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Fix 1a3158f2 undone by 94d14300 on D-62 (OD-93 later-phase); knownBug proof of today's behavior in AUD-TX-072.test.ts, through the passthrough strategy; phase \"24\" is the confirmed-record form check.ts accepts (as AUD-BUY-069); owner Phase 29, fix before any live start",
+    "test_id": "AUD-TX-072"
   }
 }

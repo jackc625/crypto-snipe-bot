@@ -97,3 +97,25 @@ The operator ruled the 27-FINDINGS.md batch (27-CONTEXT.md D-44 to D-49). Fixed 
   - What goes wrong: the lender knows only the first hash and its last target block. Once that block passed, `takerCanStillLand` is false, so the lender's replacement ladder can already sign against the second bundle while it may still land. The exit's guard usually waits past the second bundle's last target block first, but not when that wait ends at its time bound, or when the bundle's send threw before its hash was kept. If the second bundle mines, the lender reports its nonce as consumed by an unknown transaction, not as a takeover.
   - The second bundle is also priced without the takeover's 12.5% bump over the settling transaction.
   - Fix direction: keep the takeover input for every attempt at the lent nonce, the upgraded escalation included. Until then a re-send after a lend cannot rely on `takerCanStillLand`.
+
+## Third review of the broadcast work (2026-12-20)
+
+A third review of the broadcast work (AUD-TX-070 to AUD-TX-073: `909ebf2d`, `cd3a2ceb`, `1a3158f2`) found 1 blocker, 3 warnings and 4 info items. The operator ruled to undo it (D-62, "Undo it, Phase 29 does it (Recommended)"; the label and wording were the orchestrator's). Owner of everything below: **Phase 29, fix before any live start**, next to AUD-TX-075 and AUD-TX-076 (D-61's order holds: AUD-TX-075 first).
+
+- **The undo.** `94d14300` undoes the three commits in `src/` and nothing else: the fallback sells, the deliberate public buy, passthrough, the five approvals and the settle act as at `fe9ef95b` again; `broadcastSigned.ts`, `broadcastAnswer.ts` and `txSettle.steps.resend.ts` are gone; `settleTakeover.ts` is as at `36e91c9c`. `c75252da` proves AUD-TX-070 to AUD-TX-073 again as knownBugs of today's code. The register records them confirmed, owner Phase 29 (cards OD-89, OD-91, OD-93 `later-phase`).
+- **Today's behavior.** A public send or approval whose broadcast times out or fails in transport releases the wallet lock while it may still land; this can cost gas, and the exit can be counted as failed. Passthrough keeps its AUD-TX-039 rule (`broadcastMayHaveLanded`), which takes some unproven answers for a refusal. An unanswered passthrough send is never sent again. No double buy or sale was found.
+- **AUD-TX-076** stays registered as it is. The re-send it is about went with the undo, so until Phase 29 decides the re-send again its case is part of AUD-TX-073. D-61's "the rule stays in the code" no longer holds.
+
+### The findings, design input for Phase 29 (they concern the undone code)
+
+- **BLOCKER 1** (`broadcastAnswer.ts:69-70`): an unrecognised JSON-RPC error answered to eth_sendRawTransaction still counted as a proven refusal (the function ended in `return 'refused'`), so the lock was released and passthrough called `withdrawSigned`. A probe classed these refused: "Post ...: EOF", "unexpected EOF", "write: broken pipe", "http2: client connection lost", "backend returned an invalid response" (-32014), "backend offline", "no response", "failed to get response from node", "failed to forward transaction to sequencer". Pre-existing in kind (today's `broadcastMayHaveLanded` refuses them too). Fix direction: refuse only on an explicit refusal list (underpriced, intrinsic gas, block gas limit, fee cap below base fee, fee cap exceeded, invalid sender or signature, unsupported type, pool full, nonce too high, oversized data, already reserved, plus the three ethers codes INSUFFICIENT_FUNDS, NONCE_EXPIRED and REPLACEMENT_UNDERPRICED); everything else is unanswered.
+- **WARNING 1**: -32603 or -32005 with a clear refusal text ("intrinsic gas too low", "exceeds block gas limit") was held, possibly forever, because the code was checked before the text. Fix direction: read the text before the code.
+- **WARNING 2**: while replacements were refused, the original bytes were not sent again (the refused hash was pushed before the broadcast, so the "no replacement this check" test failed); the new test started at 80 gwei and hid it.
+- **WARNING 3**: a hanging re-send delayed the settle's receipt check by up to RPC_TIMEOUT_MS; an anti-rug settle waited for it in full.
+- **INFO 1**: "a transaction with the same nonce is already in the pool" was read as "already known".
+- **INFO 4**: two "not re-sent" tests did not assert that a re-send could happen at all.
+
+### Open in code that stays
+
+- **INFO 2** (`cf0ab623`, AUD-TX-074): `emptyScans` is reset to 0 on any nonce read that lags (`src/submission/txSettle.ts:146-150`, `latest <= nonce`), not only after a reorg that un-mined the nonce, so one lagging read starts the count of empty scans (MAX_EMPTY_SCANS) again. Owner: Phase 29.
+- **INFO 3**: a blank `TELEGRAM_API_ID` still counts as set in the preflight's 5-tuple rule (`src/ops/preflight/checks/crossEnv.ts:55`, `readEnvText('TELEGRAM_API_ID')` without trim), while its four partners read blank as unset since `04bf8466`. Not capital. Owner: Phase 29.
