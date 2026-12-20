@@ -30,7 +30,7 @@
     }
   ],
   "sibling_sites_checked": "The V3 snipe keeps the assignment (src/execution/snipeV3.ts:206). The review compared every other break-up statement by statement and found no other lost statement.",
-  "status": "candidate",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -54,5 +54,12 @@
   "found_date": "2026-12-20",
   "audited_sha": "fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "snipeV2.ts sets run.submittedHash right after submitBuyTx returns, as before 598e07af and as V3 does, so the arming retry records the buy gas (OD-87, D-51)",
+    "test_id": "AUD-BUY-072",
+    "fix_commit": "035d242b40fcb6f1d8fe23588a4d30ce7b4f1a16"
+  }
 }
