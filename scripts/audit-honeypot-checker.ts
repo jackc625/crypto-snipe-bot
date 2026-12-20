@@ -16,17 +16,18 @@ import { initConfig } from '../src/config/loadEnv.ts';
 // Under Vitest the file is skipped (the loader's VITEST gate; the old import here was unguarded, and only
 // test processes see the difference).
 import { ethers } from 'ethers';
-import { readEnvText } from '../src/config/envNumber.ts';
+import { readEnvText, resolveEthRpcUrl } from '../src/config/envNumber.ts';
 
 const CHECKER_ADDR = '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD';
 const ETHERSCAN_V2 = 'https://api.etherscan.io/v2/api?chainid=1';
 
 async function main() {
-    const rpcUrl = readEnvText('ETH_RPC_URL');
+    // ETH_RPC_URL, or its alias ALCHEMY_URL, through the one resolver (AC-28, OD-63; T-27-34).
+    const rpcUrl = resolveEthRpcUrl();
     const apiKey = process.env.ETHERSCAN_API_KEY;
 
     if (!rpcUrl) {
-        console.error('ETH_RPC_URL not set');
+        console.error('ETH_RPC_URL (or its alias ALCHEMY_URL) not set');
         process.exit(1);
     }
 
