@@ -80,6 +80,7 @@ export interface SettleState {
     lastBroadcastAlertAt: number | null;
     /** tx.stuck.antirug-blocked: the last alert per waiting eligible op (at most once per 10 x the bound each). */
     readonly blockedAlertAt: Map<string, number>;
+    /** Scans in a row that found nothing (MAX_EMPTY_SCANS); not counted while a taker is undecided, 0 again after a reorg. */
     emptyScans: number;
     /**
      * Plan 24-31 (AUD-TX-054, CR-23; D-04): when a check first saw latest > nonce. From then the nonce is decided and only
@@ -89,8 +90,9 @@ export interface SettleState {
     /**
      * OD-88 (AUD-TX-069): the mined taker whose transaction could not be read, so whether it re-sent ours is unknown. At
      * the attribution deadline the settle ends preempted by it. Cleared with consumedSeenAt when a reorg un-mines the nonce.
+     * `unreadSince` (AUD-TX-074): when that read first failed, which can be long after the nonce was seen consumed.
      */
-    undecidedTaker: Taker | null;
+    undecidedTaker: (Taker & { unreadSince: number }) | null;
     /**
      * AUD-TX-045 (IN-21): one upgrade wait per settle and one yield listener per lend cycle (a lend drops the
      * holder's listeners), the same two raced on every poll. AUD-EXIT-029 (IN-12): the upgrade wait is
@@ -164,10 +166,11 @@ const finish = async (st: SettleState, outcome: SettleOutcome): Promise<SettleOu
 
 /**
  * D-57: the nonce was consumed by the taker's hash: ONE alert naming both transactions, the stuck mark cleared.
- * `unreadForMs` (OD-88): the taker's transaction could not be read for that long, so the alert does not claim that
- * nothing of ours executed (the taker may have re-sent this very approval).
+ * `unread` (OD-88): the taker's transaction could not be read, for `forMs` by now (OD-94: since that read first failed), so
+ * the alert does not claim that nothing of ours executed (the taker may have re-sent this very approval). `consumedForMs`:
+ * since the nonce was first seen consumed, which is what the deadline counts.
  */
-const preempted = async (st: SettleState, t: Taker, unreadForMs?: number): Promise<SettleOutcome> => {
+const preempted = async (st: SettleState, t: Taker, unread?: { forMs: number; consumedForMs: number }): Promise<SettleOutcome> => {
     const { ctx, sink, wallet, nonce, what, opts, hashes, ownerOp } = st;
     if (st.stuckSince !== null) {
         clearWalletStuck(ctx.chain.name, wallet);
@@ -176,9 +179,9 @@ const preempted = async (st: SettleState, t: Taker, unreadForMs?: number): Promi
     const msg =
         `*[TX TAKEN OVER BY ANTI-RUG]* ${ctx.chain.name}: the ${what}${opts.token ? ` of \`${opts.token}\`` : ''} at nonce ${nonce} of wallet \`${wallet}\` ` +
         `(${hashes.join(', ')}; op ${ownerOp}) was cancelled: the anti-rug op ${t.by}${t.token ? ` of \`${t.token}\`` : ''} took the nonce over with ${t.hash}, which mined. ` +
-        (unreadForMs === undefined
+        (unread === undefined
             ? `Nothing of the cancelled ${what} executed.`
-            : `That transaction could not be read for ${Math.round(unreadForMs / 1000)} s (PUBLIC_TX_WAIT_MS), so it is not known whether it re-sent this ${what} unchanged; the bot decides again from the chain. The wallet lock is released.`);
+            : `That transaction could not be read for ${Math.round(unread.forMs / 1000)} s, and the nonce was used ${Math.round(unread.consumedForMs / 1000)} s ago (the limit is PUBLIC_TX_WAIT_MS), so it is not known whether it re-sent this ${what} unchanged; the bot decides again from the chain. The wallet lock is released.`);
     sink.warn(
         {
             op: 'tx.preempted.antirug',
@@ -191,7 +194,7 @@ const preempted = async (st: SettleState, t: Taker, unreadForMs?: number): Promi
             takenBy: t.by,
             token: opts.token ?? null,
             takerToken: t.token ?? null,
-            ...(unreadForMs !== undefined ? { attribution: 'incomplete', consumedForMs: unreadForMs } : {}),
+            ...(unread !== undefined ? { attribution: 'incomplete', consumedForMs: unread.consumedForMs, unreadForMs: unread.forMs } : {}),
         },
         msg,
     );
@@ -207,8 +210,9 @@ const preempted = async (st: SettleState, t: Taker, unreadForMs?: number): Promi
  */
 export const undecidedAtDeadline = async (st: SettleState): Promise<SettleOutcome | undefined> => {
     if (st.undecidedTaker === null || st.consumedSeenAt === null) return undefined;
-    const unreadForMs = Date.now() - st.consumedSeenAt;
-    return unreadForMs >= st.boundMs ? preempted(st, st.undecidedTaker, unreadForMs) : undefined;
+    const consumedForMs = Date.now() - st.consumedSeenAt;
+    if (consumedForMs < st.boundMs) return undefined;
+    return preempted(st, st.undecidedTaker, { forMs: Date.now() - st.undecidedTaker.unreadSince, consumedForMs });
 };
 
 /**
@@ -243,7 +247,7 @@ export const takenOverOutcome = async (st: SettleState, t: Taker, r: Transaction
     };
     const same = await takerSentOurs(t.hash);
     if (same === 'unknown') {
-        st.undecidedTaker = t;
+        st.undecidedTaker = { ...t, unreadSince: st.undecidedTaker?.hash === t.hash ? st.undecidedTaker.unreadSince : Date.now() };
         st.consumedSeenAt ??= Date.now();
         return undefined;
     }
@@ -384,7 +388,8 @@ export async function consumedOutcome(st: SettleState, takenOver: TakenOver): Pr
     } else if (found) {
         const o = await consumerOutcome(st, found, takenOver);
         if (o !== undefined) return o;
-    } else if (head !== undefined) {
+    } else if (head !== undefined && st.undecidedTaker === null) {
+        // OD-94 (AUD-TX-074): a mined taker whose transaction is still unread is the known consumer, so only the deadline ends it.
         st.emptyScans += 1;
         if (st.emptyScans >= MAX_EMPTY_SCANS) {
             sink.warn(

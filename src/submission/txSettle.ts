@@ -151,6 +151,7 @@ export async function settleUnderLock(
             if (latest !== undefined && latest <= st.nonce) {
                 st.consumedSeenAt = null;
                 st.undecidedTaker = null;
+                st.emptyScans = 0;
             }
             const consumed = latest !== undefined ? latest > st.nonce : st.consumedSeenAt !== null;
             if (consumed) {
