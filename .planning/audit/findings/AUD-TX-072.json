@@ -1,0 +1,67 @@
+{
+  "id": "AUD-TX-072",
+  "title": "The shared broadcast rule takes a raw socket error, a failed eth_blockNumber read beside the send, a missing batch answer, a 200 that is not JSON and a node's internal error for a refusal, so the wallet lock is released and a takeover's hash withdrawn although the node may hold the transaction (Phase 27 re-review)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/submission/broadcastSigned.ts",
+    "src/submission/mev/passthrough.steps.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/submission/broadcastSigned.ts:16-22@856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+      "note": "broadcastMayHaveLanded lists TIMEOUT, NETWORK_ERROR, SERVER_ERROR and \"already known\"; every other error is taken for the node's refusal and rethrown"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/mev/passthrough.steps.ts:155-160@856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+      "note": "on such an error the takeover's hash is withdrawn from the lender, whose own ladder then runs against a transaction that may be live"
+    },
+    {
+      "type": "command",
+      "ref": "node_modules/ethers/lib.esm/utils/geturl.js, providers/abstract-provider.js broadcastTransaction, providers/provider-jsonrpc.js (6.17.0)",
+      "note": "a socket error is rejected unchanged; the send is awaited together with eth_blockNumber, so that read's failure hides the send's answer; a batch answer without the entry is BAD_DATA"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-072.test.ts (realpath project)",
+      "note": "each shape through ethers' own transport, and the V2 fallback sell with its socket reset after the node took the sell"
+    }
+  ],
+  "sibling_sites_checked": "The settle's own replacement (txSettle.steps.replace.ts) keeps the lock on every failed broadcast (AUD-TX-041). The bloXroute and Flashbots relays have their own rules for a relay answer and do not use this one.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts): the same fault and effect as AUD-TX-070 (the next op can sign at a nonce that may already be used, and a sell that lands is counted as failed), through the error shapes that fix did not cover.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-070",
+    "AUD-TX-071",
+    "AUD-TX-039",
+    "AUD-TX-053"
+  ],
+  "tags": [
+    "phase-27",
+    "27-re-review",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-93",
+  "recommendation": "Reverse the rule: throw only a proven refusal of eth_sendRawTransaction; treat every other error as \"may have landed\".",
+  "reported_by": [
+    "claude (review of the Phase 27 fix diff)",
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+  "owner_phase": "27",
+  "found_phase": "27"
+}

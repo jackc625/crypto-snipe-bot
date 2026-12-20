@@ -1,0 +1,65 @@
+{
+  "id": "AUD-TX-074",
+  "title": "An undecided anti-rug takeover can end as nonce-consumed after three empty scans, without the takeover alert and before the deadline, and its alert can claim a 60 s unread time after one failed read (Phase 27 re-review)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/submission/txSettle.steps.ts",
+    "src/submission/txSettle.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.steps.ts:380-388@856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+      "note": "empty scans are counted while undecidedTaker is set, and the third one ends the settle"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.ts:146-149@856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+      "note": "a reorg clears consumedSeenAt and undecidedTaker, not emptyScans"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.steps.ts:169-174@856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+      "note": "the alert tells the time since the nonce was seen consumed as the time the transaction could not be read"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-074.test.ts (realpath project)",
+      "note": "a mined taker whose transaction cannot be read, its block past the scan window; a reorg between empty scans; a first failed read just before the deadline"
+    }
+  ],
+  "sibling_sites_checked": "unattributed() already prefers the undecided taker at the deadline (OD-88). The other ends of consumedOutcome name a consumer the scan found.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts): the lock is released either way and the caller decides from the chain; the operator gets no takeover alert, or a wrong time in it. It needs a node that shows a receipt, hides it again and has no block in the window that holds the transaction.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-069",
+    "AUD-TX-068",
+    "AUD-TX-054"
+  ],
+  "tags": [
+    "phase-27",
+    "27-re-review"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-94",
+  "recommendation": "Count no empty scan while a taker is undecided, reset the count on a reorg, and time the alert from the first failed read.",
+  "reported_by": [
+    "claude (review of the Phase 27 fix diff)",
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+  "owner_phase": "27",
+  "found_phase": "27"
+}

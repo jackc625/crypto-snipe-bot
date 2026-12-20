@@ -1,0 +1,42 @@
+{
+  "id": "OD-93",
+  "title": "An unanswered public broadcast: what counts as a refusal, and sending it again (AUD-TX-072, AUD-TX-073)",
+  "area": "TX",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-93: Only a proven refusal of eth_sendRawTransaction releases the lock; the settle sends the same signed bytes of an unanswered send again at each check until they land or are replaced, never beside a takeover.",
+      "behavior_impact": "More failed broadcasts go on to the settle with the lock held instead of failing the op at once. An unanswered send makes one extra broadcast per check (at most every 4 s). A send the node answered makes the same calls as today.",
+      "risk": "An error that really was a refusal but does not prove it holds the lock until the nonce is decided. Once the nonce was lent the bytes are not sent again, so a lend that ends unused can still leave a transaction that never arrived waiting for a higher bid."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until fixed, a reset socket releases the lock while the transaction may land, and a lost request at a high base fee holds the lock until a restart."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: the two belong together; the stricter rule holds the lock more often, so the bytes must be sent again.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "More failed broadcasts go on to the settle with the lock held instead of failing the op at once. An unanswered send makes one extra broadcast per check (at most every 4 s). A send the node answered makes the same calls as today.",
+  "findings": [
+    "AUD-TX-072",
+    "AUD-TX-073"
+  ],
+  "needed_by": "The Phase 27 gate after the code review fixes",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-58 (OD-93; operator, 2026-12-20, the re-review of the code review fixes):** Card OD-93 is AUD-TX-072 and AUD-TX-073 (both S2, capital STRAND), found by a review of the fix diff and confirmed by the orchestrator in our code and ethers 6.17.0. AUD-TX-072: the shared broadcast rule (D-53) takes errors for a refusal after which the node may hold the transaction. AUD-TX-073: a send whose broadcast got no answer and never reached a node is never sent again, and the wallet lock is held until a restart when no 12.5% higher bid fits. The orchestrator asked one question on 2026-12-20. Operator's answer, verbatim: \"Finish it properly (Recommended)\". The label, the question and the option's description were the orchestrator's, not the operator's; the description said: \"Only a clear refusal from the node releases the lock, and the bot keeps re-sending the same signed transaction until it lands or is replaced. This also fixes the older public-send path.\" The three small items of D-59 and D-60 were included. So OD-93 takes option `fix-now`.\n  - What changes, the rule: it is reversed. Only a proven refusal of eth_sendRawTransaction is thrown: INSUFFICIENT_FUNDS, NONCE_EXPIRED, REPLACEMENT_UNDERPRICED, or another JSON-RPC error answered to that method. \"Already known\" is a success. An answer that says nothing about the transaction (an internal error, a limit, a timeout) and every other failure mean it may have landed. `src/submission/broadcastAnswer.ts` lists the shapes. Passthrough (the older path) uses the same rule.\n  - What changes, the settle: an unanswered send carries its signed bytes to the settle, which sends the same bytes again at each check while the nonce is pending, until they land or a replacement takes their place. It never signs or records a hash for that, and no answer to a re-send releases the lock. A send the node answered makes exactly today's calls.\n  - Not re-sent: while an anti-rug op waits for the nonce or the exit was upgraded, and never again once the nonce was lent, since our public bytes would compete with an anti-rug exit. The waiting case cannot leave the nonce stuck, because the anti-rug ceiling is at least 1.125 x the routine one.\n  - Alerts: the stuck alerts say the transaction is being sent again instead of \"recovers by itself\" while it may have reached no node. No new alert.\n  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-93 with `Fixes: AUD-TX-072` and `Fixes: AUD-TX-073` (the reversed rule holds the lock more often, so it ships with the re-send), then the closure records.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-58"
+    ],
+    "ruling_sha256": "2fffbee46341d980a6f99a537b703007e4d31259fa2b1aad86ed032cad407c11",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

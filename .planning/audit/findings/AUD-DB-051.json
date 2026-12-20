@@ -1,0 +1,58 @@
+{
+  "id": "AUD-DB-051",
+  "title": "A whitespace-only TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID counts as set: the preflight does not report it and the alert sender tries to send instead of skipping (Phase 27, sibling of AUD-DB-050)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "src/infra/notifier.ts",
+    "src/ops/preflight/checks/crossEnv.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/infra/notifier.ts:148@856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+      "note": "!readEnvText(<key>) is false for '   '; :178 is the same"
+    },
+    {
+      "type": "code",
+      "ref": "src/ops/preflight/checks/crossEnv.ts:56-57@856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+      "note": "the 5-tuple rule filters on the same test"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-DB-051.test.ts (realpath project)",
+      "note": "both functions with each key set to spaces, beside the same key unset"
+    }
+  ],
+  "sibling_sites_checked": "The Telegram listener's own check (telegramListenerConfigured) already reads blank as unset. The redactor trims each secret before it registers it.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts). It needs a quoted blank in .env or a blank shell value; the alerts are then lost with a warning per alert.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-DB-050",
+    "AUD-DB-049"
+  ],
+  "tags": [
+    "phase-27",
+    "27-re-review",
+    "od-63"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-95",
+  "recommendation": "Trim both values before the checks and the request.",
+  "reported_by": [
+    "claude (review of the Phase 27 fix diff)",
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+  "owner_phase": "27",
+  "found_phase": "27"
+}

@@ -1,0 +1,41 @@
+{
+  "id": "OD-95",
+  "title": "Whitespace-only Telegram settings count as set (AUD-DB-051)",
+  "area": "DB",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-95: Trim both values before the checks and the request.",
+      "behavior_impact": "A whitespace-only TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID gives the existing missing messages. Spaces around a real value are dropped.",
+      "risk": "None found."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until then such a setting loses every alert with a request error instead of the clear message."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: the same rule as OD-92.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "A whitespace-only TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID gives the existing missing messages. Spaces around a real value are dropped.",
+  "findings": [
+    "AUD-DB-051"
+  ],
+  "needed_by": "The Phase 27 gate after the code review fixes",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-60 (OD-95; operator, 2026-12-20, the re-review of the code review fixes):** Card OD-95 is AUD-DB-051 (S4, capital none): a whitespace-only `TELEGRAM_BOT_TOKEN` or `TELEGRAM_CHAT_ID` counts as set in the alert sender and the preflight (the open item D-57 left in `deferred-items.md`). Same question and answer as D-58 (\"Finish it properly (Recommended)\"), so OD-95 takes option `fix-now`.\n  - What changes: both read blank as unset (D-19), with the existing missing messages. No value is logged.\n  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-95 with `Fixes: AUD-DB-051`, then the closure record.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-60"
+    ],
+    "ruling_sha256": "4fb5365e4900b1248b55001381647cf1ff1f7beb340ae53a24364cf22d421a20",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}
