@@ -4,8 +4,8 @@ import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts'
 import type { ChainContext, DexConfigV2 } from '../chain/index.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import type { NonceLockHeld, NonceLockOptions } from '../infra/concurrency/nonceAuthority.ts';
-import { currentTakeover } from '../submission/txSettle.ts';
-import { broadcastSigned } from '../submission/broadcastSigned.ts';
+import { currentTakeover, type SentTransaction } from '../submission/txSettle.ts';
+import { broadcastSigned, unsignedSend } from '../submission/broadcastSigned.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { publicFeeOverrides } from '../submission/mev/reconciliation.ts';
 import { directApprovalEstimate } from '../submission/privateApproval.ts';
@@ -129,6 +129,13 @@ export async function approveFallbackV2(
     // sell, so it stays public (it announces nothing the sell itself does not, and needs no relay
     // that may be the reason the private leg missed), capped by the exit leg's total ceiling.
     const approveLeg = exitSettleLeg({ reason, ticket: lockOpts.ticket });
+    // OD-91 (AUD-TX-071, D-04): each approval is signed first and then broadcast (the steps token.approve(...) runs), so one
+    // whose broadcast got no answer is settled below like a sent one, the wallet lock held; a refusal is thrown.
+    const unanswered = (err: unknown, signed: SentTransaction): void =>
+        ctx.log.warn(
+            { err, token: tokenAddress, reason, signedTxHash: signed.hash, nonce: signed.nonce, op: 'exit.approval.unconfirmed' },
+            'The fallback approval broadcast did not answer (timeout or transport failure) and may have been accepted: settling it with the wallet lock held',
+        );
     // AUD-EXIT-024 (OD-37, D-31): as in approvePrivatelyLocked, reset first only when the token
     // needs it: over a non-zero allowance the direct approval is estimated, and on an execution
     // revert or a failed estimate approve(router, 0) is sent (public, capped, D-92) and settled
@@ -161,7 +168,10 @@ export async function approveFallbackV2(
                 'Fallback approval over a short non-zero allowance: the direct approval would not execute here, so the allowance is reset to 0 first',
             );
             const zeroFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-            const zeroTx = await token.approve(dex.routerAddress, 0n, zeroFees);
+            const zeroRaw = await ctx.wallet.signTransaction(
+                await unsignedSend(ctx.wallet, await token.approve.populateTransaction(dex.routerAddress, 0n, zeroFees)),
+            );
+            const zeroTx = await broadcastSigned(ctx.wallet.provider, zeroRaw, unanswered);
             sent();
             const buildZero = async (): Promise<TransactionRequest> => ({
                 ...(await token.approve.populateTransaction(dex.routerAddress, 0n)),
@@ -178,7 +188,10 @@ export async function approveFallbackV2(
         }
     }
     const approveFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-    const approveTx = await token.approve(dex.routerAddress, heldBalance, approveFees);
+    const approveRaw = await ctx.wallet.signTransaction(
+        await unsignedSend(ctx.wallet, await token.approve.populateTransaction(dex.routerAddress, heldBalance, approveFees)),
+    );
+    const approveTx = await broadcastSigned(ctx.wallet.provider, approveRaw, unanswered);
     sent();
     // Plan 24-12 Task 12 (AUD-EXIT-009; D-04, D-05, D-57, D-58): settled through the settle helper.
     await settleExitSend(ctx, approveTx, {
