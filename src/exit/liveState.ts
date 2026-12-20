@@ -94,7 +94,6 @@ export function registerIntentPosition(intentId: number, onClosed: (sells: Inten
     intentPositions.set(intentId, { onClosed, sells: [], failureCount: 0 });
 }
 
-/** The live in-memory exit state of a position, if its monitor has one. */
 /**
  * Plan 27-21 (AUD-API-012, D-22): the last probe price the live exit monitor of trade `tradeId` computed
  * (ExitStateData.lastQuote), or null when the trade has no live monitor or its poll has not priced it yet.
@@ -103,6 +102,7 @@ export function lastExitQuote(tradeId: number): ExitLastQuote | null {
     return liveExitState({ kind: 'trade', tradeId })?.lastQuote ?? null;
 }
 
+/** The live in-memory exit state of a position, if its monitor has one. */
 export function liveExitState(ref: PositionRef): ExitStateData | undefined {
     const state = liveExitStates.get(positionKey(ref));
     // AUD-EXIT-023: a closed monitor's state is not live.

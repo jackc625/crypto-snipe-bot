@@ -23,14 +23,6 @@ import { fullExitTriggered, intentLogFields } from './pollStrategy.steps.ts';
 export { formatExitReason } from './pollStrategy.steps.ts';
 
 /**
- * Plan 24-17 Task 3 (AUD-EXIT-015, OD-36, D-30): a position whose state carries no stored probe (an
- * exit_state row written before schema 13) is re-armed UNBASELINED (D-29): its old entry price and
- * high-water mark were measured with an unknown probe in another unit, so they are dropped, with the
- * trailing activation and the volatility samples; a new probe (one-thousandth of the original token
- * amount) is set and the next good quote is the new baseline. The row is rewritten in place and ONE
- * alert names the token. Completed partial tiers are kept.
- */
-/**
  * Plan 24-17 Task 9 (AUD-EXIT-025, OD-42, D-36): a resumed position whose completed-tier record predates
  * schema 14 (tiers_legacy): its partial take-profit sells are suspended until it closes; one alert at
  * resume says so in plain words, with the manual route. Stop-loss, trailing, urgency and anti-rug run.
@@ -47,6 +39,14 @@ export function legacyTiersSuspended(ctx: ChainContext, tokenAddress: string, st
     );
 }
 
+/**
+ * Plan 24-17 Task 3 (AUD-EXIT-015, OD-36, D-30): a position whose state carries no stored probe (an
+ * exit_state row written before schema 13) is re-armed UNBASELINED (D-29): its old entry price and
+ * high-water mark were measured with an unknown probe in another unit, so they are dropped, with the
+ * trailing activation and the volatility samples; a new probe (one-thousandth of the original token
+ * amount) is set and the next good quote is the new baseline. The row is rewritten in place and ONE
+ * alert names the token. Completed partial tiers are kept.
+ */
 export function rebaselineLegacyState(ctx: ChainContext, tokenAddress: string, state: ExitStateData): void {
     const ref = stateRef(state);
     state.entryPrice = null;
