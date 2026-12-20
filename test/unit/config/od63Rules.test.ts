@@ -137,21 +137,36 @@ describe('AC-28: ETH_RPC_URL is required when eth is enabled, with ALCHEMY_URL a
     // The src/ and scripts/ walk: measured 1.5 s alone (2026-12-17); under a parallel run it exceeded the 5 s
     // default, so it gets the walk's usual 60 s (as envExampleReadSync's SLOW cases).
     it(
-        'invariant: outside the config module nothing reads ALCHEMY_URL; the chain registry and the scripts take the eth RPC URL from resolveEthRpcUrl',
+        'invariant: outside the config module nothing reads ALCHEMY_URL or ETH_RPC_URL directly; the chain registry and the scripts take the eth RPC URL from resolveEthRpcUrl',
         { timeout: 60_000 },
         () => {
             const mods = loadRepoModules(['src', 'scripts']);
             const inConfig = (file: string): boolean => file.startsWith('src/config/');
             const aliasReads: string[] = [];
+            // T-27-34 (D-55): a direct read of ETH_RPC_URL is a reader called with the key first (readEnvText('ETH_RPC_URL')),
+            // or the key taken from an environment object (process.env.X, env['X'], settingsEnv().X, or destructured from one).
+            const directReads: string[] = [];
+            const isEnvObject = (text: string): boolean => /(^|\.)(env|settingsEnv\(\))$/.test(text);
             const resolverCallers = new Set<string>();
             for (const m of mods.values()) {
+                const at = (node: ts.Node): string => `${m.file}:${m.sf.getLineAndCharacterOfPosition(node.getStart(m.sf)).line + 1}`;
+                const readsEthUrl = (node: ts.Node): boolean => {
+                    const isKey = (n: ts.Node | undefined): boolean =>
+                        n !== undefined && (ts.isStringLiteralLike(n) || ts.isIdentifier(n)) && n.text === 'ETH_RPC_URL';
+                    if (ts.isCallExpression(node)) return node.arguments.length > 0 && ts.isStringLiteralLike(node.arguments[0]) && isKey(node.arguments[0]);
+                    if (ts.isPropertyAccessExpression(node)) return isKey(node.name) && isEnvObject(node.expression.getText(m.sf));
+                    if (ts.isElementAccessExpression(node)) return isKey(node.argumentExpression) && isEnvObject(node.expression.getText(m.sf));
+                    if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer)
+                        return isEnvObject(node.initializer.getText(m.sf)) && node.name.elements.some((e) => isKey(e.propertyName ?? e.name));
+                    return false;
+                };
                 const visit = (node: ts.Node): void => {
+                    if (!inConfig(m.file) && readsEthUrl(node)) directReads.push(at(node));
                     if (ts.isCallExpression(node)) {
                         const callee = node.expression.getText(m.sf);
                         if (callee === 'resolveEthRpcUrl' || callee.endsWith('.resolveEthRpcUrl')) resolverCallers.add(m.file);
                         if (!inConfig(m.file) && node.arguments.some((a) => ts.isStringLiteralLike(a) && a.text === 'ALCHEMY_URL')) {
-                            const { line } = m.sf.getLineAndCharacterOfPosition(node.getStart(m.sf));
-                            aliasReads.push(`${m.file}:${line + 1}`);
+                            aliasReads.push(at(node));
                         }
                     }
                     ts.forEachChild(node, visit);
@@ -159,6 +174,7 @@ describe('AC-28: ETH_RPC_URL is required when eth is enabled, with ALCHEMY_URL a
                 visit(m.sf);
             }
             expect(aliasReads, 'a read of ALCHEMY_URL outside the config module').toEqual([]);
+            expect(directReads, 'a direct read of ETH_RPC_URL outside the config module (use resolveEthRpcUrl)').toEqual([]);
             const registry = moduleGroupExporting(mods, 'buildChainRegistry');
             expect(
                 registry.members.some((m) => resolverCallers.has(m.file)),
