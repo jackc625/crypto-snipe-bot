@@ -3,6 +3,7 @@
 // FlashbotsMevStrategy, BloxrouteMevStrategy, PassthroughMevStrategy.
 // (TEST-03 supplement)
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { makeError } from 'ethers';
 import { STRATEGY_CHAIN, nonBinding } from '../helpers/strategyChain.ts';
 
 // ---------------------------------------------------------------------------
@@ -503,7 +504,13 @@ describe('PassthroughMevStrategy', () => {
 
         const wallet = signThenBroadcast({
             address: '0x1234',
-            sendTransaction: vi.fn().mockRejectedValue(new Error('always fails')),
+            // D-58: the node's own refusal, as ethers reports it (a bare error proves none, and is settled, not thrown).
+            sendTransaction: vi.fn().mockRejectedValue(
+                makeError('always fails', 'UNKNOWN_ERROR', {
+                    error: { code: -32000, message: 'always fails' },
+                    payload: { method: 'eth_sendRawTransaction', params: ['0x'] },
+                } as never),
+            ),
         }) as any;
 
         const strategy = new PassthroughMevStrategy(nonBinding(STRATEGY_CHAIN.base));
