@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "unattributed() already prefers the undecided taker at the deadline (OD-88). The other ends of consumedOutcome name a consumer the scan found.",
-  "status": "candidate",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,5 +61,12 @@
   "found_date": "2026-12-20",
   "audited_sha": "856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
   "owner_phase": "27",
-  "found_phase": "27"
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "empty scans are not counted while a taker is undecided and start again after a reorg; the alert tells the time since the first failed read (OD-94, D-59)",
+    "test_id": "AUD-TX-074",
+    "fix_commit": "cf0ab6235ff3c3d98b37bf11eba61974dcce0b31"
+  }
 }
