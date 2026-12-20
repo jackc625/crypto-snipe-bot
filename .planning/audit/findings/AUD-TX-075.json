@@ -1,0 +1,75 @@
+{
+  "id": "AUD-TX-075",
+  "title": "An Emergency Sell All takeover that an anti-rug exit upgrades can send a second bundle on the lent nonce without recording it with the lender, whose replacement ladder may then sign against the live anti-rug sell (read in the code, not proven by a test)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S2",
+  "capital_impact": "LOSS",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/exit/sellTx.ts",
+    "src/exit/fullSell.steps.private.ts",
+    "src/submission/txSettle.steps.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exit/sellTx.ts:421-455@19e499d0b41a61fa1cdeb7e392d07cd849122261",
+      "note": "takeoverFirst is cleared after the first escalation; an EscalationUpgradedError runs the loop again in the same lock hold, so the second escalation signs at the lent nonce with no takeover input"
+    },
+    {
+      "type": "code",
+      "ref": "src/exit/fullSell.steps.private.ts:41-48@19e499d0b41a61fa1cdeb7e392d07cd849122261",
+      "note": "operator-emergency gets the upgrade hook, and its lock op operator.emergency-sell is takeover-eligible"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/mev/flashbots.steps.ts:235-240@19e499d0b41a61fa1cdeb7e392d07cd849122261",
+      "note": "recordSigned is called only with a takeover input, so the second bundle's hash never reaches the lender"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.steps.ts:225-232@19e499d0b41a61fa1cdeb7e392d07cd849122261",
+      "note": "takerCanStillLand judges only the recorded hashes: false once the first bundle's last target block passed"
+    },
+    {
+      "type": "command",
+      "ref": "git show 73deafb9:src/exitEngine.ts (around line 3153)",
+      "note": "the same loop before Phase 27 began to move this code"
+    }
+  ],
+  "sibling_sites_checked": "Every recordSigned and currentTakeover call in src/ was read. A taker that is an anti-rug exit, or a routine exit promoted before its body starts, gets no second escalation. bloXroute and passthrough attempts have no upgrade boundary, so only Flashbots is reached. A passthrough taker's own replacements are not recorded either, but its first hash has no last target block, so the lender stays held back.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital LOSS, suspected, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts). If the lender's replacement wins the nonce, an anti-rug sell in a live rug is delayed. If the second bundle mines, the lender reports an unknown consumer instead of a takeover. The bundle also bids without the 12.5% takeover bump. It is rare: a settling public transaction, an Emergency Sell All takeover, an anti-rug upgrade of the same token during its one bundle, a miss, and a guard wait that ends at its time bound or a send that threw before its hash was kept. Read, not proven. The bot is off.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-076",
+    "AUD-TX-053",
+    "AUD-TX-040",
+    "AUD-EXIT-014",
+    "AUD-API-004"
+  ],
+  "tags": [
+    "phase-27",
+    "27-re-review",
+    "capital",
+    "read-not-proven",
+    "fix-before-live-start"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-96",
+  "recommendation": "Phase 29, fix before any live start, and before AUD-TX-076. Prove it first with a failing real-path test. Then keep the takeover input for every attempt at the lent nonce, the upgraded escalation included, so each hash is recorded with its last target block and bids the takeover bump.",
+  "reported_by": [
+    "claude (gsd-code-fixer, found by reading during the Phase 27 re-review)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "19e499d0b41a61fa1cdeb7e392d07cd849122261",
+  "owner_phase": "29",
+  "found_phase": "27"
+}

@@ -1,0 +1,57 @@
+{
+  "id": "AUD-TX-076",
+  "title": "An unanswered send that never reached a node is not sent again once its nonce was lent, so when the lend ends unused and no 12.5% higher bid fits the wallet lock stays held (read in the code, not proven by a test)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S3",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/submission/txSettle.steps.resend.ts",
+    "src/submission/txSettle.steps.replace.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.steps.resend.ts:37-40@19e499d0b41a61fa1cdeb7e392d07cd849122261",
+      "note": "st.lent stops every later re-send, whatever the taker did with the nonce"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.steps.replace.ts:418-420@19e499d0b41a61fa1cdeb7e392d07cd849122261",
+      "note": "st.lent is set at the first lend and never cleared"
+    }
+  ],
+  "sibling_sites_checked": "The replacement ladder goes on after such a lend (takerCanStillLand), so only a bid above ceiling / 1.125 is affected. Every sender through broadcastSigned can meet it.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital STRAND, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts): one step below AUD-TX-073, whose rest it is. It also needs an anti-rug op that took the nonce and sent nothing. Routine ops stop signing on the wallet; a later anti-rug op can still take the nonce. The stuck alert says that the transaction may have reached no node and is not sent again. Read, not proven. The bot is off.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-073",
+    "AUD-TX-075",
+    "AUD-TX-053"
+  ],
+  "tags": [
+    "phase-27",
+    "27-re-review",
+    "capital",
+    "read-not-proven",
+    "fix-before-live-start"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-97",
+  "recommendation": "Phase 29, fix before any live start, after AUD-TX-075. Let the re-send follow takerCanStillLand, as the settle's own replacements do, and remove st.lent if nothing else uses it. It relies on every taker transaction being recorded with the lender, which AUD-TX-075 fixes.",
+  "reported_by": [
+    "claude (gsd-code-fixer, found by reading during the Phase 27 re-review)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "19e499d0b41a61fa1cdeb7e392d07cd849122261",
+  "owner_phase": "29",
+  "found_phase": "27"
+}
