@@ -1,0 +1,67 @@
+{
+  "id": "AUD-DB-050",
+  "title": "A whitespace-only FLASHBOTS_AUTH_KEY, BLOXROUTE_AUTH_HEADER or <PREFIX>_RPC_URL passes the \"is it set\" checks of the chain registry and the preflight, so the clear \"missing\" refusal does not appear (Phase 27, siblings of AUD-DB-049)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "src/chain/registry.ts",
+    "src/ops/preflight/checks/crossEnv.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/chain/registry.ts:148-152@d5c24046d09b0665df2e8e1187d6ff05141217ba",
+      "note": "!readEnvText(<key>) is false for '   ', so a blank auth key or header passes"
+    },
+    {
+      "type": "code",
+      "ref": "src/chain/registry.ts:207@d5c24046d09b0665df2e8e1187d6ff05141217ba",
+      "note": "readEnvText(template.httpRpcEnv) || '' keeps '   ' as the HTTP RPC URL of bsc, base and arb"
+    },
+    {
+      "type": "code",
+      "ref": "src/chain/registry.ts:300-305@d5c24046d09b0665df2e8e1187d6ff05141217ba",
+      "note": "the blank key or header is then put in mevConfig"
+    },
+    {
+      "type": "code",
+      "ref": "src/ops/preflight/checks/crossEnv.ts:33-83@d5c24046d09b0665df2e8e1187d6ff05141217ba",
+      "note": "rules 1, 2 and 4 test the same keys the same way"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-DB-050.test.ts (realpath project)",
+      "note": "validateCrossEnvRules and buildChainRegistry with each key set to spaces, beside the same key unset"
+    }
+  ],
+  "sibling_sites_checked": "Every readEnvText call of src/chain/registry.ts was read: the WebSocket URL and checker address are fixed (AUD-DB-049), the allowlist extras trim already, and <PREFIX>_ANTIRUG_LIVE_EXECUTE is compared with the exact text true, so blank already reads as off.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts). It needs a quoted blank in .env or a blank shell value.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-DB-049",
+    "AUD-DB-048"
+  ],
+  "tags": [
+    "phase-27",
+    "27-review-in-02-siblings",
+    "od-63"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-92",
+  "recommendation": "Trim before each of these checks and reads, so a whitespace-only value is unset and the existing refusal names the key.",
+  "reported_by": [
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "d5c24046d09b0665df2e8e1187d6ff05141217ba",
+  "owner_phase": "27",
+  "found_phase": "27"
+}

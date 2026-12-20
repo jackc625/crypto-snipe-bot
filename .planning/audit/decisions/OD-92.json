@@ -1,0 +1,41 @@
+{
+  "id": "OD-92",
+  "title": "A whitespace-only auth key or RPC URL passes the \"is it set\" checks (AUD-DB-050)",
+  "area": "DB",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-92: Trim before each of these checks and reads, so a whitespace-only value is unset and the existing refusal names the key.",
+      "behavior_impact": "A whitespace-only FLASHBOTS_AUTH_KEY, BLOXROUTE_AUTH_HEADER or <PREFIX>_RPC_URL of an enabled chain gives the existing missing refusal, at the preflight and at the boot. Spaces around a real value are dropped.",
+      "risk": "None found."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until Phase 29, such a chain gets an unusable URL or key instead of the refusal that names it."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: the same one-word rule as OD-90.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "A whitespace-only FLASHBOTS_AUTH_KEY, BLOXROUTE_AUTH_HEADER or <PREFIX>_RPC_URL of an enabled chain gives the existing missing refusal, at the preflight and at the boot. Spaces around a real value are dropped.",
+  "findings": [
+    "AUD-DB-050"
+  ],
+  "needed_by": "The Phase 27 gate after the code review fixes",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-57 (OD-92; operator, 2026-12-20, the two open items of the Phase 27 code review fixes):** Card OD-92 is AUD-DB-050 (S4, capital none): a whitespace-only `FLASHBOTS_AUTH_KEY` or `<PREFIX>_RPC_URL` passes the \"is it set\" checks of the chain registry and the preflight. Same question and answer as D-56 (\"Fix both now (Recommended)\"), so OD-92 takes option `fix-now`.\n  - What changes: those reads, and the same form found in `BLOXROUTE_AUTH_HEADER`, trim first, so a whitespace-only value is unset (D-19) and the existing \"missing\" refusal appears. No value is logged.\n  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-92 with `Fixes: AUD-DB-050`, then the closure record.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-57"
+    ],
+    "ruling_sha256": "cae05b40dc455f2f4d287220a6bccb68483ef176ae1243d27dfff087d4313dd0",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

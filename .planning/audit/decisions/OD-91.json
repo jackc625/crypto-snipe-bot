@@ -1,0 +1,41 @@
+{
+  "id": "OD-91",
+  "title": "An approval whose broadcast got no answer releases the wallet lock (AUD-TX-071)",
+  "area": "TX",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-91: Populate and sign each approval first, as ethers does inside token.approve(...), then broadcast it through src/submission/broadcastSigned.ts, so an unanswered broadcast goes on to the settle with the lock held.",
+      "behavior_impact": "An approval whose broadcast got no answer is settled under the lock like a sent one (watched, resent at the wait bound, alerted). The RPC calls, their order and the transaction fields do not change; a refusal the node answered still throws.",
+      "risk": "When such an approval never reached the node, the lock is held until the settle resends it at the wait bound, as the other public sends already do."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until fixed, a lost answer to an approval ends the exit as failed and lets the next op sign at a nonce that may already be used."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: the helper exists (OD-89) and the sends are the same shape.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "An approval whose broadcast got no answer is settled under the lock like a sent one (watched, resent at the wait bound, alerted). The RPC calls, their order and the transaction fields do not change; a refusal the node answered still throws.",
+  "findings": [
+    "AUD-TX-071"
+  ],
+  "needed_by": "The Phase 27 gate after the code review fixes",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-56 (OD-91; operator, 2026-12-20, the two open items of the Phase 27 code review fixes):** Card OD-91 is AUD-TX-071 (S3, capital STRAND): an approval whose public broadcast got no answer releases the wallet lock, the gap D-53 left open (the four fallback approvals, and the public approval in `src/submission/privateApproval.ts`). The orchestrator asked one question about the two open items in `deferred-items.md` \"From the Phase 27 code review fixes\". Operator's answer, verbatim: \"Fix both now (Recommended)\". The question's wording and its \"(Recommended)\" label were the orchestrator's, not the operator's. So OD-91 takes option `fix-now`.\n  - What changes: the five approvals are signed first and then broadcast through `src/submission/broadcastSigned.ts`, so one whose broadcast times out or fails in transport goes on to its settle with the lock held. A refusal the node answered is thrown as today. The RPC calls, their order, the transaction fields and the settle options do not change.\n  - Census: each approval stays a signing site in its own function and file, so the site count (17) and the signer set do not change, and no exceptions row is edited (D-36).\n  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-91 with `Fixes: AUD-TX-071`, then the closure record.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-56"
+    ],
+    "ruling_sha256": "0c4a665193b0ad4d8bb9916006a50925e44b91380a33bffd68afd10ab21d7f13",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

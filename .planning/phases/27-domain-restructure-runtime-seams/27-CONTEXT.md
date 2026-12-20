@@ -336,6 +336,17 @@ Plan 27-04's D-10 checkpoint (Task 2), held on 2026-12-16 before the first move.
   - T-27-34 (27-17's threat row): `scripts/audit-honeypot-checker.ts` takes the eth RPC URL from `resolveEthRpcUrl()`, and the invariant in `test/unit/config/od63Rules.test.ts` fails, by file and line, on any direct read of ETH_RPC_URL outside the config module.
   - Reversibility: reversible.
 
+- **D-56 (OD-91; operator, 2026-12-20, the two open items of the Phase 27 code review fixes):** Card OD-91 is AUD-TX-071 (S3, capital STRAND): an approval whose public broadcast got no answer releases the wallet lock, the gap D-53 left open (the four fallback approvals, and the public approval in `src/submission/privateApproval.ts`). The orchestrator asked one question about the two open items in `deferred-items.md` "From the Phase 27 code review fixes". Operator's answer, verbatim: "Fix both now (Recommended)". The question's wording and its "(Recommended)" label were the orchestrator's, not the operator's. So OD-91 takes option `fix-now`.
+  - What changes: the five approvals are signed first and then broadcast through `src/submission/broadcastSigned.ts`, so one whose broadcast times out or fails in transport goes on to its settle with the lock held. A refusal the node answered is thrown as today. The RPC calls, their order, the transaction fields and the settle options do not change.
+  - Census: each approval stays a signing site in its own function and file, so the site count (17) and the signer set do not change, and no exceptions row is edited (D-36).
+  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-91 with `Fixes: AUD-TX-071`, then the closure record.
+  - Reversibility: reversible.
+
+- **D-57 (OD-92; operator, 2026-12-20, the two open items of the Phase 27 code review fixes):** Card OD-92 is AUD-DB-050 (S4, capital none): a whitespace-only `FLASHBOTS_AUTH_KEY` or `<PREFIX>_RPC_URL` passes the "is it set" checks of the chain registry and the preflight. Same question and answer as D-56 ("Fix both now (Recommended)"), so OD-92 takes option `fix-now`.
+  - What changes: those reads, and the same form found in `BLOXROUTE_AUTH_HEADER`, trim first, so a whitespace-only value is unset (D-19) and the existing "missing" refusal appears. No value is logged.
+  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-92 with `Fixes: AUD-DB-050`, then the closure record.
+  - Reversibility: reversible.
+
 ### Claude's Discretion
 - The config accessor style (for example one typed `get('KEY')` that reads and parses `process.env` on every call) and the shape for chain-prefixed keys. Bound: AC-30 (a per-call key stays per-call; boot-time reads move into `init()`; precedence shell → `.env` → default; `.env` loads once).
 - The init order, and whether the bot and the scripts share one init sequence. Bound: NAC-6 (single-instance lock before anything stateful, carried from `test/unit/mainEntry.test.ts`), AC-25 (preflight reads a probe copy and never migrates) and today's boot order (AUD-BUY-038 pins).
