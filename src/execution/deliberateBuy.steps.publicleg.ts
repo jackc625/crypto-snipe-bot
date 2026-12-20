@@ -10,7 +10,6 @@ import type { PrivateBuyResult } from '../submission/txManager.ts';
 import { startInclusionRecheck, publicFeeOverrides } from '../submission/mev/reconciliation.ts';
 import { NonceLockError, withNonceLock, type NonceLockHeld } from '../infra/concurrency/nonceAuthority.ts';
 import { settleUnderLock } from '../submission/txSettle.ts';
-import { broadcastSigned } from '../submission/broadcastSigned.ts';
 import type { ChainContext } from '../chain/index.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts';
 import { isBuyPreempted, reportBuyPreempted } from './buyState.ts';
@@ -267,14 +266,7 @@ async function signPublicLeg(
     const signedRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(pop));
     const signedPublic = ethers.Transaction.from(signedRaw);
     intentHook({ hash: ethers.keccak256(signedRaw), nonce: signedPublic.nonce });
-    // OD-89 (AUD-TX-070, D-04): a broadcast that got no answer may have been accepted, so it is settled below like a sent
-    // one, the wallet lock held; a refusal the node answered is thrown.
-    const stx = await broadcastSigned(ctx.httpProvider, signedRaw, (err, signed) =>
-        ctx.log.warn(
-            { err, token: targetToken, signedTxHash: signed.hash, nonce: signed.nonce, op: 'buy.fallback.public.unconfirmed' },
-            'The deliberate public buy broadcast did not answer (timeout or transport failure) and may have been accepted: settling it with the wallet lock held',
-        ),
-    );
+    const stx = await ctx.httpProvider.broadcastTransaction(signedRaw);
     // AUD-BUY-025 (OD-54, OD-17; D-52, D-04, D-05, D-57, D-58): the public leg settles inside this
     // wallet lock through the one settle helper, never through an unbounded wait(): bounded by
     // PUBLIC_TX_WAIT_MS per send, decided from chain truth, resent on the same nonce at a valid bump

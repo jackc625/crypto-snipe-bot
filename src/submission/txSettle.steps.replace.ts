@@ -16,9 +16,7 @@ import { rpcTimeoutMs } from '../infra/boundedRequest.ts';
 import { withTimeout } from '../infra/withTimeout.ts';
 import { settingsEnv } from '../config/envNumber.ts';
 import { isTakeoverEligibleOp, lentPayloads, type SettleContext, type SettleOutcome, type TakeoverPayload } from './settleTakeover.ts';
-import { broadcastAnswer } from './broadcastAnswer.ts';
 import { bounded, eligibleWaiter, markStuck, settleAlert, signedList, type SettleState } from './txSettle.steps.ts';
-import { recoveryText } from './txSettle.steps.resend.ts';
 
 function gwei(x: bigint): string {
     return formatUnits(x, 'gwei');
@@ -94,16 +92,13 @@ const signReplacement = async (st: SettleState, held: NonceLockHeld, signer: Wal
         // the operator is alerted with the node's text at most once per 10 x the bound.
         st.lastBid = higherBid(st.lastBid, bid);
         st.blocked = true;
-        // AUD-TX-073 (OD-93): with no answer these are the bytes to re-send; a refused replacement replaced nothing.
-        const answer = broadcastAnswer(err);
-        if (answer !== 'refused') st.unanswered = answer === 'unanswered' ? { raw, hash, reached: false, lastAnswer: null } : null;
         const nodeText = nodeErrorText(err);
         markStuck(st, `replacement ${hash} at ${bidText(bid)} could not be broadcast: ${nodeText}`, false);
         const now = Date.now();
         const msg =
             `*[TX REPLACEMENT NOT BROADCAST]* ${ctx.chain.name}: the ${what} at nonce ${nonce} of wallet \`${wallet}\` is unmined after ${Math.round((now - st.waitStart) / 1000)} s; ` +
             `its replacement ${hash} at ${bidText(bid)} could not be broadcast: ${nodeText}. The wallet lock is KEPT (D-05) and the wallet is marked stuck; ` +
-            `the bot re-checks every block and sends a higher replacement while one fits under the ceiling, and ${recoveryText(st, 'when the nonce settles')}.`;
+            `the bot re-checks every block and sends a higher replacement while one fits under the ceiling, and recovers by itself when the nonce settles.`;
         sink.error({ op: 'tx.replace.broadcast-failed', chain: ctx.chain.name, wallet, nonce, hash, bid: bidText(bid), nodeError: nodeText, leg, err }, msg);
         if (st.lastBroadcastAlertAt === null || now - st.lastBroadcastAlertAt >= 10 * boundMs) {
             st.lastBroadcastAlertAt = now;
@@ -113,7 +108,6 @@ const signReplacement = async (st: SettleState, held: NonceLockHeld, signer: Wal
     }
     const prev = st.lastBid;
     st.lastBid = bid;
-    st.unanswered = null;
     const msg =
         `*[TX REPLACED]* ${ctx.chain.name}: the ${what} at nonce ${nonce} was unmined after ${Math.round((Date.now() - st.waitStart) / 1000)} s; ` +
         `resent on the same nonce as ${hash} at ${bidText(bid)} (was ${bidText(prev)}). The wallet lock is kept until the nonce settles.`;
@@ -202,7 +196,7 @@ export async function replaceStuck(st: SettleState, signer: Wallet, takeoverBloc
             `*[WALLET STUCK]* ${ctx.chain.name}: the ${what} at nonce ${nonce} (${hashes[hashes.length - 1]}) of wallet \`${wallet}\` is unmined after ` +
             `${Math.round((now - st.waitStart) / 1000)} s and cannot be replaced: ${reason}. The wallet lock is KEPT (D-05): no other buy or sell ` +
             `signs on this wallet until the nonce settles; their lock waits fail with an alert naming this nonce. The bot re-checks every block and ` +
-            `replaces it as soon as a valid bump fits, and ${recoveryText(st, 'when it mines')}. Options: wait, or stop the bot, raise ${knob} and restart.`;
+            `replaces it as soon as a valid bump fits, and recovers by itself when it mines. Options: wait, or stop the bot, raise ${knob} and restart.`;
         sink.error(
             {
                 op: 'tx.stuck.ceiling',
@@ -416,7 +410,6 @@ export async function lendToTaker(
         },
         `Lending nonce ${nonce} (the settling ${what}) to ${takerOp} for a takeover`,
     );
-    st.lent = true;
     const result = await scope.lendToPriority({ nonce, payload: payloadFor(st, takerOp, ceilings) }, isTakeoverEligibleOp);
     // AUD-TX-045: the lend dropped this holder's yield listener (its promise stays pending).
     st.yieldWait = null;
@@ -426,4 +419,24 @@ export async function lendToTaker(
         { op: 'tx.takeover.returned', chain: ctx.chain.name, wallet, nonce, status: result.status },
         `Nonce ${nonce} came back from ${takerOp}: ${result.status}`,
     );
+}
+
+export function armWaits(st: SettleState, held: NonceLockHeld, scope: NonceLockScope): void {
+    const { opts } = st;
+    if (st.upgradeWait === null && opts.antiRugUpgraded) {
+        const u = opts.antiRugUpgraded.whenRequested();
+        st.upgradeWait = u;
+        // Resolved: the upgrade arrived (and left its waiter list); a later wait takes a fresh one.
+        void u.promise.then(() => {
+            if (st.upgradeWait === u) st.upgradeWait = null;
+        });
+    }
+    if (st.yieldWait === null) {
+        const w = scope.whenYieldRequested(isTakeoverEligibleOp);
+        st.yieldWait = w;
+        // Resolved: an eligible op queued; the next wait after it takes a fresh listener.
+        void w.then(() => {
+            if (st.yieldWait === w) st.yieldWait = null;
+        });
+    }
 }

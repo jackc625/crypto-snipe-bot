@@ -36,7 +36,6 @@ import { currentNonceLockScope, withNonceLock } from '../infra/concurrency/nonce
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { publicFeeOverrides } from './mev/reconciliation.ts';
 import type { BroadcastHandle, TakeoverInput } from './mev/types.ts';
-import { broadcastSigned, unsignedSend } from './broadcastSigned.ts';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from './txSettle.ts';
 import type { NonceTakeoverGrant } from '../infra/concurrency/nonceAuthority.ts';
 import { sendTxWithRetry } from './txManager.ts';
@@ -213,15 +212,7 @@ export async function approvePrivatelyLocked(
         if (ctx.chain.mevStrategy === 'passthrough') {
             // A public-only chain: a public send capped by the leg's total ceiling, settled under the lock.
             const fees = await publicFeeOverrides(ctx, leg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-            // OD-91 (AUD-TX-071, D-04): signed first, then broadcast (the steps erc20.approve(...) runs), so an approval whose
-            // broadcast got no answer is settled like a sent one, the wallet lock held; a refusal is thrown.
-            const raw = await ctx.wallet.signTransaction(await unsignedSend(ctx.wallet, await erc20.approve.populateTransaction(spender, value, fees)));
-            const sent = await broadcastSigned(ctx.wallet.provider, raw, (err, signed) =>
-                ctx.log.warn(
-                    { err, token, spender, signedTxHash: signed.hash, nonce: signed.nonce, caller, op: 'approval.public.unconfirmed' },
-                    'The approval broadcast did not answer (timeout or transport failure) and may have been accepted: settling it with the wallet lock held',
-                ),
-            );
+            const sent: SentTransaction = await erc20.approve(spender, value, fees);
             if (!settleHere) return { kind: 'sent-public', sent, rebuild: buildFor(value) };
             const outcome = await settleUnderLock(sent, ctx.wallet, ctx, leg, { kind: 'approval', token, spender, what: 'approval' });
             switch (outcome.kind) {

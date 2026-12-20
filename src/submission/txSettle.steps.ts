@@ -63,13 +63,6 @@ export interface SettleState {
     /** D-57: the hashes a taker signed on this nonce (reported through the grant's recordSigned), with the taker's op. */
     readonly takeoverHashes: Array<{ hash: string; by: string; token?: string; lastTargetBlock?: number }>;
     lastBid: FeeBid;
-    /**
-     * AUD-TX-073 (OD-93): the latest bytes signed here that a node may hold and whose broadcast got no answer; null once a
-     * node answered. `reached`: a node took a re-send of them. `lastAnswer`: the last re-send's answer, for the log.
-     */
-    unanswered: { readonly raw: string; readonly hash: string; reached: boolean; lastAnswer: string | null } | null;
-    /** AUD-TX-073: the nonce was lent to a taker at least once; nothing is re-sent from then on. */
-    lent: boolean;
     waitStart: number;
     readonly startBlock: number | null;
     stuckSince: number | null;
