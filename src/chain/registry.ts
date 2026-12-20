@@ -144,12 +144,12 @@ function refuseIncompleteEnabledChain(chainName: string, template: ChainTemplate
         process.exit(1);
     }
 
-    // MEV auth validation
-    if (template.mevStrategy === 'flashbots' && !readEnvText('FLASHBOTS_AUTH_KEY')) {
+    // MEV auth validation (OD-92: blank text means unset)
+    if (template.mevStrategy === 'flashbots' && !readEnvText('FLASHBOTS_AUTH_KEY')?.trim()) {
         log.fatal({ chain: chainName }, 'Missing FLASHBOTS_AUTH_KEY for Flashbots-enabled chain');
         process.exit(1);
     }
-    if (template.mevStrategy === 'bloxroute' && !readEnvText('BLOXROUTE_AUTH_HEADER')) {
+    if (template.mevStrategy === 'bloxroute' && !readEnvText('BLOXROUTE_AUTH_HEADER')?.trim()) {
         log.fatal({ chain: chainName }, 'Missing BLOXROUTE_AUTH_HEADER for bloXroute-enabled chain');
         process.exit(1);
     }
@@ -204,8 +204,8 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
         const isEnabled = enabledRaw.includes(chainName);
 
         // Read per-chain env vars
-        const httpRpcUrl = readEnvText(template.httpRpcEnv) || '';
-        // OD-90 (AUD-DB-049, D-19): blank text means unset here too, as the settings schema reads it.
+        // OD-90, OD-92 (AUD-DB-049, AUD-DB-050, D-19): blank text means unset here too, as the settings schema reads it.
+        const httpRpcUrl = readEnvText(template.httpRpcEnv)?.trim() || '';
         const wsRpcUrl = readEnvText(template.wsRpcEnv)?.trim() || null;
         // Phase 24 plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): every per-chain risk and config
         // number goes through the one strict parser (src/utils/envNumber.ts CHAIN_ENV_NUMBER_SPECS).
@@ -297,12 +297,10 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
 
         // Build MEV config with dynamic auth keys
         const mevConfig: Record<string, string> = { ...template.staticMevConfig };
-        if (template.mevStrategy === 'flashbots' && readEnvText('FLASHBOTS_AUTH_KEY')) {
-            mevConfig.authKey = readEnvText('FLASHBOTS_AUTH_KEY') as string;
-        }
-        if (template.mevStrategy === 'bloxroute' && readEnvText('BLOXROUTE_AUTH_HEADER')) {
-            mevConfig.authHeader = readEnvText('BLOXROUTE_AUTH_HEADER') as string;
-        }
+        const flashbotsAuthKey = template.mevStrategy === 'flashbots' ? readEnvText('FLASHBOTS_AUTH_KEY')?.trim() : undefined;
+        if (flashbotsAuthKey) mevConfig.authKey = flashbotsAuthKey;
+        const bloxrouteAuthHeader = template.mevStrategy === 'bloxroute' ? readEnvText('BLOXROUTE_AUTH_HEADER')?.trim() : undefined;
+        if (bloxrouteAuthHeader) mevConfig.authHeader = bloxrouteAuthHeader;
 
         const chainConfig: ChainConfig = {
             chainId: template.chainId,

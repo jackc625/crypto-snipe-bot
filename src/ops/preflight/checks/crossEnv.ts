@@ -29,7 +29,8 @@ export function validateCrossEnvRules(): PreflightResult[] {
     // uses flashbots). So the prior rule was dead code; the per-chain FATAL
     // at chainRegistry.ts:948 caught it. This rewrite matches the actual
     // contract: if ENABLED_CHAINS contains eth, FLASHBOTS_AUTH_KEY must be set.
-    if (enabledChains.includes('eth') && !readEnvText('FLASHBOTS_AUTH_KEY')) {
+    // OD-92 (AUD-DB-050, D-19): blank text means unset in rules 1, 2 and 4, as the chain registry reads these keys.
+    if (enabledChains.includes('eth') && !readEnvText('FLASHBOTS_AUTH_KEY')?.trim()) {
         results.push({
             chain: 'global',
             check: 'cross-env-rule',
@@ -40,7 +41,7 @@ export function validateCrossEnvRules(): PreflightResult[] {
     }
 
     // Rule 2: ENABLED_CHAINS includes bsc ⇔ BLOXROUTE_AUTH_HEADER non-empty
-    if (enabledChains.includes('bsc') && !readEnvText('BLOXROUTE_AUTH_HEADER')) {
+    if (enabledChains.includes('bsc') && !readEnvText('BLOXROUTE_AUTH_HEADER')?.trim()) {
         results.push({
             chain: 'global',
             check: 'cross-env-rule',
@@ -77,7 +78,7 @@ export function validateCrossEnvRules(): PreflightResult[] {
     // passes here too.
     for (const chainName of enabledChains) {
         const envKey = rpcEnvMap[chainName];
-        const set = chainName === 'eth' ? resolveEthRpcUrl() !== undefined : !!readEnvText(envKey);
+        const set = chainName === 'eth' ? resolveEthRpcUrl() !== undefined : !!readEnvText(envKey)?.trim();
         if (envKey && !set) {
             results.push({
                 chain: 'global',
