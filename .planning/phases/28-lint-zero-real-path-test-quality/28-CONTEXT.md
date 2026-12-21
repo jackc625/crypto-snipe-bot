@@ -121,6 +121,15 @@ Downstream agents MUST read `28-SPEC.md` before planning or implementing. Requir
   - Nothing is closed as won't-fix before the operator answers the won't-fix list (D-15 stop 2, AC-25). The 26 findings whose recommendation is "none; the edit stands" (AUD-TESTQ-006 to -029 and similar) go on that list.
 - **Informational:** `scripts/revert-proof.ts` is imported by the register checker (`.planning/audit/tools/check.ts:160`, `d120.ts:28`) and by `test/realpath/triage/AUD-SCRIPTS-011.test.ts`; its fate is decided on the old-scripts list at D-15 stop 1, not here.
 
+### Card rulings (planner, 2026-12-21, from 28-SPEC.md)
+The SPEC interview (28-SPEC.md Interview Log round 2) ruled OD-20, OD-23 and OD-24. The SPEC has no ruling paragraph of its own, so these paragraphs quote its rows verbatim and name 28-SPEC.md as the source. Plan 28-01 records each as a decision card through `set-ruling.ts`, so a `behavior:` commit that cites OD-20 finds it decided in its own tree.
+- **D-22 (OD-20; operator, 2026-12-21, SPEC interview round 2):** OD-20 is ruled **typed-checked**: typed bindings, and a bad result counts as a failed read. Source: 28-SPEC.md, verbatim:
+  - R3 heading: "**Typed contract reads with a run-time check (QUAL-03; OD-20 ruled: typed bindings, a bad result counts as a failed read)**".
+  - Interview Log round 2, "What does the bot do when a contract result fails the run-time check? (OD-20)": "The same as a failed read, plus a log line and an alert".
+  - Every contract read has a typed result. A result of the wrong type, or outside what the contract's own type allows, takes the path a failed network call takes at that spot today: a buy is refused, and a sell uses its existing retry and fallback steps. It is also logged and alerted.
+  - D-03 to D-06 are the implementation: the check reads the raw answer (D-03), types come from the ABI text through `abitype` (D-04), one alert per bad read until it recovers (D-05), and only held, buying or shared reads alert (D-06).
+  - The change lands in `behavior:` commits citing OD-20 (AC-41).
+
 ### Claude's Discretion
 - The shape of the typed-read helper and the check. One tested option: a subclass of ethers' `Interface` that overrides `decodeFunctionResult` and compares the raw bytes with the re-encoded result. `Interface.from` keeps the instance, and the requests were identical on a stub runner. Not tested: `staticCall`, lists and the honeypot checker's nested results.
 - How the check learns that a token is held or being bought (D-06), without a new import that the approved dependency matrix forbids.
