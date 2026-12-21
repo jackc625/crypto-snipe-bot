@@ -1,4 +1,6 @@
 import type { Contract } from 'ethers';
+import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { ChainContext, DexConfigV3 } from '../chain/index.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import type { PrivateSellResult } from '../submission/txManager.ts';
@@ -55,7 +57,17 @@ export async function guardOrFallback(
         // A bounded window/poll from the sell-leg reconcile config.
         let privateInclusionInconclusive = false;
         // The guard's own reads, taken under the private sell's lock hold (above).
-        const g: { recon: ReconcileOutcome | null; held: bigint } = guard ?? { recon: null, held: await token.balanceOf(ctx.wallet.address) };
+        const g: { recon: ReconcileOutcome | null; held: bigint } = guard ?? {
+            recon: null,
+            held: await readContract(ctx, {
+                address: tokenAddress,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.wallet,
+                role: 'held',
+            }),
+        };
         const recon = g.recon;
         if (recon !== null) {
             if (recon.outcome === 'lost-race') {

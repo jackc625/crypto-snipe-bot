@@ -1,4 +1,6 @@
 import type { Contract, TransactionRequest } from 'ethers';
+import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { readEnvNumber, settingsEnv } from '../config/envNumber.ts';
 import type { ChainContext } from '../chain/index.ts';
 import { ExitAbort } from './exitBudget.ts';
@@ -152,7 +154,17 @@ export async function sellPrivately(
                     missed.lastLenderHashes !== undefined && missed.lastLenderHashes.length > 0 ? { lenderHashes: missed.lastLenderHashes } : {},
                 );
             }
-            const held: bigint = recon?.outcome === 'included' ? -1n : await token.balanceOf(ctx.wallet.address);
+            const held: bigint =
+                recon?.outcome === 'included'
+                    ? -1n
+                    : await readContract(ctx, {
+                          address: tokenAddress,
+                          abi: ERC20_ABI,
+                          fn: 'balanceOf',
+                          args: [ctx.wallet.address],
+                          runner: ctx.wallet,
+                          role: 'held',
+                      });
             guard = { recon, held };
         },
     );

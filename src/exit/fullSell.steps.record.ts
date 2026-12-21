@@ -1,4 +1,6 @@
 import type { Contract } from 'ethers';
+import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { ChainContext } from '../chain/index.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import { insertTrade, recordLandedExitSell, type InsertTradeParams } from '../infra/db/index.ts';
@@ -63,7 +65,14 @@ export async function recordSell(
     // OD-42, D-36): read BEFORE the sell row is written, so the row says what happened: a sell that left
     // the position held above dust is recorded as the partial sale it was (action 'partial_sell'), never
     // as a 'sell' of a closed position; the buy row is set 'sold' only by the close below.
-    const postSellBalance: bigint = await token.balanceOf(ctx.wallet.address);
+    const postSellBalance = await readContract(ctx, {
+        address: tokenAddress,
+        abi: ERC20_ABI,
+        fn: 'balanceOf',
+        args: [ctx.wallet.address],
+        runner: ctx.wallet,
+        role: 'held',
+    });
     const dust = await dustThresholdFor(ctx, tokenAddress, ref);
     const stillHeldAfterSell = postSellBalance > dust;
     // The exit attempt whose hash landed: the one that recorded it, else the step that returned it (the public
