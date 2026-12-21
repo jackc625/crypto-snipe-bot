@@ -113,6 +113,14 @@ Downstream agents MUST read `28-SPEC.md` before planning or implementing. Requir
   - Estimate: about 27 minutes, up from 14, with a cap of 45. If a CI run passes 35 minutes, splitting goes back to the operator.
   - A second real-path run in CI is not possible as the job stands: `check:recordings-compared -- --sole-run` expects exactly one on the machine.
 
+### Rulings after research (operator, 2026-12-21, at /gsd-plan-phase 28)
+- **D-20 (dashboard render tests; AUD-TESTU-022, R9, amends D-13's package list):** The three dashboard source-text tests (`test/unit/dashboard/pauseBanner.test.ts`, `test/unit/dashboard/anti-rug/displayComponents.test.ts`, `test/unit/dashboard/anti-rug/interactiveComponents.test.ts`) are replaced by tests that render the components, including typing into the "Type RESET to confirm" box. Operator's answer: "Add the packages (Recommended)". — **Reversibility:** cheap.
+  - Test-only dev dependencies, pinned exactly: jsdom 31.3.0, `@testing-library/react` 16.3.3, `@testing-library/dom` 10.4.2, `@testing-library/user-event` 14.6.15. A different version needs a new approval (D-13 rule).
+  - The dashboard code itself does not change (SPEC out of scope); `sourceTextGate.test.ts`'s allow-list entries for the three files go when the files no longer read source text.
+- **D-21 (register closure path; AC-24, AC-25):** The register tool gains Phase 28 as a closing phase (`CLOSURE_RECORD_PHASES` in `.planning/audit/tools/lib.ts`) and a new "operator won't-fix" outcome, with a short PROTOCOL.md entry, as Phase 27's D-49 did. Operator's answer: "Phase 28 + won't-fix (Recommended)".
+  - Nothing is closed as won't-fix before the operator answers the won't-fix list (D-15 stop 2, AC-25). The 26 findings whose recommendation is "none; the edit stands" (AUD-TESTQ-006 to -029 and similar) go on that list.
+- **Informational:** `scripts/revert-proof.ts` is imported by the register checker (`.planning/audit/tools/check.ts:160`, `d120.ts:28`) and by `test/realpath/triage/AUD-SCRIPTS-011.test.ts`; its fate is decided on the old-scripts list at D-15 stop 1, not here.
+
 ### Claude's Discretion
 - The shape of the typed-read helper and the check. One tested option: a subclass of ethers' `Interface` that overrides `decodeFunctionResult` and compares the raw bytes with the re-encoded result. `Interface.from` keeps the instance, and the requests were identical on a stub runner. Not tested: `staticCall`, lists and the honeypot checker's nested results.
 - How the check learns that a token is held or being bought (D-06), without a new import that the approved dependency matrix forbids.

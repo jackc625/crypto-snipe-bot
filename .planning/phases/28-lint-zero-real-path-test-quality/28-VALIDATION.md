@@ -1,0 +1,91 @@
+---
+phase: "28"
+slug: "lint-zero-real-path-test-quality"
+# status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
+# audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
+status: draft
+nyquist_compliant: false
+wave_0_complete: false
+created: "2026-12-21"
+---
+
+# Phase 28 — Validation Strategy
+
+> Per-phase validation contract for feedback sampling during execution. Source: 28-RESEARCH.md § Validation Architecture, and the SPEC's test-run economy (Constraints).
+
+---
+
+## Test Infrastructure
+
+| Property | Value |
+|----------|-------|
+| **Framework** | Vitest 5.1.2 (projects `unit`, `integration`, `realpath`, `fork`), coverage-v8 5.1.2; fast-check 5.0.1 inside it |
+| **Config file** | `vitest.config.ts`; Stryker's own config only in its throwaway clone (D-14) |
+| **Quick run command** | `PATH="/c/Users/jackc/AppData/Local/nvm/v26.15.0:$PATH" node node_modules/vitest/vitest.mjs run --project <p> <file>` |
+| **Full suite command** | `PATH="/c/Users/jackc/AppData/Local/nvm/v26.15.0:$PATH" npm run test` then `npm run check:recordings-compared -- --run-id <id>` |
+| **Estimated runtime** | ~700 seconds for the full suite (CI run 50882475728: unit 109 s, integration 40 s, real-path 551 s); about 1.5× with coverage on |
+
+---
+
+## Sampling Rate
+
+- **After every task commit:** the changed code's own test files, `npm run typecheck`, and ESLint on the changed files.
+- **After every plan wave:** one full run (`npm run test`), recordings compared, `check:commits`, `check:census`, `check:smoke`.
+- **Before `/gsd-verify-work`:** full suite green, and the operator fork run on the final code (AC-43).
+- **Max feedback latency:** about 120 seconds for per-commit checks (a single real-path file plus typecheck).
+- A one-time demonstration (a rule, a gate or a property shown failing) is a command whose output goes in the plan SUMMARY, not a permanent test (D-02).
+
+---
+
+## Per-Task Verification Map
+
+Filled by the planner per task and confirmed by `/gsd-validate-phase`. Requirement-level checks from research:
+
+| Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
+|-------------|----------|-----------|-------------------|-------------|--------|
+| QUAL-01 | lint zero per folder; a folder with 0 files fails | gate | `npm run lint` (blocking mode) | script ✅, blocking ❌ W0 | ⬜ pending |
+| QUAL-02 | no floating or misused promise | lint | part of `npm run lint` | ✅ | ⬜ pending |
+| QUAL-03 | bad contract result = failed read; buy refused, sell goes on | real-path | `test/realpath/contractResult.test.ts` (uses `sc.node.setRead`) | ❌ W0 | ⬜ pending |
+| QUAL-03 | raw-check limits (0, max, over-range, bool, address, trailing bytes, empty) | unit | `test/unit/infra/contractRead.test.ts` | ❌ W0 | ⬜ pending |
+| QUAL-06 | ≥ 99% per folder, unrounded; empty folder fails | gate | `node scripts/check-type-coverage.ts` | ❌ W0 | ⬜ pending |
+| QUAL-07 | flag on, typecheck clean | gate | `npm run typecheck` | ✅ | ⬜ pending |
+| TOOL-08 | refused and allowed commits | one-time demo | lefthook in a scratch clone; output in SUMMARY | — | ⬜ pending |
+| TEST-06 | no fakes in any suite; resolved paths; casts (D-10) | gate | extended `check:realpath-mocks` or new `check:fakes` | partial ❌ W0 | ⬜ pending |
+| TEST-07 | case counts reconcile per suite | one-time | case-count command at phase start and end; SUMMARY | ❌ | ⬜ pending |
+| TEST-08 | six properties, fixed seed in CI | unit / real-path | new property files, `CI=1` | ❌ W0 | ⬜ pending |
+| TEST-09 | mutation score once | one-time | Stryker in the throwaway clone; reports in the phase folder | — | ⬜ pending |
+| TEST-10 | per-area branch floors on the merged run | gate | `vitest --merge-reports … && node scripts/check-coverage-floors.ts` | ❌ W0 | ⬜ pending |
+
+*Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
+
+---
+
+## Wave 0 Requirements
+
+- [ ] `src/infra/contractRead.ts` and `test/unit/infra/contractRead.test.ts` (raw-check cases from RESEARCH Pattern 1)
+- [ ] Gate scripts: type-coverage wrapper, coverage-floors script, fake-ban gate extension (each with a one-time demonstration in a SUMMARY, no permanent self-test, D-02)
+- [ ] Register tool: `CLOSURE_RECORD_PHASES` gains `'28'` and an operator won't-fix outcome (D-21)
+- [ ] Tool installs pinned exactly: lefthook 2.3.3, type-coverage 2.31.3, fast-check 5.0.1, abitype 1.3.0 (D-13); jsdom 31.3.0 and `@testing-library/{react 16.3.3, dom 10.4.2, user-event 14.6.15}` (D-20)
+
+---
+
+## Manual-Only Verifications
+
+| Behavior | Requirement | Why Manual | Test Instructions |
+|----------|-------------|------------|-------------------|
+| Fork run on the final code | R15 (AC-43) | needs the operator's fork RPC; the one allowed network use | operator runs `npm run test:fork` on the final code commit; results saved in the phase folder |
+| Old-scripts list | R14 (AC-39) | operator decision | D-15 stop 1, before any of the ten files is cleaned |
+| Won't-fix and unreachable-branch lists | R8, R12 (AC-25, AC-37) | operator decision | D-15 stop 2, after coverage is measured on the rewritten tests |
+
+---
+
+## Validation Sign-Off
+
+- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
+- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
+- [ ] Wave 0 covers all MISSING references
+- [ ] No watch-mode flags
+- [ ] Feedback latency < 120s
+- [ ] `nyquist_compliant: true` set in frontmatter
+
+**Approval:** pending
