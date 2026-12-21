@@ -6,18 +6,12 @@
 # Manual run: `bash scripts/check-empty-files.sh`
 #
 # ─────────────────────────────────────────────────────────────────────
-# INSTALL (run once per clone):
+# INSTALL: lefthook runs this script as the `empty-files` job of its
+# pre-commit hook (lefthook.yml, TOOL-08). `npm ci` installs the hook
+# through lefthook's postinstall; in a clone where it did not, run
+# `npx lefthook install` once.
 #
-#   printf '#!/usr/bin/env bash\nexec "$(git rev-parse --show-toplevel)/scripts/check-empty-files.sh"\n' \
-#     > .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit
-#
-# UNINSTALL:
-#
-#   rm .git/hooks/pre-commit
-#
-# The hook is intentionally NOT auto-installed (`.git/hooks/` is per-clone
-# and not tracked). If a hook framework is adopted later, point it at
-# this script.
+# UNINSTALL: `npx lefthook uninstall` removes lefthook's hooks.
 # ─────────────────────────────────────────────────────────────────────
 
 set -eu

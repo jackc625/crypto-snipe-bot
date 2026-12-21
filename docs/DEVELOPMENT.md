@@ -16,6 +16,10 @@ This is a private repository (`"private": true` in `package.json`), so contribut
    ```bash
    npm ci
    ```
+   `npm ci` also installs the lefthook pre-commit hook (`lefthook.yml`: it refuses a staged empty file and a staged file Prettier would reformat). In a clone where the hook did not install, run this once:
+   ```bash
+   npx lefthook install
+   ```
 3. Copy the environment template and populate secrets and per-chain RPC endpoints:
    ```bash
    cp .env.example .env
