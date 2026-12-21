@@ -11,8 +11,7 @@ Written by the planner (2026-12-21) so each PLAN.md can stay lean. Every plan's 
 ## 2. Per-commit checks (test-run economy, D-02)
 - The changed code's own test files only: `node node_modules/vitest/vitest.mjs run --project <unit|integration|realpath> <file>...`. `npm run typecheck`. ESLint on the changed files: `node node_modules/eslint/bin/eslint.js --max-warnings=0 <files>`.
 - A file this phase has cleaned or written reports no ESLint problem except `@typescript-eslint/no-unnecessary-condition`, which is cleaned only after the root `noUncheckedIndexedAccess` flip (28-42 for src/, 28-43 for test/ and scripts/). Check with `--rule '{"@typescript-eslint/no-unnecessary-condition":"off"}'`.
-- A changed `src/` file stays inside the Phase 27 size gate (400 code lines per file, 120 per function): `npm run check:sizes -- --files` and `npm run check:sizes -- --functions` pass after any commit that grows a src/ file.
-- Until the root flip (28-42), a changed `src/` file and every new or rewritten test file is also index-clean: `node node_modules/typescript7/bin/tsc -p tsconfig.json --noEmit --noUncheckedIndexedAccess` reports no error in it.
+- Until the root flip (28-42), write every changed `src/` file and every new or rewritten test file index-clean, so 28-39..28-42 do not touch them again. The plan's own typecheck runs once with the flag (`node node_modules/typescript7/bin/tsc -p tsconfig.json --noEmit --noUncheckedIndexedAccess`) over the files it changed; it is the typecheck, not an extra run. File and function sizes are checked at the wave gate, as CI does.
 - No full suite outside a wave gate (28-13, 28-34, 28-45, 28-55) and the one coverage measurement of 28-50, no repeated runs, no flip gates, no revert proofs, no mutation or deliberate-break checks beyond AC-31 and R11. A one-time demonstration is a command whose output goes in the plan SUMMARY; test tools and gate scripts get no new permanent self-tests.
 
 ## 3. Commit types
