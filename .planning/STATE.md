@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Phase 28 context gathered
-last_updated: "2026-12-21T22:36:12.774Z"
+stopped_at: Completed 28-01-PLAN.md
+last_updated: "2026-12-21T22:59:02.085Z"
 last_activity: 2026-12-21
-last_activity_desc: Phase 27 shipped (PR to main opened)
-state_head: 8d2ec2ddb01e29ec8b1e4939feb890431f35ee7f
+last_activity_desc: Phase 28 execution started
+state_head: a7a9614d6612e8fc14209967994ade9d368934a7
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 170
+  completed_plans: 171
   percent: 55
 ---
 
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 
 ## Current Position
 
-Phase: 28 (Lint-Zero & Real-Path Test Quality) — READY TO EXECUTE
-Plan: Not started
+Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
+Plan: 2 of 56
 Status: Ready to execute
-Last activity: 2026-12-21 -- Phase 27 shipped (PR to main opened)
+Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
@@ -311,12 +311,13 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P33 | about 1h 40m | 3 tasks | 14 files |
 | Phase 27 P34 | 1h 47m | 3 tasks | 28 files |
 | Phase 27 P35 | about 15 min + close-out | 3 tasks | 2 files |
+| Phase 28 P01 | 8min | 3 tasks | 16 files |
 
 ## Session
 
-**Last session:** 2026-12-21T20:36:35.893Z
-**Stopped at:** Phase 28 context gathered
-**Resume file:** .planning/phases/28-lint-zero-real-path-test-quality/28-CONTEXT.md
+**Last session:** 2026-12-21T22:59:00.887Z
+**Stopped at:** Completed 28-01-PLAN.md
+**Resume file:** None
 
 ## Decisions
 
@@ -448,6 +449,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-34: W4R gate GATE_FAIL=0 at abf54431 (517 files, 3267/3267; 152/152 recordings equal; register triage and phase24 PASS); the code the 27-35 fork run tests is final
 - [Phase 27]: 27-35 (AC-50): operator fork run 2026-12-20 on final code commit 6fd2a1f6 passed (65 passed, 1 skipped, 0 failed = static 66; verdict untouched), through verify-prod-untouched --redact-fork-url; a later commit to src/, test/ or scripts/ needs a new fork run
 - [Phase 27]: 27-35: 27-VALIDATION.md validated and nyquist_compliant from the SUMMARYs, the W4R gate record and the fork run, with nothing re-run (D-02)
+- [Phase 28]: 28-01: card ruling IDs recorded in 28-CONTEXT.md order (set-ruling.ts contract): OD-20 D-03..D-06,D-22; OD-23 D-18,D-23; OD-24 D-14,D-24
+- [Phase 28]: 28-01: operator won't-fix records store the operator's answer in triage key ruling (free text); ruling_ref stays a reviews/<ID>.json record
 
 ### Blockers
 None
