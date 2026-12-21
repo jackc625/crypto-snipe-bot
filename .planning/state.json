@@ -31,7 +31,7 @@
     {
       "number": "27",
       "name": "Domain Restructure & Runtime Seams",
-      "status": "in_progress"
+      "status": "complete"
     },
     {
       "number": "28",
@@ -61,8 +61,8 @@
   ],
   "next": {
     "command": "/gsd-progress --next",
-    "label": "Advance to the next step (verify)",
-    "reason": "Phase 6 of 11 · 45% · ready to verify"
+    "label": "Advance to the next step (plan phase 28)",
+    "reason": "Phase 7 of 11 — needs a plan"
   },
-  "updated_at": "2026-12-20T16:07:33.692Z"
+  "updated_at": "2026-12-21T17:47:32.061Z"
 }
