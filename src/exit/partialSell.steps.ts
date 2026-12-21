@@ -1,6 +1,6 @@
-import { Contract } from 'ethers';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { delay } from '../infra/timers.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import type { NonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
@@ -108,7 +108,14 @@ export function partialFinalityHandler(ctx: ChainContext, run: PartialSellRun): 
         if (outcome.kind === 'final') {
             if (!run.partialClosePending || ref.kind !== 'trade') return;
             run.partialClosePending = false;
-            const heldAtDepth: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+            const heldAtDepth = await readContract(ctx, {
+                address: tokenAddress,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.wallet,
+                role: 'held',
+            });
             if (heldAtDepth <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
                 deleteExitState.run(ref.tradeId);
                 ctx.log.info(
@@ -130,7 +137,14 @@ export function partialFinalityHandler(ctx: ChainContext, run: PartialSellRun): 
         // stays pending (the sell may land again); above it (or unreadable), the position is restored as held.
         let held = -1n;
         try {
-            held = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+            held = await readContract(ctx, {
+                address: tokenAddress,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.wallet,
+                role: 'held',
+            });
         } catch (err) {
             ctx.log.warn(
                 { err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.reorg-balance-failed' },
