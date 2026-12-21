@@ -38,8 +38,6 @@ const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
     ['fork-results-extract', {}],
     ['import-smoke', {}],
     ['lint-report', {}],
-    ['red-proof-bot-wiring', { exitCode: 2 }],
-    ['red-proof-conversions', { exitCode: 2 }],
     ['revert-proof', { exitCode: 2 }],
     ['run-fork-suite', {}],
     ['update-recordings', { exitCode: 2 }],

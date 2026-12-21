@@ -20,8 +20,8 @@
 // modulesExporting(mods, name) is the symbol lookup; consoleCallCount(sf) counts console.<x>()
 // calls; reachable(mods, roots) is the transitive import closure with one path per module.
 //
-// Every read goes through the compiler host, so an in-memory mutant (scripts/red-proof-conversions.ts,
-// reach worker) is seen exactly as a changed file would be.
+// Every read goes through the compiler host, so a source text replaced in memory is seen exactly as a
+// changed file would be.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';

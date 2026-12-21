@@ -43,9 +43,8 @@
 // Strategy: every test calls a real export of src/bot.ts (or src/utils/db.ts for Test 31's
 // statement) and reads the order of the calls from the mocks this file already had
 // (mock.invocationCallOrder). armPositionMonitoring is private, so it is reached through its two
-// real exported callers. No test reads a source file. Each ordering claim is shown RED by an
-// in-memory mutant in scripts/red-proof-bot-wiring.ts (rows in scripts/red-proof-conversions.ts
-// WIRING_MUTANTS).
+// real exported callers. No test reads a source file. Each ordering claim was shown RED by an
+// in-memory mutant in plan 23-18 (the mutant runner was deleted in Phase 28 plan 28-03).
 //
 // The describe title 'Source-text wiring guards (Tests 22-26)' is kept on purpose: test identity
 // (.planning/audit/tools/test-identity.ts) follows title paths and honours a recorded rename of

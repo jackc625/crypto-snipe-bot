@@ -72,9 +72,9 @@ export default defineConfig(
         rules: { '@eslint-community/eslint-comments/require-description': 'error' },
     },
     {
-        // D-10: the plain-JS files get only the untyped rules. On 2026-12-15 they are nine: seven SAFE-02
-        // rail files under test/rails/, test/realpath/triage/fixtures/launcherForwardSeam.cjs and
-        // scripts/in-memory-mutant-overlay.cjs. The typed rules need type information for JavaScript
+        // D-10: the plain-JS files get only the untyped rules. On 2026-12-21 (28-03) they are eight: seven
+        // SAFE-02 rail files under test/rails/ and test/realpath/triage/fixtures/launcherForwardSeam.cjs.
+        // The typed rules need type information for JavaScript
         // (allowJs), which the SPEC leaves to Phase 28.
         files: ['**/*.{cjs,mjs,js}'],
         extends: [tseslint.configs.disableTypeChecked],

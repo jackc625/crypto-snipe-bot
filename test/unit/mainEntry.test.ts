@@ -222,8 +222,8 @@ describe('SAFE-04 boot entry', () => {
 
     // Plan 23-31: was "(4) src/main.ts imports nothing stateful and loads the bot only inside
     // startBot, after the lock", a parse of src/main.ts by name. "After the lock" is now carried by
-    // test (1), which watches a real second process being refused while the bot starts (GUARD_MUTANTS
-    // row main-starts-before-lock in scripts/red-proof-conversions.ts).
+    // test (1), which watches a real second process being refused while the bot starts (shown RED in
+    // plan 23-31 by the in-memory mutant main-starts-before-lock; that runner was deleted in 28-03).
     it(
         '(4) the boot entry imports nothing stateful and loads the bot only inside startBot',
         () => {

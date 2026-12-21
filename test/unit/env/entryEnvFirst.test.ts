@@ -73,13 +73,10 @@ const ENV_FREE_SCRIPTS: Readonly<Record<string, string>> = {
     'scripts/fork-results-extract.ts': 'turns Vitest JSON reports into the sanitized fork results file; reads no env at all',
     'scripts/import-smoke.ts': 'real-Node import smoke: imports each entry in a railed child with the inert test env; reads no env itself',
     'scripts/lint-report.ts': 'npm run lint: runs ESLint over the four lint folders and counts the results; reads no env at all',
-    'scripts/red-proof-bot-wiring.ts': 'RED-proof runner for botWiring.test.ts; reads no env at all',
-    'scripts/red-proof-conversions.ts': 'RED-proof runner for the source-text conversions; its dotenv lines are mutant find strings',
     'scripts/revert-proof.ts': 'R2 proof tool over git history; needs no .env setting',
     'scripts/run-fork-suite.ts': 'npm run test:fork wrapper; the fork rails give the workers their env',
     'scripts/update-recordings.ts': 'the explicit golden-master re-record command; passes the shell env to its Vitest child',
     'scripts/verify-prod-untouched.ts': 'prod-untouched wrapper around Vitest runs; its header rules out .env, dotenv and src/ imports',
-    'scripts/vitest.in-memory-mutant.config.ts': 'the Vitest config the RED-proof runner uses; a config file, not a command',
 };
 
 const CONTRACTS_REASON =
