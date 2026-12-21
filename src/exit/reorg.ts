@@ -1,6 +1,6 @@
-import { Contract } from 'ethers';
 import type { ChainContext } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { hasExitMonitorTimer } from '../infra/concurrency/exitManager.ts';
 import { upsertExitState, getExitState, updateTradeStatusById, getTradeById, getLpBaseline, deleteTradeById } from '../infra/db/index.ts';
 import type { FinalityOutcome, InclusionInfo } from '../submission/mev/types.ts';
@@ -134,7 +134,14 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
         if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(tradeRef(tradeId))))
             await armResumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId));
     } else {
-        const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        const held = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
         await armStartExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId), held);
     }
     // Anti-rug: re-register from the position's LP baseline (kept across the teardown).
