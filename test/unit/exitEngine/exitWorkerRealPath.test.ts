@@ -33,6 +33,7 @@
 // tryAcquireSellLock succeeds.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Module mocks — ONLY the external boundaries. We do NOT mock nonceAuthority
@@ -53,13 +54,13 @@ const markExitFailedHeldRun = vi.fn();
 // Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
 // through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
 // the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
-vi.mock('../../../src/utils/txSettle.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+vi.mock('../../../src/submission/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txSettle.ts')>('../../../src/submission/txSettle.ts');
     const { exitSettleStub } = await import('../../helpers/exitSettleStub.ts');
     return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
 });
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -109,38 +110,26 @@ vi.mock('../../../src/utils/db.ts', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
     },
 }));
 
-vi.mock('../../../src/config.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '',
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-        slippagePercent: 5,
-    },
-}));
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
 
 const sendTxWithRetryMock = vi.fn();
 const escalatePrivateSellMock = vi.fn();
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));
 
-vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
+vi.mock('../../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
 vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
@@ -259,7 +248,7 @@ const V2_DEX = {
     routerAddress: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
 };
 
-type EnqueueArg = Parameters<(typeof import('../../../src/exitEngine.ts'))['enqueueExit']>[0];
+type EnqueueArg = Parameters<(typeof import('../../../src/exit/exitEngine.ts'))['enqueueExit']>[0];
 
 function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: EnqueueArg['reason']; tradeId: number }): EnqueueArg {
     // Plan 24-10 Task 4 (AUD-BUY-002): a work item carries its position reference.
@@ -279,7 +268,12 @@ function item(overrides: Partial<EnqueueArg> & { tokenAddress: string; reason: E
  * (the worker's drain finally ran), or reject after `timeoutMs`. A pending
  * (deadlocked) drain never releases the lock, so this rejects → the RED proof.
  */
-function waitForPositionReleased(exitMgr: typeof import('../../../src/utils/exitManager.ts'), chain: string, token: string, timeoutMs: number): Promise<void> {
+function waitForPositionReleased(
+    exitMgr: typeof import('../../../src/infra/concurrency/exitManager.ts'),
+    chain: string,
+    token: string,
+    timeoutMs: number,
+): Promise<void> {
     return new Promise((resolve, reject) => {
         const deadline = Date.now() + timeoutMs;
         const tick = () => {
@@ -300,15 +294,16 @@ function waitForPositionReleased(exitMgr: typeof import('../../../src/utils/exit
     });
 }
 
-let mod: typeof import('../../../src/exitEngine.ts');
-let nonceMod: typeof import('../../../src/utils/nonceAuthority.ts');
-let exitMgr: typeof import('../../../src/utils/exitManager.ts');
+let mod: typeof import('../../../src/exit/exitEngine.ts');
+let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
+let exitMgr: typeof import('../../../src/infra/concurrency/exitManager.ts');
 
 beforeEach(async () => {
     vi.resetModules();
-    mod = await import('../../../src/exitEngine.ts');
-    nonceMod = await import('../../../src/utils/nonceAuthority.ts');
-    exitMgr = await import('../../../src/utils/exitManager.ts');
+    mod = await import('../../../src/exit/exitEngine.ts');
+    nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
+    exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
+    await initForTest();
     nonceMod._resetNonceChainsForTesting();
     exitMgr._resetSellLocksForTesting();
 
@@ -376,7 +371,7 @@ describe('Phase 21.2 / CR-01 — worker exit path does NOT re-entrant-deadlock (
         // executeFullSell never reaches its finally → this lock stays held → the
         // direct anti-rug exit (exitTrigger → tryAcquireSellLock) is permanently
         // blocked for this token.
-        expect(exitMgr.tryAcquireSellLock('eth', TOKEN)).toBe(true);
+        expect(exitMgr.tryAcquireSellLock('eth', TOKEN) !== null).toBe(true);
         exitMgr.releaseSellLock('eth', TOKEN);
     });
 });

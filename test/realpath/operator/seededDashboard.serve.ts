@@ -58,7 +58,7 @@ import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from '../triag
 import { decodeSellRaw } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { ERC20, V2_ROUTER } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 
-vi.unmock('../../../src/api/ws/broadcaster.ts');
+vi.unmock('../../../src/infra/broadcast.ts');
 
 // Real timers, captured when this module loads, before the scenario installs the fake clock.
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
@@ -263,12 +263,12 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
     const { graph, node } = sc;
     const db = graph.db;
     const schema = db.pragma('user_version', { simple: true }) as number;
-    const { CURRENT_SCHEMA_VERSION } = await import('../../../src/utils/dbSchema.ts');
+    const { CURRENT_SCHEMA_VERSION } = await import('../../../src/infra/db/dbSchema.ts');
     if (schema !== CURRENT_SCHEMA_VERSION)
         throw new Error(`seeded dashboard: the temp database is at schema ${schema}, not the current ${CURRENT_SCHEMA_VERSION}`);
 
     // The broadcaster must be the real one (the pushes reach the browser), not the harness's recorder.
-    const broadcaster = await import('../../../src/api/ws/broadcaster.ts');
+    const broadcaster = await import('../../../src/infra/broadcast.ts');
     const recordedBefore = harnessState().broadcasts.length;
     broadcaster.broadcast('seeded_dashboard_selfcheck', {});
     if (harnessState().broadcasts.length !== recordedBefore)

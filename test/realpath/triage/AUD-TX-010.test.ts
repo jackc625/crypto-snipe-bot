@@ -53,8 +53,8 @@ function firstSimulatedTx(sc: Scenario): Transaction | null {
 
 /** A private sell through the real escalatePrivateSell (one attempt), inside the wallet lock. */
 async function privateSell(sc: Scenario): Promise<void> {
-    const txManager = await import('../../../src/utils/txManager.ts');
-    const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
+    const txManager = await import('../../../src/submission/txManager.ts');
+    const nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     let settled = false;
     void nonceAuthority
         .withNonceLock(
@@ -96,7 +96,7 @@ describe('AUD-TX-010: the strategies always run the buy model (OD-55, D-17)', ()
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         sc.node.mine({ include: [], baseFeePerGas: 20n * GWEI });
         await stepFor(1_000);
-        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
         const block = await stepUntil(sc.ctx.httpProvider.getBlock('latest'));
         const baseFee = block?.baseFeePerGas ?? 0n;
         const maxGasLimit = sc.ctx.chain.gas.maxGasLimit;

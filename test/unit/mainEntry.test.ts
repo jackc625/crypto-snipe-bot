@@ -14,8 +14,8 @@ import { isBuiltin } from 'node:module';
 import * as ts from 'typescript';
 import { killProcessTree, readSentinels, spawnRailedChild, spawnRailedChildAsync } from '../rails/spawnRailedChild.ts';
 import { consoleCallCount, loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../helpers/sourceGraph.ts';
-import { runMain } from '../../src/main.ts';
-import { acquireProcessLock, tryAcquireThenRelease } from '../../src/utils/processLock.ts';
+import { runMain } from '../../src/app/main.ts';
+import { acquireProcessLock, tryAcquireThenRelease } from '../../src/infra/processLock.ts';
 
 const CHILD_TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = 'test/integration/fixtures/lockHolder.ts';
@@ -63,8 +63,8 @@ function failure(fn: () => unknown): Error & { code?: string } {
 // directory walk of src/ (test/helpers/sourceGraph.ts), and check what a real load does where a
 // load can show it: a railed child loads the module and test/integration/fixtures/
 // loadedModulesProbe.ts records which repo modules came with it. What only a start of the program
-// could show (the guard placement in the bot module and its direct-start block, and that the boot
-// files write no console output) stays a check of the parsed module, still found by symbol.
+// could show (which modules read import.meta.main or start the bot at load, and that the boot files
+// write no console output) stays a check of the parsed modules, still found by symbol (27-13, D-20).
 const PROBE = 'test/integration/fixtures/loadedModulesProbe.ts';
 
 interface LoadRecord {
@@ -90,28 +90,23 @@ function isIdentifierCall(node: ts.Node, name: string): node is ts.CallExpressio
 }
 
 /**
- * Plan 25-15 (CLEAN-04, D-03): the env entry module that holds LOG_LEVEL back, found by what it does
- * (its top level calls loadEnvOnce with a holdBack array containing 'LOG_LEVEL'), never by a file name
- * or an export (it exports nothing).
+ * Plan 27-19 (D-08, D-03, AC-30): whether `call` is the config init with LOG_LEVEL held back, the variant
+ * the boot entry uses: `initConfig({ holdBack: ['LOG_LEVEL'] })`.
  */
-function legacyLogOrderLoader(mods: Map<string, RepoModule>): RepoModule {
-    const found = [...mods.values()].filter((m) =>
-        m.sf.statements.some((s) => {
-            if (!ts.isExpressionStatement(s) || !isIdentifierCall(s.expression, 'loadEnvOnce')) return false;
-            const [arg] = s.expression.arguments;
-            if (s.expression.arguments.length !== 1 || !ts.isObjectLiteralExpression(arg)) return false;
-            return arg.properties.some(
-                (p) =>
-                    ts.isPropertyAssignment(p) &&
-                    ts.isIdentifier(p.name) &&
-                    p.name.text === 'holdBack' &&
-                    ts.isArrayLiteralExpression(p.initializer) &&
-                    p.initializer.elements.some((e) => ts.isStringLiteralLike(e) && e.text === 'LOG_LEVEL'),
-            );
-        }),
+function isHoldBackLogLevelInit(call: ts.CallExpression): boolean {
+    if (!isIdentifierCall(call, 'initConfig') || call.arguments.length !== 1) return false;
+    const [arg] = call.arguments;
+    return (
+        ts.isObjectLiteralExpression(arg) &&
+        arg.properties.some(
+            (p) =>
+                ts.isPropertyAssignment(p) &&
+                ts.isIdentifier(p.name) &&
+                p.name.text === 'holdBack' &&
+                ts.isArrayLiteralExpression(p.initializer) &&
+                p.initializer.elements.some((e) => ts.isStringLiteralLike(e) && e.text === 'LOG_LEVEL'),
+        )
     );
-    if (found.length !== 1) throw new Error(`expected one legacy-log-order env entry module, found ${JSON.stringify(found.map((m) => m.file))}`);
-    return found[0];
 }
 
 let srcModules: Map<string, RepoModule> | undefined;
@@ -236,33 +231,53 @@ describe('SAFE-04 boot entry', () => {
             const entry = moduleExporting(mods, 'runMain');
             const lock = moduleExporting(mods, 'acquireProcessLock');
             const bot = moduleExporting(mods, 'startMultiChainBot');
-            // Plan 25-15 (CLEAN-04, D-03): the env entry module that holds LOG_LEVEL back, and the
-            // loader it calls (the module exporting loadEnvOnce).
-            const envEntry = legacyLogOrderLoader(mods);
-            const envLoader = moduleExporting(mods, 'loadEnvOnce');
+            // Plan 27-19 (D-08, AC-30; was plan 25-15's legacy-log-order env entry module, deleted): the env
+            // loader, which exports the config init, and its named init errors.
+            const envLoader = moduleExporting(mods, 'initConfig');
+            const initErrors = moduleExporting(mods, 'NotInitializedError');
             // Plan 26-03 (R13, AC-28 with D-17 item 4): the bot's Node floor, checked when it loads.
             const nodeFloor = moduleExporting(mods, 'BOT_NODE_FLOOR');
 
-            // The first two statements are side-effect-only imports: the Node floor, then the
-            // legacy-log-order env entry module.
-            const firstTwo = entry.sf.statements.slice(0, 2).map((s) => {
-                expect(ts.isImportDeclaration(s), s.getText(entry.sf)).toBe(true);
-                const decl = s as ts.ImportDeclaration;
-                expect(decl.importClause, s.getText(entry.sf)).toBeUndefined();
-                return resolveSpecifier(entry.file, (decl.moduleSpecifier as ts.StringLiteral).text);
-            });
-            expect(firstTwo).toEqual([nodeFloor.file, envEntry.file]);
+            // The first statement is a side-effect-only import: the Node floor.
+            const [first] = entry.sf.statements;
+            expect(ts.isImportDeclaration(first), first.getText(entry.sf)).toBe(true);
+            expect((first as ts.ImportDeclaration).importClause, first.getText(entry.sf)).toBeUndefined();
+            expect(resolveSpecifier(entry.file, ((first as ts.ImportDeclaration).moduleSpecifier as ts.StringLiteral).text)).toBe(nodeFloor.file);
 
-            // A real load of the boot entry brings in exactly the Node floor, the lock and the env loader
-            // (its entry module and the loader itself): no config, database, notifier or logger, and not
-            // the bot. The record is in load order: the floor first, then the env loader, then the lock.
+            // Then the config init, with LOG_LEVEL held back (D-03), as the first statement of the program
+            // block (inside its try), before the command line is parsed.
+            const program = entry.sf.statements.find(
+                (s): s is ts.IfStatement =>
+                    ts.isIfStatement(s) &&
+                    ts.isPropertyAccessExpression(s.expression) &&
+                    s.expression.name.text === 'main' &&
+                    ts.isMetaProperty(s.expression.expression),
+            );
+            expect(program, 'the entry has an import.meta.main program block').toBeDefined();
+            const tryBlock = (program!.thenStatement as ts.Block).statements[0];
+            expect(ts.isTryStatement(tryBlock), 'the program block opens with a try').toBe(true);
+            const body = (tryBlock as ts.TryStatement).tryBlock.statements;
+            const initAt = body.findIndex((s) => ts.isExpressionStatement(s) && ts.isCallExpression(s.expression) && isHoldBackLogLevelInit(s.expression));
+            expect(initAt, "the program block's first statement is initConfig({ holdBack: ['LOG_LEVEL'] })").toBe(0);
+            let parsedAt = -1;
+            body.forEach((s, i) =>
+                walk(s, (n) => {
+                    if (parsedAt === -1 && isIdentifierCall(n, 'parseMainArgs')) parsedAt = i;
+                }),
+            );
+            expect(parsedAt, 'the command line is parsed after the config init').toBeGreaterThan(initAt);
+
+            // A real load of the boot entry brings in exactly the Node floor, the env loader (with its named
+            // init errors) and the lock: no database, notifier or logger, and not the bot. The record is in
+            // load order: the floor first, then the env loader, then the lock.
             const run = loadedWith(entry.file);
             expect(run.status, run.output).toBe(0);
-            expect(run.loaded.map((m) => m.file)).toEqual([entry.file, nodeFloor.file, envEntry.file, envLoader.file, lock.file]);
+            expect(run.loaded.map((m) => m.file)).toEqual([entry.file, nodeFloor.file, envLoader.file, initErrors.file, lock.file]);
 
             // Only a start of the program reaches startBot, so where the bot is loaded is checked
-            // on the parsed entry: its one import() is inside the function given as startBot, and
-            // it names the module that exports startMultiChainBot. It has no require() to load with.
+            // on the parsed entry: its import() calls are inside the function given as startBot; the
+            // last names the module that exports startMultiChainBot, and the one before it the logger,
+            // initialized there before the bot's modules load (plan 27-18, D-15). It has no require() to load with.
             const dynamicImports: ts.CallExpression[] = [];
             const requires: string[] = [];
             walk(entry.sf, (n) => {
@@ -270,49 +285,65 @@ describe('SAFE-04 boot entry', () => {
                 if (ts.isIdentifier(n) && (n.text === 'require' || n.text === 'createRequire')) requires.push(n.getText(entry.sf));
             });
             expect(requires).toEqual([]);
-            expect(dynamicImports.map((c) => resolveSpecifier(entry.file, (c.arguments[0] as ts.StringLiteral).text))).toEqual([bot.file]);
-            let scope: ts.Node = dynamicImports[0];
-            while (!ts.isArrowFunction(scope) && !ts.isFunctionExpression(scope)) scope = scope.parent;
-            const property = scope.parent;
-            expect(ts.isPropertyAssignment(property) && property.name.getText(entry.sf)).toBe('startBot');
+            const logger = moduleExporting(mods, 'initLogger');
+            expect(dynamicImports.map((c) => resolveSpecifier(entry.file, (c.arguments[0] as ts.StringLiteral).text))).toEqual([logger.file, bot.file]);
+            for (const call of dynamicImports) {
+                let scope: ts.Node = call;
+                while (!ts.isArrowFunction(scope) && !ts.isFunctionExpression(scope)) scope = scope.parent;
+                const property = scope.parent;
+                expect(ts.isPropertyAssignment(property) && property.name.getText(entry.sf)).toBe('startBot');
+            }
         },
         CHILD_TEST_TIMEOUT_MS,
     );
 
-    // A direct start is the one thing this cannot run (it would start the program), so the bot
-    // module, found by the symbol it exports, is checked as parsed.
+    // Phase 27 plan 27-13 (D-20, STRUCT-04, NAC-6): the direct-entry guard is deleted, because the bot
+    // module is no longer a program and the boot entry is the only one. (5) was "src/bot.ts: the first
+    // statement is the direct-entry guard and import.meta.main refuses" and (6) was "directEntry.ts
+    // imports only fs and path; neither boot file calls console". Starting a program is the one thing
+    // this cannot run, so (5) checks every src module as parsed, each found by what it does.
     it(
-        '(5) src/bot.ts: the first statement is the direct-entry guard and import.meta.main refuses',
+        '(5) importing any module but the boot entry starts nothing: only the entry reads import.meta.main, and no module calls the start at load',
         () => {
             const mods = src();
-            const bot = moduleExporting(mods, 'startMultiChainBot');
-            const guard = moduleExporting(mods, 'refuseIfDirectEntry');
             const entry = moduleExporting(mods, 'runMain');
-            const sf = bot.sf;
+            const bot = moduleExporting(mods, 'startMultiChainBot');
 
-            // The first statement is a side-effect-only import of the guard module.
-            const first = sf.statements[0];
-            expect(ts.isImportDeclaration(first), first.getText(sf)).toBe(true);
-            const decl = first as ts.ImportDeclaration;
-            expect(decl.importClause, first.getText(sf)).toBeUndefined();
-            expect(resolveSpecifier(bot.file, (decl.moduleSpecifier as ts.StringLiteral).text), first.getText(sf)).toBe(guard.file);
+            // import.meta.main is true only for the file the process was started from. The boot entry
+            // is the only module that reads it, so starting any other module runs its module scope only.
+            const readers = [...mods.values()]
+                .filter((m) => {
+                    let reads = false;
+                    walk(m.sf, (n) => {
+                        if (ts.isPropertyAccessExpression(n) && n.name.text === 'main' && ts.isMetaProperty(n.expression) && n.expression.name.text === 'meta')
+                            reads = true;
+                    });
+                    return reads;
+                })
+                .map((m) => m.file);
+            expect(readers).toEqual([entry.file]);
 
-            // One import.meta.main block: it ends the process with 1, names the boot entry to use, and
-            // never starts the bot.
-            const blocks = sf.statements.filter((s): s is ts.IfStatement => ts.isIfStatement(s) && s.expression.getText(sf) === 'import.meta.main');
-            expect(blocks).toHaveLength(1);
-            const calls: string[] = [];
-            const strings: string[] = [];
-            walk(blocks[0].thenStatement, (n) => {
-                if (ts.isCallExpression(n)) calls.push(n.getText(sf));
-                if (ts.isStringLiteralLike(n)) strings.push(n.text);
-            });
-            expect(calls).toContain('process.exit(1)');
-            expect(calls.filter((c) => /\bstartMultiChainBot\s*\(/.test(c))).toEqual([]);
-            expect(
-                strings.some((s) => s.includes(entry.file)),
-                JSON.stringify(strings),
-            ).toBe(true);
+            // No module's own top level (outside its functions and classes) calls the bot's start or the
+            // boot entry's runMain, so an import alone never starts the bot. The entry's call is under
+            // its import.meta.main block, read above.
+            const startNames = new Set(['startMultiChainBot', 'runMain']);
+            const loadTimeStarts: string[] = [];
+            for (const m of mods.values()) {
+                if (m.file === entry.file) continue;
+                const visit = (n: ts.Node): void => {
+                    if (ts.isFunctionLike(n) || ts.isClassLike(n)) return;
+                    if (ts.isCallExpression(n)) {
+                        const callee = n.expression;
+                        const name = ts.isIdentifier(callee) ? callee.text : ts.isPropertyAccessExpression(callee) ? callee.name.text : '';
+                        if (startNames.has(name)) loadTimeStarts.push(`${m.file}: ${n.getText(m.sf)}`);
+                    }
+                    ts.forEachChild(n, visit);
+                };
+                for (const s of m.sf.statements) visit(s);
+            }
+            expect(loadTimeStarts).toEqual([]);
+            // The bot's start is a function of the bot module, never of the entry: the entry only loads it.
+            expect(bot.file).not.toBe(entry.file);
         },
         // The walk builds one program over src/ once per file run (whichever of (4)-(6) runs first):
         // 0.5 to 0.6 s alone; an explicit limit because the unit default is 5 s.
@@ -320,22 +351,23 @@ describe('SAFE-04 boot entry', () => {
     );
 
     it(
-        '(6) directEntry.ts imports only fs and path; neither boot file calls console',
+        '(6) the Node floor, the boot entry first import, loads only Node built-ins; neither boot file calls console',
         () => {
             const mods = src();
-            const guard = moduleExporting(mods, 'refuseIfDirectEntry');
             const entry = moduleExporting(mods, 'runMain');
+            const nodeFloor = moduleExporting(mods, 'BOT_NODE_FLOOR');
 
-            // A real load of the guard brings in no other repo module ...
-            const run = loadedWith(guard.file);
+            // The floor runs before the env loader and the lock (test (4)), so it must not bring in
+            // anything stateful: a real load of it brings in no other repo module ...
+            const run = loadedWith(nodeFloor.file);
             expect(run.status, run.output).toBe(0);
-            expect(run.loaded.map((m) => m.file)).toEqual([guard.file]);
+            expect(run.loaded.map((m) => m.file)).toEqual([nodeFloor.file]);
             // ... and it names only Node built-ins, which a record of repo modules cannot show.
-            expect(guard.specifiers.filter((s) => !isBuiltin(s))).toEqual([]);
+            expect(nodeFloor.specifiers.filter((s) => !isBuiltin(s))).toEqual([]);
 
-            // Writing to the console would need the program to run its refusal path, so the two boot
+            // Writing to the console would need the program to run its refusal paths, so the two boot
             // files, found by symbol, are checked as parsed.
-            expect(consoleCallCount(guard.sf)).toBe(0);
+            expect(consoleCallCount(nodeFloor.sf)).toBe(0);
             expect(consoleCallCount(entry.sf)).toBe(0);
         },
         CHILD_TEST_TIMEOUT_MS,

@@ -41,16 +41,16 @@ import { signThenBroadcast } from '../../helpers/passthroughWallet.ts';
 // nativeConfirmed false, exactly what the rejected wait() reported before. What this file tests (the decision
 // after the reconcile, and the hash and nonce it reconciles) is unchanged; the helper itself is proven on the
 // real path in test/realpath/txSettle.test.ts and test/realpath/triage/AUD-TX-002.test.ts.
-vi.mock('../../../src/utils/txSettle.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+vi.mock('../../../src/submission/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txSettle.ts')>('../../../src/submission/txSettle.ts');
     return {
         ...actual,
         settleUnderLock: async (sent: { nonce: number }) => ({ kind: 'nonce-consumed' as const, nonce: sent.nonce, hash: null, receipt: null }),
     };
 });
-import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/utils/mevStrategies/reconciliation.ts';
+import type { AttemptContext, ReconcileConfig, SubmitResult } from '../../../src/submission/mev/reconciliation.ts';
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
 
@@ -114,7 +114,7 @@ afterEach(() => {
 // -----------------------------------------------------------------------------
 describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissions', () => {
     async function countSubmissions(maxRetries: number): Promise<number> {
-        const { submitWithReconciliation, buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const { submitWithReconciliation, buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
         const provider = createMockProvider({
             getTransactionReceipt: vi.fn().mockResolvedValue(null), // never landed
             getTransactionCount: vi.fn().mockResolvedValue(42), // nonce never advances
@@ -154,7 +154,7 @@ describe('WR-05 — submitWithReconciliation runs exactly maxRetries+1 submissio
 // -----------------------------------------------------------------------------
 describe('WR-04 + WR-05 — escalatePrivateSell submission count equals the documented budget', () => {
     async function countPrivateSubmissions(attempts: number): Promise<number> {
-        const { escalatePrivateSell } = await import('../../../src/utils/txManager.ts');
+        const { escalatePrivateSell } = await import('../../../src/submission/txManager.ts');
         const ctx = buildCtx();
         // Every sent tx "lands not" (wait throws → nativeConfirmed false; receipt
         // null → not-landed) so the ladder escalates to the budget then returns
@@ -189,7 +189,7 @@ describe('WR-04 + WR-05 — escalatePrivateSell submission count equals the docu
 // -----------------------------------------------------------------------------
 describe('WR-04 — explicit 0 retries is honored; the buy default is unchanged', () => {
     async function countStrategySubmissions(retriesArg: number | undefined): Promise<number> {
-        const { sendTxWithRetry } = await import('../../../src/utils/txManager.ts');
+        const { sendTxWithRetry } = await import('../../../src/submission/txManager.ts');
         const ctx = buildCtx();
         (ctx.wallet.sendTransaction as ReturnType<typeof vi.fn>).mockImplementation(async () => ({
             hash: '0xsenthash',

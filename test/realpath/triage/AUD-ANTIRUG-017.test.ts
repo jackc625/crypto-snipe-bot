@@ -25,26 +25,33 @@
 
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario } from '../harness/world.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
 import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart.ts';
 import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot.ts';
+import { bootRefusal } from './fixtures/AUD-DB-001-limits.ts';
 
-/** The scenario's build: refused (the error message) or built, with the anti-rug value it read. */
+/**
+ * The scenario's build: refused (the refusal text) or built, with the anti-rug value it read. Plan 27-22
+ * (OD-63): since 27-17 a bad anti-rug number is refused by the boot's settings validation (one fatal
+ * 'Invalid environment variables' line naming the key, then exit 1) before the registry parses it, so the
+ * refusal is that line's text, recognised by the AUD-DB-001 fixture's bootRefusal for `key`; any other
+ * failure or exit is rethrown.
+ */
 async function buildWith(
     overrides: Record<string, string>,
+    key: string,
     read: (antiRug: { lpRemovalPct: number; gasMultiplier: number }) => number,
 ): Promise<{ refused: string | null; value: number | null }> {
-    try {
-        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides });
-        return { refused: null, value: read(sc.ctx.chain.antiRug) };
-    } catch (e) {
-        return { refused: e instanceof Error ? e.message : String(e), value: null };
-    }
+    let sc: Scenario | undefined;
+    const refused = await bootRefusal(async () => {
+        sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides });
+    }, [key]);
+    return refused !== null ? { refused, value: null } : { refused: null, value: read(sc!.ctx.chain.antiRug) };
 }
 
 describe('AUD-ANTIRUG-017: anti-rug numeric settings are parsed loosely', () => {
     it('empty-key-becomes-zero: ETH_ANTIRUG_LP_REMOVAL_PCT= (empty) gives the documented default 50, not 0', { timeout: 60_000 }, async (ctx) => {
-        const built = await buildWith({ ETH_ANTIRUG_LP_REMOVAL_PCT: '' }, (a) => a.lpRemovalPct);
+        const built = await buildWith({ ETH_ANTIRUG_LP_REMOVAL_PCT: '' }, 'ETH_ANTIRUG_LP_REMOVAL_PCT', (a) => a.lpRemovalPct);
         // Setup fact, true under the bug and every fix: an empty value never refuses the build.
         expect(built.refused).toBeNull();
         // closes-finding: AUD-ANTIRUG-017
@@ -56,7 +63,7 @@ describe('AUD-ANTIRUG-017: anti-rug numeric settings are parsed loosely', () => 
     });
 
     it('gas-multiplier-unbounded: ETH_ANTIRUG_GAS_MULTIPLIER=1000 is refused', { timeout: 60_000 }, async (ctx) => {
-        const built = await buildWith({ ETH_ANTIRUG_GAS_MULTIPLIER: '1000' }, (a) => a.gasMultiplier);
+        const built = await buildWith({ ETH_ANTIRUG_GAS_MULTIPLIER: '1000' }, 'ETH_ANTIRUG_GAS_MULTIPLIER', (a) => a.gasMultiplier);
         const refusedNamingKey = built.refused !== null && /(^|[^A-Z0-9_])ETH_ANTIRUG_GAS_MULTIPLIER([^A-Z0-9_]|$)/.test(built.refused);
         // closes-finding: AUD-ANTIRUG-017
         fixedBug(ctx, 'AUD-ANTIRUG-017', {

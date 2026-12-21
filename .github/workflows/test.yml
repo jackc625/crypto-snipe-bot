@@ -87,6 +87,37 @@ jobs:
         run: |
           npm run check:census
           npm run check:census -- --check-floor-history
+      - name: Dependency rules gate (STRUCT-05)
+        # STRUCT-05 / AC-44: the import graph of src/ and scripts/ follows the dependency-direction
+        # matrix the operator approved at D-10 (27-PLACEMENT.md section 6): each domain imports only
+        # the domains and modules its row allows, a "(t)" cell crosses with `import type` only, a
+        # split file's pieces are imported only through its surface, a <name>.steps module only by
+        # <name>.ts (D-03 fence), the signer set's private pieces only by the signer set (R-SIGN, the
+        # list the signing census also reads), the snipe code reaches no deliberate-buy module and
+        # imports no passthrough strategy (R-PRIVATE-SNIPE), only src/app/ imports src/api/, nothing
+        # imports src/app/main.ts, and there is no import cycle. Type-only and dynamic imports count.
+        # Every rule in .dependency-cruiser.cjs is at severity error, and scripts/check-deps.ts fails
+        # (AC-45) on any violation of any severity, on a known-violations baseline, and on a cruise
+        # that checks zero modules or fewer than its floor of 100, so a broken path filter cannot pass.
+        run: npm run check:deps
+      - name: File size gate (STRUCT-02)
+        # STRUCT-02 / AC-11, AC-12: no .ts, .mts or .cts file under src/ holds more than 400 code
+        # lines. scripts/check-sizes.ts counts on the TypeScript AST: a line counts when any
+        # non-comment token covers it, so comment-only, JSDoc and blank lines never count, a code
+        # line with a trailing comment counts, and every line inside a multi-line string or
+        # template counts (whitespace-only ones included). There is no exemption list, no
+        # exemption file and no inline-disable comment (NAC-4); format:check below stops line
+        # packing. A scan that finds no source file fails (exit 2), so a broken root cannot pass.
+        run: npm run check:sizes -- --files
+      - name: Function size gate (STRUCT-06)
+        # STRUCT-06 / AC-13, AC-14: no function in src/ holds more than 120 code lines, counted
+        # with the same rule as the file size gate over the span from the function's first token
+        # to its end. Every function form counts (declarations, methods, constructors, get/set
+        # accessors, arrow functions, function expressions and IIFEs), and a nested function
+        # counts inside its parent as well as on its own. There is no exemption list, no
+        # exemption file and no inline-disable comment (NAC-4). A scan that finds no source file
+        # or no function fails (exit 2), so a broken root cannot pass.
+        run: npm run check:sizes -- --functions
       - name: Commit taxonomy gate (AUDIT-06)
         # AUDIT-06 / D-17 / D-18: protects the golden-master recording, so a re-record cannot
         # launder a behavior change. Every non-merge commit after the first recording commit is
@@ -138,7 +169,7 @@ jobs:
         # tsconfig.bot.json is gone (the one root tsconfig covers the bot).
         run: npm run typecheck
       - name: Import smoke (R6)
-        # R6 / AC-31 to AC-35: imports every entry point (src/main.ts, src/bot.ts, every node <file>.ts
+        # R6 / AC-31 to AC-35: imports every entry point (src/app/main.ts, src/app/orchestrator.ts, every node <file>.ts
         # target of a package.json script and every top-level scripts/*.ts) under plain Node, each in
         # its own railed child with the inert test env. Fails on an import error, any listen or
         # connect call, a database opened outside the child's temp folder, a process-lock change, a

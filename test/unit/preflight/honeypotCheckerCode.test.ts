@@ -2,7 +2,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -19,18 +19,18 @@ vi.mock('../../../src/utils/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     createMevStrategy: vi.fn(() => ({ healthCheck: vi.fn().mockResolvedValue(true), name: 'mock' })),
     sendTxWithRetry: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn(),
     sendTelegramAlert: vi.fn(),
     sendChainAlert: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getAntirugDryRunStarted: { get: vi.fn(() => undefined) },
     db: {},
 }));
@@ -69,7 +69,7 @@ describe('checkHoneypotCheckerCode', () => {
             getCode: vi.fn().mockResolvedValue('0x'),
         };
         const chain = makeChain('0x' + 'a'.repeat(40), provider);
-        const { checkHoneypotCheckerCode } = await import('../../../src/preflight.ts');
+        const { checkHoneypotCheckerCode } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkHoneypotCheckerCode(chain as never);
         expect(result.passed).toBe(false);
         expect(result.check).toBe('honeypot-checker-code');
@@ -83,7 +83,7 @@ describe('checkHoneypotCheckerCode', () => {
             getCode: vi.fn().mockResolvedValue('0x6080604052348015600f57600080fd5b50'),
         };
         const chain = makeChain('0x' + 'a'.repeat(40), provider);
-        const { checkHoneypotCheckerCode } = await import('../../../src/preflight.ts');
+        const { checkHoneypotCheckerCode } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkHoneypotCheckerCode(chain as never);
         expect(result.passed).toBe(true);
         expect(result.check).toBe('honeypot-checker-code');
@@ -94,7 +94,7 @@ describe('checkHoneypotCheckerCode', () => {
             getCode: vi.fn(),
         };
         const chain = makeChain(null, provider);
-        const { checkHoneypotCheckerCode } = await import('../../../src/preflight.ts');
+        const { checkHoneypotCheckerCode } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkHoneypotCheckerCode(chain as never);
         expect(result.passed).toBe(false);
         expect(result.check).toBe('honeypot-checker-code');

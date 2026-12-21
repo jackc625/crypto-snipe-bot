@@ -398,7 +398,7 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
             expect(b.dex.name).toBe('uniswap-v2');
             sc.node.setRead(b.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [b.pair]));
             const instruction = { chain: 'eth', token: getAddress(b.token), amountWei: parseEther('0.01'), amountText: '0.01' };
-            const { riskCountedInputs, canSnipe } = await import('../../../src/riskManager.ts');
+            const { riskCountedInputs, canSnipe } = await import('../../../src/risk/riskManager.ts');
             const openBefore = riskCountedInputs('eth').openPositions;
             expect(openBefore).toBe(1);
             // (1) Not overridden: refused naming the cap; the forced reservation is released.

@@ -6,11 +6,11 @@
 
 import { Router } from 'express';
 import type { Request, Response } from 'express';
-import type { ChainContext } from '../../chainRegistry.ts';
-import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../riskManager.ts';
-import { getOpenPositionCount } from '../../utils/db.ts';
-import { weiToEth } from '../../utils/amounts.ts';
-import { nativeCurrencyOf } from '../../utils/nativeCurrency.ts';
+import type { ChainContext } from '../../chain/index.ts';
+import { getPortfolioExposure, getRiskLimits, pnlEvents } from '../../risk/riskManager.ts';
+import { getOpenPositionCount } from '../../infra/db/index.ts';
+import { weiToEth } from '../../infra/amounts.ts';
+import { nativeCurrencyOf } from '../../chain/nativeCurrency.ts';
 
 // Inline async handler to avoid dependency on errorHandler middleware timing (parallel plan execution)
 function asyncHandler(fn: (req: Request, res: Response) => Promise<void>) {

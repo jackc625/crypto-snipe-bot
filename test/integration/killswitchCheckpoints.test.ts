@@ -21,6 +21,7 @@
 // returning { paused: 0 | 1 } per scenario.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { loadBotModules } from '../helpers/botModules.ts';
 
 // ---- Module-scope mock instances ----
 const sendTxWithRetryMock = vi.fn();
@@ -70,7 +71,7 @@ const pairToken0Mock = vi.fn();
 const pairGetReservesMock = vi.fn();
 const v3QuoterStaticCallMock = vi.fn();
 
-vi.doMock('../../src/utils/tokenSafety.ts', () => ({
+vi.doMock('../../src/safety/tokenSafety.ts', () => ({
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,
@@ -79,24 +80,24 @@ vi.doMock('../../src/utils/tokenSafety.ts', () => ({
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
 }));
 
-vi.doMock('../../src/utils/honeypot/index.ts', () => ({
+vi.doMock('../../src/safety/honeypot/index.ts', () => ({
     simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock,
 }));
 
-vi.doMock('../../src/utils/honeypot/bytecodeScan.ts', () => ({
+vi.doMock('../../src/safety/honeypot/bytecodeScan.ts', () => ({
     isMutableTokenForChain: isMutableTokenForChainMock,
 }));
 
-vi.doMock('../../src/utils/honeypot/sanitize.ts', () => ({
+vi.doMock('../../src/safety/honeypot/sanitize.ts', () => ({
     sanitizeReason: (r: string) => r,
 }));
 
-vi.doMock('../../src/utils/notifier.ts', () => ({
+vi.doMock('../../src/infra/notifier.ts', () => ({
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
     sendCtxAlert: sendCtxAlertMock,
 }));
 
-vi.doMock('../../src/utils/db.ts', () => {
+vi.doMock('../../src/infra/db/index.ts', () => {
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
     return {
         listChainStops: { all: () => [] },
@@ -166,7 +167,7 @@ vi.doMock('../../src/utils/db.ts', () => {
     };
 });
 
-vi.doMock('../../src/utils/provider.ts', () => ({
+vi.doMock('../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn().mockReturnValue({
         getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
         getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),
@@ -175,16 +176,16 @@ vi.doMock('../../src/utils/provider.ts', () => ({
     getWsProvider: vi.fn().mockReturnValue(null),
 }));
 
-vi.doMock('../../src/utils/txManager.ts', () => ({
+vi.doMock('../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
 }));
 
-vi.doMock('../../src/utils/exitManager.ts', () => ({
+vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
     clearAllTimers: vi.fn(),
 }));
 
-vi.doMock('../../src/exitEngine.ts', () => ({
+vi.doMock('../../src/exit/exitEngine.ts', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: resumeExitMonitorMock,
 }));
@@ -205,13 +206,13 @@ vi.doMock('../../src/anti-rug/allowlist.ts', () => ({
     verifyAllowlistAtStartup: verifyAllowlistMock,
 }));
 
-vi.doMock('../../src/api/ws/broadcaster.ts', () => ({
+vi.doMock('../../src/infra/broadcast.ts', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
-vi.doMock('../../src/riskManager.ts', () => ({
+vi.doMock('../../src/risk/riskManager.ts', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
@@ -424,7 +425,7 @@ describe('killswitch CP1 (V2 path)', () => {
 
     it('paused=1 → pino info { op: killswitch.cp1 } + sendTxWithRetry NEVER called + insertTrade NEVER called', async () => {
         getPauseStateGetMock.mockReturnValue({ paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' });
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -457,7 +458,7 @@ describe('killswitch CP2 (V2 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' };
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -487,7 +488,7 @@ describe('killswitch CP3 (V2 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'post-submit' };
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -508,7 +509,7 @@ describe('killswitch V2 happy path (no pause)', () => {
     });
 
     it('paused=0 throughout → no killswitch.* log fires; normal buy flow executes', async () => {
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -538,7 +539,7 @@ describe('killswitch CP1 (V3 path)', () => {
 
     it('paused=1 → pino info { op: killswitch.cp1, feeTier } + sendTxWithRetry NEVER called', async () => {
         getPauseStateGetMock.mockReturnValue({ paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' });
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const targetToken = '0xTokenV3000000000000000000000000000000001';
@@ -581,7 +582,7 @@ describe('killswitch CP2 (V3 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'test' };
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const feeTier = 3000;
@@ -626,7 +627,7 @@ describe('killswitch CP3 (V3 path)', () => {
             return { paused: 1, paused_at: 123, paused_by: 'manual', reason: 'post-submit' };
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const feeTier = 3000;
@@ -661,7 +662,7 @@ describe('killswitch V3 happy path (no pause)', () => {
     });
 
     it('paused=0 throughout → no killswitch.* log fires on V3 path', async () => {
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV3Dex();
         const feeTier = 3000;

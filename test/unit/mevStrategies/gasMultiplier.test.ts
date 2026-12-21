@@ -6,9 +6,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { STRATEGY_CHAIN, withL1FeeOracle, nonBinding } from '../../helpers/strategyChain.ts';
 import type { JsonRpcProvider, Wallet, TransactionRequest } from 'ethers';
-import { applyGasMultiplier } from '../../../src/utils/mevStrategies/types.ts';
-import { PassthroughMevStrategy } from '../../../src/utils/mevStrategies/passthrough.ts';
-import { BloxrouteMevStrategy } from '../../../src/utils/mevStrategies/bloxroute.ts';
+import { applyGasMultiplier } from '../../../src/submission/mev/types.ts';
+import { PassthroughMevStrategy } from '../../../src/submission/mev/passthrough.ts';
+import { BloxrouteMevStrategy } from '../../../src/submission/mev/bloxroute.ts';
 
 // Pin the MEV fee ceiling/step to a hermetic 5-gwei ceiling so the CR-01 clamp
 // assertions below are independent of any MEV_* value in the environment (under

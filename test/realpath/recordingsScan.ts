@@ -67,7 +67,8 @@
 //       every other rule, the 64-hex rule included.
 //     - Any other string, a free-text log message included, fails if it holds a 64-hex run (no log
 //       message in src/ interpolates a hash; only alert text does, and alerts are not recorded).
-//     - URLs: every http(s):// or ws(s):// URL has a loopback host or one of the public hosts src/
+//     - URLs: every http(s):// or ws(s):// URL (a scheme mention with no host, "a ws://, wss://
+//       URL", is not a URL) has a loopback host or one of the public hosts src/
 //       itself names (PUBLIC_HOSTS; a test in recordingsGuard.test.ts proves each appears in src/ as a string or template
 //       literal, comments excluded). On a public host the URL is parsed with the real URL class and
 //       fails on a username or password, a query parameter named like a credential (key, token,
@@ -164,7 +165,6 @@ export const PUBLIC_HOSTS: readonly string[] = [
     'basescan.org',
     'arbiscan.io',
     'bsc-dataseed.binance.org',
-    'api.honeypot.is',
     'api.gopluslabs.io',
     'api.unicrypt.network',
     'api.mudra.website',
@@ -181,7 +181,11 @@ const WHOLE_BYTES_HEX = /^0x(?:[0-9a-fA-F]{2})*$/;
 const FILE_LINE = /\.(?:ts|js|cjs|mjs):\d/;
 const STACK_FRAME = /(?:^|\n)[ \t]*at [^\n]*(?:\(|:\d+:\d+)/;
 const ENV_LINE = /(?:^|\n)[A-Z][A-Z0-9_]*=/;
-const URL_RUN = /\b(?:https?|wss?):\/\/[^\s"'<>`]+/gi;
+// A scheme named with no host after it (`ws://,` or `https://.` ending a word, as the settings
+// refusal "expected a ws://, wss://, http:// or https:// URL" writes it) is a mention, not a URL: the
+// lookahead skips a `scheme://` followed only by sentence punctuation up to whitespace or the end.
+// Anything else after `://` (a host, `,evil.com`, userinfo) is still read as a URL and checked.
+const URL_RUN = /\b(?:https?|wss?):\/\/(?![,.;:!?)\]}]*(?:[\s"'<>`]|$))[^\s"'<>`]+/gi;
 const CREDENTIAL_PARAM = /key|token|secret|auth|password|session|signature/i;
 const SENTINEL_KEY = /KEY|TOKEN|SESSION|HASH|SECRET|AUTH/;
 const ADDRESS_RUN = /(?<![0-9a-fA-Fx])0x[0-9a-fA-F]{40}(?![0-9a-fA-F])/g;

@@ -165,7 +165,7 @@ describe('amount readers: every stored amount is read in its unit and reported i
         { timeout: 120_000 },
         async (decimals) => {
             const { partial, original } = await partiallySold(decimals);
-            const amounts = await import('../../src/utils/amounts.ts');
+            const amounts = await import('../../src/infra/amounts.ts');
             const sold = amounts.soldTokenUnits({ ...partial })!;
             expect(sold).toBe(BigInt(partial.amount_in!));
             // The tier sold a quarter of the position, in token base units of the same position: exactly the
@@ -176,7 +176,7 @@ describe('amount readers: every stored amount is read in its unit and reported i
     );
 
     it('the readers are action-specific: the sell readers read every sell-side kind and refuse a buy row; buyCostWei refuses a sell-side row', async () => {
-        const a = await import('../../src/utils/amounts.ts');
+        const a = await import('../../src/infra/amounts.ts');
         expect([...a.SELL_SIDE_ACTIONS]).toEqual(['sell', 'partial_sell']);
         const sell = { id: 1, action: 'sell', amount_in: '5000000', amount_out: '4000000000000000', gas_cost: '2000000000000000', close_kind: null };
         const partialSell = {

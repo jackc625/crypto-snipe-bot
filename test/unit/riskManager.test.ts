@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createTestDb } from '../helpers/testDb.ts';
 import type Database from 'better-sqlite3';
 import { parseEther } from 'ethers';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---- Mock dependencies ----
 
@@ -19,7 +20,7 @@ let testDb: Database.Database;
 const mockGetOpenPositionCount = { get: vi.fn() };
 const mockPositionsForRisk = vi.fn();
 
-vi.mock('../../src/utils/db.ts', () => ({
+vi.mock('../../src/infra/db/index.ts', () => ({
     getOpenPositionCount: mockGetOpenPositionCount,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): canSnipe also counts unresolved buy intents (none here).
     selectUnresolvedIntents: { all: () => [] },
@@ -67,7 +68,7 @@ function positions(...list: Array<{ buy: ReturnType<typeof buyRow>; sells?: Arra
     return { positions: list.map((p) => ({ buy: p.buy, sells: p.sells ?? [] })), unlinked: [] };
 }
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -78,8 +79,8 @@ vi.mock('../../src/utils/logger.ts', () => ({
     },
 }));
 
-let canSnipe: (typeof import('../../src/riskManager.ts'))['canSnipe'];
-let recordSnipe: (typeof import('../../src/riskManager.ts'))['recordSnipe'];
+let canSnipe: (typeof import('../../src/risk/riskManager.ts'))['canSnipe'];
+let recordSnipe: (typeof import('../../src/risk/riskManager.ts'))['recordSnipe'];
 
 beforeEach(async () => {
     // Reset mocks
@@ -97,7 +98,8 @@ beforeEach(async () => {
     process.env.SNIPE_COOLDOWN_MS = '60000';
     process.env.MAX_POSITION_SIZE = '0.1';
 
-    const mod = await import('../../src/riskManager.ts');
+    const mod = await import('../../src/risk/riskManager.ts');
+    await initForTest();
     canSnipe = mod.canSnipe;
     recordSnipe = mod.recordSnipe;
 });
@@ -160,7 +162,8 @@ describe('getPortfolioExposure with partial sells (Phase 10)', () => {
             ),
         );
 
-        const { getPortfolioExposure } = await import('../../src/riskManager.ts');
+        const { getPortfolioExposure } = await import('../../src/risk/riskManager.ts');
+        await initForTest();
         const result = getPortfolioExposure();
 
         expect(result.total).toBe(0.22);
@@ -178,7 +181,7 @@ describe('getPortfolioExposure with partial sells (Phase 10)', () => {
 
 describe('Phase 6 harm-prevention: RISK daily-loss gate blocks the snipe with structured pino warn', () => {
     let warnMock: ReturnType<typeof vi.fn>;
-    let canSnipeLocal: typeof import('../../src/riskManager.ts').canSnipe;
+    let canSnipeLocal: typeof import('../../src/risk/riskManager.ts').canSnipe;
 
     beforeEach(async () => {
         // The canonical logger mock at the top of this file creates a fresh `child()` per call
@@ -188,7 +191,7 @@ describe('Phase 6 harm-prevention: RISK daily-loss gate blocks the snipe with st
         // `expect.any(String)` shape; mirrors test/integration/exitMonitor.test.ts:12-29 pattern.)
 
         warnMock = vi.fn();
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -212,7 +215,8 @@ describe('Phase 6 harm-prevention: RISK daily-loss gate blocks the snipe with st
         process.env.MAX_POSITION_SIZE = '0.1';
 
         // Re-import canSnipe so the new logger mock takes effect.
-        const mod = await import('../../src/riskManager.ts');
+        const mod = await import('../../src/risk/riskManager.ts');
+        await initForTest();
         canSnipeLocal = mod.canSnipe;
     });
 

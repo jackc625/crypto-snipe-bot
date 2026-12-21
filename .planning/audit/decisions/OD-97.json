@@ -1,0 +1,41 @@
+{
+  "id": "OD-97",
+  "title": "No re-send after the nonce was lent (AUD-TX-076)",
+  "area": "TX",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-97: Let the re-send follow takerCanStillLand, as the replacement ladder does.",
+      "behavior_impact": "After a lend that left nothing able to land, an unanswered send is sent again until it lands or is replaced.",
+      "risk": "It needs OD-96 first: an unrecorded taker bundle would otherwise meet our public bytes."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 owns the fix, before any live start",
+      "behavior_impact": "none",
+      "risk": "Until Phase 29, the wallet lock can stay held after such a lend until a later anti-rug op or a restart. The bot is off, and the fix comes before any live start."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "later-phase (Phase 29), before any live start and after OD-96.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "After a lend that left nothing able to land, an unanswered send is sent again until it lands or is replaced.",
+  "findings": [
+    "AUD-TX-076"
+  ],
+  "needed_by": "Any live start",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-61 (OD-96, OD-97; operator, 2026-12-20, two open items of the re-review):** Card OD-96 is AUD-TX-075 (S2, capital LOSS): an anti-rug taker can send a second bundle on a lent nonce that the lender never hears of. Card OD-97 is AUD-TX-076 (S3, capital STRAND): an unanswered send that never reached a node is not sent again after its nonce was lent, so the wallet lock can stay held. Both were found by reading and have no test yet. The orchestrator asked where they go. Operator's answer, 2026-12-20, verbatim: \"Phase 29 (Recommended)\"; the label and the wording were the orchestrator's, not the operator's. So OD-96 and OD-97 take option `later-phase`.\n  - Both are marked **fix before any live start**. The bot is off.\n  - Order: AUD-TX-075 first. The fix of AUD-TX-076 relies on `takerCanStillLand`, which is only right once every bundle of a taker is recorded with the lender.\n  - What changes now: the register and these documents only. No code or test changes, and the rule \"nothing is re-sent once the nonce was lent\" stays in the code. AUD-TX-075 is older than Phase 27 (`src/exitEngine.ts` at `73deafb9`, around line 3153).\n  - D-58 is corrected above: that rule was the orchestrator's addition, not the operator's ruling. Card OD-93 carries D-58's text and was written again from it with `set-ruling.ts`.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-61"
+    ],
+    "ruling_sha256": "e83d7d2fa8f82adda3ae9cd6333fb577ca65bc5abfd1d7bf4210a4f54f4d1bcf",
+    "option_ids": [
+      "later-phase"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

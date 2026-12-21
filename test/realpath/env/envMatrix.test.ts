@@ -5,24 +5,32 @@
 // buildChainRegistry) and the risk gate (exports canSnipe; Amendment A-1, the five risk limits that
 // Phase 24's CAP-06 changes). src/ is not changed.
 //
+// Phase 27 plan 27-17 (OD-63, AC-28, AC-32): the legacy CONFIG module is gone. The config module is now
+// the boot's settings validation (exports validateEnvVars: the presence check, then the whole config
+// schema), which records no value of its own ({}); a key that only the legacy CONFIG read (NETWORK,
+// STOP_LOSS_PCT, TRAILING_STOP_PCT, TRAILING_MIN_PCT, TRAILING_MAX_PCT, PARTIAL_SELL_TARGETS) is read by
+// none of the three modules any more and so left the list with its file. The schema's own parse reads
+// every key through zod, outside the three modules, so it adds none.
+//
 // The modules are found by the symbols they export in a directory walk of src/
 // (test/helpers/sourceGraph.ts), never by a file name (the AC-37 gate, test/unit/sourceTextGate.test.ts).
 //
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5, 25-RESEARCH.md Pitfall 4): the .env load moved out of the
-// config module into the shared env loader (the module exporting loadEnvOnce), which every entry
-// point imports first, ahead of the config module. Its literal names (VITEST, the gate the config
-// module had) are inventoried statically, from the AST only, under the config label, so the variable
-// list and every recording are unchanged. The worker never imports the loader, so its reads are not
-// observed at run time; a coverage failure for one of its names points at the loader file
-// (25-REVIEW IN-94).
+// config module into the shared env loader, which every entry point imports first, ahead of the
+// config module. The worker never imports the loader, so its one variable, VITEST (the loader's skip
+// gate, a test-runner flag the schema does not define), is named here (LOADER_FLAG) and kept in the
+// list.
 //
 // One case = one module load (RESEARCH Pattern 7): vi.resetModules(), the env applied, a
 // process.exit spy installed for this case only (mockReset strips a longer-lived one, RESEARCH
 // E6c), then each module evaluated in its own try, in the order config, registry, risk. The risk
-// gate imports neither of the others, so a config exit does not hide what it parses. The chain
-// registry imports the config module (through the provider module), so a config exit also ends the
-// registry's load; that registry result carries from: 'config' (the same exit, raised again by the
-// import, with no log of its own). Each module's result is { kind: 'ok', value, logs },
+// gate imports neither of the others, so a config exit does not hide what it parses. A config exit
+// also ends the registry's load; that registry result carries from: 'config' (the same exit, with no
+// log of its own). Plan 27-19 (D-08, AC-21): the config module's validation no longer runs as it loads
+// (the registry imported it, through the provider module, and its import raised the exit again); the
+// boot calls the validation after its modules load and before it builds the registry, so the case calls
+// it right after loading the config module and, after a config exit or throw, ends the registry's load
+// with that same error, before the registry is loaded. Each module's result is { kind: 'ok', value, logs },
 // { kind: 'exit', code, logs, from? } or { kind: 'threw', error, logs, from? } (AC-28: a value that
 // makes parsing exit or throw is recorded as the result, never a test failure). `logs` are the warn,
 // error and fatal logger calls the module made while loading (the realpath harness logger,
@@ -45,14 +53,18 @@
 //                   a new variable adds a file and a changed case is a changed file the commit check
 //                   of plan 23-25 judges (D-18).
 //
-// The variable list is the union of a structural inventory (every process.env.X member access and
-// process.env['X'] literal in the three modules, through the TypeScript AST) and a run-time read
-// recorder: process.env is replaced, for the case only, by a Proxy with get, has, set and
-// deleteProperty traps whose reads count only when the reading stack frame is in one of the three
-// modules (library reads such as WS_NO_BUFFER_UTIL are left out; RESEARCH Flag 6). The baseline run
-// repeats until a pass with every listed variable valid reads no new name. Every case asserts its
-// reads are a subset of the _baseline.json env keys, naming the first extra read, so a name read
-// only through a computed key under a varied value cannot surface after that file is committed.
+// Phase 27 plan 27-16 (QUAL-04, AC-32; 27-RESEARCH.md Pitfall 9): the variable list comes from the
+// config schema (src/config/schema.ts SCHEMA_ENTRIES) and a run-time read recorder, no longer from an
+// AST inventory of process.env accesses in the three modules (they read through the config module's
+// readers). The recorder: process.env is replaced, for the case only, by a Proxy with get, has, set
+// and deleteProperty traps whose reads count only when the reading stack frame is in one of the three
+// modules (library reads such as WS_NO_BUFFER_UTIL are left out; RESEARCH Flag 6), a frame in the
+// config module's readers passed over. The first run sets every schema setting that has a valid
+// value; the list is the settings the three modules read on it, plus LOADER_FLAG, and the baseline
+// run repeats until a pass with every listed variable valid reads no new name. Every listed name but
+// the flag must be a schema setting. Every case asserts its reads are a subset of the _baseline.json
+// env keys, naming the first extra read, so a name read only through a computed key under a varied
+// value cannot surface after that file is committed.
 // VITEST is in the list but never varied in this worker (unsetting it would make the env loader load
 // .env from the repo root); its five values run in railed children (test VITEST below), and
 // VITEST.json records, per case, the env input and the child's { dotenvLoaded } instead of `changes`.
@@ -64,13 +76,14 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import * as ts from 'typescript';
 import { getAddress, parseEther } from 'ethers';
 import { parse as parseDotenv } from 'dotenv';
 import { recordedLogs } from '../harness/capture.ts';
 import { RECORDINGS_DIR, compareRecording, normalizeForRecording } from '../harness/serializer.ts';
-import { REPO_ROOT, loadRepoModules, moduleExporting } from '../../helpers/sourceGraph.ts';
+import { REPO_ROOT, loadRepoModules, moduleGroupExporting } from '../../helpers/sourceGraph.ts';
+import { SCHEMA_ENTRIES } from '../../../src/config/schema.ts';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 const ENV_TEST_FILE = path.join(REPO_ROOT, 'test', '.env.test');
 const BASELINE_REL = 'env/_baseline.json';
@@ -130,29 +143,28 @@ function validValue(name: string): string {
 }
 
 // ---------------------------------------------------------------------------------------------
-// The three modules, by the symbols they export, and their structural inventory
+// The three modules and the config readers, by the symbols they export
 // ---------------------------------------------------------------------------------------------
 
 type ModuleLabel = 'config' | 'registry' | 'risk';
 
 interface Discovered {
-    /** Repo-relative path per label. */
+    /** Repo-relative path per label (the entry module of the label's group). */
     files: Record<ModuleLabel, string>;
-    /** Comparable absolute form (forward slashes; lower case on Windows) -> label. */
+    /**
+     * Comparable absolute form (forward slashes; lower case on Windows) -> label, for every member of
+     * the label's group. Phase 27 plan 27-07 (27-CONTEXT.md D-37): a split settings module is its
+     * entry module plus its private fragments (test/helpers/sourceGraph.ts moduleGroup), so a read
+     * made in a fragment counts for the module it was split from.
+     */
     byPath: Map<string, ModuleLabel>;
     /**
-     * Every process.env.X / process.env['X'] literal name per label. The config label also holds the
-     * env loader's names (plan 25-15): entry points load it first, ahead of the config module.
+     * Comparable absolute form of the config module's reader files (the group exporting
+     * ENV_NUMBER_SPECS; D-37). Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-19) and plan 27-16 (QUAL-04):
+     * the three modules read their settings through these readers, so a read made inside them counts
+     * for the module that called them.
      */
-    astNames: Record<ModuleLabel, Set<string>>;
-    /** The env loader's file and the literal names only it reads (inventoried under the config label; IN-94). */
-    loader: { file: string; names: Set<string> };
-    /**
-     * Comparable absolute form of the shared numeric parser's file (the module exporting
-     * ENV_NUMBER_SPECS). Phase 24 plan 24-09 Task 1 (AUD-DB-001, D-19): the three modules read their
-     * numeric settings through it, so a read made inside it counts for the module that called it.
-     */
-    parserPath: string;
+    parserPaths: ReadonlySet<string>;
 }
 
 const comparable = (p: string): string => {
@@ -160,47 +172,23 @@ const comparable = (p: string): string => {
     return process.platform === 'win32' ? s.toLowerCase() : s;
 };
 
-function isProcessEnv(e: ts.Expression): boolean {
-    return ts.isPropertyAccessExpression(e) && e.name.text === 'env' && ts.isIdentifier(e.expression) && e.expression.text === 'process';
-}
-
-/** Every process.env.X member access and process.env['X'] literal in one source file. */
-function envNamesIn(sf: ts.SourceFile): Set<string> {
-    const out = new Set<string>();
-    const visit = (n: ts.Node): void => {
-        if (ts.isPropertyAccessExpression(n) && isProcessEnv(n.expression)) out.add(n.name.text);
-        if (ts.isElementAccessExpression(n) && isProcessEnv(n.expression) && ts.isStringLiteralLike(n.argumentExpression)) out.add(n.argumentExpression.text);
-        ts.forEachChild(n, visit);
-    };
-    visit(sf);
-    return out;
-}
-
 function discover(): Discovered {
     const mods = loadRepoModules(['src']);
-    const found: Record<ModuleLabel, ReturnType<typeof moduleExporting>> = {
-        config: moduleExporting(mods, 'CONFIG'),
-        registry: moduleExporting(mods, 'buildChainRegistry'),
-        risk: moduleExporting(mods, 'canSnipe'),
+    const found: Record<ModuleLabel, ReturnType<typeof moduleGroupExporting>> = {
+        config: moduleGroupExporting(mods, 'validateEnvVars'),
+        registry: moduleGroupExporting(mods, 'buildChainRegistry'),
+        risk: moduleGroupExporting(mods, 'canSnipe'),
     };
-    const files = { config: found.config.file, registry: found.registry.file, risk: found.risk.file };
+    const files = { config: found.config.entry.file, registry: found.registry.entry.file, risk: found.risk.entry.file };
     const byPath = new Map<string, ModuleLabel>();
-    for (const label of Object.keys(files) as ModuleLabel[]) byPath.set(comparable(path.join(REPO_ROOT, files[label])), label);
-    if (byPath.size !== 3) throw new Error(`the three settings modules are not three distinct files: ${JSON.stringify(files)}`);
-    const parser = moduleExporting(mods, 'ENV_NUMBER_SPECS');
-    // Plan 25-15: the env loader, by the symbol the entry modules import from it.
-    const loader = moduleExporting(mods, 'loadEnvOnce');
-    return {
-        files,
-        byPath,
-        parserPath: comparable(path.join(REPO_ROOT, parser.file)),
-        astNames: {
-            config: new Set([...envNamesIn(found.config.sf), ...envNamesIn(loader.sf)]),
-            registry: envNamesIn(found.registry.sf),
-            risk: envNamesIn(found.risk.sf),
-        },
-        loader: { file: loader.file, names: new Set([...envNamesIn(loader.sf)].filter((k) => !envNamesIn(found.config.sf).has(k))) },
-    };
+    let memberCount = 0;
+    for (const label of Object.keys(files) as ModuleLabel[]) {
+        for (const m of found[label].members) byPath.set(comparable(path.join(REPO_ROOT, m.file)), label);
+        memberCount += found[label].members.length;
+    }
+    if (byPath.size !== memberCount) throw new Error(`the three settings modules are not three distinct files: ${JSON.stringify(files)}`);
+    const parser = moduleGroupExporting(mods, 'ENV_NUMBER_SPECS');
+    return { files, byPath, parserPaths: new Set(parser.members.map((m) => comparable(path.join(REPO_ROOT, m.file)))) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -217,7 +205,7 @@ const FRAME_FILE = /((?:[A-Za-z]:)?[^\s():]+\.(?:ts|mts|cts|js|mjs|cjs)):\d+:\d+
  * in the shared numeric parser is passed over (plan 24-09 Task 1): the read belongs to the first
  * frame outside it, the module that asked the parser for the setting.
  */
-function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, ModuleLabel>, parserPath: string): ModuleLabel | null {
+function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, ModuleLabel>, parserPaths: ReadonlySet<string>): ModuleLabel | null {
     const holder: { stack?: string } = {};
     const limit = Error.stackTraceLimit;
     Error.stackTraceLimit = 8;
@@ -230,7 +218,7 @@ function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, Modul
         const m = frame.match(FRAME_FILE);
         if (!m) return null;
         const file = comparable(m[1]);
-        if (file === parserPath) continue;
+        if (parserPaths.has(file)) continue;
         return byPath.get(file) ?? null;
     }
     return null;
@@ -242,12 +230,12 @@ function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, Modul
  * ERR_INVALID_OBJECT_DEFINE_PROPERTY, RESEARCH Flag 6), so the rails and every library see the same
  * values as before; only reads from the three modules are counted.
  */
-function installRecorder(byPath: Map<string, ModuleLabel>, parserPath: string): { reads: Reads; restore(): void } {
+function installRecorder(byPath: Map<string, ModuleLabel>, parserPaths: ReadonlySet<string>): { reads: Reads; restore(): void } {
     const original = process.env;
     const reads: Reads = new Map();
     const note = (key: string | symbol, trap: (...args: never[]) => unknown): void => {
         if (typeof key !== 'string') return;
-        const label = readerOf(trap, byPath, parserPath);
+        const label = readerOf(trap, byPath, parserPaths);
         if (label === null) return;
         const set = reads.get(key) ?? new Set<ModuleLabel>();
         set.add(label);
@@ -343,8 +331,8 @@ async function evaluateModule<T>(
     }
 }
 
-type RiskModule = typeof import('../../../src/riskManager.ts');
-type DbModule = typeof import('../../../src/utils/db.ts');
+type RiskModule = typeof import('../../../src/risk/riskManager.ts');
+type DbModule = typeof import('../../../src/infra/db/index.ts');
 
 interface Probe {
     allowed: boolean;
@@ -399,7 +387,7 @@ function riskProbes(risk: RiskModule, dbm: DbModule): Record<string, Probe> {
         return t;
     };
     const clear = (): void => {
-        dbm.db.prepare('DELETE FROM trades').run();
+        dbm.requireDb().prepare('DELETE FROM trades').run();
     };
     const probe = (chain: string, amount: string, maxCapital: string): Probe => {
         const r = risk.canSnipe(chain, amount, maxCapital);
@@ -452,22 +440,34 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => {
             throw new ExitCalled(code);
         }) as never);
-        recorder = installRecorder(found.byPath, found.parserPath);
+        recorder = installRecorder(found.byPath, found.parserPaths);
         const raised = new Map<unknown, ModuleLabel>();
+        let configFailure: { error: unknown } | null = null;
         const config = await evaluateModule('config', raised, async () => {
-            const m = await import('../../../src/config.ts');
-            return { CONFIG: m.CONFIG };
+            // Plan 27-19 (D-08, AC-21): the validation runs where the boot calls it, right after its module loads,
+            // on the root logger (the harness logger here), no longer as the module loads.
+            const m = await import('../../../src/config/requiredEnv.ts');
+            try {
+                m.validateEnvVars((await import('../../../src/infra/logger.ts')).logger);
+            } catch (e) {
+                configFailure = { error: e };
+                throw e;
+            }
+            return {};
         });
         const registry = await evaluateModule('registry', raised, async () => {
-            const m = await import('../../../src/chainRegistry.ts');
+            // Plan 27-19: the boot validates before it builds the registry, so a config refusal ends this load (see the header).
+            if (configFailure !== null) throw (configFailure as { error: unknown }).error;
+            const m = await import('../../../src/chain/index.ts');
             return Object.fromEntries(m.buildChainRegistry());
         });
         const risk = await evaluateModule(
             'risk',
             raised,
             async () => {
-                const m = await import('../../../src/riskManager.ts');
-                const d = await import('../../../src/utils/db.ts');
+                const m = await import('../../../src/risk/riskManager.ts');
+                const d = await import('../../../src/infra/db/index.ts');
+                await initForTest();
                 dbm = d;
                 return { m, d };
             },
@@ -612,13 +612,22 @@ interface Baseline {
 
 let baseline: Baseline | null = null;
 
+/** The env loader's skip gate: a test-runner flag the schema does not define, listed but never varied in this worker (see the header). */
+const LOADER_FLAG = 'VITEST';
+
+/** Every setting the config schema defines (plan 27-16, AC-32: the source of the variable list). */
+const SCHEMA_KEYS: ReadonlySet<string> = new Set(SCHEMA_ENTRIES.map((e) => e.key));
+
 /**
- * The list and the baseline: start from the AST inventory, run the baseline with every listed
- * variable valid, add every name the run read, and repeat until a run reads no new name.
+ * The list and the baseline (plan 27-16, AC-32): a first run with every schema setting that has a
+ * valid value set valid gives the settings the three modules read; the list is those plus
+ * LOADER_FLAG. Then run the baseline with every listed variable valid, add every name the run read,
+ * and repeat until a run reads no new name.
  */
 async function buildBaseline(): Promise<Baseline> {
     const found = discover();
-    const names = new Set<string>([...found.astNames.config, ...found.astNames.registry, ...found.astNames.risk]);
+    const candidates = [...SCHEMA_KEYS].filter((k) => (VALID_VALUES[k] ?? ENV_TEST[k] ?? '') !== '').sort();
+    const names = new Set<string>([LOADER_FLAG, ...(await evaluateCase(candidates, null, found)).reads.keys()]);
     for (let round = 0; round < 10; round++) {
         const list = [...names].sort();
         const { outcome, reads } = await evaluateCase(list, null, found);
@@ -637,21 +646,19 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         baseline = await buildBaseline();
     }, 60_000);
 
-    it('the variable list is the AST inventory plus every read the recorder saw, and _baseline.json records it', () => {
+    it('the variable list is the schema settings the three modules read plus the loader flag, and _baseline.json records it', () => {
         const b = baseline as Baseline;
-        // AC-27 coverage: each of the three modules read variables on the baseline run, and every
-        // literal name the AST found is in the list.
+        // AC-27 coverage: each of the three modules read variables on the baseline run.
         for (const label of ['config', 'registry', 'risk'] as ModuleLabel[]) {
             const readBy = [...b.reads].filter(([, by]) => by.has(label)).map(([k]) => k);
             expect(readBy.length, `the ${label} module (${b.found.files[label]}) read no variable on the baseline run`).toBeGreaterThan(0);
-            for (const k of b.found.astNames[label]) {
-                // A loader-only name is a literal in the loader file, inventoried under the config label.
-                const where = label === 'config' && b.found.loader.names.has(k) ? b.found.loader.file : b.found.files[label];
-                expect(b.list, `${k} (a literal read in ${where})`).toContain(k);
-            }
         }
+        // Plan 27-16 (AC-32): the list is exactly what the baseline run read, plus the loader flag, and
+        // every listed name but the flag is a setting the schema defines.
         for (const k of b.reads.keys()) expect(b.list).toContain(k);
-        expect(b.list).toContain('VITEST');
+        expect(b.list).toContain(LOADER_FLAG);
+        expect(b.list.filter((k) => k !== LOADER_FLAG && !b.reads.has(k))).toEqual([]);
+        expect(b.list.filter((k) => k !== LOADER_FLAG && !SCHEMA_KEYS.has(k))).toEqual([]);
         // The five risk limits (Amendment A-1) are read by the risk gate.
         for (const k of ['MAX_OPEN_POSITIONS', 'MAX_TOTAL_EXPOSURE', 'DAILY_LOSS_PCT', 'SNIPE_COOLDOWN_MS', 'MAX_POSITION_SIZE']) {
             expect(b.reads.get(k)?.has('risk'), `${k} read by the risk gate`).toBe(true);
@@ -686,11 +693,19 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
 
     it('AC-28 and the non-finite form: an exit and a NaN are recorded as data', async () => {
         const b = baseline as Baseline;
-        // A value that makes parsing exit is the result, not a failure.
+        // A value that makes parsing exit is the result, not a failure. Phase 27 plan 27-17 (AC-29,
+        // OD-63): the config module's boot validation runs the whole schema, so a malformed value of any
+        // setting exits there, with one fatal line listing the refusals in the builders' words, and the
+        // registry, which imports it, carries the same exit.
+        /** The refusals the config module's fatal 'Invalid environment variables' line lists. */
+        const invalidListed = (o: CaseOutcome): string[] =>
+            o.config.logs
+                .filter((l) => l.level === 'fatal' && l.msg === 'Invalid environment variables')
+                .flatMap((l) => (l.fields as { invalid: string[] }).invalid);
         const chains = doc((await evaluateCase(b.list, { name: 'ENABLED_CHAINS', value: 'abc' }, b.found)).outcome) as CaseOutcome;
-        expect(chains.registry.kind).toBe('exit');
-        expect((chains.registry as { code: unknown }).code).toBe(1);
-        expect(chains.registry.logs.map((l) => `${l.level} ${String(l.msg)}`)).toContain('fatal Unknown chain name in ENABLED_CHAINS');
+        expect(chains.config).toMatchObject({ kind: 'exit', code: 1 });
+        expect(invalidListed(chains)).toEqual(['ENABLED_CHAINS (set to abc) is not valid: expected comma-separated chain names from eth, bsc, base, arb']);
+        expect(chains.registry).toEqual({ kind: 'exit', code: 1, from: 'config', logs: [] });
         // A config exit ends the registry's load too (it imports the config module); the risk gate parses on.
         const key = doc((await evaluateCase(b.list, { name: 'PRIVATE_KEY', value: undefined }, b.found)).outcome) as CaseOutcome;
         expect(key.config).toMatchObject({ kind: 'exit', code: 1 });
@@ -698,11 +713,12 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
         expect(key.registry).toEqual({ kind: 'exit', code: 1, from: 'config', logs: [] });
         expect(key.risk.kind).toBe('ok');
         // A malformed exit setting refuses the config module's load (plan 24-09 Task 4, AUD-EXIT-016,
-        // D-22; before it, abc parsed to NaN), and the registry, which imports it, carries the same
-        // error. A value that is NaN is still the distinct $nonFinite object (the serializer's form).
+        // D-22; before it, abc parsed to NaN; since plan 27-17 the boot validation's exit, same text),
+        // and the registry, which imports it, carries the same exit. A value that is NaN is still the
+        // distinct $nonFinite object (the serializer's form).
         const trailing = doc((await evaluateCase(b.list, { name: 'TRAILING_STOP_PCT', value: 'abc' }, b.found)).outcome) as CaseOutcome;
-        expect(trailing.config.kind).toBe('threw');
-        expect(JSON.stringify((trailing.config as { error: unknown }).error)).toContain('TRAILING_STOP_PCT (set to abc) is not valid');
+        expect(trailing.config).toMatchObject({ kind: 'exit', code: 1 });
+        expect(invalidListed(trailing).join('\n')).toContain('TRAILING_STOP_PCT (set to abc) is not valid');
         expect(doc({ v: Number.NaN })).toEqual({ v: { $nonFinite: 'NaN' } });
         // A malformed risk limit refuses the risk gate's load, naming the key and its range (plan
         // 24-09 Task 1, AUD-DB-001, D-19; before it, abc parsed to NaN and the rule never fired).

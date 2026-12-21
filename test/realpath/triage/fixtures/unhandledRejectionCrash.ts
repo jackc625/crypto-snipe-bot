@@ -56,6 +56,8 @@ import {
     type Mode,
     START_HEAD,
 } from './loopbackChain.ts';
+import { loadBotModules } from '../../../helpers/botModules.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 const WINDOW_MS = 8_000;
 const SECOND_PUSH_AFTER_MS = 3_000;
@@ -119,10 +121,13 @@ async function main(): Promise<void> {
     process.env.DB_PATH = ':memory:';
     process.env.ETH_MIN_LIQUIDITY = '0.5';
 
-    await import('../../../../src/main.ts');
-    const bot = await import('../../../../src/bot.ts');
-    const reg = await import('../../../../src/chainRegistry.ts');
-    const dbm = await import('../../../../src/utils/db.ts');
+    await import('../../../../src/app/main.ts');
+    await initChildLogger();
+    const bot = await loadBotModules();
+    await initChildBotConfigs();
+    await initChildDb();
+    const reg = await import('../../../../src/chain/index.ts');
+    const dbm = await import('../../../../src/infra/db/index.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
@@ -210,10 +215,13 @@ async function mainV2(mode: Mode): Promise<void> {
     process.env.ETH_WS_URL = chain.wsUrl;
     process.env.DB_PATH = ':memory:';
 
-    await import('../../../../src/main.ts');
-    const bot = await import('../../../../src/bot.ts');
-    const reg = await import('../../../../src/chainRegistry.ts');
-    const dbm = await import('../../../../src/utils/db.ts');
+    await import('../../../../src/app/main.ts');
+    await initChildLogger();
+    const bot = await loadBotModules();
+    await initChildBotConfigs();
+    await initChildDb();
+    const reg = await import('../../../../src/chain/index.ts');
+    const dbm = await import('../../../../src/infra/db/index.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');

@@ -1,0 +1,112 @@
+{
+  "plan": "27-35",
+  "status": "recorded",
+  "final_code_commit": "171b39663fe5a767cb0b4cb2be2756af0c2117c4",
+  "final_code_commit_subject": "test(27): envSentinel's scrub-coverage walk gets the walk's 60 s limit",
+  "final_code_commit_method": "git log -1 --format=%H -- src test scripts at HEAD fe3e03eb, before and after the run; test/fork, scripts/run-fork-suite.ts and vitest.config.ts unchanged since 6fd2a1f6, so static_fork_case_count still applies",
+  "static_fork_case_count": 66,
+  "static_fork_files": 19,
+  "static_fork_call_sites": 56,
+  "static_count_method": "static only, no test run (D-02): per-file it()/test() call sites counted by grep on the current tree (56 over 19 files, identical per file to 26-VITEST-COUNT-DIFF.json fork.perFile at 743b8a15), no it/test/describe line changed in test/fork since 743b8a15 (the diff is import paths only), and the four expansions re-read unchanged: antiRugDetector describe.each([0,1,2,3,4]) (+4), honeypotChecker describe.each([0,1,2,3]) (+3), realLaunchReplay FIXTURE_FILES 3 names (+2), ufv09-price-probe loop over 2 fixtures (+1)",
+  "expected_run": {
+    "passed": 65,
+    "skipped": 1,
+    "failed": 0,
+    "labelled_skip": "test/fork/honeypotChecker.fork.test.ts V3 honeypot fixture (eth-v3-honeypot.json unpinned; testCtx.skip naming Phase 28, AUD-TESTI-021)",
+    "node_free_cases": 11,
+    "node_free_files": [
+      "test/fork/rails/forkRails.fork.test.ts (6)",
+      "test/fork/realMainnetGate.fork.test.ts (5)"
+    ],
+    "expected_executed_node_talking": 54,
+    "previous_durations_s": {
+      "25-26 run 4": 903.68,
+      "25-26 run 5": 731.97,
+      "26-16": 703.3
+    }
+  },
+  "preparation_checks": {
+    "typecheck": "pass (npm run typecheck: tsc 7 on tsconfig.json incl. test/, dashboard tsconfig, tsc 6; exit 0)",
+    "check_vi_mock": "pass (680 mock calls checked in 667 files, 0 violations)",
+    "fork_setupFiles": "vitest.config.ts fork project: ['test/rails/setup-fork.cjs', 'test/rails/initSetup.ts'] (initSetup present); globalSetup ['test/rails/ledgerRun.ts', 'test/fork/setup.ts']",
+    "zero_tests_guard_unchanged": "git log --format=%h 73deafb9..HEAD -- scripts/run-fork-suite.ts prints nothing (AC-51)"
+  },
+  "run_date": "2026-12-21",
+  "passed": 65,
+  "skipped": 1,
+  "failed": 0,
+  "skips": [
+    {
+      "count": 1,
+      "label": "test/fork/honeypotChecker.fork.test.ts V3 honeypot fixture: eth-v3-honeypot.json is unpinned; Phase 28 owns pinning or deleting it (AUD-TESTI-021)",
+      "label_source": "matched by count, not read from the output: the pasted lines give only \"1 skipped\"; the static count (expected_run.labelled_skip) names this as the one expected skip"
+    }
+  ],
+  "verdict": "untouched",
+  "data_untouched": true,
+  "run": {
+    "run_by": "the operator, in their own terminal (which shell was not stated)",
+    "run_id": "vpu-20261221T172445-1004-3b6800",
+    "started_local": "12:24:46",
+    "duration_s": 704.67,
+    "test_files_passed": 19,
+    "executed_node_talking": 54,
+    "command_form": "node scripts/verify-prod-untouched.ts --redact-fork-url -- npm run test:fork, with a hidden URL prompt",
+    "rail_counts": {
+      "data-access-blocked": 1,
+      "db-tripwire": 1,
+      "fork-shell-key": 38,
+      "net-allow": 132,
+      "notifier-refused": 21,
+      "worker-start": 19
+    },
+    "ledger_checked_by_orchestrator": "counts and totals only: nonLoopbackAllowed 0, telegramAllowed 0, unparseableLines 0; only triggering file test/fork/rails/forkRails.fork.test.ts",
+    "skip_label_note": "the skip label was not in the pasted lines; matched by count to the one labelled skip"
+  },
+  "matches_expected": "65 passed + 1 skipped = 66 = static_fork_case_count; 54 executed node-talking = expected_run.expected_executed_node_talking; 0 failed",
+  "final_code_commit_rechecked": "after the run, at HEAD fe3e03eb, tree clean: still 171b3966 (AC-50)",
+  "gate_on_this_code": "W4R2-GATE-RESULT.json (GATE_FAIL=0 at dd58a4cd; 3332/3332)",
+  "superseded_runs": [
+    {
+      "superseded_because": "the phase code review and security fixes (D-50 to D-62) changed src/, test/ and scripts/ after it (AC-50)",
+      "final_code_commit": "6fd2a1f62373ecacf94232e4cd5a723dbef55450",
+      "final_code_commit_subject": "behavior(27-findings): a whitespace-only ENABLED_CHAINS means the default eth (OD-84)",
+      "run_date": "2026-12-20",
+      "passed": 65,
+      "skipped": 1,
+      "failed": 0,
+      "verdict": "untouched",
+      "run": {
+        "run_by": "the operator, in their own terminal (which shell was not stated)",
+        "run_id": "vpu-20261220T155140-21044-ac4b3f",
+        "start_local": "10:51:41",
+        "duration_s": 709.01,
+        "test_files_passed": 19,
+        "test_files_total": 19,
+        "tests_total": 66,
+        "executed_node_talking": 54,
+        "child_exit": 0,
+        "manifest": "not checked",
+        "ledger": "not required",
+        "verdict_line": "verify-prod-untouched: verdict: untouched | run vpu-20261220T155140-21044-ac4b3f | child exit 0 | manifest: not checked | ledger: not required",
+        "command_form": "node scripts/verify-prod-untouched.ts --redact-fork-url -- npm run test:fork, with the fork URL entered at a hidden prompt (the form of the 26-16 run; the plan named a bare npm run test:fork, which prints no untouched verdict)",
+        "rail_counts": {
+          "data-access-blocked": 1,
+          "db-tripwire": 1,
+          "fork-shell-key": 38,
+          "net-allow": 131,
+          "notifier-refused": 21,
+          "worker-start": 19
+        },
+        "ledger_summary_check": {
+          "checked_by": "the orchestrator, after the run (counts, test-file names and the two totals only; no network entry read)",
+          "nonLoopbackAllowed": 0,
+          "telegramAllowed": 0,
+          "unparseableLines": 0,
+          "only_triggering_test_file": "test/fork/rails/forkRails.fork.test.ts (the rails self-test)"
+        },
+        "compared_with_26_16": "every rail count is equal except net-allow: 131 here, 132 in 26-16; the cause of the difference was not traced"
+      }
+    }
+  ]
+}

@@ -15,7 +15,7 @@ import {
     FOREIGN_TOKEN_ADDRESS,
 } from '../fixtures/receipt.fixtures.ts';
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -27,7 +27,7 @@ vi.mock('../../src/utils/logger.ts', () => ({
 }));
 
 // Import after mocks
-import { decodeReceipt } from '../../src/utils/receiptDecoder.ts';
+import { decodeReceipt } from '../../src/submission/receiptDecoder.ts';
 
 function makeProvider(receipts: Array<any | null>) {
     let call = 0;

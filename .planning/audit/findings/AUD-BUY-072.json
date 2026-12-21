@@ -1,0 +1,65 @@
+{
+  "id": "AUD-BUY-072",
+  "title": "The V2 snipe's error path no longer knows the landed buy's hash, so a retry after a failed bookkeeping read leaves buy_gas_wei empty: the 27-32 break-up lost `submittedHash = realHash` (Phase 27 27-REVIEW.md WR-01)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "src/execution/snipeV2.ts",
+    "src/execution/snipeV2.steps.ts",
+    "src/execution/intentArm.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/execution/snipeV2.ts:162-192@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "run.submittedHash is null and nothing sets it after submitBuyTx returns; snipeV3.ts:206 does"
+    },
+    {
+      "type": "code",
+      "ref": "src/execution/snipeV2.steps.ts:306-331@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "settleSnipeV2Error passes run.submittedHash as realHash, so ensureArmedWithRetry gets a null buy hash and skips recordBuyGas"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-BUY-072.test.ts (realpath project)",
+      "note": "a real ETH V2 launch whose buy lands while the receipt read of its gas and the balanceOf read after its trades row each fail once"
+    }
+  ],
+  "sibling_sites_checked": "The V3 snipe keeps the assignment (src/execution/snipeV3.ts:206). The review compared every other break-up statement by statement and found no other lost statement.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts). The position is still armed and sold as before; the missing gas counts as 0 in the daily-loss limit and the P&L. Introduced by Phase 27 (598e07af).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-002"
+  ],
+  "tags": [
+    "phase-27",
+    "27-review-wr-01",
+    "regression-598e07af"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-87",
+  "recommendation": "Set run.submittedHash = realHash right after submitBuyTx returns in snipeV2.ts, as the original snipeNewPair did and V3 does.",
+  "reported_by": [
+    "claude (gsd-code-reviewer, 27-REVIEW.md)",
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+  "owner_phase": "27",
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "snipeV2.ts sets run.submittedHash right after submitBuyTx returns, as before 598e07af and as V3 does, so the arming retry records the buy gas (OD-87, D-51)",
+    "test_id": "AUD-BUY-072",
+    "fix_commit": "035d242b40fcb6f1d8fe23588a4d30ce7b4f1a16"
+  }
+}

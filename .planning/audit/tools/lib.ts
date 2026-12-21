@@ -86,6 +86,17 @@ export const LIFECYCLE_TEXT =
 export const TRIAGE_OUTCOMES = ['confirmed', 'NOT-A-BUG', 'fixed', 'unreproduced', 'duplicate'];
 /** Outcomes valid only on a Phase 24 record (phase "24"): a duplicate candidate (AC-18, plan 24-02 Task 4). */
 export const PHASE24_ONLY_OUTCOMES = ['duplicate'];
+/**
+ * The phases whose triage record is a closure record only (PROTOCOL.md sections 11 and 12):
+ * {outcome fixed, phase, note, fix_commit[, test_id]}, accepted only when d120.ts
+ * judgePhase25Fix finds the line "Fixes: <ID>" on the fix commit. Phase 25 (plan 25-01) and
+ * Phase 27 (plan 27-01). set-triage.ts writes them and check.ts judges them from this one list.
+ */
+export const CLOSURE_RECORD_PHASES = ['25', '27'];
+/** The phases a triage record may carry: Phase 23 triage, Phase 24 records, and the closure-record phases. */
+export const TRIAGE_PHASES = ['23', '24', ...CLOSURE_RECORD_PHASES];
+/** Where PROTOCOL.md writes down a closure-record phase's contract (Phase 25: section 11; Phase 27: section 12, the same contract). */
+export const closureSection = (phase: string): string => (phase === '25' ? 'PROTOCOL.md section 11' : 'PROTOCOL.md sections 11 and 12');
 /** Every key a triage block may carry, in the order set-triage.ts writes them. */
 export const TRIAGE_KEYS = [
     'outcome', 'phase', 'note', 'test_id', 'proof', 'fix_commit', 'rail_test', 'ruling_ref', 'needs_fork', 'fork_question',

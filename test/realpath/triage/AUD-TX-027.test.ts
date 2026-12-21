@@ -72,9 +72,9 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         const { node, wallet } = sc;
         sc.node.mine({ include: [], baseFeePerGas: BASE_FEE });
         await stepFor(1_000);
-        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
-        const txManager = await import('../../../src/utils/txManager.ts');
-        const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
+        const reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
+        const txManager = await import('../../../src/submission/txManager.ts');
+        const nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
         const maxGasLimit = sc.ctx.chain.gas.maxGasLimit;
         expect(maxGasLimit).toBe(300_000n);
         // A live pair, so the swap simulates as it would on a real launch (no listener: no snipe).

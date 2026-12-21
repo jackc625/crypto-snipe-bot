@@ -22,7 +22,8 @@
 //   exit.trailing.activated, exit.monitor.started, exit.monitor.resumed,
 //   exit.cleanup.zero-balance, exit.receipt.decoded
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks: db, logger, config, exitManager, notifier, txManager, receiptDecoder, detector
@@ -42,13 +43,13 @@ const markExitFailedHeldRun = vi.fn();
 // Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
 // through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
 // the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
-vi.mock('../../../src/utils/txSettle.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+vi.mock('../../../src/submission/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txSettle.ts')>('../../../src/submission/txSettle.ts');
     const { exitSettleStub } = await import('../../helpers/exitSettleStub.ts');
     return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
 });
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -89,7 +90,7 @@ vi.mock('../../../src/utils/db.ts', () => ({
 // Module-level logger child is NOT the one the exit engine logs to on most paths
 // (it uses ctx.log), but buildExitConfig() logs via it at import time — give it
 // real no-op spies so import does not throw.
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -100,27 +101,27 @@ vi.mock('../../../src/utils/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/config.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '2x:50',
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-    },
-}));
+// Plan 27-17 (OD-63): the partial-sell targets the legacy CONFIG mock gave ('2x:50') are the env the
+// exit config reads when it loads, set before any import and restored after the file.
+const savedPartialSellTargets = vi.hoisted(() => {
+    const saved = process.env.PARTIAL_SELL_TARGETS;
+    process.env.PARTIAL_SELL_TARGETS = '2x:50';
+    return saved;
+});
+afterAll(() => {
+    if (savedPartialSellTargets === undefined) delete process.env.PARTIAL_SELL_TARGETS;
+    else process.env.PARTIAL_SELL_TARGETS = savedPartialSellTargets;
+});
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 const clearAllTimersForTokenMock = vi.fn();
 const tryAcquireSellLockMock = vi.fn();
 const releaseSellLockMock = vi.fn();
 const registerExitMonitorMock = vi.fn();
 const hasExitMonitorTimerMock = vi.fn();
-vi.mock('../../../src/utils/exitManager.ts', () => ({
+vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -133,7 +134,7 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 }));
 
 const sendCtxAlertMock = vi.fn();
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
 }));
 
@@ -143,13 +144,13 @@ const sendTxWithRetryMock = vi.fn();
 // private result so these EXIT-LIVE-10 op-enrichment paths keep their original
 // success-path semantics (private bundle lands → no public fallback).
 const escalatePrivateSellMock = vi.fn();
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));
 
 const decodeReceiptMock = vi.fn();
-vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
+vi.mock('../../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: decodeReceiptMock,
 }));
 
@@ -304,7 +305,8 @@ beforeEach(() => {
 
 describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
     it('full-sell success emits exit.full.submitted, exit.full.executed, exit.receipt.decoded', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
 
         const result = await executeFullSell(
@@ -325,7 +327,8 @@ describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
     });
 
     it('full-sell failure emits exit.full.failed on the catch path', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
 
         // Phase 21.2-06: the full-sell submit now runs the inclusion ladder via
@@ -348,7 +351,8 @@ describe('EXIT-LIVE-10 — executeFullSell op enrichment', () => {
     });
 
     it('zero-balance cleanup emits exit.cleanup.zero-balance', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
 
         setMockBalance(0n);
@@ -389,7 +393,8 @@ describe('EXIT-LIVE-10 — executePartialSell op enrichment', () => {
     }
 
     it('partial-sell success emits exit.partial.submitted, exit.partial.executed', async () => {
-        const { executePartialSell } = await import('../../../src/exitEngine.ts');
+        const { executePartialSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
 
         const result = await executePartialSell(
@@ -410,7 +415,8 @@ describe('EXIT-LIVE-10 — executePartialSell op enrichment', () => {
     });
 
     it('partial-sell failure emits exit.partial.failed on the catch path', async () => {
-        const { executePartialSell } = await import('../../../src/exitEngine.ts');
+        const { executePartialSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
 
         sendTxWithRetryMock.mockReset().mockRejectedValueOnce(new Error('tx revert'));
@@ -437,7 +443,8 @@ describe('EXIT-LIVE-10 — executePartialSell op enrichment', () => {
 
 describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
     it('startExitMonitor emits exit.monitor.started', async () => {
-        const { startExitMonitor } = await import('../../../src/exitEngine.ts');
+        const { startExitMonitor } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
         // Plan 24-16 (AUD-EXIT-001): the mocked router's quote reverts here, so the premise below holds.
         routerQuotes.answer = false;
@@ -478,7 +485,8 @@ describe('EXIT-LIVE-10 — monitor lifecycle op enrichment', () => {
     });
 
     it('resumeExitMonitor with persisted DB state emits exit.monitor.resumed', async () => {
-        const { resumeExitMonitor } = await import('../../../src/exitEngine.ts');
+        const { resumeExitMonitor } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
 
         getExitStateGet.mockReturnValueOnce({
@@ -546,7 +554,8 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         // entryPrice 1000, current price drops to 700 → below 25% stop-loss (750).
         installPricedContract(700n);
         vi.useFakeTimers();
-        const { resumeExitMonitor } = await import('../../../src/exitEngine.ts');
+        const { resumeExitMonitor } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
 
         // Pre-Phase-7 path: no DB row → queries entryPrice from getAmountsOut.
@@ -588,7 +597,8 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         // trips the trailing stop. We do two ticks with different prices.
         installPricedContract(2500n);
         vi.useFakeTimers();
-        const { resumeExitMonitor } = await import('../../../src/exitEngine.ts');
+        const { resumeExitMonitor } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
 
         getExitStateGet.mockReturnValue({
@@ -623,7 +633,8 @@ describe('EXIT-LIVE-10 — trigger op coverage via a single poll tick', () => {
         // urgencyStartTs far in the past → urgencyMultiplier 0 → hard exit.
         installPricedContract(1500n);
         vi.useFakeTimers();
-        const { resumeExitMonitor } = await import('../../../src/exitEngine.ts');
+        const { resumeExitMonitor } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
 
         getExitStateGet.mockReturnValue({

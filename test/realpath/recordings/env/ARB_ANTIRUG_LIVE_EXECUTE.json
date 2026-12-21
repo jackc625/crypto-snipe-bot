@@ -1,13 +1,71 @@
 {
   "cases": {
     "0": {
-      "changes": {},
+      "changes": {
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "ARB_ANTIRUG_LIVE_EXECUTE (set to 0) is not valid: set it to true or false (see .env.example)"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
+          }
+        }
+      },
       "env": {
         "ARB_ANTIRUG_LIVE_EXECUTE": "0"
       }
     },
     "abc": {
-      "changes": {},
+      "changes": {
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "ARB_ANTIRUG_LIVE_EXECUTE (set to abc) is not valid: set it to true or false (see .env.example)"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
+          }
+        }
+      },
       "env": {
         "ARB_ANTIRUG_LIVE_EXECUTE": "abc"
       }

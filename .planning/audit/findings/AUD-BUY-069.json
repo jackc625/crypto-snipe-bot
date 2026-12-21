@@ -1,0 +1,74 @@
+{
+  "id": "AUD-BUY-069",
+  "title": "On BSC (bloXroute), after the deliberate buy's missed private attempt is cancelled by a mined 0-value self-transfer, the public fallback is signed on that cancelled (already used) nonce and the node refuses it: the public fallback never runs and nothing is bought (Phase 27 alias F27-BUY-001)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S2",
+  "capital_impact": "none",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/execution/deliberateBuy.steps.publicleg.ts",
+    "src/execution/deliberateBuy.steps.ts",
+    "src/submission/mev/bloxroute.steps.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/execution/deliberateBuy.steps.ts:104-113@b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
+      "note": "the intent hook records the bloXroute cancel's hash and nonce in the buy intent's signed hashes with cancel: true"
+    },
+    {
+      "type": "code",
+      "ref": "src/execution/deliberateBuy.steps.publicleg.ts:94-97@b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
+      "note": "the public leg pins its nonce to the intent row's nonce whenever anything was signed privately (signedPrivately counts the cancel), so after a mined cancel the pinned nonce is already used"
+    },
+    {
+      "type": "code",
+      "ref": "src/execution/deliberateBuy.steps.publicleg.ts:258-263@b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
+      "note": "the public swap is populated with nonce: pinnedNonce, signed and broadcast; the node answers \"nonce has already been used\""
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-BUY-069.test.ts (realpath project; first proven by 27-24 commit d9f82a3d in test/realpath/characterization/deliberateBuyBody.test.ts as knownBug F27-BUY-001)",
+      "note": "a BSC v2 scenario, one private bloXroute attempt that stays open: the bot cancels its nonce (bloxroute.cancel.mined), logs buy.private.not-landed and buy.fallback.public.submit, then the broadcast is refused (nonce has already been used), the deliberate buy throws and no buy row is written (knownBug claim deliberate-public-leg-pinned-to-cancelled-nonce passes on today's code)"
+    }
+  ],
+  "sibling_sites_checked": "The nonce cancel exists only on the bloXroute route (src/submission/mev/bloxroute.steps.ts cancelOpenNonce, src/submission/mev/bloxrouteCancel.ts); on ETH (Flashbots) a missed private attempt is not cancelled, so the pinned nonce is still free and the D-57 / D-58 late-landing rule applies as designed (the deliberateBuyBody pins). Whether a sell's public fallback after a cancelled bloXroute sell pins the same way was not traced here; 27-34 should check it with this finding. Not checked on a fork.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital none, graded by the 27-33 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts) and registered on the operator ruling D-43 (27-CONTEXT.md). A correctness defect with a bounded effect: on BSC the deliberate buy's public fallback never runs after a missed private attempt, right after an alert says it is buying publicly. Nothing is bought, nothing is double-spent; the cancel's own gas is spent as designed. 27-34 rules it (D-13).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-052"
+  ],
+  "tags": [
+    "phase-27",
+    "d-13",
+    "alias-F27-BUY-001",
+    "characterization-27-24",
+    "bsc",
+    "bloxroute"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-82",
+  "recommendation": "When the private attempt's nonce was cancelled (a mined cancel recorded in the intent), the public leg takes the wallet's next nonce instead of the intent's, keeping the D-57 / D-58 rule (the private hashes at the pinned nonce as priorHashes) for an uncancelled nonce. Test first: the knownBug in test/realpath/triage/AUD-BUY-069.test.ts becomes a fixedBug, and the pin case in test/realpath/characterization/deliberateBuyBody.test.ts (119:20) changes its plain assertion with it.",
+  "reported_by": [
+    "claude (27-24 executor, AC-16 characterization pins)",
+    "claude (27-33 executor, registered on D-43)"
+  ],
+  "found_date": "2026-12-17",
+  "audited_sha": "b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
+  "owner_phase": "29",
+  "found_phase": "27",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 27 on D-43 (27-33); knownBug proof moved from the 27-24 characterization pin; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (phase 27 records are closure only); 27-34 rules it (D-13)",
+    "test_id": "AUD-BUY-069"
+  }
+}

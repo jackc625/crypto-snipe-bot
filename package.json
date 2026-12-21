@@ -9,7 +9,7 @@
   "packageManager": "npm@11.21.3",
   "scripts": {
     "typecheck": "node node_modules/typescript7/bin/tsc -p tsconfig.json --noEmit && node node_modules/typescript7/bin/tsc -p dashboard/tsconfig.json --noEmit && node node_modules/typescript/bin/tsc6 -p tsconfig.json --noEmit",
-    "start": "node src/main.ts",
+    "start": "node src/app/main.ts",
     "ctrlc:proof": "node test/realpath/operator/ctrlCEntry.ts",
     "test": "vitest run --project unit --project integration --project realpath --reporter=verbose",
     "test:unit": "vitest run --project unit --reporter=verbose",
@@ -33,6 +33,8 @@
     "check:smoke": "node scripts/import-smoke.ts",
     "check:pins": "node scripts/check-action-pins.ts",
     "check:cycles": "depcruise --config .dependency-cruiser.cjs src scripts",
+    "check:sizes": "node scripts/check-sizes.ts",
+    "check:deps": "node scripts/check-deps.ts",
     "knip": "knip",
     "lint": "node scripts/lint-report.ts",
     "recordings:update": "node scripts/update-recordings.ts",
@@ -51,7 +53,8 @@
     "helmet": "^9.0.0",
     "pino": "^10.4.0",
     "telegram": "2.26.22",
-    "ws": "^8.23.2"
+    "ws": "^8.23.2",
+    "zod": "4.6.7"
   },
   "overrides": {
     "@flashbots/ethers-provider-bundle": {

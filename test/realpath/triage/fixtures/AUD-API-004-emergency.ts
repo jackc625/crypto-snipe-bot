@@ -213,7 +213,7 @@ export async function settleTestTx(
     },
 ): Promise<TestSettle> {
     const withNonceLock = await graphWithNonceLock();
-    const { settleUnderLock } = await import('../../../../src/utils/txSettle.ts');
+    const { settleUnderLock } = await import('../../../../src/submission/txSettle.ts');
     let granted = false;
     let sent: TransactionResponse | null = null;
     let done = false;

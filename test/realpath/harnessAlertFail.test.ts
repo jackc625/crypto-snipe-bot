@@ -9,7 +9,7 @@
 import { describe, expect, it } from 'vitest';
 import { failAlerts, recordedAlerts } from './harness/capture.ts';
 import { harnessState } from './harness/chain.ts';
-import { sendChainAlert, sendCtxAlert, sendTelegramAlert } from '../../src/utils/notifier.ts';
+import { sendChainAlert, sendCtxAlert, sendTelegramAlert } from '../../src/infra/notifier.ts';
 
 const ctx = { chain: { name: 'eth', displayName: '[ETH]' } } as never;
 

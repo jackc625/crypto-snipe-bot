@@ -55,6 +55,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 import type { FetchGetUrlFunc } from 'ethers';
+import { loadBotModules } from '../../helpers/botModules.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../rails/initChild.ts';
 
 const LIFETIME_MS = 150_000;
 const MODES = ['kill', 'end', 'drain'] as const;
@@ -216,18 +218,21 @@ async function main(): Promise<void> {
     await installThirdPartySeams(thirdParty);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../src/utils/db.ts');
+    const db = await import('../../../src/infra/db/index.ts');
+    await initChildLogger();
+    await initChildDb();
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
-    if (mode === 'drain') await import('../../../src/main.ts');
-    const bot = await import('../../../src/bot.ts');
+    if (mode === 'drain') await import('../../../src/app/main.ts');
+    const bot = await loadBotModules();
+    await initChildBotConfigs();
     // The handler is the real src/bot.ts export, never a copy: the module this import resolved is
     // src/bot.ts in this repository, and the function is the one that file defines.
-    const botFile = fileURLToPath(import.meta.resolve('../../../src/bot.ts'));
-    if (path.resolve(botFile) !== path.resolve(import.meta.dirname, '../../../src/bot.ts')) fail(3, `src/bot resolved to ${botFile}`);
+    const botFile = fileURLToPath(import.meta.resolve('../../../src/app/orchestrator.ts'));
+    if (path.resolve(botFile) !== path.resolve(import.meta.dirname, '../../../src/app/orchestrator.ts')) fail(3, `src/bot resolved to ${botFile}`);
     const handler = kind === 'v2' ? bot.handleNewPairForChain : bot.handleNewV3PoolForChain;
     if (typeof handler !== 'function' || handler.name !== (kind === 'v2' ? 'handleNewPairForChain' : 'handleNewV3PoolForChain'))
         fail(3, 'the buy handler is not the real src/bot.ts export');
-    const reg = await import('../../../src/chainRegistry.ts');
+    const reg = await import('../../../src/chain/index.ts');
 
     let exitState: Record<string, unknown> = {};
     if (mode === 'drain') {
@@ -236,7 +241,7 @@ async function main(): Promise<void> {
         process.env.TELEGRAM_API_ID = '';
         process.env.TELEGRAM_API_HASH = '';
         process.env.TELEGRAM_SESSION = '';
-        process.on('exit', (code) => say(`EXIT_STATE ${JSON.stringify({ code, dbOpen: db.db.open, atMs: Date.now(), ...exitState })}`));
+        process.on('exit', (code) => say(`EXIT_STATE ${JSON.stringify({ code, dbOpen: db.requireDb().open, atMs: Date.now(), ...exitState })}`));
         await bot.startMultiChainBot();
         say('BOOTED');
     }

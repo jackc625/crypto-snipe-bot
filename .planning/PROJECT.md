@@ -82,6 +82,7 @@ verification items closed with real-mainnet artifacts. Multi-chain deploy
 - ✓ CAP-01..18 — capital-safety fixes: every confirmed S0/S1 finding fixed with a RED-then-GREEN real-path test or escalated to the operator, none deferred automatically (landed buys never recorded failed, no `minOut = 0` buys, atomic dedup, bounded/priority nonce lock, single WS owner with re-arm, write-ahead pending-buy row, single-instance lock) — Phase 24 (entry added at the Phase 25 transition; PROJECT.md was not evolved at the Phase 24 close)
 - ✓ CLEAN-01..05, HYG-01..02, HH-01, DEPS-01..04, DEPS-06 — LF line endings and one Prettier `fmt:` commit; audited dead code and both import cycles removed; env loaded once as the first import; contracts in their own `contracts/` package on Hardhat 2 (byte-identical bytecode and Ignition record); runtime dependencies at latest with 0 prod vulns, one ethers, no `--legacy-peer-deps`; better-sqlite3 13 proven on a DB copy; Node 26.15.0. Behavior changes: the planned honeypot-alert fix plus 7 operator-approved review fixes (OD-77, OD-78), no decision-trace recording changed — Phase 25 (Linux `npm ci` is confirmed at the ship-time CI run)
 - ✓ TOOL-01..07, CI-04 — the bot, scripts, tests and audit tools are ES modules Node 26 runs directly through its built-in type stripping (ts-node removed, no wrapper process); Vitest 5 with every test file kept (2,709 tests, 158 recordings equal); one `nodenext` root tsconfig type-checks `src/`, `test/` and `scripts/` with TypeScript 7 as the blocking gate and a TypeScript 6 alias for lint and compiler-API tools; ESLint 10 `strictTypeChecked` configured and report-only; CI on Node 26 only, every action pinned to a commit SHA, a read-only token, and blocking `check:pins`, `typecheck` and `check:smoke` steps; one Ctrl+C proven to stop the bot cleanly under direct Node in Git Bash and PowerShell. Behavior change: one operator-ruled review fix (OD-79: the bot's alerts and refusals name the node.exe start command), no trading decision or recording changed — Phase 26 (the first GitHub Linux CI run is confirmed at ship)
+- ✓ STRUCT-01..06, QUAL-04..05 — `src/` is 13 domains with `src/utils/` and `src/bot.ts` gone (entry point `src/app/main.ts`); no file over 400 code lines and no function over 120, both blocking in CI; 39 dependency-cruiser rules at severity error; explicit `init()` with no import side effects; one zod 4.6.7 config module is the only reader of `process.env`; poll loops cannot overlap and a registry owns every timer; helpers that use a wallet or sell lock take a lock token, so an unlocked call does not compile (the three MEV strategies' signing helpers rest on the signing census instead, D-42). Money-path functions were broken up under real-path pins (OD-12). Behavior changes, each operator-ruled: OD-63 (a malformed setting refuses the boot), OD-80, AUD-API-012 and the findings cards of D-44 to D-62, among them two buy-gate refusals (a proxy that can rewrite its implementation slot, an EIP-7702 delegated account). Final gate 3,332/3,332, 152 recordings equal, operator fork run 65 passed and 1 skipped — Phase 27 (the Linux CI run is confirmed at ship time)
 
 ### Validated (v6.17)
 
@@ -113,7 +114,6 @@ All 48 v1 requirements shipped and archived in [milestones/v6.16-REQUIREMENTS.md
 
 _Scoped requirements with REQ-IDs live in [REQUIREMENTS.md](REQUIREMENTS.md)._
 
-- [ ] Deep restructure: oversized files split, `src/` organized by domain, `utils/` dissolved
 - [ ] Zero ESLint errors under type-checked rules; no floating/misused promises
 - [ ] All confirmed bugs fixed; capital-safety findings RED-proven on the real path
 - [ ] All dependencies + tooling at latest majors; zero prod `npm audit` vulns; no `--legacy-peer-deps` (runtime deps, 0 prod vulns and no `--legacy-peer-deps` done in Phase 25; Vitest 5, TypeScript 7, ESLint 10 and native ESM done in Phase 26; Hardhat 3 and the Flashbots replacement still ahead)
@@ -158,13 +158,12 @@ test:integration; fork tests excluded (require RPC access).
 
 The bot is **live-proven on Ethereum mainnet** — a real-capital roundtrip on the
 prod wallet closed the 6 deferred v6.16 verification items (capital cost ≈ $1,
-wallet flat, no stranded state). DB schema is at `PRAGMA user_version = 7`.
+wallet flat, no stranded state). DB schema is at `PRAGMA user_version = 18` (live database upgraded 2026-12-08).
 Shipped config is `ENABLED_CHAINS=eth`; BSC/Base/Arbitrum are wired but
 fail-closed (refuse to boot without a deployed `HoneypotChecker` address) pending
-HONEY-04. Entry points: blockchain event listeners (`src/bot.ts` via
-`startMultiChainBot`, loaded by `src/main.ts` after its single-instance lock; since Phase 26 start it with
-Node 26's `node.exe` by full path on `src/main.ts`, never `npm start` for real runs) and the Telegram alpha
-listener (`src/telegramListener.ts`). `npm run preflight` is the read-only
+HONEY-04. Entry point since Phase 27: `src/app/main.ts` (takes the single-instance lock, then runs the explicit inits and
+the orchestrator); start it with Node 26's `node.exe` by full path on `src/app/main.ts`, never `npm start` for real
+runs. The chain listeners and the Telegram alpha listener live in `src/detection/`. `npm run preflight` is the read-only
 cold-start readiness check (there is no dry-run boot mode). Storage is SQLite
 (WAL); dashboard is served from the bot process via Express.
 
@@ -240,6 +239,8 @@ _v6.16 reference: shipped 2026-04-14 after 26 days; 379 files, +87,015 / −71 a
 | Run the bot as native ES modules under Node 26's type stripping, started with Node 26's `node.exe` on `src/main.ts`; `npm start` is not used for real runs | Under npm in Git Bash the prompt came back before the bot had exited (26-13 Ctrl+C proof), so closing the window could end the bot mid-shutdown; nothing sits between the console and the bot | ✓ Good (Phase 26, D-06, D-07; the bot's own alerts and refusals aligned by OD-79) |
 | TypeScript 7 is the blocking type check; a TypeScript 6 alias stays for ESLint and the compiler-API tools | TS 7's native compiler has no compiler API that typescript-eslint and the audit tools can load yet | ✓ Good (Phase 26, D-15, TOOL-F1) |
 | Every CI action is pinned to a commit SHA with its tag in a comment, and the token is read-only; the pin gate refuses any other `uses` form | A moved tag cannot run new code in CI; the gate was hardened after review to refuse flow-mapping and quoted-key forms too | ✓ Good (Phase 26, CI-04, AC-52, 26-REVIEW WR-01) |
+| Break up money-path functions only under real-path pins, an await count per commit, and lock tokens held by the type system where the lock is used | OD-12: a changed await or a signing call outside the lock is how this code breaks | ⚠️ Mostly good (Phase 27; one break-up, 598e07af, still lost a line that the pins, the judge and the gate all missed and only the code review found) |
+| Undo the timed-out-send fixes and give them to Phase 29 with the lender/takeover findings | Three reviews of that work each found more; the code goes back to known behavior and gets its own plan and fork run | — Pending (Phase 27, D-62; AUD-TX-070 to 073, 075, 076, fix before any live start) |
 
 ## Evolution
 
@@ -259,4 +260,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-15 after Phase 26*
+*Last updated: 2026-12-21 after Phase 27*

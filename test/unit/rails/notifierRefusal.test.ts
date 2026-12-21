@@ -13,20 +13,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import axios from 'axios';
 import { createRequire } from 'node:module';
-import type { ChainContext } from '../../../src/chainRegistry.ts';
+import type { ChainContext } from '../../../src/chain/index.ts';
 
 const recorded = vi.hoisted(() => ({
     broadcasts: [] as Array<{ type: string; data: Record<string, unknown> }>,
     warns: [] as Array<{ obj: unknown; msg: unknown }>,
 }));
 
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: (type: string, data: Record<string, unknown>) => {
         recorded.broadcasts.push({ type, data });
     },
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => {
+vi.mock('../../../src/infra/logger.ts', () => {
     const child = () => ({
         warn: (obj: unknown, msg?: unknown) => {
             recorded.warns.push({ obj, msg });
@@ -38,7 +38,7 @@ vi.mock('../../../src/utils/logger.ts', () => {
     return { logger: { child } };
 });
 
-import { sendCtxAlert, sendTelegramAlert } from '../../../src/utils/notifier.ts';
+import { sendCtxAlert, sendTelegramAlert } from '../../../src/infra/notifier.ts';
 
 const req = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports

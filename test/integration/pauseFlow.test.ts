@@ -20,7 +20,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import express from 'express';
-import { CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
+import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Tests 1-4 run the bot's REAL pause statements: getPauseState, setPauseState and
@@ -35,13 +37,17 @@ import { CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
 // version 0, AC-05 from the frozen version 4 fixture, AC-06 re-run with a paused row).
 // ---------------------------------------------------------------------------
 
-type RealDbModule = typeof import('../../src/utils/db.ts');
+type RealDbModule = typeof import('../../src/infra/db/index.ts');
 
 /** Load a fresh instance of the real src/utils/db bound to dbPath (the file is created and migrated). */
 async function loadRealDb(dbPath: string): Promise<RealDbModule> {
     process.env.DB_PATH = dbPath;
     vi.resetModules();
-    return vi.importActual<RealDbModule>('../../src/utils/db.ts');
+    // Plan 27-18 (D-08): the real module (the file mocks it for everything else), initialized here on the path set above,
+    // as it opened at import before; the shared setup's init reaches only the mock.
+    const real = await vi.importActual<RealDbModule>('../../src/infra/db/index.ts');
+    real.initDb({ path: process.env.DB_PATH, vitest: !!process.env.VITEST });
+    return real;
 }
 
 interface PauseRow {
@@ -102,7 +108,7 @@ describe('pause state restart survival (OPS-LIVE-09 / D-PAUSED-RESTART)', () => 
         try {
             // The real module bound this test's file and migrated it to the current version.
             expect(real.getDbFilePath()).toBe(path.resolve(tmpDbPath));
-            expect(real.db.pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
+            expect(real.requireDb().pragma('user_version', { simple: true })).toBe(CURRENT_SCHEMA_VERSION);
 
             const ts = 1700000000;
             const info = real.setPauseState.run(ts, 'manual', 'test reason');
@@ -127,15 +133,15 @@ describe('pause state restart survival (OPS-LIVE-09 / D-PAUSED-RESTART)', () => 
         } finally {
             first.closeDb();
         }
-        expect(first.db.open).toBe(false);
+        expect(first.requireDb().open).toBe(false);
 
         // Second load at the same DB_PATH (restart): a new module instance on a new connection,
         // which re-runs the real migrations on the existing file; the row must still be there.
         const second = await loadRealDb(tmpDbPath);
         try {
             expect(second).not.toBe(first);
-            expect(second.db).not.toBe(first.db);
-            expect(second.db.open).toBe(true);
+            expect(second.requireDb()).not.toBe(first.requireDb());
+            expect(second.requireDb().open).toBe(true);
             expect(second.getDbFilePath()).toBe(path.resolve(tmpDbPath));
 
             const row = second.getPauseState.get() as PauseRow;
@@ -171,11 +177,11 @@ describe('pause state restart survival (OPS-LIVE-09 / D-PAUSED-RESTART)', () => 
         const real = await loadRealDb(tmpDbPath);
         try {
             expect(() => {
-                real.db.prepare(`INSERT INTO pause_state (id, paused, paused_at, paused_by, reason) VALUES (2, 0, NULL, NULL, NULL)`).run();
+                real.requireDb().prepare(`INSERT INTO pause_state (id, paused, paused_at, paused_by, reason) VALUES (2, 0, NULL, NULL, NULL)`).run();
             }).toThrow(/CHECK constraint failed|constraint/i);
 
             // Single row only.
-            const count = real.db.prepare(`SELECT COUNT(*) as n FROM pause_state`).get() as { n: number };
+            const count = real.requireDb().prepare(`SELECT COUNT(*) as n FROM pause_state`).get() as { n: number };
             expect(count.n).toBe(1);
         } finally {
             real.closeDb();
@@ -196,15 +202,16 @@ const setPauseStateRunSpy = vi.fn();
 const clearPauseStateRunSpy = vi.fn();
 const broadcastSpy = vi.fn();
 
-vi.mock('../../src/utils/db.ts', () => ({
+vi.mock('../../src/infra/db/index.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },
     insertChainStop: { run: () => ({ changes: 1 }) },
     deleteChainStop: { run: () => ({ changes: 1 }) },
-    db: {
+    // Plan 27-18 (D-16): the routes reach the connection through requireDb() (the former db export).
+    requireDb: () => ({
         prepare: vi.fn().mockReturnValue({ get: vi.fn(), all: vi.fn(), run: vi.fn() }),
-    },
+    }),
     getPauseState: { get: getPauseStateGetSpy },
     setPauseState: { run: setPauseStateRunSpy },
     clearPauseState: { run: clearPauseStateRunSpy },
@@ -218,20 +225,20 @@ vi.mock('../../src/utils/db.ts', () => ({
     claimOrCheckDbOwner: () => ({ owner: '0xwallet', claimed: false }),
 }));
 
-vi.mock('../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../src/infra/broadcast.ts', () => ({
     broadcast: broadcastSpy,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
-vi.mock('../../src/utils/exitManager.ts', () => ({
+vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
     clearAllTimersForToken: vi.fn(),
 }));
 
-vi.mock('../../src/exitEngine.ts', () => ({
+vi.mock('../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: vi.fn(),
     // Phase 21.2-09: bot.ts now imports setExitWorkerWatchdog from ./exitEngine
@@ -248,7 +255,7 @@ vi.mock('../../src/exitEngine.ts', () => ({
     },
 }));
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         // Top-level methods: the real src/utils/db and src/utils/dbSchema that Tests 1-4 load call
         // logger.info directly (migration steps, closeDb).
@@ -334,6 +341,7 @@ describe('POST /api/controls/pause + /resume + GET /pause (OPS-LIVE-09 endpoint 
 
         // Import the production controlRoutes factory AFTER mocks are wired.
         const { controlRoutes } = await import('../../src/api/routes/controls.ts');
+        await initForTest();
 
         app = express();
         app.use(express.json());
@@ -503,12 +511,12 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() },
         }));
 
-        vi.doMock('../../src/preflight.ts', () => ({
+        vi.doMock('../../src/ops/preflight/index.ts', () => ({
             preflight: preflightSpy,
             checkWalletBalance: checkWalletBalanceSpy,
         }));
-        vi.doMock('../../src/chainRegistry.ts', async () => {
-            const actual = await vi.importActual<typeof import('../../src/chainRegistry.ts')>('../../src/chainRegistry.ts');
+        vi.doMock('../../src/chain/index.ts', async () => {
+            const actual = await vi.importActual<typeof import('../../src/chain/index.ts')>('../../src/chain/index.ts');
             return {
                 ...actual,
                 buildChainRegistry: buildChainRegistrySpy,
@@ -516,7 +524,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
                 createChainContext: createChainContextSpy,
             };
         });
-        vi.doMock('../../src/utils/db.ts', () => {
+        vi.doMock('../../src/infra/db/index.ts', () => {
             const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
             return {
                 listChainStops: { all: () => [] },
@@ -590,19 +598,19 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
         vi.doMock('../../src/api/server.ts', () => ({
             startApiServer: startApiServerSpy,
         }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
             sendCtxAlert: sendCtxAlertSpy,
         }));
-        vi.doMock('../../src/telegramListener.ts', () => ({
+        vi.doMock('../../src/detection/telegramListener.ts', () => ({
             startTelegramListener: vi.fn().mockResolvedValue({ stop: vi.fn() }),
         }));
-        vi.doMock('../../src/api/ws/broadcaster.ts', () => ({
+        vi.doMock('../../src/infra/broadcast.ts', () => ({
             broadcast: vi.fn(),
             addClient: vi.fn(),
             getClientCount: vi.fn().mockReturnValue(0),
         }));
-        vi.doMock('../../src/utils/provider.ts', () => ({
+        vi.doMock('../../src/infra/providers/index.ts', () => ({
             getProvider: vi.fn().mockReturnValue({
                 getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
                 getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),
@@ -610,11 +618,11 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             getWallet: vi.fn().mockReturnValue({ address: '0xWallet' }),
             getWsProvider: vi.fn().mockReturnValue(null),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: sendTxWithRetrySpy,
             createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
         }));
-        vi.doMock('../../src/exitEngine.ts', () => ({
+        vi.doMock('../../src/exit/exitEngine.ts', () => ({
             startExitMonitor: startExitMonitorSpy,
             resumeExitMonitor: resumeExitMonitorSpy,
             // Phase 21.2-09: bot.ts imports setExitWorkerWatchdog from
@@ -624,7 +632,7 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             setExitWorkerWatchdog: vi.fn(),
         }));
         // Safety-bank: all checks pass so CP1 is the gate that catches the pause.
-        vi.doMock('../../src/utils/tokenSafety.ts', () => ({
+        vi.doMock('../../src/safety/tokenSafety.ts', () => ({
             isLiquidityLockedForChain: vi.fn().mockResolvedValue(true),
             simulateSwapForChain: vi.fn().mockResolvedValue(true),
             isLiquiditySufficientForChain: vi.fn().mockResolvedValue(true),
@@ -634,23 +642,23 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             // from tokenSafety.ts; this mock entry was inert (false = allow).
             hasMaxWalletOrTxLimitsForChain: vi.fn().mockResolvedValue(false),
         }));
-        vi.doMock('../../src/utils/honeypot/index.ts', () => ({
+        vi.doMock('../../src/safety/honeypot/index.ts', () => ({
             simulateHoneypotRoundtrip: vi.fn().mockResolvedValue({
                 verdict: 'safe',
                 reason: '',
                 evidence: { buyTaxBps: 0, sellTaxBps: 0, method: 'exactInputSingle', dexType: 'v2' },
             }),
         }));
-        vi.doMock('../../src/utils/honeypot/bytecodeScan.ts', () => ({
+        vi.doMock('../../src/safety/honeypot/bytecodeScan.ts', () => ({
             isMutableTokenForChain: vi.fn().mockResolvedValue({ isMutable: false, hits: [] }),
         }));
-        vi.doMock('../../src/utils/honeypot/sanitize.ts', () => ({
+        vi.doMock('../../src/safety/honeypot/sanitize.ts', () => ({
             sanitizeReason: (r: string) => r,
         }));
         // canSnipe's stub answers from its arguments: a buy passes when its amount fits under the chain's cap, so
         // a caller that sends no amount or no cap is refused.
         const canSnipeStub = (_chain: string, amount: string, cap: string) => ({ allowed: Number(amount) <= Number(cap), reason: null, details: '' });
-        vi.doMock('../../src/riskManager.ts', () => ({
+        vi.doMock('../../src/risk/riskManager.ts', () => ({
             canSnipe: canSnipeStub,
             recordSnipe: vi.fn(),
             // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
@@ -678,7 +686,8 @@ describe('startMultiChainBot D-PAUSED-RESTART positive observable', () => {
             return { ...actual, Contract: MockContract };
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
 
         // 1. Boot the multi-chain bot with the seeded pause flag.
         await bot.startMultiChainBot();

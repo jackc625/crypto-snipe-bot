@@ -110,7 +110,7 @@ Config granularity `fine` applies to plan sizing, not phase count.
 - [x] **Phase 24: Capital-Safety Fixes** - Every confirmed S0/S1 fixed on the current layout with RED→GREEN real-path proof: nonce/containment, buy path, exit/anti-rug (completed 2026-12-08)
 - [x] **Phase 25: Behavior-Neutral Cleanup & Dependencies** - Line endings and Prettier, dead code and cycles out, contracts package on Hardhat 2, all runtime deps at latest with 0 prod vulns (completed 2026-12-10)
 - [x] **Phase 26: Toolchain & ESM** - Vitest 5, ESLint 10 config, nodenext tsconfigs, SHA-pinned Node 26 CI, ESM under Node type stripping, TS 7 gate (completed 2026-12-14)
-- [ ] **Phase 27: Domain Restructure & Runtime Seams** - Domain layout with `bot.ts` dissolved last, 400-line gate, dependency-cruiser rules, side-effect-free imports, single config module
+- [x] **Phase 27: Domain Restructure & Runtime Seams** - Domain layout with `bot.ts` dissolved last, 400-line gate, dependency-cruiser rules, side-effect-free imports, single config module (completed 2026-12-21)
 - [ ] **Phase 28: Lint-Zero & Real-Path Test Quality** - `strictTypeChecked` at zero, typed bindings, mechanism mocks rewritten and banned, property tests, money-path coverage floors
 - [ ] **Phase 29: Remaining Findings, Relay Client & Dashboard** - S2–S4 findings closed, in-repo Flashbots relay client, dashboard upgrade and hardening, operator scripts audit
 - [ ] **Phase 30: Hardhat 3 & ETH Checker Redeploy** - Hardhat 3 toolchain, then the hardened checker: Sepolia rehearsal, mainnet deploy, verify, re-audit, read-only validation, config switch
@@ -578,9 +578,117 @@ Plans:
   - Wave 3: runtime seams: explicit `init()`, the single config module, non-overlapping loops, and the disposables registry.
   - Wave 4: function decomposition. Non-money functions freely; money-path functions per OD-12.
 **Conventions**: D-NONCE-AUTHORITY-ALL (nonceAuthority identity is preserved, the R-SIGN rule makes it structural, and decomposed money-path functions keep every signing call inside `withNonceLock`); D-ROLLBACK (no shims, no `bot.ts` stub, no fallback to import-time init); D-STOP-THE-LINE (a capital bug exposed by a move is not fixed inside the move commit; it is re-surfaced and may spawn a decimal phase); D-ENV-EXAMPLE [USER-BINDING] (the config module becomes the source of truth for the env reference).
-**Operator decisions**: The poll-overlap card (candidate #21) before Wave 3. OD-12 before any money-path decomposition in Wave 4.
+**Operator decisions**: Decided 2026-12-15 (SPEC interview, recorded in plan 27-01): the poll-overlap card OD-80 (candidate #21; D-26, skip-in-flight, the D-33 skip rule for every repeating async loop) and OD-12 (D-24, decompose; money-path functions only after the AC-15 list is approved). OD-63 is decided typed-schema (D-25; implemented per D-05 to D-07).
 **Research flag**: No (standard mechanics; re-measure line ranges and function sizes at plan time).
-**Plans**: TBD
+**Plans:** 35/35 plans complete (gate waves W1-W4 plus close; frontmatter waves 1-34)
+
+Plans:
+**Wave 1**
+- [x] 27-01-PLAN.md — rulings on record: cards OD-12, OD-80 (poll overlap), OD-63 decided; SPEC notes; `--phase 27` closure records
+- [x] 27-02-PLAN.md — size counter (400/120), dependency-cruiser wrapper, Phase 27 wave gate, invariant-test baseline
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 27-03-PLAN.md — restructure commit judge (pure move, split, break-up await count) and the move codemod
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 27-04-PLAN.md — placement, split map and dependency matrix; D-10 operator checkpoint before the first move
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 27-05-PLAN.md — infra moves (logger, notifier, broadcast, helpers, singleton guards, lock modules, db, provider)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 27-06-PLAN.md — config, chain, safety, risk, submission and exit-budget moves
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 27-07-PLAN.md — foundation splits A: database, env specs, legacy config, chain registry
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 27-08-PLAN.md — foundation splits B: nonce authority, settlement, reconciliation, MEV modules, bytecode scan, provider, preflight → risk
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 27-09-PLAN.md — W1 gate
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 27-10-PLAN.md — exit engine dissolved into exit/ behind its barrel
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 27-11-PLAN.md — anti-rug detector split; preflight → ops/preflight; detection moves
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 27-12-PLAN.md — bot.ts dissolution A: liquidity, buy pipelines, intents, DEX listeners
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 27-13-PLAN.md — bot.ts dissolution B and the entry point: src/app/main.ts, directEntry deleted (D-20), start references (AC-20)
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 27-14-PLAN.md — domain-layout test, dependency rules blocking in CI with failing fixtures, census signer set, W2 gate
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [x] 27-15-PLAN.md — config schema on zod 4.6.7 with today's values and refusal text
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [x] 27-16-PLAN.md — process.env only in src/config/, scripts through config, env ban, env-recording generator on the schema
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [x] 27-17-PLAN.md — OD-63 behavior commits: ETH_RPC_URL with ALCHEMY_URL alias, schema validation, legacy CONFIG removed, .env.example sync
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [x] 27-18-PLAN.md — init seam I: init errors, shared test setup and initForTest (D-09, D-14), logger and database inits
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [x] 27-19-PLAN.md — init seam II: config/.env init, exit, risk and api inits, init order, import side-effect test
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [x] 27-20-PLAN.md — disposables registry owns every timer; shutdown order with the named backstop; timer ban
+
+**Wave 20** *(blocked on Wave 19 completion)*
+- [x] 27-21-PLAN.md — four poll loops guarded (OD-80) with bounded awaits; AC-36 ban; dashboard broadcast fix (AUD-API-012)
+
+**Wave 21** *(blocked on Wave 20 completion)*
+- [x] 27-22-PLAN.md — W3 gate
+
+**Wave 22** *(blocked on Wave 21 completion)*
+- [x] 27-23-PLAN.md — lock tokens (D-03); money-path list with coverage; AC-15 operator checkpoint
+
+**Wave 23** *(blocked on Wave 22 completion)*
+- [x] 27-24-PLAN.md — real-path pins for every reachable money-path branch (AC-16)
+
+**Wave 24** *(blocked on Wave 23 completion)*
+- [x] 27-25-PLAN.md — non-money break-ups (migrateSchemaSteps, buildChainRegistry, chainRoutes, tradeRoutes, createHttpPoller, bootFromResume)
+
+**Wave 25** *(blocked on Wave 24 completion)*
+- [x] 27-26-PLAN.md — ChainWsOwner decomposition and the four gray-zone functions
+
+**Wave 26** *(blocked on Wave 25 completion)*
+- [x] 27-27-PLAN.md — settleUnderLock and submitWithReconciliation break-ups
+
+**Wave 27** *(blocked on Wave 26 completion)*
+- [x] 27-28-PLAN.md — MEV strategy break-ups (Flashbots, passthrough, Bloxroute)
+
+**Wave 28** *(blocked on Wave 27 completion)*
+- [x] 27-29-PLAN.md — fullSellLocked break-up
+
+**Wave 29** *(blocked on Wave 28 completion)*
+- [x] 27-30-PLAN.md — executePartialSell and the two public-fallback sells
+
+**Wave 30** *(blocked on Wave 29 completion)*
+- [x] 27-31-PLAN.md — decideExitAttempt, recordAttemptFromChain, pollExitStrategy
+
+**Wave 31** *(blocked on Wave 30 completion)*
+- [x] 27-32-PLAN.md — deliberate buy (public leg in its own module), snipe handlers, decideIntent
+
+**Wave 32** *(blocked on Wave 31 completion)*
+- [x] 27-33-PLAN.md — size gates blocking in CI; W4 gate
+
+**Wave 33** *(blocked on Wave 32 completion)*
+- [x] 27-34-PLAN.md — D-13 findings batch, operator rulings, fixes and the W4R re-run
+
+**Wave 34** *(blocked on Wave 33 completion)*
+- [x] 27-35-PLAN.md — operator fork run on the final code (AC-50); validation sign-off
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- A source file emptied by a split is deleted in the same commit (AC-8)
+- Each commit adds or removes no await apart from awaiting an extracted helper and keeps every signing call inside the same withNonceLock scope (AC-18, D-04, D-NONCE-AUTHORITY-ALL)
 
 ### Phase 28: Lint-Zero & Real-Path Test Quality
 **Goal**: The codebase is clean under `strictTypeChecked`, with zero errors, zero warnings, and zero inline disables in `src/`. No floating or misused promises remain, contract results are typed, and lint and format are enforced at commit time. The test suite proves money paths on the real mechanism: mechanism mocks are banned, property tests and a mutation baseline exist, and money-path coverage floors are measured on the rewritten suite.
@@ -730,7 +838,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-9 | `raceTelemetry.ts` keep or delete | **Ruled in Phase 24 (D-53):** delete-after-audit, in the Phase 25 Wave 3 dead-code sweep, unless the Phase 32 OD-19 discussion wants it rebuilt. |
 | OD-10 | Honor `LOG_LEVEL` from `.env` | **Ruled in Phase 24 (D-53):** honor-after-redaction; moved from Phase 25 to Phase 29, right after the OD-57 logger-level redaction. |
 | OD-11 | H1/H2 single per-chain WS owner | Phase 24 discussion (before Wave C); re-surfaced if confirmed in Phase 23 |
-| OD-12 | Money-path function decomposition | Before Phase 27 Wave 4 |
+| OD-12 | Money-path function decomposition | **Ruled in Phase 27 (card OD-12, D-24):** decompose; money-path functions only after the AC-15 list is approved |
 | OD-13 | Node runtime | **Ruled in Phase 25 (D-10, card OD-13):** Node 26 everywhere (local, tests, CI): 26.15.0 in `.nvmrc`, `engines` ≥ 26.15.0; the operator chose the 26.15.0 security release over the planned 26.14.0. Phase 26 tests Node 26 only. |
 | OD-14 | Private-sell minOut | Phase 24 discussion (before Wave C) |
 | OD-15 | Buy minOut on quote failure | Phase 24 discussion (before Wave B) |
@@ -744,6 +852,8 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-23 | Strictness target and coverage floors | **Target ruled in Phase 26 (D-03; no card, D-19):** `strictTypeChecked`, with typescript-eslint pinned to an exact version. Phase 28 keeps the rest: `noUncheckedIndexedAccess`, type-coverage and the coverage floors. |
 | OD-24 | Stryker mutation-testing scope | Before Phase 28 Wave 3 |
 | OD-25 | Risk defaults and other inventory thresholds | Surfaced in Phase 22; ruled in the Phase 24 discussion if anything is to change |
+| OD-63 | Env contract (typed schema) | **Ruled in Phase 27 (card OD-63, D-25):** typed-schema; implemented on zod 4.6.7 (D-05 to D-07) |
+| OD-80 | Poll-loop overlap | **Ruled in Phase 27 (card OD-80, D-26):** the D-33 skip rule for every repeating async loop |
 
 ## Progress
 
@@ -762,7 +872,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | 24. Capital-Safety Fixes | 31/31 | Complete    | 2026-12-08 |
 | 25. Behavior-Neutral Cleanup & Dependencies | 26/26 | Complete    | 2026-12-10 |
 | 26. Toolchain & ESM | 16/16 | Complete    | 2026-12-14 |
-| 27. Domain Restructure & Runtime Seams | 0/TBD | Not started | - |
+| 27. Domain Restructure & Runtime Seams | 35/35 | Complete    | 2026-12-21 |
 | 28. Lint-Zero & Real-Path Test Quality | 0/TBD | Not started | - |
 | 29. Remaining Findings, Relay Client & Dashboard | 0/TBD | Not started | - |
 | 30. Hardhat 3 & ETH Checker Redeploy | 0/TBD | Not started | - |

@@ -6,8 +6,8 @@
 //   node test/rails/probes/dotenvProbe.ts loader|config|notifier
 //
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5): the src/ dotenv site is the shared env loader.
-//   loader    the plain env entry module (src/env/load.ts), what an entry point imports first:
-//             the one src/ site that reads .env, under its VITEST gate.
+//   loader    the config init (src/config/loadEnv.ts initConfig, plan 27-19), what an entry point
+//             calls first: the one src/ site that reads .env, under its VITEST gate.
 //   config,   the config module or the notifier loaded alone: neither reads .env any more, so
 //   notifier  either one makes zero attempts with VITEST unset too.
 //
@@ -28,9 +28,10 @@ const core = createRequire(import.meta.filename)('../core.cjs') as {
 
 // test/rails/probes/ is three levels below the repo root.
 const TARGETS: Record<string, () => Promise<unknown>> = {
-    loader: () => import('../../../src/env/load.ts'),
-    config: () => import('../../../src/config.ts'),
-    notifier: () => import('../../../src/utils/notifier.ts'),
+    loader: async () => (await import('../../../src/config/loadEnv.ts')).initConfig(),
+    // Plan 27-17 (OD-63): the config module the boot loads first is the settings validation (the legacy CONFIG module is gone).
+    config: () => import('../../../src/config/requiredEnv.ts'),
+    notifier: () => import('../../../src/infra/notifier.ts'),
 };
 
 async function run(): Promise<void> {

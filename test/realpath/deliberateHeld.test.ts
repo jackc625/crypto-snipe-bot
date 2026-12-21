@@ -120,7 +120,7 @@ describe('D-70: a deliberate buy is refused while the chain still holds the toke
             expect(deliberateIntents(sc)).toBe(0);
             expect(opEntries('deliberate-buy.banner', fromLog)).toEqual([]);
             // The claim and the forced reservation are released: the risk gate counts the one open position.
-            const { riskCountedInputs } = await import('../../src/riskManager.ts');
+            const { riskCountedInputs } = await import('../../src/risk/riskManager.ts');
             expect(riskCountedInputs('eth').openPositions).toBe(1);
             // The bot keeps running and monitoring: the position is open, registered with anti-rug, and polled.
             expect(openBuyRows(sc)).toBe(1);

@@ -31,7 +31,7 @@ The old V2 and V3 sell-simulation entry points in `src/utils/tokenSafety.ts` wer
 - V3 `waitForLiquidity` subscribes to `Mint` with a 30s deadline and also checks the same block first, because atomic launch scripts often emit `PoolCreated` and `Mint` in a single block.
 - V3 minimum-liquidity check using a `QuoterV2.quoteExactInputSingle` reference quote plus a threshold quote.
 - Per-chain `chainId` validation at startup; chains whose RPC returns a mismatched chainId are skipped, not fatal.
-- Entry point is `src/main.ts`, run directly by Node 26's `node.exe` (see [Running the Bot](#running-the-bot)), which takes the single-instance process lock and then calls `startMultiChainBot()`. Starting `src/bot.ts` directly now refuses before it loads anything.
+- Entry point is `src/app/main.ts`, run directly by Node 26's `node.exe` (see [Running the Bot](#running-the-bot)), which takes the single-instance process lock and then calls `startMultiChainBot()`. It is the only file that starts anything.
 
 ### Pre-Buy Safety Stack
 
@@ -151,7 +151,7 @@ These are the architectural decisions that read well in interviews:
 
 ## Architecture Overview
 
-The runtime is a single Node 26 process (the version in `.nvmrc`) with several internally-isolated subsystems. `src/main.ts` takes the single-instance process lock first, then loads `src/bot.ts` and calls `startMultiChainBot()`. Imports drive the rest of the boot order: `src/main.ts` first loads `.env` through `src/env/loadLegacyLogOrder.ts` (the one loader is `src/env/loadEnv.ts`), `src/config.ts` runs env validation at module load, and `src/utils/db.ts` opens SQLite at module load and refuses a missing, uninitialised or older-schema database (since Phase 24 only `npm run db:upgrade` migrates, after a backup). There is no application framework holding the pieces together — the orchestrator in `bot.ts` wires the chain registry, dex listeners, exit monitors, API server, Telegram listener, and shutdown handler into one process.
+The runtime is a single Node 26 process (the version in `.nvmrc`) with several internally-isolated subsystems. `src/app/main.ts` takes the single-instance process lock first, then loads `src/app/orchestrator.ts` and calls `startMultiChainBot()`. Imports drive the rest of the boot order: `src/app/main.ts` first loads `.env` through `src/env/loadLegacyLogOrder.ts` (the one loader is `src/env/loadEnv.ts`), `src/config.ts` runs env validation at module load, and `src/utils/db.ts` opens SQLite at module load and refuses a missing, uninitialised or older-schema database (since Phase 24 only `npm run db:upgrade` migrates, after a backup). There is no application framework holding the pieces together — the orchestrator in `bot.ts` wires the chain registry, dex listeners, exit monitors, API server, Telegram listener, and shutdown handler into one process.
 
 ### Bot Orchestrator
 
@@ -215,7 +215,7 @@ A new V2 candidate flows through the system in a fixed order: `WebSocketProvider
 - Node 26.15.0, the version in `.nvmrc` (`engines.node` is `>=26.15.0`; every CI job reads `.nvmrc` through `actions/setup-node@v4` `node-version-file`). The gate and database scripts refuse an older major.
 - ES modules (`"type": "module"`). Node runs the `.ts` files directly (built-in type stripping); the bot has no build step.
 - TypeScript 7.0.2 (package `typescript7`) is the type-check gate, `npm run typecheck`. The package `typescript` is the TypeScript 6 compiler under an alias, for ESLint and the tools that use the compiler API (`docs/DEVELOPMENT.md`).
-- Entry point: `src/main.ts`, run directly by Node 26's `node.exe` (see [Running the Bot](#running-the-bot)). `npm start` runs the same file but is not used for real runs.
+- Entry point: `src/app/main.ts`, run directly by Node 26's `node.exe` (see [Running the Bot](#running-the-bot)). `npm start` runs the same file but is not used for real runs.
 
 ### Blockchain
 
@@ -272,7 +272,7 @@ All of this lives in the standalone `contracts/` npm package (its own `package.j
 
 ### Other
 
-- dotenv 18.0.10 — `.env` is loaded once by `src/env/loadEnv.ts`. `src/main.ts` imports it right after its Node version check, and each script that reads `.env` imports it first. The `contracts/` package has its own dotenv: `contracts/hardhat.config.ts` and `contracts/scripts/deploy-honeypot-checker.ts` read the root `.env` by explicit path.
+- dotenv 18.0.10 — `.env` is loaded once by `src/env/loadEnv.ts`. `src/app/main.ts` imports it right after its Node version check, and each script that reads `.env` imports it first. The `contracts/` package has its own dotenv: `contracts/hardhat.config.ts` and `contracts/scripts/deploy-honeypot-checker.ts` read the root `.env` by explicit path.
 
 ## Feature Deep Dive
 
@@ -506,32 +506,32 @@ Windows-host Mythril setup is non-trivial. `pip install mythril` fails on Python
 Start the bot with Node 26.15.0's `node.exe` by its full path (never `nvm use`, which switches Node for the whole machine). In Git Bash:
 
 ```bash
-cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/app/main.ts
 ```
 
 In PowerShell:
 
 ```powershell
-cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/app/main.ts
 ```
 
 A deliberate buy is the same start with a one-shot instruction (read [`docs/operations/going-live.md`](./docs/operations/going-live.md) section 10 first; it broadcasts real transactions). In Git Bash:
 
 ```bash
-cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/app/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
 ```
 
 In PowerShell:
 
 ```powershell
-cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
+cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/app/main.ts --deliberate-buy --chain <chain> --token <0x…> --amount <eth>
 ```
 
 To stop the bot, press `Ctrl+C` once in its terminal and wait for the prompt. The first `Ctrl+C` starts the graceful shutdown (it has 8 seconds, `SIGINT_GRACE_MS`); a returned prompt means the bot has exited. Do not press it again: a second `Ctrl+C` skips the graceful shutdown and exits at once.
 
-Do not use `npm start` for real runs. Under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown (the Ctrl+C proof in Phase 26 plan 26-13). `package.json` keeps `start` (`node src/main.ts`).
+Do not use `npm start` for real runs. Under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown (the Ctrl+C proof in Phase 26 plan 26-13). `package.json` keeps `start` (`node src/app/main.ts`).
 
-`src/main.ts` takes the single-instance process lock and then calls `startMultiChainBot()`. Starting `src/bot.ts` directly refuses before it loads anything.
+`src/app/main.ts` takes the single-instance process lock and then calls `startMultiChainBot()`. It is the only file that starts anything.
 
 The `npm run …` commands (preflight, database, tests) still need Node 26 first on the path of the terminal. In Git Bash:
 

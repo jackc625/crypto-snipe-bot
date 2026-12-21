@@ -9,14 +9,17 @@
 //
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5, Pitfall 4): the config module no longer loads .env; each
 // entry point loads it first through the shared loader. So the child does what an entry point does:
-// it imports the plain loader module (src/env/load.ts, the same VITEST gate the config module had),
-// then the config module. The recorded {dotenvLoaded} is unchanged.
+// it calls the config init (plan 27-19: src/config/loadEnv.ts initConfig with no hold-back, the same
+// VITEST gate the config module had), then loads the config module. The recorded {dotenvLoaded} is
+// unchanged.
 //
 // Usage: node vitestFlagChild.ts <unset | empty | 0 | abc | valid>
 // Prints two last lines:
 //   loaded-keys: <the keys the loader import added to process.env, sorted, comma-separated>
 //   {"dotenvLoaded":<boolean>}, whether FAKE_ENV_PROBE_KEY holds the value the fake file sets once
 //   the loader and the config module have loaded.
+
+import { initChildLogger } from '../../../rails/initChild.ts';
 
 export {};
 
@@ -48,11 +51,13 @@ if (process.env[FAKE_ENV_KEY] !== undefined) {
 }
 void (async (): Promise<void> => {
     const before = new Set(Object.keys(process.env));
-    await import('../../../../src/env/load.ts');
+    (await import('../../../../src/config/loadEnv.ts')).initConfig();
     const added = Object.keys(process.env)
         .filter((k) => !before.has(k))
         .sort();
-    await import('../../../../src/config.ts');
+    // Plan 27-17 (OD-63): the config module the boot loads is the settings validation (the legacy CONFIG module is gone).
+    await initChildLogger();
+    await import('../../../../src/config/requiredEnv.ts');
     process.stdout.write(`loaded-keys: ${added.join(',')}\n`);
     process.stdout.write(`${JSON.stringify({ dotenvLoaded: process.env[FAKE_ENV_KEY] === FAKE_ENV_VALUE })}\n`);
 })().catch((e: unknown) => {

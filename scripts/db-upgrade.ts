@@ -75,22 +75,25 @@
 // Usage (one line, from the repo root, with the bot stopped):
 //   npm run db:upgrade -- --backup-root C:/Users/jackc/crypto-snipe-bot-backups
 
-import '../src/env/loadLegacyLogOrder.ts';
-// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
-// loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
+import { initConfig } from '../src/config/loadEnv.ts';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11) and Phase 27 plan 27-19 (D-08, AC-30): runCli() calls the
+// config init first (src/config/loadEnv.ts initConfig), which loads .env once, before anything reads a
+// setting; every module imported here is inert when it loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
-// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env loads before the
-// Node-floor refusal right below (plan 25-24, scripts/lib/nodeFloor.ts), which reads no env, so nothing it does changes.
+// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate).
+// The Node-floor refusal right below
+// (plan 25-24, scripts/lib/nodeFloor.ts) runs at import, before the config init, as app/main.ts's does; it
+// reads no env, so nothing it does changes.
 import './lib/requireNodeFloor.ts';
 import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { computeAddress } from 'ethers';
-import { findRepoRoot } from '../src/utils/repoRoot.ts';
-import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/utils/dbPath.ts';
-import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/utils/dbSchema.ts';
-import { runUpgradeTransaction, UpgradeBeginError, UpgradeOwnerError } from '../src/utils/dbUpgrade.ts';
+import { findRepoRoot } from '../src/infra/repoRoot.ts';
+import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/infra/db/dbPath.ts';
+import { CURRENT_SCHEMA_VERSION, finishLegacyJsonRename, pendingLegacyItems, type LegacyUpgradeResult } from '../src/infra/db/dbSchema.ts';
+import { runUpgradeTransaction, UpgradeBeginError, UpgradeOwnerError } from '../src/infra/db/dbUpgrade.ts';
 import {
     acquireProcessLock,
     defaultLockDir,
@@ -98,7 +101,9 @@ import {
     openDatabaseExclusively,
     ProcessLockError,
     refuseIfLegacyPerUserLockHeld,
-} from '../src/utils/processLock.ts';
+} from '../src/infra/processLock.ts';
+import { readEnvText } from '../src/config/envNumber.ts';
+import { initLogger } from '../src/infra/logger.ts';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {
@@ -129,7 +134,7 @@ function argValue(args: string[], name: string): string | undefined {
 
 /** Accepts exactly what `new ethers.Wallet(key)` accepts (src/main.ts's rule), so the lock key is the bot's wallet. */
 function walletAddress(): string {
-    const raw = process.env.PRIVATE_KEY;
+    const raw = readEnvText('PRIVATE_KEY');
     const key = typeof raw === 'string' ? (raw.startsWith('0x') ? raw : `0x${raw}`) : '';
     if (!/^0x[0-9a-fA-F]{64}$/.test(key)) {
         refuse(
@@ -228,7 +233,7 @@ function main(): void {
         refuse('DB_UPGRADE_NO_BACKUP_ROOT', `the backup root ${backupRoot} does not exist; create it first`);
 
     const repoRoot = findRepoRoot(import.meta.filename);
-    const dbPath = resolveDbPath(process.env.DB_PATH, repoRoot, { vitest: false });
+    const dbPath = resolveDbPath(readEnvText('DB_PATH'), repoRoot, { vitest: false });
     say(`Database: ${dbPath}`);
     if (dbPath === ':memory:') refuse('DB_UPGRADE_BAD_SOURCE', 'DB_PATH is the in-memory database, which cannot be upgraded');
     const source = fs.realpathSync.native(process.cwd());
@@ -396,6 +401,11 @@ function main(): void {
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
+    initConfig({ holdBack: ['LOG_LEVEL'] });
+    // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
+    // the logger read from LOG_LEVEL when it loaded before.
+    initLogger({ level: readEnvText('LOG_LEVEL') });
     try {
         main();
         process.exit(0);

@@ -8,23 +8,26 @@
 //
 // No private key needed — read-only.
 
-import '../src/env/load.ts';
-// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
-// loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: a LOG_LEVEL set
-// only in .env is honored, as it was with the old first import of dotenv's config entry (the logger
-// loads later, through src/chainRegistry). Under Vitest the file is now skipped (the loader's VITEST
-// gate; the old import here was unguarded, and only test processes see the difference).
+import { initConfig } from '../src/config/loadEnv.ts';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11) and Phase 27 plan 27-19 (D-08, AC-30): runCli() calls the
+// config init first (src/config/loadEnv.ts initConfig), which loads .env once, before anything reads a
+// setting; every module imported here is inert when it loads. It honors a LOG_LEVEL set only in .env, as
+// the old first import of dotenv's config entry did (the logger loads later, through the chain registry).
+// Under Vitest the file is skipped (the loader's VITEST gate; the old import here was unguarded, and only
+// test processes see the difference).
 import { ethers } from 'ethers';
+import { readEnvText, resolveEthRpcUrl } from '../src/config/envNumber.ts';
 
 const CHECKER_ADDR = '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD';
 const ETHERSCAN_V2 = 'https://api.etherscan.io/v2/api?chainid=1';
 
 async function main() {
-    const rpcUrl = process.env.ETH_RPC_URL;
+    // ETH_RPC_URL, or its alias ALCHEMY_URL, through the one resolver (AC-28, OD-63; T-27-34).
+    const rpcUrl = resolveEthRpcUrl();
     const apiKey = process.env.ETHERSCAN_API_KEY;
 
     if (!rpcUrl) {
-        console.error('ETH_RPC_URL not set');
+        console.error('ETH_RPC_URL (or its alias ALCHEMY_URL) not set');
         process.exit(1);
     }
 
@@ -112,7 +115,15 @@ async function main() {
     // ----- 4. chainRegistry literal cross-check -----
     console.log('--- chainRegistry literal match ---');
     try {
-        const { buildChainRegistry } = await import('../src/chainRegistry.ts');
+        const { buildChainRegistry } = await import('../src/chain/index.ts');
+        // Plan 27-18 (D-15): the registry logs a misconfigured chain; the logger is initialized as it loads, at
+        // the level it read from LOG_LEVEL then.
+        const { initLogger, logger } = await import('../src/infra/logger.ts');
+        initLogger({ level: readEnvText('LOG_LEVEL') });
+        // Plan 27-19 (D-08, AC-21): the boot's settings validation, which ran as the registry loaded (it reaches
+        // its module), now right after it loads and the logger is initialized: on a refusal one fatal line on the
+        // root logger and exit 1, as before plan 27-18 initialized the logger after this import.
+        (await import('../src/config/requiredEnv.ts')).validateEnvVars(logger);
         const reg = buildChainRegistry();
         const ethCfg = reg.get('eth');
         const regAddr = ethCfg?.honeypotChecker?.deployedAddress;
@@ -130,6 +141,8 @@ async function main() {
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
+    initConfig();
     main().catch((e) => {
         console.error('Audit failed:', e);
         process.exit(1);

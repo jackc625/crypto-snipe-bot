@@ -26,14 +26,15 @@
 //   skipped                not attempted (its chain is not running in this process).
 // The job's status is finished only when no position is queued, waiting-for-wallet, blocked, selling or settling.
 
-import type { ChainContext } from '../chainRegistry.ts';
-import { executeFullSell, type FullSellReport } from '../exitEngine.ts';
-import { createExitBudget, dashboardSellBudgetMs, type ExitBudget } from '../utils/exitBudget.ts';
-import { clearAllTimersForToken } from '../utils/exitManager.ts';
-import { getStuckWallets, nonceLockHolderOp, ticketLockWait } from '../utils/nonceAuthority.ts';
-import { logger } from '../utils/logger.ts';
-import { positionDexUnresolved, storedPositionDex } from '../utils/positionDex.ts';
-import { tradeRef } from '../utils/positionRef.ts';
+import type { ChainContext } from '../chain/index.ts';
+import { executeFullSell, type FullSellReport } from '../exit/exitEngine.ts';
+import { createExitBudget, dashboardSellBudgetMs, type ExitBudget } from '../exit/exitBudget.ts';
+import { clearAllTimersForToken } from '../infra/concurrency/exitManager.ts';
+import { getStuckWallets, nonceLockHolderOp, ticketLockWait } from '../infra/concurrency/nonceAuthority.ts';
+import { logger } from '../infra/logger.ts';
+import { delay } from '../infra/timers.ts';
+import { positionDexUnresolved, storedPositionDex } from '../chain/positionDex.ts';
+import { tradeRef } from '../chain/positionRef.ts';
 
 const log = logger.child({ module: 'api:emergency-job' });
 
@@ -96,10 +97,7 @@ let running: Job | null = null;
 let seq = 0;
 
 function sleep(ms: number): Promise<void> {
-    return new Promise((resolve) => {
-        const t = setTimeout(resolve, ms);
-        if (typeof t === 'object' && t !== null && 'unref' in t) (t as { unref(): void }).unref();
-    });
+    return delay('api.emergency-sell-tick', ms, { unref: true });
 }
 
 function isRunning(job: Job): boolean {

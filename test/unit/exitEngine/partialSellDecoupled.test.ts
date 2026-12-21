@@ -20,7 +20,8 @@
 // resolves within the cycle). If the partial were still awaited inline, durationMs
 // would be huge and overruns:true (the RED). Decoupled, the cycle stays fast.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 const upsertExitStateRun = vi.fn();
 const getExitStateGet = vi.fn();
@@ -28,13 +29,13 @@ const getExitStateGet = vi.fn();
 // Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
 // through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
 // the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
-vi.mock('../../../src/utils/txSettle.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+vi.mock('../../../src/submission/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txSettle.ts')>('../../../src/submission/txSettle.ts');
     const { exitSettleStub } = await import('../../helpers/exitSettleStub.ts');
     return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
 });
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -68,28 +69,27 @@ vi.mock('../../../src/utils/db.ts', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }) },
 }));
 
 // Config WITH a partial tier so the poll tick triggers a partial sell (2x:50%).
-vi.mock('../../../src/config.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '2x:50', // sell 50% at 2x
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-        slippagePercent: 5,
-    },
-}));
+// Plan 27-17 (OD-63): the partial-sell targets the legacy CONFIG mock gave ('2x:50', sell 50% at 2x) are
+// the env the exit config reads when it loads, set before any import and restored after the file.
+const savedPartialSellTargets = vi.hoisted(() => {
+    const saved = process.env.PARTIAL_SELL_TARGETS;
+    process.env.PARTIAL_SELL_TARGETS = '2x:50';
+    return saved;
+});
+afterAll(() => {
+    if (savedPartialSellTargets === undefined) delete process.env.PARTIAL_SELL_TARGETS;
+    else process.env.PARTIAL_SELL_TARGETS = savedPartialSellTargets;
+});
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
-vi.mock('../../../src/utils/exitManager.ts', () => ({
+vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -102,12 +102,12 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 }));
 
 // REAL withNonceLock (the partial submit serializes through it). NOT mocked.
-vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority.ts')>('../../../src/utils/nonceAuthority.ts');
+vi.mock('../../../src/infra/concurrency/nonceAuthority.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/infra/concurrency/nonceAuthority.ts')>('../../../src/infra/concurrency/nonceAuthority.ts');
     return { ...actual };
 });
 
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
 
 // sendTxWithRetry: controllable. Default a slow (never-resolving-in-cycle) submit
 // to prove the poll tick does NOT block on it.
@@ -116,9 +116,9 @@ let sendImpl: () => Promise<string> = () =>
         /* never */
     });
 const sendTxWithRetryMock = vi.fn(() => sendImpl());
-vi.mock('../../../src/utils/txManager.ts', () => ({ sendTxWithRetry: sendTxWithRetryMock }));
+vi.mock('../../../src/submission/txManager.ts', () => ({ sendTxWithRetry: sendTxWithRetryMock }));
 
-vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
+vi.mock('../../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
 vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
@@ -233,7 +233,8 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         // never-resolving sendTxWithRetry, the cycle would never even emit its log.
         // Import before installing the spy: Vitest 5 calls performance.now() while importing
         // and would use up the first faked value.
-        const mod = await import('../../../src/exitEngine.ts');
+        const mod = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         let i = 0;
         const seq = [0, 20];
         perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => {
@@ -267,7 +268,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         expect(sendTxWithRetryMock).toHaveBeenCalledTimes(1);
 
         // Clear the registered interval so the fake clock has nothing pending.
-        const exitMgr = await import('../../../src/utils/exitManager.ts');
+        const exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
         for (const c of (exitMgr.registerExitMonitor as ReturnType<typeof vi.fn>).mock.calls) {
             clearInterval(c[2] as ReturnType<typeof setInterval>);
         }
@@ -275,7 +276,8 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
 
     it('the interval stays ARMED after a partial trigger (poll returns continue, not exited)', async () => {
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
-        const mod = await import('../../../src/exitEngine.ts');
+        const mod = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         const { ctx, log } = buildCtx();
         await mod.resumeExitMonitor(
             ctx as Parameters<typeof mod.resumeExitMonitor>[0],
@@ -294,7 +296,7 @@ describe('Phase 21.2 / WR-06 — partial sell is decoupled from the poll tick (o
         expect(first).toBeGreaterThanOrEqual(1);
         expect(second).toBeGreaterThan(first); // timer still armed → another cycle ran
 
-        const exitMgr = await import('../../../src/utils/exitManager.ts');
+        const exitMgr = await import('../../../src/infra/concurrency/exitManager.ts');
         for (const c of (exitMgr.registerExitMonitor as ReturnType<typeof vi.fn>).mock.calls) {
             clearInterval(c[2] as ReturnType<typeof setInterval>);
         }

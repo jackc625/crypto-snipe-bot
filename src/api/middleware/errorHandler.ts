@@ -2,7 +2,7 @@
 // Centralized async error wrapper and Express error middleware.
 
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
-import { logger } from '../../utils/logger.ts';
+import { logger } from '../../infra/logger.ts';
 
 const log = logger.child({ module: 'api' });
 

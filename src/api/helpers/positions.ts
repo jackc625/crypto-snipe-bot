@@ -2,13 +2,15 @@
 // Shared helper to build position data with live on-chain prices via queryPrice().
 // Used by the positions API route and any other consumer needing enriched position data.
 
-import type { ChainContext } from '../../chainRegistry.ts';
-import { getPnL, getExitState } from '../../utils/db.ts';
-import { queryPrice, exitConfig } from '../../exitEngine.ts';
-import type { ExitStateRow } from '../../exitEngine.ts';
-import { weiToEth } from '../../utils/amounts.ts';
-import { storedPositionDex } from '../../utils/positionDex.ts';
-import { nativeCurrencyOf } from '../../utils/nativeCurrency.ts';
+import type { ChainContext } from '../../chain/index.ts';
+import { getPnL, getExitState } from '../../infra/db/index.ts';
+import { queryPrice, exitConfig, lastExitQuote } from '../../exit/exitEngine.ts';
+import type { ExitLastQuote, ExitStateRow } from '../../exit/exitEngine.ts';
+import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
+import { withTimeout } from '../../infra/withTimeout.ts';
+import { weiToEth } from '../../infra/amounts.ts';
+import { storedPositionDex } from '../../chain/positionDex.ts';
+import { nativeCurrencyOf } from '../../chain/nativeCurrency.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -61,6 +63,30 @@ export interface LivePosition {
     } | null;
 }
 
+/**
+ * Phase 27 plan 27-21 (AUD-API-012; D-22, AC-37): how the values are taken. The dashboard broadcast sets
+ * reuseExitQuotes: a position whose exit monitor priced it within the last two exit-poll intervals is valued at
+ * that per-token probe price times the held amount (no quote of its own; the operator accepted that this ignores
+ * price impact, display only), and every other position's quote is bounded by RPC_TIMEOUT_MS. Without it (GET
+ * /api/positions) every position is quoted exactly as before.
+ */
+export interface LivePriceOptions {
+    reuseExitQuotes?: boolean;
+}
+
+/** The value in wei of `held` raw token units at the exit monitor's probe price, as an integer, or null when not finite. */
+function probeValueWei(q: ExitLastQuote, held: bigint): bigint | null {
+    const wei = (q.pricePerToken * Number(held)) / 10 ** q.decimals;
+    return Number.isFinite(wei) && wei >= 0 ? BigInt(Math.round(wei)) : null;
+}
+
+/** Plan 27-21 (D-22): the exit monitor's probe price of trade `tradeId` when it is at most two exit-poll intervals old, else null. */
+function freshExitQuote(tradeId: number | null): ExitLastQuote | null {
+    if (tradeId === null) return null;
+    const q = lastExitQuote(tradeId);
+    return q !== null && Date.now() - q.at <= 2 * exitConfig.pollIntervalMs ? q : null;
+}
+
 // ---------------------------------------------------------------------------
 // Helper
 // ---------------------------------------------------------------------------
@@ -70,9 +96,9 @@ export interface LivePosition {
  * and compute unrealized P&L. Queries are issued in parallel across all positions.
  *
  * If the held amount is unknown or the quote fails, the value is null with a reason (valueReason) and
- * priceStale = true; there is no fallback value (plan 24-09 Task 11, AUD-API-016).
+ * priceStale = true; there is no fallback value (plan 24-09 Task 11, AUD-API-016). `opts`: see LivePriceOptions.
  */
-export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Promise<LivePosition[]> {
+export async function buildPositionsWithLivePrices(contexts: ChainContext[], opts: LivePriceOptions = {}): Promise<LivePosition[]> {
     // 1. Fetch open trades
     const allTrades = getPnL();
     const openTrades = allTrades.filter((t) => t.buy_status === 'pending');
@@ -157,10 +183,19 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[]): Pr
             } else if (held === 0n) {
                 quotedWei = 0n;
             } else if (ctx && dex) {
-                try {
-                    quotedWei = await queryPrice(ctx, dex, trade.token, trade.fee_tier, held);
-                } catch {
-                    quotedWei = null; // queryPrice catches its own errors; guard here too
+                // Plan 27-21 (AUD-API-012, D-22): the broadcast reuses a fresh exit probe price (no read), and bounds
+                // any other quote by RPC_TIMEOUT_MS; a quote that does not answer in time is a failed quote.
+                const fresh = opts.reuseExitQuotes ? freshExitQuote(tradeId) : null;
+                const reused = fresh !== null ? probeValueWei(fresh, held) : null;
+                if (reused !== null) {
+                    quotedWei = reused;
+                } else {
+                    try {
+                        const quote = (): Promise<bigint | null> => queryPrice(ctx, dex, trade.token, trade.fee_tier, held);
+                        quotedWei = opts.reuseExitQuotes ? await withTimeout(quote, rpcTimeoutMs(), 'dashboard.quote') : await quote();
+                    } catch {
+                        quotedWei = null; // queryPrice catches its own errors; guard here too (and the broadcast's bound)
+                    }
                 }
                 if (quotedWei === null) valueReason = 'quote-failed';
             } else {

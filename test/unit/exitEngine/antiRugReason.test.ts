@@ -48,6 +48,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { REPO_ROOT } from '../../helpers/sourceGraph.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks: db, logger, notifier, txManager, receiptDecoder, exitManager, detector
@@ -71,13 +72,13 @@ function setExitStateRow(row: Record<string, unknown> | undefined) {
 // Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
 // through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
 // the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
-vi.mock('../../../src/utils/txSettle.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+vi.mock('../../../src/submission/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txSettle.ts')>('../../../src/submission/txSettle.ts');
     const { exitSettleStub } = await import('../../helpers/exitSettleStub.ts');
     return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
 });
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -115,7 +116,7 @@ vi.mock('../../../src/utils/db.ts', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -127,20 +128,9 @@ vi.mock('../../../src/utils/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/config.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '',
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-    },
-}));
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 const clearAllTimersForTokenMock = vi.fn();
 const tryAcquireSellLockMock = vi.fn();
@@ -149,7 +139,7 @@ const releaseSellLockMock = vi.fn();
 // is the observable effect of a re-arm (resumeExitMonitor re-creates the interval).
 const hasExitMonitorTimerMock = vi.fn();
 const registerExitMonitorMock = vi.fn();
-vi.mock('../../../src/utils/exitManager.ts', () => ({
+vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -166,7 +156,7 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 // which (for a row present) only re-creates the interval; the nonce authority +
 // reconciliation are mocked so any code path that touches them stays in-process.
 const withNonceLockMock = vi.fn(async (_chain: string, _addr: string, op: () => Promise<unknown>) => op());
-vi.mock('../../../src/utils/nonceAuthority.ts', () => ({
+vi.mock('../../../src/infra/concurrency/nonceAuthority.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
     // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
@@ -174,13 +164,13 @@ vi.mock('../../../src/utils/nonceAuthority.ts', () => ({
     currentNonceLockScope: () => null,
     withNonceLock: withNonceLockMock,
 }));
-vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', () => ({
+vi.mock('../../../src/submission/mev/reconciliation.ts', () => ({
     reconcileInclusion: vi.fn().mockResolvedValue({ outcome: 'not-landed', hash: null }),
     buildReconcileConfig: vi.fn().mockReturnValue({ confirmWindowMs: 1000, pollMs: 100 }),
 }));
 
 const sendCtxAlertMock = vi.fn();
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
 }));
 
@@ -189,13 +179,13 @@ const sendTxWithRetryMock = vi.fn();
 // escalatePrivateSell (the Finding A inclusion ladder). Default LANDED so these
 // Phase 19 reason-union / cleanup tests keep their original success semantics.
 const escalatePrivateSellMock = vi.fn();
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));
 
 const decodeReceiptMock = vi.fn();
-vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
+vi.mock('../../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: decodeReceiptMock,
 }));
 
@@ -284,7 +274,7 @@ function buildCtx(opts: { liveExecute?: boolean; gasMultiplier?: number } = {}) 
             debug: vi.fn(),
             error: vi.fn(),
         },
-    } as unknown as Parameters<typeof import('../../../src/exitEngine.ts').executeFullSell>[0];
+    } as unknown as Parameters<typeof import('../../../src/exit/exitEngine.ts').executeFullSell>[0];
 }
 
 const V2_DEX = {
@@ -383,7 +373,8 @@ function reasonLiteralMembers(root: string): { files: string[]; members: string[
 
 /** For each run, the final argument the real executeFullSell passes to the private escalation. */
 async function escalationMultipliers(runs: { reason: ExitReason; gasMultiplier: number }[]): Promise<unknown[]> {
-    const { executeFullSell } = await import('../../../src/exitEngine.ts');
+    const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+    await initForTest();
     const finals: unknown[] = [];
     for (const [i, run] of runs.entries()) {
         escalatePrivateSellMock.mockClear();
@@ -408,7 +399,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
     // The first import of the exit engine runs here, against hookTimeout, not
     // inside the first test's body (deferred-items.md, cold imports).
     beforeAll(async () => {
-        await import('../../../src/exitEngine.ts');
+        await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
     });
 
     // The describe title still says "source assertions": test-identity honours a
@@ -465,7 +457,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // Phase 21.2-06: the private leg is escalatePrivateSell(txBuilder, ctx,
             // attempts, gasMultiplier); the multiplier is its final positional arg
             // (the pre-Gap-1 code discarded it with `void gasMultiplier`).
-            const { executeFullSell } = await import('../../../src/exitEngine.ts');
+            const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
             const ctx = buildCtx({ gasMultiplier: 3.5 });
             const result = await executeFullSell(
                 ctx,
@@ -501,7 +494,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
 
     describe('unsubscribeAntiRug call sites (Tests 4-7)', () => {
         it('Test 4: full-close success path calls unsubscribeAntiRug at once and deletes exit_state only when the sell is final', async () => {
-            const { executeFullSell } = await import('../../../src/exitEngine.ts');
+            const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
 
             const ctx = buildCtx();
             const result = await executeFullSell(
@@ -530,7 +524,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
         });
 
         it('Test 5: zero-balance branch ALSO calls unsubscribeAntiRug', async () => {
-            const { executeFullSell } = await import('../../../src/exitEngine.ts');
+            const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
 
             // Force balanceOf to return 0n by flipping the shared mockBalance
             // variable consumed by the MockContract constructor in vi.mock above.
@@ -557,7 +552,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
         });
 
         it('Test 6 (INVERTED — Finding D): a failed exit on a STILL-HELD position KEEPS anti-rug + the poll timer + persists exit_failed_held (does NOT unsubscribe / deleteExitState)', async () => {
-            const { executeFullSell, _resetRoutinePauseForTesting } = await import('../../../src/exitEngine.ts');
+            const { executeFullSell, _resetRoutinePauseForTesting } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
             _resetRoutinePauseForTesting();
 
             // Force the private escalation to throw → executeFullSell takes the
@@ -618,7 +614,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // SUCCESSFUL partial sell through this file's mocks must record its
             // partial_sell row and leave anti-rug registered (Test 8 covers the
             // failure path).
-            const { executePartialSell, VolatilityTracker } = await import('../../../src/exitEngine.ts');
+            const { executePartialSell, VolatilityTracker } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
             const ctx = buildCtx();
             // Plan 24-27 (AUD-EXIT-040): a partial sell that leaves the wallet at or below dust closes the position,
             // so the wallet here holds a whole-token amount (this file's 1000 raw units of an 18-decimal token are
@@ -658,7 +655,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // "submit-report may lie" class but is lower-stakes. It must NOT tear
             // down anti-rug on a failure (it leaves the position open for the next
             // cycle). Runtime assertion (complements Test 7's source-text guard).
-            const { executePartialSell, VolatilityTracker } = await import('../../../src/exitEngine.ts');
+            const { executePartialSell, VolatilityTracker } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
 
             // Force the partial submit to throw → the partial catch (Pitfall 6:
             // does NOT kill the monitor, returns false, leaves the position open).
@@ -700,7 +698,8 @@ describe('Phase 19 — executeFullSell reason union + elevated-gas branch + unsu
             // whose every signing submit (approval + the escalated sell, and the
             // worker drain) is wrapped in withNonceLock(ctx.wallet.address, ...).
             // Assert the authority layer is exercised on a (successful) anti-rug exit.
-            const { executeFullSell } = await import('../../../src/exitEngine.ts');
+            const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+            await initForTest();
             withNonceLockMock.mockClear();
 
             const ctx = buildCtx();

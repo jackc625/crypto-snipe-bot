@@ -2,27 +2,30 @@
   "cases": {
     "0": {
       "changes": {
-        "registry": {
+        "config": {
           "code": 1,
           "kind": "exit",
           "logs": [
             {
-              "bindings": {
-                "module": "chainRegistry"
-              },
+              "bindings": {},
               "fields": {
-                "chain": "0",
-                "validChains": [
-                  "eth",
-                  "bsc",
-                  "base",
-                  "arb"
+                "invalid": [
+                  "ENABLED_CHAINS (set to 0) is not valid: expected comma-separated chain names from eth, bsc, base, arb"
                 ]
               },
               "level": "fatal",
-              "msg": "Unknown chain name in ENABLED_CHAINS"
+              "msg": "Invalid environment variables"
             }
           ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
           "value": {
             "$absent": true
           }
@@ -34,27 +37,30 @@
     },
     "abc": {
       "changes": {
-        "registry": {
+        "config": {
           "code": 1,
           "kind": "exit",
           "logs": [
             {
-              "bindings": {
-                "module": "chainRegistry"
-              },
+              "bindings": {},
               "fields": {
-                "chain": "abc",
-                "validChains": [
-                  "eth",
-                  "bsc",
-                  "base",
-                  "arb"
+                "invalid": [
+                  "ENABLED_CHAINS (set to abc) is not valid: expected comma-separated chain names from eth, bsc, base, arb"
                 ]
               },
               "level": "fatal",
-              "msg": "Unknown chain name in ENABLED_CHAINS"
+              "msg": "Invalid environment variables"
             }
           ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
           "value": {
             "$absent": true
           }

@@ -1,0 +1,75 @@
+{
+  "id": "AUD-TX-073",
+  "title": "A public send whose broadcast got no answer and never reached a node is never sent again: when no 12.5% higher bid fits under the ceiling nothing is in any mempool and the wallet lock is held until a restart (Phase 27 re-review)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/submission/txSettle.ts",
+    "src/submission/txSettle.steps.replace.ts",
+    "src/submission/broadcastSigned.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.ts:169-174@856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+      "note": "the only send of a pending settle is a replacement"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.steps.replace.ts:180-216@856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+      "note": "below the bump nothing is sent, and the alert says the bot \"recovers by itself when it mines\""
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/broadcastSigned.ts:48-66@856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+      "note": "the unanswered transaction goes to the settle without its signed bytes"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-073.test.ts (realpath project)",
+      "note": "the V2 fallback sell at a 50 gwei base fee with a 502 that never reached the node, and the re-send rules around a takeover, a refusal and a replacement"
+    }
+  ],
+  "sibling_sites_checked": "Every caller of broadcastSigned: passthrough (since AUD-TX-039), the V2 and V3 fallback sells, the deliberate public buy and the five public approvals. The bloXroute cancel enters the settle with a relayed transaction and sends its replacement at once. The settle's own replacement had the same gap and is covered.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts): no routine op signs on the wallet until a restart; an anti-rug exit can still take the nonce over. It needs a lost request and a bid above ceiling / 1.125, which a 50 gwei base fee gives on the default ETH ceiling (100 gwei). New for the eight sends since 909ebf2d and cd3a2ceb; passthrough had it.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-070",
+    "AUD-TX-071",
+    "AUD-TX-039",
+    "AUD-TX-041"
+  ],
+  "tags": [
+    "phase-27",
+    "27-re-review",
+    "capital",
+    "fix-before-live-start"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-93",
+  "recommendation": "Carry the signed bytes of an unanswered send to the settle and send them again at each check while the nonce is pending, never beside a takeover.",
+  "reported_by": [
+    "claude (review of the Phase 27 fix diff)",
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "856322cdfd72df40c53f46ad6dd2a1a89c6644f1",
+  "owner_phase": "29",
+  "found_phase": "27",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Fix 1a3158f2 undone by 94d14300 on D-62 (OD-93 later-phase); knownBug proof of today's behavior in AUD-TX-073.test.ts, through the passthrough strategy; phase \"24\" is the confirmed-record form check.ts accepts (as AUD-BUY-069); owner Phase 29, fix before any live start",
+    "test_id": "AUD-TX-073"
+  }
+}

@@ -55,7 +55,7 @@ import { encodeResult, revertWith, type Submitted } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world.ts';
-import { floorFromQuote } from '../../../src/utils/minOut.ts';
+import { floorFromQuote } from '../../../src/submission/minOut.ts';
 import { driveChain, heldPosition, openDashboard, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
@@ -157,7 +157,7 @@ async function blocksAt(sc: Scenario, pred: () => boolean, windowMs: number, bas
 
 /** The graph's own getStuckWallets (the graph loaded its own module instances). */
 async function stuckWallets(): Promise<() => Array<{ nonce: number; takeoverBlocked: boolean; ownerOp: string }>> {
-    const m = await import('../../../src/utils/nonceAuthority.ts');
+    const m = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     return () => m.getStuckWallets() as Array<{ nonce: number; takeoverBlocked: boolean; ownerOp: string }>;
 }
 

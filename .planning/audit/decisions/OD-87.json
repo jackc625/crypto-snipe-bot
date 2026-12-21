@@ -1,0 +1,41 @@
+{
+  "id": "OD-87",
+  "title": "The V2 snipe's error path lost the landed buy's hash, so a retry does not record the buy gas (AUD-BUY-072, 27-REVIEW.md WR-01)",
+  "area": "BUY",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-87: Set run.submittedHash = realHash right after submitBuyTx returns in snipeV2.ts, as the original snipeNewPair did and V3 does.",
+      "behavior_impact": "When a landed V2 snipe's gas read and a later bookkeeping read both fail, the retry that arms the position also writes the buy's gas, as it did before 598e07af. No buy or sell is sent differently.",
+      "risk": "None found: it restores the statement the break-up dropped."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until Phase 29, such a row's gas counts as 0 in the daily-loss limit and the P&L."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: one lost statement, a regression of this phase.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "When a landed V2 snipe's gas read and a later bookkeeping read both fail, the retry that arms the position also writes the buy's gas, as it did before 598e07af. No buy or sell is sent differently.",
+  "findings": [
+    "AUD-BUY-072"
+  ],
+  "needed_by": "The Phase 27 code review fixes, before the next operator fork run",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-51 (OD-87; operator, 2026-12-20, the Phase 27 code review findings):** Card OD-87 is AUD-BUY-072 (27-REVIEW.md WR-01, S3, capital none): the 27-32 break-up (`598e07af`) lost `submittedHash = realHash` in the V2 snipe, so a retry after a failed bookkeeping read no longer records the buy's gas. Same question and answer as D-50 (\"Fix all 7 now (Recommended)\"), so OD-87 takes option `fix-now`.\n  - What changes: the assignment is restored in `src/execution/snipeV2.ts`, as V3 has it. Test first, with a V3 twin case. Then one `behavior(27-findings)` commit citing OD-87 with `Fixes: AUD-BUY-072`, then the closure record.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-51"
+    ],
+    "ruling_sha256": "a5e33e826d6daac2985fc1dc2f8986b55d3b06a561997b640d4e9f6174c57081",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

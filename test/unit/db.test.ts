@@ -4,8 +4,8 @@
 
 import { describe, it, expect } from 'vitest';
 import { createTestDb } from '../helpers/testDb.ts';
-import { normalizeLegacyMainnetRows, makeIsTokenSnipedStmt } from '../../src/utils/db.ts';
-import { CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
+import { normalizeLegacyMainnetRows, makeIsTokenSnipedStmt } from '../../src/infra/db/index.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
 
 describe('SQLite storage (TEST-02)', () => {
     describe('concurrent writes', () => {

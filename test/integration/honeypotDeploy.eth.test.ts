@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { initForTest } from '../rails/initSetup.ts';
 
 describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
     let resolvedAddress: string | null = null;
@@ -26,7 +27,8 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
             resolvedAddress = process.env.ETH_HONEYPOT_CHECKER_ADDRESS;
             return;
         }
-        const { CHAIN_TEMPLATES } = await import('../../src/chainRegistry.ts');
+        const { CHAIN_TEMPLATES } = await import('../../src/chain/index.ts');
+        await initForTest();
         resolvedAddress = CHAIN_TEMPLATES.eth.defaultHoneypotCheckerAddress;
     });
 

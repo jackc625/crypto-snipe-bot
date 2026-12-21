@@ -3,10 +3,14 @@
 // in a real child process, and reports what each load put into process.env. Run ONLY as a railed child
 // started by test/unit/env/loadEnv.test.ts with withVitestEnv false and a NEW temp directory as its cwd,
 // holding a fake .env (FAKE_ENV_PROBE_KEY and LOG_LEVEL=debug), so the only .env a load can reach is
-// that fake file. The test finds the three modules by what they export and call (test/helpers/
-// sourceGraph.ts) and passes their absolute paths, so this probe names no source file.
+// that fake file. The test finds the loader module by what it exports (test/helpers/sourceGraph.ts) and
+// passes its absolute path, so this probe names no source file.
 //
-//   node loadEnvProbe.ts <loader> <first entry module> <second entry module> <VITEST case> [--drop-log-level] [--dotenv-shell]
+// Phase 27 plan 27-19 (D-08, AC-24, AC-30): an entry point loads .env through the config init,
+// initConfig(), no longer through a side-effect import of an entry module (both deleted). The variants
+// are the init's two forms: plain (no hold-back) and legacy (holdBack ['LOG_LEVEL'], D-03).
+//
+//   node loadEnvProbe.ts <loader> <first variant> <second variant> <VITEST case> [--drop-log-level] [--dotenv-shell]
 //
 // VITEST case: unset | empty | 0 | abc | true, applied first. --drop-log-level deletes LOG_LEVEL (the
 // rails set it from test/.env.test) so that only the fake .env sets it. --dotenv-shell (25-REVIEW
@@ -15,20 +19,21 @@
 // preload, so they are set here, after the rails install), and wraps dotenv's exported parse with a
 // pass-through that records the `fast` option each call receives (dotenv's config calls parse through
 // that same export); the result then also carries parseFast. Then:
-//   1. the first entry module is imported (an entry point's first import);
-//   2. every key that import added is deleted again, so a second load that did anything would show;
-//   3. the second entry module is imported (one entry point importing another), loadEnvOnce() and
-//      loadEnvOnce({ holdBack: [] }) are called, and a fresh copy of the loader module (a duplicate
-//      module instance) is loaded and called.
+//   1. the config init runs in the first variant (an entry point's first call);
+//   2. every key that init added is deleted again, so a second load that did anything would show;
+//   3. the config init is called again in the second variant (it must refuse with
+//      AlreadyInitializedError, or the probe exits 4), loadEnvOnce() and loadEnvOnce({ holdBack: [] })
+//      are called, and a fresh copy of the loader module (a duplicate module instance) is loaded and its
+//      config init (the second variant) and loadEnvOnce() are called.
 // The last stdout line is JSON: { firstAdded, values, secondAdded[, parseFast] }: the keys step 1 added
 // (sorted), FAKE_ENV_PROBE_KEY and LOG_LEVEL right after step 1 (null when unset), the keys step 3
 // added, and with --dotenv-shell the `fast` option of every dotenv parse call (null when absent).
-// Each module path is resolved against the repo root and must name a .ts file under src/, or the
+// The loader path is resolved against the repo root and must name a .ts file under src/, or the
 // probe refuses it before loading anything (the path confinement test/unit/rails/spawnSites.test.ts
 // requires for its computed import(), as test/integration/fixtures/loadedModulesProbe.ts has).
 //   exit 2  bad arguments, including a module path that is not a .ts file under src/
 //   exit 3  the setup-layer .env block is not installed in this process
-//   exit 4  a module failed to import
+//   exit 4  a module failed to import, or the second config init did not refuse by name
 
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
@@ -67,14 +72,23 @@ function srcModule(arg: string): string {
     return file;
 }
 
+/** The config init's two forms (D-03): plain loads every key; legacy holds LOG_LEVEL back. */
+const VARIANTS: Readonly<Record<string, { holdBack?: readonly string[] }>> = { plain: {}, legacy: { holdBack: ['LOG_LEVEL'] } };
+
 const [loaderArg, firstArg, secondArg, vitestCase, ...flags] = process.argv.slice(2);
-if (!loaderArg || !firstArg || !secondArg || vitestCase === undefined || !Object.prototype.hasOwnProperty.call(VITEST_CASES, vitestCase)) {
-    fail(2, `usage: <loader> <first> <second> <unset|empty|0|abc|true> [--drop-log-level], got ${JSON.stringify(process.argv.slice(2))}`);
+if (
+    !loaderArg ||
+    !Object.prototype.hasOwnProperty.call(VARIANTS, firstArg ?? '') ||
+    !Object.prototype.hasOwnProperty.call(VARIANTS, secondArg ?? '') ||
+    vitestCase === undefined ||
+    !Object.prototype.hasOwnProperty.call(VITEST_CASES, vitestCase)
+) {
+    fail(2, `usage: <loader> <plain|legacy> <plain|legacy> <unset|empty|0|abc|true> [--drop-log-level], got ${JSON.stringify(process.argv.slice(2))}`);
 }
 if (flags.some((f) => f !== '--drop-log-level' && f !== '--dotenv-shell')) fail(2, `unknown flag in ${JSON.stringify(flags)}`);
 const loaderPath = srcModule(loaderArg);
-const firstPath = srcModule(firstArg);
-const secondPath = srcModule(secondArg);
+const firstOpts = VARIANTS[firstArg];
+const secondOpts = VARIANTS[secondArg];
 if (!core.railsStatus().envBlockInstalled) fail(3, 'the .env block is not installed');
 
 const flag = VITEST_CASES[vitestCase];
@@ -103,20 +117,32 @@ const addedSince = (before: Set<string>): string[] =>
         .filter((k) => !before.has(k))
         .sort();
 
+interface Loader {
+    initConfig(opts?: { holdBack?: readonly string[] }): void;
+    loadEnvOnce(opts?: { holdBack?: readonly string[] }): void;
+}
+
 async function run(): Promise<void> {
+    const loader = (await load(loaderPath)) as Loader;
     const beforeFirst = keysNow();
-    await load(firstPath);
+    loader.initConfig(firstOpts);
     const firstAdded = addedSince(beforeFirst);
     const values = Object.fromEntries(WATCHED.map((k) => [k, process.env[k] ?? null]));
     for (const k of firstAdded) delete process.env[k];
 
     const beforeSecond = keysNow();
-    await load(secondPath);
-    const loader = (await load(loaderPath)) as { loadEnvOnce(opts?: { holdBack?: readonly string[] }): void };
+    let refused = '';
+    try {
+        loader.initConfig(secondOpts);
+    } catch (e) {
+        refused = e instanceof Error ? e.name : String(e);
+    }
+    if (refused !== 'AlreadyInitializedError') fail(4, `the second config init did not refuse by name (got ${JSON.stringify(refused)})`);
     loader.loadEnvOnce();
     loader.loadEnvOnce({ holdBack: [] });
-    const copy = (await load(loaderPath, '?copy=1')) as typeof loader;
+    const copy = (await load(loaderPath, '?copy=1')) as Loader;
     if (copy.loadEnvOnce === loader.loadEnvOnce) fail(4, 'the second copy of the loader is the first one');
+    copy.initConfig(secondOpts);
     copy.loadEnvOnce();
     const secondAdded = addedSince(beforeSecond);
 

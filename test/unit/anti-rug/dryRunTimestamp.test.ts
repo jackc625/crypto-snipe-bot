@@ -88,7 +88,7 @@ const mockUpsertChainState = mockDb.prepare(
 );
 const mockGetChainState = mockDb.prepare(`SELECT chain, last_seen_block, last_updated_ts, antirug_dry_run_started FROM chain_state WHERE chain = ?`);
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     db: mockDb,
     setAntirugDryRunStarted: mockSetAntirugDryRunStarted,
     getAntirugDryRunStarted: mockGetAntirugDryRunStarted,
@@ -110,7 +110,7 @@ const logWarn = vi.fn();
 const logError = vi.fn();
 const logFatal = vi.fn();
 const logDebug = vi.fn();
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: logInfo,
@@ -137,14 +137,14 @@ vi.mock('../../../src/anti-rug/lpBaseline.ts', () => ({
 
 // Notifier + broadcaster + provider: WS-lifecycle dependencies (Plan 19-04c)
 // that may fire from startChainAntiRugListener. Stub to no-ops.
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: vi.fn(),
 }));
-vi.mock('../../../src/utils/provider.ts', () => ({
+vi.mock('../../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn(),
 }));
 

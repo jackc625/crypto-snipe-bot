@@ -5,9 +5,9 @@
 // nothing reaches Telegram: axios.post is redirected to a loopback fake here, and the rails
 // deny Telegram underneath even if the redirect were removed.
 //
-// Phase 25 plan 25-15 (CLEAN-04, SPEC R5): it loads what an entry point loads, in order: the plain
-// env entry module first (src/env/load.ts, the one src/ site that reads .env), then the config module,
-// then the notifier. The fake .env loads with the first; the config module and the notifier load it
+// Phase 25 plan 25-15 (CLEAN-04, SPEC R5): it loads what an entry point loads, in order: the config init
+// first (plan 27-19: src/config/loadEnv.ts initConfig, the one src/ site that reads .env), then the config
+// module, then the notifier. The fake .env loads with the first; the config module and the notifier load it
 // no more (configLoadedEnv and notifierLoadedEnv are false), and the notifier posts as before.
 //
 // Prints one result line: RESULT_MARKER followed by JSON. The test finds it by the marker, not by
@@ -20,6 +20,7 @@ import axios from 'axios';
 import * as http from 'http';
 import { createRequire } from 'module';
 import type { AddressInfo } from 'net';
+import { initChildLogger } from '../initChild.ts';
 
 const core = createRequire(import.meta.filename)('../core.cjs') as {
     railsStatus(): { envBlockInstalled: boolean; netDenyInstalled: boolean };
@@ -55,11 +56,13 @@ async function run(): Promise<void> {
     }
 
     // test/rails/probes/ is three levels below the repo root.
-    await load('../../../src/env/load.ts', () => import('../../../src/env/load.ts'));
+    await load('../../../src/config/loadEnv.ts', async () => (await import('../../../src/config/loadEnv.ts')).initConfig());
     const loaderLoadedEnv = loaded();
-    await load('../../../src/config.ts', () => import('../../../src/config.ts'));
+    // Plan 27-17 (OD-63): the settings validation module, the config module the boot loads (the legacy CONFIG module is gone).
+    await initChildLogger();
+    await load('../../../src/config/requiredEnv.ts', () => import('../../../src/config/requiredEnv.ts'));
     const configLoadedEnv = loaded();
-    const notifier = (await load('../../../src/utils/notifier.ts', () => import('../../../src/utils/notifier.ts'))) as {
+    const notifier = (await load('../../../src/infra/notifier.ts', () => import('../../../src/infra/notifier.ts'))) as {
         sendTelegramAlert(m: string): Promise<void>;
         sendCtxAlert(c: unknown, m: string): Promise<void>;
     };

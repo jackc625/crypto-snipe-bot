@@ -3,7 +3,7 @@
 // Creates typed mock ChainContext objects without importing production modules
 // that require live DB/network connections.
 
-import type { ChainContext, ChainConfig, DexConfigV2, DexConfigV3 } from '../../src/chainRegistry.ts';
+import type { ChainContext, ChainConfig, DexConfigV2, DexConfigV3 } from '../../src/chain/index.ts';
 import { STRATEGY_CHAIN } from '../helpers/strategyChain.ts';
 
 export const MOCK_API_KEY = 'test-dashboard-api-key-12345';

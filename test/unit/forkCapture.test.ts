@@ -27,7 +27,7 @@ import {
     WETH,
     type LogLike,
 } from '../../scripts/fork-capture.ts';
-import { HARDCODED_V3_ALLOWLIST } from '../../src/chainRegistry.ts';
+import { HARDCODED_V3_ALLOWLIST } from '../../src/chain/index.ts';
 
 const POOL = ethers.getAddress('0x1111111111111111111111111111111111111111');
 const PAIR = ethers.getAddress('0x2222222222222222222222222222222222222222');

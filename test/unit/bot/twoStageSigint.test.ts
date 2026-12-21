@@ -39,7 +39,9 @@
 // timer, is what the timer counts here pin.
 
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from 'vitest';
-import { createTwoStageShutdown } from '../../../src/bot.ts';
+import { createTwoStageShutdown } from '../../../src/infra/twoStageShutdown.ts';
+import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() };
 
@@ -141,7 +143,8 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
     beforeAll(async () => {
         vi.resetModules();
         installBootMocks();
-        bootedBot = await import('../../../src/bot.ts');
+        bootedBot = await loadBotModules();
+        await initForTest();
     });
 
     afterAll(() => {
@@ -185,6 +188,9 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
             // interval plus the one grace timer.
             const timersBefore = vi.getTimerCount() - 1;
             addedSigint[0]('SIGINT');
+            // Plan 27-20 (D-17): the grace timer is the timer registry's one named backstop.
+            const timers = await import('../../../src/infra/timers.ts');
+            expect(timers.armedBackstops()).toEqual(['shutdown.grace']);
             expect(apiServerCloseSpy).toHaveBeenCalledTimes(1);
             expect(
                 exitSpy.mock.calls.filter((call: unknown[]) => call[0] !== 0),
@@ -249,7 +255,7 @@ describe('Two-stage SIGINT — single force-exit path (Test 4)', () => {
 
 const apiServerCloseSpy = vi.fn();
 const bootLogs: Array<{ level: string; msg: unknown }> = [];
-let bootedBot: typeof import('../../../src/bot.ts');
+let bootedBot: BotModules;
 
 function bootChain() {
     return {
@@ -284,18 +290,18 @@ function bootChain() {
 // Literal targets, one call each (the vi.mock path gate, scripts/check-vi-mock-paths.ts,
 // accepts only a string literal).
 function uninstallBootMocks(): void {
-    vi.doUnmock('../../../src/preflight.ts');
-    vi.doUnmock('../../../src/chainRegistry.ts');
-    vi.doUnmock('../../../src/utils/db.ts');
+    vi.doUnmock('../../../src/ops/preflight/index.ts');
+    vi.doUnmock('../../../src/chain/index.ts');
+    vi.doUnmock('../../../src/infra/db/index.ts');
     vi.doUnmock('../../../src/anti-rug/detector.ts');
     vi.doUnmock('../../../src/anti-rug/allowlist.ts');
     vi.doUnmock('../../../src/api/server.ts');
-    vi.doUnmock('../../../src/utils/notifier.ts');
-    vi.doUnmock('../../../src/telegramListener.ts');
-    vi.doUnmock('../../../src/api/ws/broadcaster.ts');
-    vi.doUnmock('../../../src/utils/provider.ts');
-    vi.doUnmock('../../../src/utils/logger.ts');
-    vi.doUnmock('../../../src/utils/txManager.ts');
+    vi.doUnmock('../../../src/infra/notifier.ts');
+    vi.doUnmock('../../../src/detection/telegramListener.ts');
+    vi.doUnmock('../../../src/infra/broadcast.ts');
+    vi.doUnmock('../../../src/infra/providers/index.ts');
+    vi.doUnmock('../../../src/infra/logger.ts');
+    vi.doUnmock('../../../src/submission/txManager.ts');
 }
 
 function installBootMocks(): void {
@@ -304,12 +310,12 @@ function installBootMocks(): void {
     const quietLog = { info: noop, warn: noop, debug: noop, error: noop, fatal: noop };
     const stmt = { run: noop, get: () => ({ paused: 0 }), all: () => [] };
 
-    vi.doMock('../../../src/preflight.ts', () => ({
+    vi.doMock('../../../src/ops/preflight/index.ts', () => ({
         preflight: resolved,
         checkWalletBalance: async () => ({ chain: 'eth', check: 'wallet-balance', passed: true }),
     }));
-    vi.doMock('../../../src/chainRegistry.ts', async () => {
-        const actual = await vi.importActual<typeof import('../../../src/chainRegistry.ts')>('../../../src/chainRegistry.ts');
+    vi.doMock('../../../src/chain/index.ts', async () => {
+        const actual = await vi.importActual<typeof import('../../../src/chain/index.ts')>('../../../src/chain/index.ts');
         return {
             ...actual,
             buildChainRegistry: () => new Map([['eth', bootChain()]]),
@@ -326,7 +332,7 @@ function installBootMocks(): void {
             }),
         };
     });
-    vi.doMock('../../../src/utils/db.ts', () => ({
+    vi.doMock('../../../src/infra/db/index.ts', () => ({
         listChainStops: { all: () => [] },
         insertChainStop: { run: () => ({ changes: 1 }) },
         deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -387,16 +393,16 @@ function installBootMocks(): void {
     }));
     vi.doMock('../../../src/anti-rug/allowlist.ts', () => ({ verifyAllowlistAtStartup: resolved }));
     vi.doMock('../../../src/api/server.ts', () => ({ startApiServer: () => ({ close: apiServerCloseSpy }) }));
-    vi.doMock('../../../src/utils/notifier.ts', () => ({ sendTelegramAlert: resolved, sendCtxAlert: resolved }));
-    vi.doMock('../../../src/telegramListener.ts', () => ({
+    vi.doMock('../../../src/infra/notifier.ts', () => ({ sendTelegramAlert: resolved, sendCtxAlert: resolved }));
+    vi.doMock('../../../src/detection/telegramListener.ts', () => ({
         startTelegramListener: async () => ({ client: null, connected: false }),
     }));
-    vi.doMock('../../../src/api/ws/broadcaster.ts', () => ({
+    vi.doMock('../../../src/infra/broadcast.ts', () => ({
         broadcast: noop,
         addClient: noop,
         getClientCount: () => 0,
     }));
-    vi.doMock('../../../src/utils/provider.ts', () => ({
+    vi.doMock('../../../src/infra/providers/index.ts', () => ({
         getProvider: () => ({
             getNetwork: async () => ({ chainId: 1n }),
             getBalance: async () => BigInt('1000000000000000000'),
@@ -418,8 +424,8 @@ function installBootMocks(): void {
         fatal: record('fatal'),
     };
     recorder.child = () => recorder;
-    vi.doMock('../../../src/utils/logger.ts', () => ({ logger: recorder }));
-    vi.doMock('../../../src/utils/txManager.ts', () => ({
+    vi.doMock('../../../src/infra/logger.ts', () => ({ logger: recorder }));
+    vi.doMock('../../../src/submission/txManager.ts', () => ({
         sendTxWithRetry: async () => '0xtxhash',
         createMevStrategy: () => ({ healthCheck: async () => true }),
     }));

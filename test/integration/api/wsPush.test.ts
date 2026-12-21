@@ -30,7 +30,7 @@ vi.mock('../../../src/api/helpers/positions.ts', () => ({
     ]),
 }));
 
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(1), // Simulate 1 connected client
     addClient: vi.fn(),
@@ -73,7 +73,7 @@ vi.mock('../../../src/api/routes/controls.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },
@@ -84,11 +84,11 @@ vi.mock('../../../src/utils/db.ts', () => ({
     getPnL: () => [],
 }));
 
-vi.mock('../../../src/riskManager.ts', () => ({
+vi.mock('../../../src/risk/riskManager.ts', () => ({
     getPortfolioExposure: () => ({ total: 0, byChain: {} }),
 }));
 
-vi.mock('../../../src/exitEngine.ts', () => ({
+vi.mock('../../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     exitConfig: {
         urgencyWindowMs: 3600000,
@@ -99,19 +99,17 @@ vi.mock('../../../src/exitEngine.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+// Plan 27-21 (OD-80): one shared child, so a case can read the API log's debug lines.
+const apiLog = vi.hoisted(() => ({ info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() }));
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
-        child: () => ({
-            info: vi.fn(),
-            warn: vi.fn(),
-            error: vi.fn(),
-            debug: vi.fn(),
-        }),
+        child: () => apiLog,
     },
 }));
 
 import { buildPositionsWithLivePrices } from '../../../src/api/helpers/positions.ts';
-import { broadcast, getClientCount } from '../../../src/api/ws/broadcaster.ts';
+import { broadcast, getClientCount } from '../../../src/infra/broadcast.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 describe('WebSocket position broadcast (DASH-01-e)', () => {
     let serverHandle: { close: () => void } | null = null;
@@ -150,6 +148,7 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         process.env.DASHBOARD_HOST = '127.0.0.1';
 
         const { startApiServer } = await import('../../../src/api/server.ts');
+        await initForTest();
 
         const mockContext = {
             chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },
@@ -169,8 +168,10 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
 
         // Now it should have been called at least once
         expect(buildPositionsWithLivePrices).toHaveBeenCalled();
+        // Plan 27-21 (AUD-API-012, D-22): the broadcast asks for the exit monitors' fresh prices (reuseExitQuotes).
         expect(buildPositionsWithLivePrices).toHaveBeenCalledWith(
             expect.arrayContaining([expect.objectContaining({ chain: expect.objectContaining({ name: 'eth' }) })]),
+            { reuseExitQuotes: true },
         );
     });
 
@@ -179,6 +180,7 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         process.env.DASHBOARD_HOST = '127.0.0.1';
 
         const { startApiServer } = await import('../../../src/api/server.ts');
+        await initForTest();
 
         const mockContext = {
             chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },
@@ -217,6 +219,7 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         process.env.DASHBOARD_HOST = '127.0.0.1';
 
         const { startApiServer } = await import('../../../src/api/server.ts');
+        await initForTest();
 
         const mockContext = {
             chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },
@@ -234,6 +237,40 @@ describe('WebSocket position broadcast (DASH-01-e)', () => {
         // buildPositionsWithLivePrices should NOT have been called (no clients)
         expect(buildPositionsWithLivePrices).not.toHaveBeenCalled();
         expect(broadcast).not.toHaveBeenCalled();
+    });
+
+    // Plan 27-21 (card OD-80, D-26; AUD-API-012; AC-33 to AC-35): one broadcast at a time.
+    it('a broadcast tick that comes while the previous one still builds is dropped (not queued) and logged at debug with op api.broadcast.skipped-in-flight', async () => {
+        process.env.DASHBOARD_PORT = '0';
+        process.env.DASHBOARD_HOST = '127.0.0.1';
+        let finish!: (v: unknown[]) => void;
+        (buildPositionsWithLivePrices as ReturnType<typeof vi.fn>).mockReturnValueOnce(new Promise((r) => (finish = r))).mockResolvedValue([]);
+
+        const { startApiServer } = await import('../../../src/api/server.ts');
+        await initForTest();
+        const mockContext = {
+            chain: { name: 'eth', displayName: '[ETH]', chainId: 1, enabled: true, dexes: [] },
+            httpProvider: { getBlockNumber: vi.fn().mockResolvedValue(100) },
+            wsProvider: null,
+            wallet: { address: '0x123' },
+            log: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() },
+        } as any;
+        serverHandle = startApiServer([mockContext]);
+        const skipped = (): number =>
+            apiLog.debug.mock.calls.filter((c) => (c[0] as { op?: string } | undefined)?.op === 'api.broadcast.skipped-in-flight').length;
+
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(buildPositionsWithLivePrices).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(buildPositionsWithLivePrices, 'the overlapping tick built nothing').toHaveBeenCalledTimes(1);
+        expect(skipped()).toBe(1);
+
+        finish([]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(buildPositionsWithLivePrices, 'nothing queued').toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(5_000);
+        expect(buildPositionsWithLivePrices, 'the next interval builds again').toHaveBeenCalledTimes(2);
+        expect(skipped()).toBe(1);
     });
 });
 

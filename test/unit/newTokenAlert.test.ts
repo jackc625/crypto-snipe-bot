@@ -11,8 +11,8 @@
 // Pure functions with inline fixtures; nothing is mocked.
 
 import { describe, expect, it } from 'vitest';
-import { buildV2NewTokenAlert, buildV3NewTokenAlert, formatHoneypotLine } from '../../src/newTokenAlert.ts';
-import type { HoneypotResult } from '../../src/utils/honeypot/types.ts';
+import { buildV2NewTokenAlert, buildV3NewTokenAlert, formatHoneypotLine } from '../../src/execution/newTokenAlert.ts';
+import type { HoneypotResult } from '../../src/safety/honeypot/types.ts';
 
 type Method = HoneypotResult['evidence']['method'];
 

@@ -35,7 +35,7 @@ const logInfo = vi.fn();
 const logWarn = vi.fn();
 const logError = vi.fn();
 const logFatal = vi.fn();
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: logInfo,
@@ -59,7 +59,7 @@ const upsertRun = vi.fn();
 const getGet = vi.fn();
 const deleteRun = vi.fn();
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     upsertLpBaseline: { run: upsertRun },
     getLpBaseline: { get: getGet },
     deleteLpBaseline: { run: deleteRun },

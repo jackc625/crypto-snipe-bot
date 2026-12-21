@@ -82,7 +82,7 @@ describe('AUD-BUY-059: the bytecode gate trusts a decoy EIP-1967 implementation 
         // The setup's facts, under the scan's own table and walker: no listed setter in the token or the
         // decoy, the token's own code has a reachable DELEGATECALL, the decoy's has none, and the token's
         // code never names the EIP-1967 slot.
-        const { MUTABLE_SELECTORS, UUPS_UPGRADE_SELECTORS, hasDelegatecall, push4Operands } = await import('../../../src/utils/honeypot/bytecodeScan.ts');
+        const { MUTABLE_SELECTORS, UUPS_UPGRADE_SELECTORS, hasDelegatecall, push4Operands } = await import('../../../src/safety/honeypot/bytecodeScan.ts');
         const listed = [...MUTABLE_SELECTORS, ...UUPS_UPGRADE_SELECTORS];
         expect(listed.filter((s) => push4Operands(tokenCode).has(s) || push4Operands(decoyCode).has(s))).toEqual([]);
         expect(hasDelegatecall(tokenCode)).toBe(true);

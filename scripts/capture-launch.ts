@@ -51,18 +51,19 @@
 // Exit conventions (preflight.ts): 0 success, 1 usage/expected failure,
 // 2 uncaught throw. Pino-only — no console API.
 
-import '../src/env/loadLegacyLogOrder.ts';
-// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
-// loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
+import { initConfig } from '../src/config/loadEnv.ts';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11) and Phase 27 plan 27-19 (D-08, AC-30): runCli() calls the
+// config init first (src/config/loadEnv.ts initConfig), which loads .env once, before anything reads a
+// setting; every module imported here is inert when it loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
-// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate; the old call here was
-// unguarded, and only test processes see the difference).
+// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate).
 import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
 
-import { logger } from '../src/utils/logger.ts';
-import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, PAIR_ABI, ERC20_ABI } from '../src/utils/abis.ts';
+import { initLogger, logger } from '../src/infra/logger.ts';
+import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, PAIR_ABI, ERC20_ABI } from '../src/infra/abis.ts';
+import { readEnvText, resolveEthRpcUrl } from '../src/config/envNumber.ts';
 
 const log = logger.child({ module: 'capture-launch' });
 
@@ -176,7 +177,7 @@ function parseArgs(argv: string[]): CliArgs {
 
 /**
  * Resolve the archive RPC endpoint. Precedence: CAPTURE_ARCHIVE_RPC_URL ->
- * ETH_FORK_RPC_URL -> ETH_RPC_URL -> ALCHEMY_URL. Skips obvious placeholder
+ * ETH_FORK_RPC_URL -> ETH_RPC_URL (or its alias ALCHEMY_URL when ETH_RPC_URL is unset). Skips obvious placeholder
  * keys (e.g. ".../v2/YOUR_KEY") so a placeholder ALCHEMY_URL does not mask a
  * real archive key set elsewhere.
  */
@@ -188,8 +189,8 @@ function resolveArchiveRpcUrl(): string {
     const candidates: Array<[string, string | undefined]> = [
         ['CAPTURE_ARCHIVE_RPC_URL', process.env.CAPTURE_ARCHIVE_RPC_URL],
         ['ETH_FORK_RPC_URL', process.env.ETH_FORK_RPC_URL],
-        ['ETH_RPC_URL', process.env.ETH_RPC_URL],
-        ['ALCHEMY_URL', process.env.ALCHEMY_URL],
+        // Plan 27-17 (AC-28, OD-63): ETH_RPC_URL, or its alias ALCHEMY_URL, through the one resolver.
+        ['ETH_RPC_URL (or its alias ALCHEMY_URL)', resolveEthRpcUrl()],
     ];
     for (const [name, url] of candidates) {
         if (isReal(url)) {
@@ -421,6 +422,11 @@ async function main(): Promise<void> {
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
+    initConfig({ holdBack: ['LOG_LEVEL'] });
+    // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
+    // the logger read from LOG_LEVEL when it loaded before.
+    initLogger({ level: readEnvText('LOG_LEVEL') });
     main().catch((err) => {
         log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'capture-launch crashed');
         process.exit(2);

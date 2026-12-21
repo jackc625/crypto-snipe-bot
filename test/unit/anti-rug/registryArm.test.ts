@@ -12,11 +12,13 @@
 // The registry is imported fresh after vi.resetModules, without the detector, so nothing is bound.
 
 import { describe, expect, it, vi } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 const ARGS = [{ chain: { name: 'eth' } }, { dexType: 'v2' }, '0xtoken', '0xpair', { kind: 'trade', tradeId: 7 }, null] as const;
 
 async function freshRegistry(): Promise<typeof import('../../../src/anti-rug/registry.ts')> {
     vi.resetModules();
+    await initForTest();
     return import('../../../src/anti-rug/registry.ts');
 }
 

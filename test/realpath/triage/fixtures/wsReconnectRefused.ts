@@ -61,6 +61,8 @@ import {
     until,
     type Mode,
 } from './loopbackChain.ts';
+import { loadBotModules } from '../../../helpers/botModules.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 const SITES = ['detector', 'dex-v3', 'dex-v2', 'boot'] as const;
 type Site = (typeof SITES)[number];
@@ -91,9 +93,12 @@ async function main(): Promise<void> {
 
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a
     // computed one). Neither runMain nor startMultiChainBot is called: the bot stays off.
-    await import('../../../../src/main.ts');
-    const bot = await import('../../../../src/bot.ts');
-    const reg = await import('../../../../src/chainRegistry.ts');
+    await import('../../../../src/app/main.ts');
+    await initChildLogger();
+    const bot = await loadBotModules();
+    await initChildBotConfigs();
+    await initChildDb();
+    const reg = await import('../../../../src/chain/index.ts');
     const registry = reg.buildChainRegistry();
     const cfg = registry.get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
@@ -103,7 +108,7 @@ async function main(): Promise<void> {
     let ctx: ReturnType<typeof reg.createChainContext>;
 
     if (site === 'boot') {
-        const { getWsProvider } = await import('../../../../src/utils/provider.ts');
+        const { getWsProvider } = await import('../../../../src/infra/providers/index.ts');
         markAt = chain.wsMark();
         ticker.current = startTicker();
         mark('BOOT_CONNECT_ATTEMPTED');
@@ -156,7 +161,7 @@ async function main(): Promise<void> {
     // kept retrying after the refusal holds one once the port reopened (review WR-07).
     const settled = chain.wsConnectedAfter(markAt, { subscribed: site === 'dex-v3' || site === 'dex-v2' });
     // The independent heartbeat call goes through the bot's own HTTP provider for this chain.
-    const { getProvider } = await import('../../../../src/utils/provider.ts');
+    const { getProvider } = await import('../../../../src/infra/providers/index.ts');
     await finishAlive(ticker.current!, () => getProvider(cfg.name, cfg.httpRpcUrl).getBlockNumber(), settled);
 }
 

@@ -7,7 +7,7 @@
 // What the bot must do (src/bot.ts createBootShutdown, onUnhandledRejection, beginControlledShutdown):
 //   - one escaped rejection: one error line op process.unhandled-rejection, one alert saying the
 //     positions on the enabled chains (eth) are now UNMONITORED with the restart command
-//     (Node 26's node.exe on src/main.ts), and one controlled shutdown that runs every cleanup stage once and exits with
+//     (Node 26's node.exe on src/app/main.ts), and one controlled shutdown that runs every cleanup stage once and exits with
 //     the controlled-shutdown status 1, never 130 (the second-signal force exit);
 //   - a second rejection during that shutdown's cleanup: logged only
 //     (op process.unhandled-rejection.during-shutdown); no second alert, no second shutdown, no
@@ -59,7 +59,7 @@ const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 150_000;
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 /** The restart command the UNMONITORED alert names: D-07's node.exe start, not npm start (26-REVIEW WR-03, card OD-79). */
-const RESTART_TEXT = "until you restart the bot with Node 26's node.exe on src/main.ts";
+const RESTART_TEXT = "until you restart the bot with Node 26's node.exe on src/app/main.ts";
 const DEAD = '0x000000000000000000000000000000000000dead';
 const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 const BALANCE_OF = id('balanceOf(address)').slice(0, 10);

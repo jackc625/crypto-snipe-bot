@@ -530,7 +530,7 @@ describe('nonce lock: the priority lane (D-02, AC-24)', () => {
 
 describe('nonce lock: a ticket promotion moves a queued routine waiter to the priority lane (AUD-EXIT-014, D-03)', () => {
     async function lockApi() {
-        const m = await import('../../src/utils/nonceAuthority.ts');
+        const m = await import('../../src/infra/concurrency/nonceAuthority.ts');
         return { withNonceLock: m.withNonceLock, createNonceLockTicket: m.createNonceLockTicket };
     }
 
@@ -834,7 +834,7 @@ describe('nonce lock: a routine private sell steps aside for a priority op betwe
 describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds the takeover on it)', () => {
     async function api() {
         await createScenario({ chain: 'eth', dexType: 'v2' });
-        return import('../../src/utils/nonceAuthority.ts');
+        return import('../../src/infra/concurrency/nonceAuthority.ts');
     }
     const isSell = (op: string): boolean => op === 'antirug.sell';
     const settle = async (...ps: Promise<unknown>[]): Promise<void> => {

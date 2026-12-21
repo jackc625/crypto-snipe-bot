@@ -7,6 +7,8 @@
 // Pattern follows test/integration/v3LiquidityWait.test.ts.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // Module-scope spies — re-armed in beforeEach because vitest.config.ts has
 // mockReset: true (which wipes implementations between tests).
@@ -50,13 +52,13 @@ const callOrder: string[] = [];
 
 // ---- Mocks (must be registered BEFORE the dynamic import) ----
 
-vi.doMock('../../src/preflight.ts', () => ({
+vi.doMock('../../src/ops/preflight/index.ts', () => ({
     preflight: preflightMock,
     checkWalletBalance: checkWalletBalanceMock,
 }));
 
-vi.doMock('../../src/chainRegistry.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../src/chainRegistry.ts')>('../../src/chainRegistry.ts');
+vi.doMock('../../src/chain/index.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../src/chain/index.ts')>('../../src/chain/index.ts');
     return {
         ...actual,
         buildChainRegistry: buildChainRegistryMock,
@@ -65,7 +67,7 @@ vi.doMock('../../src/chainRegistry.ts', async () => {
     };
 });
 
-vi.doMock('../../src/utils/db.ts', () => {
+vi.doMock('../../src/infra/db/index.ts', () => {
     const stmt = { run: dbStmtRunMock, get: dbStmtGetMock, all: dbStmtAllMock };
     dbPrepareMock.mockReturnValue(stmt);
     return {
@@ -145,22 +147,22 @@ vi.doMock('../../src/api/server.ts', () => ({
     startApiServer: startApiServerMock,
 }));
 
-vi.doMock('../../src/utils/notifier.ts', () => ({
+vi.doMock('../../src/infra/notifier.ts', () => ({
     sendTelegramAlert: sendTelegramAlertMock,
     sendCtxAlert: sendCtxAlertMock,
 }));
 
-vi.doMock('../../src/telegramListener.ts', () => ({
+vi.doMock('../../src/detection/telegramListener.ts', () => ({
     startTelegramListener: startTelegramListenerMock,
 }));
 
-vi.doMock('../../src/api/ws/broadcaster.ts', () => ({
+vi.doMock('../../src/infra/broadcast.ts', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
-vi.doMock('../../src/utils/provider.ts', () => ({
+vi.doMock('../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn().mockReturnValue({
         getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
         getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),
@@ -171,7 +173,7 @@ vi.doMock('../../src/utils/provider.ts', () => ({
     getWsProvider: vi.fn().mockReturnValue(null),
 }));
 
-vi.doMock('../../src/utils/txManager.ts', () => ({
+vi.doMock('../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash'),
     createMevStrategy: createMevStrategyMock,
 }));
@@ -299,7 +301,8 @@ describe('preflight() invocation', () => {
     });
 
     it('invokes preflight exactly once BETWEEN buildChainRegistry and the first createChainContext call', async () => {
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         expect(preflightMock).toHaveBeenCalledTimes(1);
@@ -316,7 +319,8 @@ describe('preflight() invocation', () => {
             callOrder.push('preflight');
             process.exit(1);
         });
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
 
         // The mocked process.exit throws — either our custom marker OR vitest's
         // own "unexpectedly called" wrapper (both prove exit was called and
@@ -329,7 +333,8 @@ describe('preflight() invocation', () => {
     });
 
     it('proceeds to chain-context creation when preflight() resolves cleanly', async () => {
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         expect(preflightMock).toHaveBeenCalledTimes(1);

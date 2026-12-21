@@ -23,15 +23,15 @@ import { recordedAlerts, recordedLogs } from './harness/capture.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world.ts';
 import { dashboardOverrides, openDashboard } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
 
-type TxSettleModule = typeof import('../../src/utils/txSettle.ts');
-type NonceAuthorityModule = typeof import('../../src/utils/nonceAuthority.ts');
+type TxSettleModule = typeof import('../../src/submission/txSettle.ts');
+type NonceAuthorityModule = typeof import('../../src/infra/concurrency/nonceAuthority.ts');
 
 const GWEI = 1_000_000_000n;
 const TARGET = labelAddress('tx-settle.target');
 
 /** The graph's own module instances (loadGraph ran vi.resetModules first; see fixtures/AUD-TX-002-lock.ts). */
 async function graphModules(): Promise<{ settle: TxSettleModule; lock: NonceAuthorityModule }> {
-    return { settle: await import('../../src/utils/txSettle.ts'), lock: await import('../../src/utils/nonceAuthority.ts') };
+    return { settle: await import('../../src/submission/txSettle.ts'), lock: await import('../../src/infra/concurrency/nonceAuthority.ts') };
 }
 
 interface Run {
@@ -363,7 +363,7 @@ function takerBody(
 ): () => Promise<unknown> {
     return async () => {
         const { settle } = await graphModules();
-        const rec = await import('../../src/utils/mevStrategies/reconciliation.ts');
+        const rec = await import('../../src/submission/mev/reconciliation.ts');
         before?.();
         const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address);
         if (t === null) return 'no-grant';
@@ -625,7 +625,7 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
         async () => {
             await createScenario({ chain: 'eth', dexType: 'v2' });
             const { settle } = await graphModules();
-            const exit = await import('../../src/exitEngine.ts');
+            const exit = await import('../../src/exit/exitEngine.ts');
             const ops = (['anti-rug', 'operator-emergency'] as const).flatMap((reason) =>
                 (['approve', 'sell'] as const).map((step) => exit.nonceLockOptsForExit(reason, step)),
             );

@@ -7,14 +7,14 @@
 // the correct fail-closed semantic. This regression test LOCKS it.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { ChainContext } from '../../../src/chainRegistry.ts';
+import type { ChainContext } from '../../../src/chain/index.ts';
 import { createMockChainConfig } from '../../fixtures/api.fixtures.ts';
 import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
 
 const MOCK_TOKEN = '0x1234567890abcdef1234567890abcdef12345678';
 
 // ---- Module-level logger mock ----
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -79,7 +79,7 @@ function makeMockCtx(): ChainContext {
     };
 }
 
-let tokenSafetyModule: typeof import('../../../src/utils/tokenSafety.ts');
+let tokenSafetyModule: typeof import('../../../src/safety/tokenSafety.ts');
 
 beforeEach(async () => {
     mockTotalSupply.mockReset();
@@ -91,7 +91,7 @@ beforeEach(async () => {
     loggerInfoMock.mockReset();
     loggerDebugMock.mockReset();
     loggerErrorMock.mockReset();
-    tokenSafetyModule = await import('../../../src/utils/tokenSafety.ts');
+    tokenSafetyModule = await import('../../../src/safety/tokenSafety.ts');
 });
 
 describe('hasMaxWalletOrTxLimitsForChain regression — never returns safe on edge cases', () => {

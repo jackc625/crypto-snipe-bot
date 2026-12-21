@@ -1,0 +1,69 @@
+{
+  "id": "AUD-TX-068",
+  "title": "settleUnderLock's consumed-nonce scan: when the transaction read of a found taker hash fails, the settle ends nonce-consumed by the taker's hash with no TAKEN OVER BY ANTI-RUG alert instead of deciding at the next check (Phase 27 alias F27-TX-001)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/submission/txSettle.steps.ts",
+    "src/submission/txSettle.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.steps.ts:204-211@b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
+      "note": "takenOverOutcome returns undefined when the taker's transaction cannot be read (takerSentOurs 'unknown'), meaning \"decide at the next check\""
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.steps.ts:360-391@b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
+      "note": "consumerOutcome (the consumed-nonce scan path) treats that undefined as \"not taken over\" and falls through to its other checks; the found hash is neither a prior hash nor ours, so it ends nonce-consumed by the taker's hash (:384-389) with no preempted outcome and no alert"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-068.test.ts (realpath project; first proven by 27-24 commit eae32f08 in test/realpath/characterization/settleUnderLock.test.ts as knownBug F27-TX-001)",
+      "note": "an ETH public send that never mines, an anti-rug taker granted the nonce whose transaction mines with its receipt hidden twice and whose transaction read fails once: the settle returns kind nonce-consumed with the taker's hash and no TAKEN OVER BY ANTI-RUG alert, and tx.settle.read-failed names the taker's transaction (knownBug claim scan-found-taker-undecided-read-as-nonce-consumed passes on today's code)"
+    }
+  ],
+  "sibling_sites_checked": "receiptOutcome (the main check, src/submission/txSettle.steps.ts:242-) returns 'undecided' when takenOver is undefined, so the main path does decide at the next check; only the consumed-nonce scan's consumerOutcome falls through. The bloXroute settle (src/submission/mev/bloxroute.steps.ts) does not go through consumerOutcome and was not examined for this path here. Correction (2026-12-20, D-52): the fix commit 3c2623c3 and card OD-83 say the settle's existing attribution deadline bounds the wait for the next check. That was wrong: once the taker's receipt was visible nothing bounded it, so a transaction read that kept failing held the wallet lock without limit. Registered as AUD-TX-069 and fixed under card OD-88.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 27-33 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts) and registered on the operator ruling D-43 (27-CONTEXT.md). Misleading outcome and telemetry: the anti-rug taker's transaction did execute; what differs is the lender's label (nonce-consumed instead of preempted-by-antirug), the missing TAKEN OVER BY ANTI-RUG alert, and a routine sell lender counting a failed exit instead of a preemption. Nothing of the lender executes either way. 27-34 rules it (D-13).",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-047",
+    "AUD-TX-054",
+    "AUD-TX-069"
+  ],
+  "tags": [
+    "phase-27",
+    "d-13",
+    "alias-F27-TX-001",
+    "characterization-27-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-83",
+  "recommendation": "In consumerOutcome, when the found hash is a takeover hash with a receipt and takenOver returns undefined, return undefined (decide at the next check, the lock held) instead of falling through to the nonce-consumed outcome, as receiptOutcome does with 'undecided'. Test first: the knownBug in test/realpath/triage/AUD-TX-068.test.ts becomes a fixedBug, and the pin case in test/realpath/characterization/settleUnderLock.test.ts (682:24) changes its plain assertion with it.",
+  "reported_by": [
+    "claude (27-24 executor, AC-16 characterization pins)",
+    "claude (27-33 executor, registered on D-43)"
+  ],
+  "found_date": "2026-12-17",
+  "audited_sha": "b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
+  "owner_phase": "27",
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the settle's consumed-nonce scan leaves an undecided takeover (taker transaction read failed) to the next check with the lock held, which reports preempted-by-antirug; OD-83, D-46",
+    "test_id": "AUD-TX-068",
+    "fix_commit": "3c2623c32e5a1b9b139d5824774b21c22f9b9b09"
+  }
+}

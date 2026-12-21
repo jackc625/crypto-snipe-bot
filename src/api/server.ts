@@ -10,7 +10,7 @@ import helmet from 'helmet';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
-import type { ChainContext } from '../chainRegistry.ts';
+import type { ChainContext } from '../chain/index.ts';
 import { healthDetailRoutes, healthRoutes } from './routes/health.ts';
 import { authRoutes } from './routes/auth.ts';
 import { positionRoutes } from './routes/positions.ts';
@@ -22,10 +22,11 @@ import { antiRugRoutes } from './routes/antiRug.ts';
 import { authMiddleware, sessions } from './middleware/auth.ts';
 import { errorMiddleware } from './middleware/errorHandler.ts';
 import { handleUpgrade } from './ws/handler.ts';
-import { broadcast, getClientCount } from './ws/broadcaster.ts';
+import { broadcast, getClientCount } from '../infra/broadcast.ts';
 import { buildPositionsWithLivePrices } from './helpers/positions.ts';
-import { logger } from '../utils/logger.ts';
-import { readEnvNumber } from '../utils/envNumber.ts';
+import { logger } from '../infra/logger.ts';
+import { readEnvNumber, readEnvText } from '../config/envNumber.ts';
+import { clear, every } from '../infra/timers.ts';
 
 const log = logger.child({ module: 'api' });
 
@@ -92,11 +93,11 @@ export function startApiServer(
     // re-parsing them on every request would add work for zero behavioral gain.
     // If a runtime-reconfiguration feature is ever added, move these reads
     // inside the closure so the change takes effect per request.
-    const allowedOrigins = (process.env.DASHBOARD_ALLOWED_ORIGINS || '')
+    const allowedOrigins = (readEnvText('DASHBOARD_ALLOWED_ORIGINS') || '')
         .split(',')
         .map((s) => s.trim())
         .filter(Boolean);
-    const trustProxyProto = process.env.DASHBOARD_TRUST_PROXY_PROTO === '1';
+    const trustProxyProto = readEnvText('DASHBOARD_TRUST_PROXY_PROTO') === '1';
     app.use((req, res, next) => {
         const requestHost = req.headers.host;
         // Scheme from the real socket (not attacker-controllable). Only when the
@@ -186,11 +187,20 @@ export function startApiServer(
     server.on('upgrade', handleUpgrade(wss, sessions));
 
     // --- Position broadcast interval (D-07, D-08: shared helper, every 5 seconds) ---
-    const broadcastInterval = setInterval(async () => {
-        if (getClientCount() === 0) return;
-
+    // Plan 27-21 (card OD-80, D-26; AUD-API-012; AC-33 to AC-35): one broadcast at a time. A tick that comes while the
+    // previous one still builds is dropped (not queued, not caught up) and logged at debug; the flag is cleared in
+    // finally. NAC-9: its awaits are bounded (the values reuse the exit monitors' fresh prices and bound every other
+    // quote by RPC_TIMEOUT_MS, D-22). The message and its contract are unchanged.
+    let broadcasting = false;
+    const broadcastInterval = every('api.positions-broadcast', 5000, async () => {
+        if (broadcasting) {
+            log.debug({ op: 'api.broadcast.skipped-in-flight' }, 'Position broadcast tick skipped: the previous broadcast is still being built');
+            return;
+        }
+        broadcasting = true;
         try {
-            const positions = await buildPositionsWithLivePrices(contexts);
+            if (getClientCount() === 0) return;
+            const positions = await buildPositionsWithLivePrices(contexts, { reuseExitQuotes: true });
 
             const chainStatuses = contexts.map((ctx) => ({
                 name: ctx.chain.name,
@@ -204,11 +214,13 @@ export function startApiServer(
             });
         } catch (err) {
             log.error({ err }, 'Error broadcasting position update');
+        } finally {
+            broadcasting = false;
         }
-    }, 5000);
+    });
 
     // --- Bind to host:port ---
-    const host = process.env.DASHBOARD_HOST || '127.0.0.1';
+    const host = readEnvText('DASHBOARD_HOST') || '127.0.0.1';
     // Plan 24-09 Task 1 (AUD-DB-001, OD-25, D-19, D-20): the port through the one strict parser.
     // 0 keeps its meaning (the OS picks a free port; review L220@0b6e6a0), so the start log reports
     // the port actually bound, never the configured 0.
@@ -222,7 +234,7 @@ export function startApiServer(
     // --- Shutdown ---
     return {
         close: () => {
-            clearInterval(broadcastInterval);
+            clear(broadcastInterval);
             wss.close();
             server.close();
             log.info('Dashboard API server stopped');

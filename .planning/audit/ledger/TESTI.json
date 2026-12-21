@@ -2051,28 +2051,6 @@
     ]
   },
   {
-    "path": "test/integration/directEntryGuard.test.ts",
-    "audited_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-    "findings": "none",
-    "quality_label": {
-      "claims": "A direct start refuses before any later import runs (marker file), a non-direct import is not refused, and canonical comparison holds.",
-      "mocks_mechanism": "no",
-      "mocked_dependencies": [],
-      "mocked_mechanism_detail": "",
-      "hollow_assertions": "no",
-      "can_reach_real_state": "no",
-      "notes": "Real ts-node child processes."
-    },
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-        "findings": "none",
-        "note": "Reviewed: A direct start refuses before any later import runs (marker file), a non-direct import is not refused, and canonical comparison holds."
-      }
-    ]
-  },
-  {
     "path": "test/integration/fixtures/dbGuardChild.ts",
     "audited_sha": "1d1991d26c4d906c2fc2a7a48dbb93457b69e04e",
     "findings": "none",
@@ -2083,76 +2061,6 @@
         "to_sha": "1d1991d26c4d906c2fc2a7a48dbb93457b69e04e",
         "findings": "none",
         "note": "Child entry for dbGuards.test.ts; reviewed."
-      }
-    ]
-  },
-  {
-    "path": "test/integration/fixtures/directEntryFixture.ts",
-    "audited_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-    "findings": "none",
-    "fixture_provenance": "synthetic",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-        "findings": "none",
-        "note": "Direct-entry fixture, reviewed."
-      }
-    ]
-  },
-  {
-    "path": "test/integration/fixtures/directEntryFixtureGuard.ts",
-    "audited_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-    "findings": "none",
-    "fixture_provenance": "synthetic",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-        "findings": "none",
-        "note": "Direct-entry fixture, reviewed."
-      }
-    ]
-  },
-  {
-    "path": "test/integration/fixtures/directEntryLateFixture.ts",
-    "audited_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-    "findings": "none",
-    "fixture_provenance": "synthetic",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-        "findings": "none",
-        "note": "Direct-entry fixture, reviewed."
-      }
-    ]
-  },
-  {
-    "path": "test/integration/fixtures/directEntryStarterFixture.ts",
-    "audited_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-    "findings": "none",
-    "fixture_provenance": "synthetic",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-        "findings": "none",
-        "note": "Direct-entry fixture, reviewed."
-      }
-    ]
-  },
-  {
-    "path": "test/integration/fixtures/importMarker.ts",
-    "audited_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-    "findings": "none",
-    "fixture_provenance": "synthetic",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "3786e2e2cad5dd97d635509654f00cb229134e64",
-        "findings": "none",
-        "note": "Marker module for the direct-entry tests, reviewed."
       }
     ]
   },

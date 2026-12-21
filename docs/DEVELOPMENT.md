@@ -27,11 +27,11 @@ This is a private repository (`"private": true` in `package.json`), so contribut
    ```
 5. Run the bot with Node 26's `node.exe` by full path. Node runs the TypeScript files directly, so there is no compile step. In Git Bash:
    ```bash
-   cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
+   cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/app/main.ts
    ```
    In PowerShell:
    ```powershell
-   cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+   cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/app/main.ts
    ```
    To stop it, press `Ctrl+C` once and wait for the prompt; a returned prompt means the bot has exited.
 
@@ -54,7 +54,7 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 | `npm run test:all` | Runs every Vitest project, fork included (not the same as `npm test`). |
 | `npm run test:coverage` | Runs the `unit` and `integration` projects with the v8 coverage provider; writes reports to `./coverage`. |
 
-`src/main.ts` takes the single-instance process lock and then starts the bot (see `README.md`). Starting `src/bot.ts` directly refuses before it loads anything. `npm start` runs the same `node src/main.ts`, but do not use it for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown. A script runs the same way, as `node scripts/<name>.ts`. `npm run lint` runs the lint report (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
+`src/app/main.ts` takes the single-instance process lock and then starts the bot (see `README.md`); it is the only file that starts anything. `npm start` runs the same `node src/app/main.ts`, but do not use it for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown. A script runs the same way, as `node scripts/<name>.ts`. `npm run lint` runs the lint report (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
 
 Other project directories referenced by build tooling:
 - `contracts/artifacts/`, `contracts/cache/`, `contracts/typechain-types/` — Hardhat/TypeChain generated output (git-ignored).

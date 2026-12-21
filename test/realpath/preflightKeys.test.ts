@@ -18,7 +18,9 @@
 //   (e) five invalid settings at once (three malformed or out-of-range numbers, the missing mode and
 //       a broken cross-key rule) are all named in one run, and the run loads no chain registry, no
 //       provider, no Telegram client, no Telegram listener, no alpha-drop module, no logger and no
-//       notifier.
+//       notifier;
+//   (f) ETH_RPC_URL and its alias ALCHEMY_URL set and different (plan 27-17, AC-28, NAC-8): one WARN
+//       naming both keys and neither URL.
 // RED (before the two-stage CLI, recorded in the plan SUMMARY): (a), (b), (c), (d) and (e) fail;
 // (e)'s loaded-module assertion also fails under the named mutation "collectEnvProblems imports the
 // predicate from src/telegramListener.ts".
@@ -28,7 +30,7 @@
 import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
-import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, ENV_NUMBER_SPECS, ENV_RULE_KEYS } from '../../src/utils/envNumber.ts';
+import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, ENV_NUMBER_SPECS, ENV_RULE_KEYS } from '../../src/config/envNumber.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder } from './triage/fixtures/childCase.ts';
 
 // One railed child per case (headroom for a loaded machine; measured times in the SUMMARY).
@@ -111,6 +113,21 @@ describe('AC-61: preflight names every missing, invalid and stale setting (R10)'
         expect(r.run.stdout).toContain('FAIL rpc-chainid');
     });
 
+    // Phase 27 plan 27-17 (AC-28, NAC-8; OD-63, AUD-DB-011): ETH_RPC_URL and its alias ALCHEMY_URL both
+    // set and different: ETH_RPC_URL is used, and the settings stage prints one WARN line naming both
+    // keys and neither URL (an RPC URL can carry an API key). Loopback URLs (the rails allow no other).
+    it('(f) ETH_RPC_URL and ALCHEMY_URL set and different: one WARN naming both keys and neither URL', { timeout: TEST_TIMEOUT_MS }, () => {
+        const ethUrl = 'http://127.0.0.1:1/eth-primary-SENTINEL-0123';
+        const aliasUrl = 'http://127.0.0.1:1/alias-SENTINEL-4567';
+        const r = runPreflight('f', { ETH_RPC_URL: ethUrl, ALCHEMY_URL: aliasUrl });
+        const warns = r.lines.filter((l) => l.startsWith('  WARN setting ') && (l.includes('ETH_RPC_URL') || l.includes('ALCHEMY_URL')));
+        expect(warns, 'one WARN line about the eth RPC URL').toHaveLength(1);
+        expect(warns[0]).toMatch(/^ {2}WARN setting ETH_RPC_URL: /);
+        expect(warns[0]).toContain('ALCHEMY_URL');
+        for (const secret of [ethUrl, aliasUrl, 'eth-primary-SENTINEL', 'alias-SENTINEL']) expect(r.run.stdout + r.run.stderr).not.toContain(secret);
+        expect(failLine(r, 'ETH_RPC_URL'), 'a conflict is a warning, not a failure').toBeUndefined();
+    });
+
     it(
         '(d) every registered key\'s effective value is printed, the gas ceilings marked "(confirm this value)", no secret value',
         { timeout: TEST_TIMEOUT_MS },
@@ -160,19 +177,19 @@ describe('AC-61: preflight names every missing, invalid and stale setting (R10)'
             ).toBe(true);
             // Stage 1 stopped the run: nothing that parses settings at load or construction was loaded.
             const forbidden = (f: string): boolean =>
-                f === 'src/chainRegistry.ts' ||
-                f === 'src/utils/provider.ts' ||
+                f === 'src/chain/index.ts' ||
+                f === 'src/infra/providers/index.ts' ||
                 f.startsWith('node_modules/telegram/') ||
-                f === 'src/telegramListener.ts' ||
-                f === 'src/alphaDrop.ts' ||
-                f === 'src/utils/logger.ts' ||
-                f === 'src/utils/notifier.ts' ||
-                f === 'src/preflight.ts' ||
-                f === 'src/config.ts' ||
-                f === 'src/utils/db.ts';
+                f === 'src/detection/telegramListener.ts' ||
+                f === 'src/detection/alphaDrop.ts' ||
+                f === 'src/infra/logger.ts' ||
+                f === 'src/infra/notifier.ts' ||
+                f === 'src/ops/preflight/index.ts' ||
+                f === 'src/config/requiredEnv.ts' ||
+                f === 'src/infra/db/index.ts';
             expect(r.loaded.filter(forbidden)).toEqual([]);
             // The record covers the run: the settings stage itself was loaded.
-            expect(r.loaded).toContain('src/utils/envNumber.ts');
+            expect(r.loaded).toContain('src/config/envNumber.ts');
             expect(r.loaded).toContain('scripts/preflight.ts');
         },
     );

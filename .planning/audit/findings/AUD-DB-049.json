@@ -1,0 +1,64 @@
+{
+  "id": "AUD-DB-049",
+  "title": "A whitespace-only <PREFIX>_WS_URL or <PREFIX>_HONEYPOT_CHECKER_ADDRESS is unset to the settings schema but a value to the chain registry, so the chain gets a blank WebSocket URL or checker address (Phase 27 27-REVIEW.md IN-02)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "src/chain/registry.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/chain/registry.ts:208@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "readEnvText(template.wsRpcEnv) || null keeps '   ' as the WebSocket URL"
+    },
+    {
+      "type": "code",
+      "ref": "src/chain/registry.ts:240@fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+      "note": "readEnvText(<PREFIX>_HONEYPOT_CHECKER_ADDRESS) || the template default keeps '   ' as the checker address"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-DB-049.test.ts (realpath project)",
+      "note": "buildChainRegistry with both keys set to spaces, beside the schema fields, which read them as unset"
+    }
+  ],
+  "sibling_sites_checked": "AUD-DB-048 (ENABLED_CHAINS) was the same fault on another key. The registry's numbers and eth's HTTP URL already read blank as unset (chainText, chainDefaultChecked, resolveEthRpcUrl). Two more reads of the same form stay (outside D-54): <PREFIX>_RPC_URL of the chains other than eth (src/chain/registry.ts:207) and FLASHBOTS_AUTH_KEY; recorded in deferred-items.md. Since fixed as AUD-DB-050 (OD-92).",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts). It needs a quoted blank in .env or a blank shell value; the effect further on was not traced by the review.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-DB-048",
+    "AUD-DB-050"
+  ],
+  "tags": [
+    "phase-27",
+    "27-review-in-02",
+    "od-63"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-90",
+  "recommendation": "Trim before the fallback at both reads, so a whitespace-only value means unset, as D-19 and the schema say.",
+  "reported_by": [
+    "claude (gsd-code-reviewer, 27-REVIEW.md)",
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "fe9ef95b4706342d12b9144b3a4fcd0d31ce3e74",
+  "owner_phase": "27",
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the chain registry trims <PREFIX>_WS_URL and <PREFIX>_HONEYPOT_CHECKER_ADDRESS before their fallback, so a whitespace-only value means unset (OD-90, D-54)",
+    "test_id": "AUD-DB-049",
+    "fix_commit": "b6e4ae267dafda16cbbb19e09596a60cd62bbbea"
+  }
+}

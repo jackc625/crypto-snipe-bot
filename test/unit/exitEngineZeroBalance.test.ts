@@ -12,6 +12,7 @@
 // balanceOf return value independently.
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { initForTest } from '../rails/initSetup.ts';
 
 describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
     beforeEach(() => {
@@ -29,7 +30,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         // the symbol need only exist; default it to a landed result for safety.
         const escalatePrivateSellMock = vi.fn().mockResolvedValue({ landed: true, txHash: '0xhash' });
 
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -71,7 +72,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             getTradeIdForPendingToken: { get: vi.fn() },
         }));
 
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -83,22 +84,11 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             },
         }));
 
-        vi.doMock('../../src/config.ts', () => ({
-            CONFIG: {
-                trailingStopPct: 15,
-                trailingMinPct: 5,
-                trailingMaxPct: 40,
-                stopLossPercent: 25,
-                partialSellTargets: '',
-                exitPollIntervalMs: 5000,
-                urgencyWindowMs: 30 * 60 * 1000,
-                volatilityBaselineCV: 0.03,
-                volatilityMaxSamples: 60,
-                volatilityMinSamples: 12,
-            },
-        }));
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+        // validation from running; the validation module is mocked instead, so that still holds.
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn().mockReturnValue(true),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -111,16 +101,16 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             releasePositionQueue: vi.fn(),
         }));
 
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn().mockResolvedValue(undefined),
         }));
 
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: sendTxWithRetryMock,
             escalatePrivateSell: escalatePrivateSellMock,
         }));
 
-        vi.doMock('../../src/utils/receiptDecoder.ts', () => ({
+        vi.doMock('../../src/submission/receiptDecoder.ts', () => ({
             decodeReceipt: vi.fn(),
         }));
 
@@ -138,7 +128,8 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             return { ...actual, Contract: MockContract };
         });
 
-        const { executeFullSell } = await import('../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
 
         return {
             executeFullSell,
@@ -241,7 +232,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
         // inclusion ladder. The private leg LANDS → the on-chain sell happened.
         const escalatePrivateSellMock = vi.fn().mockResolvedValue({ landed: true, txHash: '0xhash' });
 
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -282,7 +273,7 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             deleteClosedTradeExitStates: vi.fn(() => []),
             getTradeIdForPendingToken: { get: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -293,21 +284,10 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
-            CONFIG: {
-                trailingStopPct: 15,
-                trailingMinPct: 5,
-                trailingMaxPct: 40,
-                stopLossPercent: 25,
-                partialSellTargets: '',
-                exitPollIntervalMs: 5000,
-                urgencyWindowMs: 30 * 60 * 1000,
-                volatilityBaselineCV: 0.03,
-                volatilityMaxSamples: 60,
-                volatilityMinSamples: 12,
-            },
-        }));
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+        // validation from running; the validation module is mocked instead, so that still holds.
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn().mockReturnValue(true),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -319,14 +299,14 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             tryEnqueuePosition: vi.fn().mockReturnValue(true),
             releasePositionQueue: vi.fn(),
         }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn().mockResolvedValue(undefined),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: sendTxWithRetryMock,
             escalatePrivateSell: escalatePrivateSellMock,
         }));
-        vi.doMock('../../src/utils/receiptDecoder.ts', () => ({
+        vi.doMock('../../src/submission/receiptDecoder.ts', () => ({
             decodeReceipt: vi.fn().mockResolvedValue({
                 amountOut: '1000',
                 gasCost: '100',
@@ -353,7 +333,8 @@ describe('executeFullSell — zero balance stops monitoring (FIX-08)', () => {
             return { ...actual, Contract: MockContract };
         });
 
-        const { executeFullSell } = await import('../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
 
         await executeFullSell(mockCtx, mockDex, TOKEN, null, 'trailing-stop', { kind: 'trade', tradeId: TRADE_ID }, 'non-zero test');
 

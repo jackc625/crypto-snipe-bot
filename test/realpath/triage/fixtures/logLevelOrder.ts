@@ -5,8 +5,8 @@
 // LOG_LEVEL=debug and one probe key (the real .env is never involved; the rails block it underneath).
 //
 // Phase 25 plan 25-15 (CLEAN-04, SPEC R5; D-03): it loads what the bot loads, in the bot's order: the
-// env entry module src/main.ts imports first (src/env/loadLegacyLogOrder.ts, which holds LOG_LEVEL
-// back), then src/utils/logger (the bot's first project module after its direct-entry guard), then
+// config init src/app/main.ts calls first (plan 27-19: src/config/loadEnv.ts initConfig with LOG_LEVEL
+// held back), then src/utils/logger (the bot's first project module after its direct-entry guard), then
 // src/config.
 //
 // The first statement deletes LOG_LEVEL: the child's sentinel env sets it (test/.env.test), and a
@@ -22,6 +22,8 @@
 // A failed import prints FIXTURE_SETUP_ERROR <why> and exits 3, so the parent reports it as a real
 // failure (AC-09).
 
+import { initChildLogger } from '../../../rails/initChild.ts';
+
 delete process.env.LOG_LEVEL;
 
 const PROBE_KEY = 'FAKE_ENV_PROBE_KEY';
@@ -35,19 +37,21 @@ function setupError(why: string): never {
 async function main(): Promise<void> {
     const vitestSet = !!process.env.VITEST;
     try {
-        await import('../../../../src/env/loadLegacyLogOrder.ts');
+        (await import('../../../../src/config/loadEnv.ts')).initConfig({ holdBack: ['LOG_LEVEL'] });
     } catch (err) {
         setupError(`import of the env loader failed: ${String((err as Error)?.message ?? err)}`);
     }
     let loggerLevel: string;
     try {
-        const { logger } = await import('../../../../src/utils/logger.ts');
+        const { logger } = await import('../../../../src/infra/logger.ts');
+        await initChildLogger();
         loggerLevel = logger.level;
     } catch (err) {
         setupError(`import of src/utils/logger failed: ${String((err as Error)?.message ?? err)}`);
     }
     try {
-        await import('../../../../src/config.ts');
+        // Plan 27-17 (OD-63): the settings validation, the config module the boot loads (the legacy CONFIG module is gone).
+        await import('../../../../src/config/requiredEnv.ts');
     } catch (err) {
         setupError(`import of src/config failed: ${String((err as Error)?.message ?? err)}`);
     }

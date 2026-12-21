@@ -42,6 +42,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { Contract, Wallet } from 'ethers';
+import { loadBotModules } from '../../../helpers/botModules.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
@@ -73,10 +75,13 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
     say(`KEY_WALLET ${new Wallet(privateKey).address}`);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../../src/utils/db.ts');
+    const db = await import('../../../../src/infra/db/index.ts');
+    await initChildLogger();
+    await initChildDb();
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
-    const bot = await import('../../../../src/bot.ts');
-    const reg = await import('../../../../src/chainRegistry.ts');
+    const bot = await loadBotModules();
+    await initChildBotConfigs();
+    const reg = await import('../../../../src/chain/index.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg || !cfg.enabled) fail(3, 'the real registry has no enabled eth chain');
     const bootCtx = reg.createChainContext(cfg);
@@ -87,14 +92,14 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
         const owner = db.claimOrCheckDbOwner(ctx.wallet.address);
         say(`OWNER_CHECK passed claimed=${String(owner.claimed)}`);
         await bot.resumeMultiChainMonitoring([ctx]);
-        const tokens = (db.db.prepare("SELECT DISTINCT token FROM trades WHERE action = 'buy'").all() as Array<{ token: string }>).map((r) => r.token);
+        const tokens = (db.requireDb().prepare("SELECT DISTINCT token FROM trades WHERE action = 'buy'").all() as Array<{ token: string }>).map((r) => r.token);
         // The same question on the same provider, after the resume's own reads.
         for (const t of tokens) await new Contract(t, ERC20, ctx.httpProvider).balanceOf(ctx.wallet.address);
         for (let i = 0; i < 20; i++) await new Promise<void>((resolve) => setImmediate(resolve));
     } catch (e) {
         say(`RESUME_REFUSED ${firstLine(e)}`);
     }
-    const rows = db.db.prepare('SELECT id, token, action, status FROM trades ORDER BY id').all();
+    const rows = db.requireDb().prepare('SELECT id, token, action, status FROM trades ORDER BY id').all();
     say(`RESUME_SETTLED ${JSON.stringify(rows)}`);
     db.closeDb();
     process.exit(0);

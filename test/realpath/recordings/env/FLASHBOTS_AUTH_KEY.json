@@ -2,13 +2,32 @@
   "cases": {
     "0": {
       "changes": {
-        "registry": {
-          "value": {
-            "eth": {
-              "mevConfig": {
-                "authKey": "0"
-              }
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "FLASHBOTS_AUTH_KEY (set, value not shown) is not valid: expected a private key of 64 hex digits (0x optional)"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },
@@ -18,13 +37,32 @@
     },
     "abc": {
       "changes": {
-        "registry": {
-          "value": {
-            "eth": {
-              "mevConfig": {
-                "authKey": "abc"
-              }
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "FLASHBOTS_AUTH_KEY (set, value not shown) is not valid: expected a private key of 64 hex digits (0x optional)"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },

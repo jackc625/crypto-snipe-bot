@@ -23,6 +23,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import axios from 'axios';
+import { initChildLogger } from '../../../rails/initChild.ts';
 
 function setupError(why: string): never {
     fs.writeSync(1, `FIXTURE_SETUP_ERROR ${why}\n`);
@@ -53,11 +54,12 @@ async function main(): Promise<void> {
         return config;
     });
 
-    let mudra: typeof import('../../../../src/utils/safetyProviders/mudra.ts');
-    let logger: typeof import('../../../../src/utils/logger.ts').logger;
+    let mudra: typeof import('../../../../src/safety/providers/mudra.ts');
+    let logger: typeof import('../../../../src/infra/logger.ts').logger;
     try {
-        mudra = await import('../../../../src/utils/safetyProviders/mudra.ts');
-        ({ logger } = await import('../../../../src/utils/logger.ts'));
+        mudra = await import('../../../../src/safety/providers/mudra.ts');
+        ({ logger } = await import('../../../../src/infra/logger.ts'));
+        await initChildLogger();
     } catch (err) {
         setupError(`import failed: ${String((err as Error)?.message ?? err)}`);
     }

@@ -204,10 +204,10 @@ const V3_ARM =
 
 export const WIRING_MUTANTS: WiringMutantRow[] = [
     // armPositionMonitoring, the helper the V2 snipe, the V3 snipe and the deliberate buy share.
-    { name: 'v2-arm-order', file: 'src/bot.ts', edits: swapStatements(V2_SNAPSHOT, V2_REGISTER), expected: ['22', '25'] },
+    { name: 'v2-arm-order', file: 'src/execution/armPosition.ts', edits: swapStatements(V2_SNAPSHOT, V2_REGISTER), expected: ['22', '25'] },
     {
         name: 'v2-exit-monitor-last',
-        file: 'src/bot.ts',
+        file: 'src/execution/armPosition.ts',
         edits: [
             { find: V2_EXIT_MONITOR, replace: '' },
             { find: V2_REGISTER, replace: `${V2_REGISTER}\n        ${V2_EXIT_MONITOR}` },
@@ -218,7 +218,7 @@ export const WIRING_MUTANTS: WiringMutantRow[] = [
     // recordAndArmDeliberateBuy: the deliberate buy no longer arms the position.
     {
         name: 'deliberate-not-armed',
-        file: 'src/bot.ts',
+        file: 'src/execution/deliberateRecord.ts',
         edits: [
             {
                 find: '    await armPositionMonitoring(\n        ctx, dex, targetToken, pairAddress, tradeId, originalTokenAmount, ethers.formatEther(amountInWei), null, record.baseline !== null,\n    );',
@@ -230,28 +230,28 @@ export const WIRING_MUTANTS: WiringMutantRow[] = [
     // The V3 wiring in handleNewV3PoolForChain (its write and its call of the shared helper).
     {
         name: 'v3-arm-order',
-        file: 'src/bot.ts',
+        file: 'src/execution/snipeV3.ts',
         edits: [{ find: V3_WRITE, replace: 'insertedTradeId = insertTradeAndLinkIntent(v3Intent.id as number, buyRow);' }],
         // Plan 24-10 Task 5: Test 25 rejects the baseline read, so a write without it changes nothing there.
         expected: ['24'],
     },
     {
         name: 'v3-fee-tier-dropped',
-        file: 'src/bot.ts',
+        file: 'src/execution/snipeV3.ts',
         edits: [{ find: V3_ARM, replace: V3_ARM.replace('snipeAmount, feeTier,', 'snipeAmount, null,') }],
         expected: ['24'],
     },
     // startMultiChainBot: the anti-rug resume runs before the exit-engine resume.
     {
         name: 'boot-resume-order',
-        file: 'src/bot.ts',
+        file: 'src/app/boot.ts',
         edits: swapStatements('await resumeMultiChainMonitoring(contexts);', 'await resumeAntiRugMonitoring(contexts);'),
         expected: ['26'],
     },
     // The getResumeAntiRugTrades statement keeps positions that have no baseline row.
     {
         name: 'resume-query-includes-unbaselined',
-        file: 'src/utils/db.ts',
+        file: 'src/infra/db/trades.ts',
         edits: [{ find: 'INNER JOIN lp_baseline b', replace: 'LEFT JOIN lp_baseline b' }],
         expected: ['31'],
     },
@@ -273,8 +273,8 @@ const CLI_PREFLIGHT_MUTANTS: MutantRow[] = [
         // there; the mutation is the same (the CLI's run loads the bot module).
         edits: [
             {
-                find: "const { logger } = await import('../src/utils/logger.ts');",
-                replace: "const { logger } = await import('../src/utils/logger.ts');\n    await import('../src/bot.ts');",
+                find: "const { logger } = await import('../src/infra/logger.ts');",
+                replace: "const { logger } = await import('../src/infra/logger.ts');\n    await import('../src/app/orchestrator.ts');",
             },
         ],
         reach: 'child',
@@ -300,7 +300,7 @@ const pauseTitles = (cli: CliName) => ({
     connErr: `${PAUSE_2009} > scripts/${cli}.ts connection-error catch references host:port + DASHBOARD_PORT, never apiKey`,
 });
 // The line both scripts share in resolveDashboardUrl.
-const DASHBOARD_URL_RETURN = 'return process.env.DASHBOARD_URL || `http://${host}:${port}`;';
+const DASHBOARD_URL_RETURN = "return readEnvText('DASHBOARD_URL') || `http://${host}:${port}`;";
 const PLANTED_KEY_IN_TEST = 'csb-23-31-dashboard-key-5f0c2e9a';
 
 function pauseCliMutants(cli: CliName): MutantRow[] {
@@ -332,9 +332,9 @@ function pauseCliMutants(cli: CliName): MutantRow[] {
             name: `${cli}-accepts-argv-key`,
             edits: [
                 {
-                    find: 'const apiKey = process.env.DASHBOARD_API_KEY;',
+                    find: "const apiKey = readEnvText('DASHBOARD_API_KEY');",
                     replace:
-                        "const apiKey = process.env.DASHBOARD_API_KEY || (process.argv.includes('--api-key') ? process.argv[process.argv.indexOf('--api-key') + 1] : undefined);",
+                        "const apiKey = readEnvText('DASHBOARD_API_KEY') || (process.argv.includes('--api-key') ? process.argv[process.argv.indexOf('--api-key') + 1] : undefined);",
                 },
             ],
             expected: [t.notSet],
@@ -343,14 +343,14 @@ function pauseCliMutants(cli: CliName): MutantRow[] {
         {
             ...base,
             name: `${cli}-old-default`,
-            edits: [{ find: DASHBOARD_URL_RETURN, replace: "return process.env.DASHBOARD_URL || 'http://localhost:3000';" }],
+            edits: [{ find: DASHBOARD_URL_RETURN, replace: "return readEnvText('DASHBOARD_URL') || 'http://localhost:3000';" }],
             expected: [t.noHardcode, t.derives],
             messageIncludes: "to be 'http://127.0.0.",
         },
         {
             ...base,
             name: `${cli}-ignores-port`,
-            edits: [{ find: "const port = process.env.DASHBOARD_PORT || '8080';", replace: "const port = '8080';" }],
+            edits: [{ find: "const port = readEnvText('DASHBOARD_PORT') || '8080';", replace: "const port = '8080';" }],
             expected: [t.derives],
             messageIncludes: "to be 'http://127.0.0.2:",
         },
@@ -367,7 +367,7 @@ function pauseCliMutants(cli: CliName): MutantRow[] {
             edits: [
                 {
                     find: '{ url, code: conn.code, cause: conn.detail },',
-                    replace: '{ url, code: conn.code, cause: conn.detail, apiKey: process.env.DASHBOARD_API_KEY },',
+                    replace: "{ url, code: conn.code, cause: conn.detail, apiKey: readEnvText('DASHBOARD_API_KEY') },",
                 },
             ],
             expected: [t.connErr],
@@ -395,16 +395,16 @@ function lockImportMutant(name: string, file: string, after: string, line: strin
     };
 }
 const CLI_LOCK_MUTANTS: MutantRow[] = [
-    lockImportMutant('lock-import-pause', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/utils/processLock.ts';"),
-    lockImportMutant('lock-import-resume', 'scripts/resume.ts', "import axios from 'axios';", "import '../src/utils/processLock.ts';"),
-    lockImportMutant('lock-import-preflight-cli', 'scripts/preflight.ts', "import * as dotenv from 'dotenv';", "import '../src/utils/processLock.ts';"),
+    lockImportMutant('lock-import-pause', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/infra/processLock.ts';"),
+    lockImportMutant('lock-import-resume', 'scripts/resume.ts', "import axios from 'axios';", "import '../src/infra/processLock.ts';"),
+    lockImportMutant('lock-import-preflight-cli', 'scripts/preflight.ts', "import * as dotenv from 'dotenv';", "import '../src/infra/processLock.ts';"),
     lockImportMutant(
         'lock-import-preflight-src',
-        'src/preflight.ts',
-        "import { sendTelegramAlert } from './utils/notifier.ts';",
-        "import './utils/processLock.ts';",
+        'src/ops/preflight/runner.ts',
+        "import { sendTelegramAlert } from '../../infra/notifier.ts';",
+        "import '../../infra/processLock.ts';",
     ),
-    lockImportMutant('lock-import-main', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/main.ts';"),
+    lockImportMutant('lock-import-main', 'scripts/pause.ts', "import axios from 'axios';", "import '../src/app/main.ts';"),
 ];
 
 // cli-entry: the boot entry, the bot module's guard placement and the guard itself.
@@ -413,11 +413,18 @@ const MAIN_ENTRY_SUITE = 'SAFE-04 boot entry';
 const ENTRY_TEST_1 = `${MAIN_ENTRY_SUITE} > (1) starts the bot exactly once, only after the lock is held`;
 const ENTRY_TEST_4 = `${MAIN_ENTRY_SUITE} > (4) the boot entry imports nothing stateful and loads the bot only inside startBot`;
 const ENTRY_TEST_4_BASE = `${MAIN_ENTRY_SUITE} > (4) src/main.ts imports nothing stateful and loads the bot only inside startBot, after the lock`;
-const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and import.meta.main refuses`;
-const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
+// Plan 27-13 (D-20): the direct-entry guard is deleted and tests (5) and (6) are rewritten; the
+// titles before the rewrite stay as their rows' base titles.
+const ENTRY_TEST_5_BASE = `${MAIN_ENTRY_SUITE} > (5) src/bot.ts: the first statement is the direct-entry guard and import.meta.main refuses`;
+const ENTRY_TEST_6_BASE = `${MAIN_ENTRY_SUITE} > (6) directEntry.ts imports only fs and path; neither boot file calls console`;
+const ENTRY_TEST_5 = `${MAIN_ENTRY_SUITE} > (5) importing any module but the boot entry starts nothing: only the entry reads import.meta.main, and no module calls the start at load`;
+const ENTRY_TEST_6 = `${MAIN_ENTRY_SUITE} > (6) the Node floor, the boot entry first import, loads only Node built-ins; neither boot file calls console`;
+/** Plan 27-13 (D-20): the bot's Node floor, whose rows mutate (5) and (6). */
+const NODE_FLOOR_FILE = 'src/app/nodeFloor.ts';
+const NODE_FLOOR_DECL = "export const BOT_NODE_FLOOR = '26.15.0';";
 // Plan 24-31 Task 2 (D-636): the boot entry also imports the older-build lock check and the database probe.
 const MAIN_LOCK_IMPORT =
-    "import {\n    acquireProcessLock,\n    defaultLockDir,\n    legacyPerUserLockDirs,\n    refuseIfDatabaseOpenElsewhere,\n    refuseIfLegacyPerUserLockHeld,\n} from './utils/processLock.ts';";
+    "import {\n    acquireProcessLock,\n    defaultLockDir,\n    legacyPerUserLockDirs,\n    refuseIfDatabaseOpenElsewhere,\n    refuseIfLegacyPerUserLockHeld,\n} from '../infra/processLock.ts';";
 const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): MutantRow => ({
     group: 'cli-entry',
     project: 'unit',
@@ -425,10 +432,17 @@ const entryRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): Mutan
     ...row,
 });
 const CLI_ENTRY_MUTANTS: MutantRow[] = [
-    ...(['./config', './utils/db', './bot'] as const).map((spec) =>
+    ...(
+        [
+            // Plan 27-17 (OD-63): the config module the boot loads is the settings validation (the legacy CONFIG module is gone).
+            ['config', '../config/requiredEnv'],
+            ['db', '../infra/db/index'],
+            ['bot', './orchestrator'],
+        ] as const
+    ).map(([short, spec]) =>
         entryRow({
-            name: `main-imports-${spec.split('/').pop()}`,
-            file: 'src/main.ts',
+            name: `main-imports-${short}`,
+            file: 'src/app/main.ts',
             edits: [{ find: MAIN_LOCK_IMPORT, replace: `${MAIN_LOCK_IMPORT}\nimport '${spec}.ts';` }],
             reach: 'child',
             expected: [ENTRY_TEST_4],
@@ -443,7 +457,7 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
     entryRow({
         name: 'main-starts-before-lock',
         only: '\\(1\\) starts the bot',
-        file: 'src/main.ts',
+        file: 'src/app/main.ts',
         // Plan 24-06 (D-01): runMain starts the bot through observeStart on the line after the lock;
         // the mutation is unchanged, the start moved before the lock acquisition.
         // Plan 24-31 Task 2 (D-636): the lock is now followed by the older-build lock check and the
@@ -459,47 +473,37 @@ const CLI_ENTRY_MUTANTS: MutantRow[] = [
         expected: [ENTRY_TEST_1],
         messageIncludes: "to contain 'REFUSED PROCESS_LOCK_HELD'",
     }),
+    // Plan 27-13 (D-20): the guard rows bot-guard-not-first, bot-direct-start-does-not-refuse,
+    // guard-imports-config and guard-calls-console are retired with the guard and the bot module's
+    // direct-start block they mutated. The rewritten (5) and (6) get the rows below. Written, not run:
+    // the phase runs no mutation checks (27-CONTEXT D-02).
     entryRow({
-        name: 'bot-guard-not-first',
-        file: 'src/bot.ts',
-        // Plan 24-20: the ethers import no longer names EventLog (a Wave C change); same mutation on the new text.
-        edits: [
-            {
-                find: 'import \'./guards/directEntry.ts\';\nimport { ethers, Contract, WebSocketProvider } from "ethers";',
-                replace: 'import { ethers, Contract, WebSocketProvider } from "ethers";\nimport \'./guards/directEntry.ts\';',
-            },
-        ],
+        name: 'floor-reads-import-meta-main',
+        file: NODE_FLOOR_FILE,
+        edits: [{ find: NODE_FLOOR_DECL, replace: `${NODE_FLOOR_DECL}\nif (import.meta.main) process.exitCode = 0;` }],
         reach: 'worker',
         expected: [ENTRY_TEST_5],
-        messageIncludes: 'to be undefined',
+        messageIncludes: 'to deeply equal [',
     }),
     entryRow({
-        name: 'bot-direct-start-does-not-refuse',
-        file: 'src/bot.ts',
-        edits: [{ find: 'if (import.meta.main) {', replace: 'if (false as boolean) {' }],
-        reach: 'worker',
-        expected: [ENTRY_TEST_5],
-        messageIncludes: 'to have a length of 1 but got +0',
-    }),
-    entryRow({
-        name: 'guard-imports-config',
-        file: 'src/guards/directEntry.ts',
-        edits: [{ find: "import path from 'path';", replace: "import path from 'path';\nimport '../config.ts';" }],
+        name: 'floor-imports-config',
+        file: NODE_FLOOR_FILE,
+        edits: [{ find: "import fs from 'fs';", replace: "import fs from 'fs';\nimport '../config/requiredEnv.ts';" }],
         reach: 'child',
         expected: [ENTRY_TEST_6],
         messageIncludes: 'to deeply equal [',
     }),
     entryRow({
-        name: 'guard-calls-console',
-        file: 'src/guards/directEntry.ts',
-        edits: [{ find: 'process.stderr.write(REFUSAL);', replace: 'console.error(REFUSAL);' }],
+        name: 'floor-calls-console',
+        file: NODE_FLOOR_FILE,
+        edits: [{ find: 'fs.writeSync(2, ', replace: 'console.error(' }],
         reach: 'worker',
         expected: [ENTRY_TEST_6],
         messageIncludes: 'expected 1 to be +0',
     }),
     entryRow({
         name: 'main-calls-console',
-        file: 'src/main.ts',
+        file: 'src/app/main.ts',
         edits: [{ find: 'process.stderr.write(refusalText(err));', replace: 'console.error(refusalText(err));' }],
         reach: 'worker',
         expected: [ENTRY_TEST_6],
@@ -541,7 +545,7 @@ const configRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file
     group: 'antirug-config',
     project: 'unit',
     testFile: ANTIRUG_CONFIG_TEST,
-    file: 'src/config.ts',
+    file: 'src/config/requiredEnv.ts',
     ...row,
 });
 const BASE_ANTIRUG_FIRST = "    { name: 'BASE_ANTIRUG_LIVE_EXECUTE',";
@@ -590,11 +594,11 @@ const REASON_T2 = `${REASON_GAS} > Test 2: when reason='anti-rug', gasMultiplier
 const REASON_T3 = `${REASON_GAS} > Test 3: when reason !== 'anti-rug', gasMultiplier is undefined (raw feeData; prior behavior preserved)`;
 const REASON_T3B = `${REASON_GAS} > Test 3b: gasMultiplier is threaded into the private escalation (Gap-1 closure + Finding A)`;
 const REASON_T7 = `${REASON_SUITE} > unsubscribeAntiRug call sites (Tests 4-7) > Test 7: executePartialSell does NOT call unsubscribeAntiRug`;
-const reasonRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file'>): MutantRow => ({
+const reasonRow = (file: string, row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file'>): MutantRow => ({
     group: 'reason',
     project: 'unit',
     testFile: REASON_TEST,
-    file: 'src/exitEngine.ts',
+    file,
     ...row,
 });
 // Plan 24-20: Wave C (24-18, Emergency Sell All) gives operator-emergency the anti-rug multiplier too; the
@@ -610,7 +614,7 @@ const PARTIAL_D10 = '// D-10: Record each partial sell as separate trade row';
 // Tests 2, 3 and 3b each select themselves (Test 3 alone would also match Test 3b).
 const ONLY_T2_T3_T3B = 'Test (2: when reason=|3: when reason !==|3b: gasMultiplier is threaded)';
 const REASON_MUTANTS: MutantRow[] = [
-    reasonRow({
+    reasonRow('src/exit/sellPolicy.ts', {
         name: 'reason-union-drops-antirug',
         only: "Test 1: the reason parameter type includes 'anti-rug'",
         edits: [
@@ -628,7 +632,7 @@ const REASON_MUTANTS: MutantRow[] = [
     // The plan named Test 2 alone. Measured: Test 3b fails too, because the private escalation
     // is gasMultiplier's only consumer in executeFullSell, so "computed as undefined" and "not
     // passed" (multiplier-not-threaded) are the same behavior at every observable point.
-    reasonRow({
+    reasonRow('src/exit/fullSell.ts', {
         name: 'antirug-gas-dropped',
         only: ONLY_T2_T3_T3B,
         edits: [{ find: GAS_LINE, replace: "const gasMultiplier = reason === 'anti-rug' || reason === 'operator-emergency' ? undefined : undefined;" }],
@@ -636,7 +640,7 @@ const REASON_MUTANTS: MutantRow[] = [
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',
     }),
-    reasonRow({
+    reasonRow('src/exit/fullSell.ts', {
         name: 'gas-on-every-reason',
         only: ONLY_T2_T3_T3B,
         edits: [{ find: GAS_LINE, replace: 'const gasMultiplier = ctx.chain.antiRug.gasMultiplier;' }],
@@ -644,7 +648,7 @@ const REASON_MUTANTS: MutantRow[] = [
         expected: [REASON_T3],
         messageIncludes: 'expected [ 3.5, 3.5, 3.5 ] to deeply equal [ undefined, undefined, undefined ]',
     }),
-    reasonRow({
+    reasonRow('src/exit/fullSell.ts', {
         name: 'multiplier-not-threaded',
         only: ONLY_T2_T3_T3B,
         edits: [{ find: PRIV_LINE, replace: 'const priv = await submitPrivateSell(ctx, sellBuilder, attempts, undefined, onSellFinality,' }],
@@ -652,7 +656,7 @@ const REASON_MUTANTS: MutantRow[] = [
         expected: [REASON_T2, REASON_T3B],
         messageIncludes: 'undefined',
     }),
-    reasonRow({
+    reasonRow('src/exit/partialSell.ts', {
         name: 'partial-unsubscribes',
         only: 'Test 7: executePartialSell does NOT call',
         edits: [{ find: PARTIAL_D10, replace: `unsubscribeAntiRug(ctx.chain.name, state.tradeId);\n        ${PARTIAL_D10}` }],
@@ -672,12 +676,12 @@ const SIGINT_T4 = 'Two-stage SIGINT — single force-exit path (Test 4)';
 const SIGINT_LISTENERS = `${SIGINT_T4} > startMultiChainBot registers exactly one SIGINT and one SIGTERM listener that run the two stages with SIGINT_GRACE_MS`;
 const SIGINT_BASE = `${SIGINT_T4} > bot.ts no longer contains the old single-stage gracefulShutdown / 5s force-exit timer`;
 // Plan 26-03 (AC-47): the state machine moved to src/twoStageShutdown.ts, so the rows that mutate it name that file.
-const SIGINT_MACHINE = 'src/twoStageShutdown.ts';
+const SIGINT_MACHINE = 'src/infra/twoStageShutdown.ts';
 const sigintRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile' | 'file' | 'reach'> & { file?: string }): MutantRow => ({
     group: 'sigint',
     project: 'unit',
     testFile: SIGINT_TEST,
-    file: 'src/bot.ts',
+    file: 'src/app/shutdown.ts',
     reach: 'vite',
     ...row,
 });
@@ -746,7 +750,7 @@ const inclusionRow = (row: Omit<MutantRow, 'group' | 'project' | 'testFile'>): M
 const INCLUSION_MUTANTS: MutantRow[] = [
     inclusionRow({
         name: 'v2-row-placeholder-hash',
-        file: 'src/bot.ts',
+        file: 'src/execution/snipeV2.ts',
         edits: [{ find: V2_REAL_HASH_COMMENT + REAL_HASH_LINE, replace: V2_REAL_HASH_COMMENT + PLACEHOLDER_LINE }],
         reach: 'vite',
         expected: [D_RECORD_TITLE],
@@ -754,7 +758,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     }),
     inclusionRow({
         name: 'v3-row-placeholder-hash',
-        file: 'src/bot.ts',
+        file: 'src/execution/snipeV3.ts',
         edits: [{ find: V3_REAL_HASH_COMMENT + REAL_HASH_LINE, replace: V3_REAL_HASH_COMMENT + PLACEHOLDER_LINE }],
         reach: 'vite',
         expected: [D_RECORD_TITLE],
@@ -762,7 +766,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     }),
     inclusionRow({
         name: 'buy-submit-outside-lock',
-        file: 'src/bot.ts',
+        file: 'src/execution/submitBuy.ts',
         // Plan 24-20: Wave C (24-18, AUD-BUY-011) added the stop/pause re-check inside the lock.
         // Plan 24-26 (slice 3): 24-25 deleted the intent-less branch this row edited (AUD-BUY-053, WR-08,
         // f762231e), and AUD-TX-037 put the chain first in every lock call. The row now edits the buy submit
@@ -784,7 +788,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     }),
     inclusionRow({
         name: 'bot-references-removed-fn',
-        file: 'src/bot.ts',
+        file: 'src/app/orchestrator.ts',
         edits: [{ find: GAS_IMPORT, replace: `${GAS_IMPORT}\ndeclare function ${REMOVED_TAX_FN}(): Promise<boolean>;` }],
         reach: 'worker',
         expected: [V2_UNSAFE_TITLE],
@@ -792,7 +796,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     }),
     inclusionRow({
         name: 'removed-fn-restored',
-        file: 'src/utils/tokenSafety.ts',
+        file: 'src/safety/tokenSafety.ts',
         edits: [{ find: UNICRYPT_LINE, replace: `${UNICRYPT_LINE}\nexport async function ${REMOVED_TAX_FN}(): Promise<boolean> { return false; }` }],
         reach: 'vite',
         expected: [V2_UNSAFE_TITLE],
@@ -800,7 +804,7 @@ const INCLUSION_MUTANTS: MutantRow[] = [
     }),
     inclusionRow({
         name: 'safety-sim-sends-real-swap',
-        file: 'src/utils/tokenSafety.ts',
+        file: 'src/safety/tokenSafety.ts',
         edits: [{ find: STATIC_SWAP_CALL, replace: STATIC_SWAP_CALL.replace('swapExactETHForTokens.staticCall(', 'swapExactETHForTokens(') }],
         reach: 'vite',
         expected: [V2_UNSAFE_TITLE],
@@ -829,8 +833,8 @@ const dotenvRow = (name: string, file: string): MutantRow => ({
     messageIncludes: `${file} env-read-blocked: expected 1 to be +0`,
 });
 const DOTENV_GATE_MUTANTS: MutantRow[] = [
-    dotenvRow('dotenv-unguarded-config', 'src/config.ts'),
-    dotenvRow('dotenv-unguarded-notifier', 'src/utils/notifier.ts'),
+    dotenvRow('dotenv-unguarded-config', 'src/config/requiredEnv.ts'),
+    dotenvRow('dotenv-unguarded-notifier', 'src/infra/notifier.ts'),
     dotenvRow('dotenv-unguarded-pause', 'scripts/pause.ts'),
     dotenvRow('dotenv-unguarded-resume', 'scripts/resume.ts'),
     dotenvRow('dotenv-unguarded-preflight', 'scripts/preflight.ts'),
@@ -904,12 +908,12 @@ export const CONVERTED_TESTS: ConvertedTestRow[] = [
         currentTitle: ENTRY_TEST_4,
         mutants: ['main-imports-config', 'main-imports-db', 'main-imports-bot'],
     },
-    { testFile: MAIN_ENTRY_TEST, baseTitle: ENTRY_TEST_5, currentTitle: ENTRY_TEST_5, mutants: ['bot-guard-not-first', 'bot-direct-start-does-not-refuse'] },
+    { testFile: MAIN_ENTRY_TEST, baseTitle: ENTRY_TEST_5_BASE, currentTitle: ENTRY_TEST_5, mutants: ['floor-reads-import-meta-main'] },
     {
         testFile: MAIN_ENTRY_TEST,
-        baseTitle: ENTRY_TEST_6,
+        baseTitle: ENTRY_TEST_6_BASE,
         currentTitle: ENTRY_TEST_6,
-        mutants: ['guard-imports-config', 'guard-calls-console', 'main-calls-console'],
+        mutants: ['floor-imports-config', 'floor-calls-console', 'main-calls-console'],
     },
     // Plan 23-30.
     { testFile: API_ANTIRUG_TEST, baseTitle: API_MOUNT_BASE, currentTitle: API_MOUNT_TITLE, mutants: API_MOUNT_MUTANTS.map((m) => m.name) },

@@ -12,7 +12,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { killProcessTree, readSentinels, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type SpawnRailedOptions } from '../rails/spawnRailedChild.ts';
-import { defaultLockDir, tryAcquireThenRelease } from '../../src/utils/processLock.ts';
+import { defaultLockDir, tryAcquireThenRelease } from '../../src/infra/processLock.ts';
 import { loadRepoModules, modulesExporting, reachable } from '../helpers/sourceGraph.ts';
 
 const TEST_TIMEOUT_MS = 120_000;

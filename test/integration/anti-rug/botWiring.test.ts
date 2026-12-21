@@ -61,7 +61,8 @@
 
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { rmSync } from 'fs';
-import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chainRegistry.ts';
+import type { ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chain/index.ts';
+import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
 
 // -----------------------------------------------------------------------------
 // Fixed values the stubs return. Plain values and plain functions (not vi.fn) wherever a test
@@ -145,7 +146,7 @@ const ctxLogError = vi.fn();
 const ctxLogFatal = vi.fn();
 const ctxLogDebug = vi.fn();
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: logInfo,
@@ -207,7 +208,7 @@ const prepareSpy = vi.fn().mockImplementation((_sql: string) => ({
 const resumeAntiRugAllMock = vi.fn().mockReturnValue([]);
 const resumeExitMonitorAllMock = vi.fn().mockReturnValue([]);
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },
@@ -292,7 +293,7 @@ vi.mock('../../../src/utils/db.ts', () => ({
 
 // Heavyweight imports that bot.ts pulls in transitively. The chain-aware checks answer the
 // happy path so a buy handler reaches its buy-success branch.
-vi.mock('../../../src/utils/tokenSafety.ts', () => ({
+vi.mock('../../../src/safety/tokenSafety.ts', () => ({
     isLiquidityLockedForChain: async () => true,
     simulateSwapForChain: async () => true,
     isLiquiditySufficientForChain: async () => true,
@@ -303,7 +304,7 @@ vi.mock('../../../src/utils/tokenSafety.ts', () => ({
     hasMaxWalletOrTxLimitsForChain: async () => false,
 }));
 
-vi.mock('../../../src/utils/honeypot/index.ts', () => ({
+vi.mock('../../../src/safety/honeypot/index.ts', () => ({
     simulateHoneypotRoundtrip: async () => ({
         verdict: 'safe',
         reason: 'roundtrip ok',
@@ -311,20 +312,20 @@ vi.mock('../../../src/utils/honeypot/index.ts', () => ({
     }),
 }));
 
-vi.mock('../../../src/utils/honeypot/bytecodeScan.ts', () => ({
+vi.mock('../../../src/safety/honeypot/bytecodeScan.ts', () => ({
     isMutableTokenForChain: async () => ({ isMutable: false, hits: [] }),
 }));
 
-vi.mock('../../../src/utils/honeypot/sanitize.ts', () => ({
+vi.mock('../../../src/safety/honeypot/sanitize.ts', () => ({
     sanitizeReason: vi.fn().mockReturnValue('sanitized'),
 }));
 
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendTelegramAlert: vi.fn(),
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock('../../../src/utils/provider.ts', () => ({
+vi.mock('../../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn(),
     // Phase 24 plan 24-06 (D-08): the boot reads the signing wallet's address for its database-owner
     // step. A plain function: mockReset (vitest.config) would wipe a vi.fn return value.
@@ -333,20 +334,24 @@ vi.mock('../../../src/utils/provider.ts', () => ({
 }));
 
 // The snipe submit returns a hash; the deliberate buy's private leg lands.
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: async () => '0x' + 'ab'.repeat(32),
     createMevStrategy: () => ({ healthCheck: async () => true }),
     escalatePrivateBuy: async () => ({ landed: true, txHash: DELIBERATE_HASH }),
 }));
 
 // The entry affordability gate passes; the boot preflight passes.
-vi.mock('../../../src/preflight.ts', () => ({
+vi.mock('../../../src/ops/preflight/index.ts', () => ({
     preflight: async () => undefined,
     checkWalletBalance: async () => ({ chain: 'eth', check: 'wallet-balance', passed: true }),
     checkEntryExitAffordability: async () => ({ passed: true }),
 }));
+// Plan 27-12 (D-29): the execution-side affordability gate imports the check from its own module, so it is stubbed there too.
+vi.mock('../../../src/risk/affordability.ts', () => ({
+    checkEntryExitAffordability: async () => ({ passed: true }),
+}));
 
-vi.mock('../../../src/utils/exitManager.ts', () => ({
+vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -358,7 +363,7 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 }));
 
 const startExitMonitorMock = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../../src/exitEngine.ts', () => ({
+vi.mock('../../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: vi.fn().mockResolvedValue(undefined),
@@ -369,8 +374,8 @@ vi.mock('../../../src/exitEngine.ts', () => ({
 const buildChainRegistryMock = vi.fn();
 const createChainContextMock = vi.fn();
 const getEnabledChainsMock = vi.fn().mockReturnValue([]);
-vi.mock('../../../src/chainRegistry.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/chainRegistry.ts')>('../../../src/chainRegistry.ts');
+vi.mock('../../../src/chain/index.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/chain/index.ts')>('../../../src/chain/index.ts');
     return {
         ...actual,
         buildChainRegistry: buildChainRegistryMock,
@@ -382,7 +387,7 @@ vi.mock('../../../src/chainRegistry.ts', async () => {
 // canSnipe's stub answers from its arguments: a buy passes when its amount fits under the chain's cap, so
 // a caller that sends no amount or no cap is refused.
 const canSnipeStub = (_chain: string, amount: string, cap: string) => ({ allowed: Number(amount) <= Number(cap) });
-vi.mock('../../../src/riskManager.ts', () => ({
+vi.mock('../../../src/risk/riskManager.ts', () => ({
     canSnipe: (chain: string, amount: string, cap: string) => canSnipeStub(chain, amount, cap),
     recordSnipe: () => undefined,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
@@ -401,25 +406,13 @@ vi.mock('../../../src/api/server.ts', () => ({
     startApiServer: () => ({ close: () => undefined }),
 }));
 
-vi.mock('../../../src/telegramListener.ts', () => ({
+vi.mock('../../../src/detection/telegramListener.ts', () => ({
     startTelegramListener: async () => ({ client: null, connected: false }),
 }));
 
-vi.mock('../../../src/config.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '',
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-        slippagePercent: 5,
-    },
-}));
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 // -----------------------------------------------------------------------------
 // Fixtures
@@ -538,9 +531,9 @@ beforeEach(() => {
 // The first import of src/bot pays the cold module-graph compile, so it runs in a hook
 // (hookTimeout 10 s) rather than in the first test body (testTimeout 15 s). Measured on this
 // file alone: well under 1 s; the full-run figures are in the 23-18 summary.
-let bot: typeof import('../../../src/bot.ts');
+let bot: BotModules;
 beforeAll(async () => {
-    bot = await import('../../../src/bot.ts');
+    bot = await loadBotModules();
 });
 
 // -----------------------------------------------------------------------------
@@ -708,7 +701,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
 
     describe('resumeAntiRugMonitoring runtime behavior (Tests 27-31)', () => {
         it('Test 27: queries trades JOIN lp_baseline and re-registers each row via registerAntiRugPosition', async () => {
-            const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+            const { resumeAntiRugMonitoring } = await loadBotModules();
 
             const ethCtx = buildChainCtx('eth');
             const rows = [
@@ -749,7 +742,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
         });
 
         it('Test 28: calls verifyAllowlistAtStartup once per chain BEFORE the re-register loop', async () => {
-            const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+            const { resumeAntiRugMonitoring } = await loadBotModules();
 
             const ethCtx = buildChainCtx('eth');
             const bscCtx = buildChainCtx('bsc');
@@ -767,7 +760,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
         });
 
         it('Test 29: calls startChainAntiRugListener per chain after re-registering positions', async () => {
-            const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+            const { resumeAntiRugMonitoring } = await loadBotModules();
 
             const ethCtx = buildChainCtx('eth');
             const bscCtx = buildChainCtx('bsc');
@@ -782,7 +775,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
         });
 
         it('Test 30: does NOT crash when trades JOIN lp_baseline returns zero rows', async () => {
-            const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+            const { resumeAntiRugMonitoring } = await loadBotModules();
 
             const ethCtx = buildChainCtx('eth');
             allMock.mockReturnValue([]); // no open positions
@@ -797,7 +790,7 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
         });
 
         it('Test 31: pre-Phase-19 trades (no lp_baseline) are excluded by INNER JOIN', async () => {
-            const { resumeAntiRugMonitoring } = await import('../../../src/bot.ts');
+            const { resumeAntiRugMonitoring } = await loadBotModules();
 
             const ethCtx = buildChainCtx('eth');
             // The statement's result as resumeAntiRugMonitoring receives it: one row, which
@@ -821,7 +814,10 @@ describe('Phase 19 — bot.ts wiring + resumeAntiRugMonitoring', () => {
             // The production statement itself: the real getResumeAntiRugTrades, run by the real
             // db module on its real connection (vi.importActual bypasses this file's db mock).
             // Under Vitest an unset DB_PATH opens a fresh per-worker temp file, never data/.
-            const realDb = await vi.importActual<typeof import('../../../src/utils/db.ts')>('../../../src/utils/db.ts');
+            const realDb = await vi.importActual<typeof import('../../../src/infra/db/index.ts')>('../../../src/infra/db/index.ts');
+            // Plan 27-18 (D-08): the real module is initialized here, as it opened at import before; the shared setup's
+            // init reaches only this file's mock of it.
+            if (!realDb.isDbInitialized()) realDb.initDb({ path: process.env.DB_PATH, vitest: !!process.env.VITEST });
             const dbFile = realDb.getDbFilePath();
             try {
                 const now = Math.floor(Date.now() / 1000);

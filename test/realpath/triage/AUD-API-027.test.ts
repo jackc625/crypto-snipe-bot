@@ -39,7 +39,7 @@ async function twoCurrencies(): Promise<{ sc: Scenario<'v2'>; get: (p: string) =
     const pos = await heldPosition(sc);
     const bsc = secondPendingRow(sc, pos.tradeId);
     sc.graph.db.prepare("UPDATE trades SET chain = 'bsc' WHERE id = ?").run(bsc);
-    const risk = await import('../../../src/riskManager.ts');
+    const risk = await import('../../../src/risk/riskManager.ts');
     const byCurrency = risk.getPortfolioExposure().byCurrency;
     // Setup facts: capital is deployed in both currencies.
     expect(Object.keys(byCurrency).sort()).toEqual(['BNB', 'ETH']);

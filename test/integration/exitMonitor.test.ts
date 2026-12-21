@@ -3,10 +3,34 @@
 // exit trigger correctness at price thresholds (TEST-04),
 // and connection failure resilience (D-20 category 4).
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Describe 1: Sell lock mutex
 // ---------------------------------------------------------------------------
+
+/** Plan 27-17 (OD-63): the exit settings this suite's legacy CONFIG mock gave, as the env the exit config reads. */
+const EXIT_SUITE_ENV: Readonly<Record<string, string>> = {
+    TRAILING_STOP_PCT: '10',
+    TRAILING_MIN_PCT: '3',
+    TRAILING_MAX_PCT: '25',
+    STOP_LOSS_PCT: '30',
+    PARTIAL_SELL_TARGETS: '',
+};
+const savedExitEnv = new Map<string, string | undefined>();
+function setExitSuiteEnv(): void {
+    for (const [k, v] of Object.entries(EXIT_SUITE_ENV)) {
+        if (!savedExitEnv.has(k)) savedExitEnv.set(k, process.env[k]);
+        process.env[k] = v;
+    }
+}
+afterEach(() => {
+    for (const [k, v] of savedExitEnv) {
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+    }
+    savedExitEnv.clear();
+});
 
 describe('Sell lock mutex (exitManager)', () => {
     beforeEach(() => {
@@ -14,7 +38,7 @@ describe('Sell lock mutex (exitManager)', () => {
     });
 
     async function importExitManager() {
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -25,20 +49,21 @@ describe('Sell lock mutex (exitManager)', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             closeDb: vi.fn(),
         }));
-        return await import('../../src/utils/exitManager.ts');
+        await initForTest();
+        return await import('../../src/infra/concurrency/exitManager.ts');
     }
 
     it('tryAcquireSellLock returns true on first call', async () => {
         const em = await importExitManager();
         em.clearAllTimers();
 
-        expect(em.tryAcquireSellLock('eth', '0xToken')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xToken') !== null).toBe(true);
 
         em.releaseSellLock('eth', '0xToken');
     });
@@ -47,8 +72,8 @@ describe('Sell lock mutex (exitManager)', () => {
         const em = await importExitManager();
         em.clearAllTimers();
 
-        expect(em.tryAcquireSellLock('eth', '0xToken')).toBe(true);
-        expect(em.tryAcquireSellLock('eth', '0xToken')).toBe(false);
+        expect(em.tryAcquireSellLock('eth', '0xToken') !== null).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xToken') !== null).toBe(false);
 
         em.releaseSellLock('eth', '0xToken');
     });
@@ -59,7 +84,7 @@ describe('Sell lock mutex (exitManager)', () => {
 
         em.tryAcquireSellLock('eth', '0xToken');
         em.releaseSellLock('eth', '0xToken');
-        expect(em.tryAcquireSellLock('eth', '0xToken')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xToken') !== null).toBe(true);
 
         em.releaseSellLock('eth', '0xToken');
     });
@@ -68,8 +93,8 @@ describe('Sell lock mutex (exitManager)', () => {
         const em = await importExitManager();
         em.clearAllTimers();
 
-        expect(em.tryAcquireSellLock('eth', '0xToken')).toBe(true);
-        expect(em.tryAcquireSellLock('bsc', '0xToken')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xToken') !== null).toBe(true);
+        expect(em.tryAcquireSellLock('bsc', '0xToken') !== null).toBe(true);
 
         em.releaseSellLock('eth', '0xToken');
         em.releaseSellLock('bsc', '0xToken');
@@ -79,8 +104,8 @@ describe('Sell lock mutex (exitManager)', () => {
         const em = await importExitManager();
         em.clearAllTimers();
 
-        expect(em.tryAcquireSellLock('eth', '0xTokenA')).toBe(true);
-        expect(em.tryAcquireSellLock('eth', '0xTokenB')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xTokenA') !== null).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xTokenB') !== null).toBe(true);
 
         em.releaseSellLock('eth', '0xTokenA');
         em.releaseSellLock('eth', '0xTokenB');
@@ -126,18 +151,18 @@ describe('Sell lock mutex (exitManager)', () => {
         em.clearAllTimers();
 
         // Thread A acquires lock
-        const threadAResult = em.tryAcquireSellLock('eth', '0xToken');
+        const threadAResult = em.tryAcquireSellLock('eth', '0xToken') !== null;
         expect(threadAResult).toBe(true);
 
         // Thread B tries to acquire -- rejected
-        const threadBResult = em.tryAcquireSellLock('eth', '0xToken');
+        const threadBResult = em.tryAcquireSellLock('eth', '0xToken') !== null;
         expect(threadBResult).toBe(false);
 
         // Thread A completes sell and releases lock
         em.releaseSellLock('eth', '0xToken');
 
         // Thread B retries -- succeeds
-        const threadBRetry = em.tryAcquireSellLock('eth', '0xToken');
+        const threadBRetry = em.tryAcquireSellLock('eth', '0xToken') !== null;
         expect(threadBRetry).toBe(true);
 
         em.releaseSellLock('eth', '0xToken');
@@ -156,7 +181,7 @@ describe('Exit trigger correctness', () => {
     });
 
     async function importExitEngine() {
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -190,7 +215,7 @@ describe('Exit trigger correctness', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -201,27 +226,25 @@ describe('Exit trigger correctness', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
-            CONFIG: {
-                trailingStopPct: 10,
-                trailingMinPct: 3,
-                trailingMaxPct: 25,
-                stopLossPercent: 30,
-                partialSellTargets: '',
-                exitPollIntervalMs: 5000,
-                urgencyWindowMs: 1800000,
-                volatilityBaselineCV: 0.05,
-                volatilityMaxSamples: 20,
-                volatilityMinSamples: 5,
-            },
-        }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. The exit settings its mock gave (trailing
+        // 10/3/25, stop loss 30) are set as the env the exit config reads when it loads (restored after each
+        // test), its volatility figures (0.05/20/5) on the loaded exitConfig, and the boot's settings validation
+        // is mocked, as that mock kept it from running.
+        setExitSuiteEnv();
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
+        vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
+            const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            // Plan 27-19 (D-08, D-16): the real exit config is built by its init, here where it was built as it loaded.
+            actual.initExitConfig();
+            return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
+        });
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: vi.fn().mockResolvedValue('0xmockhash'),
         }));
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn().mockReturnValue(true),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -229,7 +252,8 @@ describe('Exit trigger correctness', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        return await import('../../src/exitEngine.ts');
+        await initForTest();
+        return await import('../../src/exit/exitEngine.ts');
     }
 
     it('trailing stop fires at correct threshold: HWM=300, trigger=270, price=265', async () => {
@@ -410,7 +434,7 @@ describe('Connection failure in exit monitor', () => {
     });
 
     it('queryPrice returns null on ECONNRESET error (does not crash)', async () => {
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -444,7 +468,7 @@ describe('Connection failure in exit monitor', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -455,27 +479,25 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
-            CONFIG: {
-                trailingStopPct: 10,
-                trailingMinPct: 3,
-                trailingMaxPct: 25,
-                stopLossPercent: 30,
-                partialSellTargets: '',
-                exitPollIntervalMs: 5000,
-                urgencyWindowMs: 1800000,
-                volatilityBaselineCV: 0.05,
-                volatilityMaxSamples: 20,
-                volatilityMinSamples: 5,
-            },
-        }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. The exit settings its mock gave (trailing
+        // 10/3/25, stop loss 30) are set as the env the exit config reads when it loads (restored after each
+        // test), its volatility figures (0.05/20/5) on the loaded exitConfig, and the boot's settings validation
+        // is mocked, as that mock kept it from running.
+        setExitSuiteEnv();
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
+        vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
+            const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            // Plan 27-19 (D-08, D-16): the real exit config is built by its init, here where it was built as it loaded.
+            actual.initExitConfig();
+            return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
+        });
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -483,7 +505,8 @@ describe('Connection failure in exit monitor', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        const engine = await import('../../src/exitEngine.ts');
+        const engine = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // Create a mock context with a provider that throws ECONNRESET
         const mockCtx = {
@@ -518,7 +541,7 @@ describe('Connection failure in exit monitor', () => {
     });
 
     it('stale price data recovery: null cycles followed by valid price', async () => {
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -552,7 +575,7 @@ describe('Connection failure in exit monitor', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -563,27 +586,25 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
-            CONFIG: {
-                trailingStopPct: 10,
-                trailingMinPct: 3,
-                trailingMaxPct: 25,
-                stopLossPercent: 30,
-                partialSellTargets: '',
-                exitPollIntervalMs: 5000,
-                urgencyWindowMs: 1800000,
-                volatilityBaselineCV: 0.05,
-                volatilityMaxSamples: 20,
-                volatilityMinSamples: 5,
-            },
-        }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. The exit settings its mock gave (trailing
+        // 10/3/25, stop loss 30) are set as the env the exit config reads when it loads (restored after each
+        // test), its volatility figures (0.05/20/5) on the loaded exitConfig, and the boot's settings validation
+        // is mocked, as that mock kept it from running.
+        setExitSuiteEnv();
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
+        vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
+            const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            // Plan 27-19 (D-08, D-16): the real exit config is built by its init, here where it was built as it loaded.
+            actual.initExitConfig();
+            return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
+        });
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -591,7 +612,8 @@ describe('Connection failure in exit monitor', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        const engine = await import('../../src/exitEngine.ts');
+        const engine = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // Simulate the poll loop logic that pollExitStrategy uses:
         // 1. queryPrice returns null for 5 cycles (provider disconnected)
@@ -630,7 +652,7 @@ describe('Connection failure in exit monitor', () => {
     });
 
     it('multiple consecutive connection failures do not corrupt exit state', async () => {
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -664,7 +686,7 @@ describe('Connection failure in exit monitor', () => {
             getExitState: vi.fn().mockReturnValue(null),
             deleteExitState: { run: vi.fn() },
         }));
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -675,27 +697,25 @@ describe('Connection failure in exit monitor', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
-            CONFIG: {
-                trailingStopPct: 10,
-                trailingMinPct: 3,
-                trailingMaxPct: 25,
-                stopLossPercent: 30,
-                partialSellTargets: '',
-                exitPollIntervalMs: 5000,
-                urgencyWindowMs: 1800000,
-                volatilityBaselineCV: 0.05,
-                volatilityMaxSamples: 20,
-                volatilityMinSamples: 5,
-            },
-        }));
-        vi.doMock('../../src/utils/notifier.ts', () => ({
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. The exit settings its mock gave (trailing
+        // 10/3/25, stop loss 30) are set as the env the exit config reads when it loads (restored after each
+        // test), its volatility figures (0.05/20/5) on the loaded exitConfig, and the boot's settings validation
+        // is mocked, as that mock kept it from running.
+        setExitSuiteEnv();
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
+        vi.doMock('../../src/exit/config.ts', async (importOriginal) => {
+            const actual = await importOriginal<typeof import('../../src/exit/config.ts')>();
+            // Plan 27-19 (D-08, D-16): the real exit config is built by its init, here where it was built as it loaded.
+            actual.initExitConfig();
+            return { ...actual, exitConfig: { ...actual.exitConfig, volatilityBaselineCV: 0.05, volatilityMaxSamples: 20, volatilityMinSamples: 5 } };
+        });
+        vi.doMock('../../src/infra/notifier.ts', () => ({
             sendCtxAlert: vi.fn(),
         }));
-        vi.doMock('../../src/utils/txManager.ts', () => ({
+        vi.doMock('../../src/submission/txManager.ts', () => ({
             sendTxWithRetry: vi.fn(),
         }));
-        vi.doMock('../../src/utils/exitManager.ts', () => ({
+        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
             tryAcquireSellLock: vi.fn(),
             releaseSellLock: vi.fn(),
             registerExitMonitor: vi.fn(),
@@ -703,7 +723,8 @@ describe('Connection failure in exit monitor', () => {
             clearAllTimers: vi.fn(),
         }));
 
-        const engine = await import('../../src/exitEngine.ts');
+        const engine = await import('../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // Simulate exit state tracking through connection failures:
         // The VolatilityTracker and ExitStateData should remain intact
@@ -749,11 +770,11 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
         // persist across describes — vi.resetModules() clears the module cache but NOT the
         // doMock registry. Without doUnmock, importing exitManager here yields the prior
         // describe's stub, not the real production module — causing undefined returns.
-        vi.doUnmock('../../src/utils/exitManager.ts');
+        vi.doUnmock('../../src/infra/concurrency/exitManager.ts');
     });
 
     async function importExitManager() {
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -764,13 +785,14 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
                 }),
             },
         }));
-        vi.doMock('../../src/utils/db.ts', () => ({
+        vi.doMock('../../src/infra/db/index.ts', () => ({
             listChainStops: { all: () => [] },
             insertChainStop: { run: () => ({ changes: 1 }) },
             deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
             closeDb: vi.fn(),
         }));
-        return await import('../../src/utils/exitManager.ts');
+        await initForTest();
+        return await import('../../src/infra/concurrency/exitManager.ts');
     }
 
     it('lock acquired by thread A blocks thread B from acquiring (no second sell-tx submitted)', async () => {
@@ -778,10 +800,10 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
         em.clearAllTimers();
 
         // Thread A acquires
-        expect(em.tryAcquireSellLock('eth', '0xRaceToken')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xRaceToken') !== null).toBe(true);
 
         // Thread B blocked — observable effect: returns false
-        expect(em.tryAcquireSellLock('eth', '0xRaceToken')).toBe(false);
+        expect(em.tryAcquireSellLock('eth', '0xRaceToken') !== null).toBe(false);
 
         // Cleanup
         em.releaseSellLock('eth', '0xRaceToken');
@@ -795,7 +817,7 @@ describe('Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double
         em.releaseSellLock('eth', '0xRaceToken2');
 
         // Observable effect: post-release, the next acquire succeeds
-        expect(em.tryAcquireSellLock('eth', '0xRaceToken2')).toBe(true);
+        expect(em.tryAcquireSellLock('eth', '0xRaceToken2') !== null).toBe(true);
 
         em.releaseSellLock('eth', '0xRaceToken2');
     });

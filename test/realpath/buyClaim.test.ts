@@ -177,7 +177,7 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
         const from = recordedLogs().length;
         // The graph's own module instance (the graph loaded src/telegramListener, which imports it).
-        const { handleAlphaDropForChain } = await import('../../src/alphaDrop.ts');
+        const { handleAlphaDropForChain } = await import('../../src/detection/alphaDrop.ts');
         // The real bot's handlers on the graph, as src/bot.ts passes them to the listener (plan 25-18).
         const drop = handleAlphaDropForChain(sc.ctx, sc.token, botAlphaDropHandlers(sc.graph));
         const settled = settledFlag(drop);
@@ -427,10 +427,10 @@ async function raceTwoTokens(overrides: Record<string, string>): Promise<{ lande
     return { landed: minedWalletBuys(sc).length, bRefusedBy: refusal === undefined ? null : String(refusal.obj?.reason) };
 }
 
-type RiskModule = typeof import('../../src/riskManager.ts');
+type RiskModule = typeof import('../../src/risk/riskManager.ts');
 async function riskModule(): Promise<RiskModule> {
     // The graph's own module instance (the graph's src/bot imports it).
-    return import('../../src/riskManager.ts');
+    return import('../../src/risk/riskManager.ts');
 }
 
 describe('AC-30: concurrent events for different tokens never exceed a risk cap (AUD-BUY-010, D-13)', () => {

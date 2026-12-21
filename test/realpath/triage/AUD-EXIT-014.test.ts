@@ -169,7 +169,7 @@ async function parkedRoutineExitThenRug(): Promise<ParkedRug> {
     await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
     await stepUntilOrFor(() => exitFiredSince(fromBroadcast, pos.tradeId).length > 0, 2_000);
     const firedAtOnce = exitFiredSince(fromBroadcast, pos.tradeId);
-    const lockFree = sc.graph.exitManager.tryAcquireSellLock('eth', sc.token);
+    const lockFree = sc.graph.exitManager.tryAcquireSellLock('eth', sc.token) !== null;
     if (lockFree) sc.graph.exitManager.releaseSellLock('eth', sc.token);
     return {
         sc,

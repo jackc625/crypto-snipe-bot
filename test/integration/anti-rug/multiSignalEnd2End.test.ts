@@ -58,7 +58,7 @@ const logError = vi.fn();
 const logFatal = vi.fn();
 const logDebug = vi.fn();
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: logInfo,
@@ -81,17 +81,17 @@ vi.mock('../../../src/anti-rug/lpBaseline.ts', () => ({
 }));
 
 const sendCtxAlertMock = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
 }));
 
 const broadcastMock = vi.fn();
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: broadcastMock,
 }));
 
 const clearAllTimersForTokenMock = vi.fn();
-vi.mock('../../../src/utils/exitManager.ts', () => ({
+vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -99,7 +99,7 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 }));
 
 const executeFullSellMock = vi.fn();
-vi.mock('../../../src/exitEngine.ts', () => ({
+vi.mock('../../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: executeFullSellMock,
     // Plan 24-27 Task 1 (AUD-EXIT-032): the dispatch's give-up bound; here the WATCHDOG_BUDGET_MS floor.
@@ -107,7 +107,7 @@ vi.mock('../../../src/exitEngine.ts', () => ({
 }));
 
 // db mocks for chain_state / lp_baseline statements pulled by detector.ts
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     upsertChainState: { run: vi.fn() },
     getChainState: { get: vi.fn().mockReturnValue(undefined) },
     upsertLpBaseline: { run: vi.fn() },
@@ -127,7 +127,7 @@ vi.mock('../../../src/utils/db.ts', () => ({
     getBreakerRow: vi.fn(() => undefined),
 }));
 
-vi.mock('../../../src/utils/provider.ts', () => ({}));
+vi.mock('../../../src/infra/providers/index.ts', () => ({}));
 
 // Per-Contract mock — same shape as detectorEvaluator.test.ts (the
 // production evaluator imports `Contract` directly from ethers, so the

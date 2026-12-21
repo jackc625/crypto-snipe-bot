@@ -17,6 +17,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { recordLoads, repoLoads } from '../../../helpers/recordLoads.ts';
+import { initChildLogger } from '../../../rails/initChild.ts';
 
 const loads = recordLoads();
 
@@ -33,9 +34,10 @@ async function main(): Promise<void> {
     const dbPath = process.env.DB_PATH;
     if (!dbPath || !path.isAbsolute(dbPath)) setupError('DB_PATH must be an absolute temp path');
     if (process.env.VITEST) setupError('VITEST is set: this child must run the production branches');
-    let mod: typeof import('../../../../src/preflight.ts');
+    let mod: typeof import('../../../../src/ops/preflight/index.ts');
     try {
-        mod = await import('../../../../src/preflight.ts');
+        mod = await import('../../../../src/ops/preflight/index.ts');
+        await initChildLogger();
     } catch (err) {
         setupError(`import of src/preflight failed: ${String((err as Error)?.message ?? err)}`);
     }

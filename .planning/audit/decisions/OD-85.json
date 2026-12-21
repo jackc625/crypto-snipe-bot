@@ -1,0 +1,41 @@
+{
+  "id": "OD-85",
+  "title": "An EIP-1967 proxy that can rewrite its implementation slot through an unlisted upgrade function passes the buy gate (AUD-BUY-070, 27-FINDINGS.md H4; D-STOP-THE-LINE)",
+  "area": "BUY",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now (D-256, fail closed): when nothing else refused it, an EIP-1967 proxy is refused ('proxy-upgradeable-slot-write') if its own code is not proven never to SSTORE at the implementation slot, or its implementation's code pushes the implementation-slot constant; test first (the AUD-BUY-070 knownBug claims become plain assertions that the buy is refused), one behavior(27-findings) commit citing OD-85, then the W4R gate",
+      "behavior_impact": "The buy gate refuses an EIP-1967 proxy token whose own code can write the implementation slot (any reachable SSTORE whose key is not a known word other than the slot) or whose implementation names the slot constant. Every existing refusal keeps its exact hits; the minimal EIP-1967 stub and OpenZeppelin's ERC1967Proxy runtime with a non-upgradeable implementation still pass. No sell, exit or recording changes.",
+      "risk": "A static scan cannot see a slot computed at run time; that limit stays, as for a plain token with an unlisted setter name. Shares the one W4R gate re-run."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; register it as a capital finding owned by Phase 29, before any live run (Phase 32)",
+      "behavior_impact": "none",
+      "risk": "Until fixed, a token whose owner can switch it to sell-blocking code through an unlisted upgrade function can be bought (no live exposure while the bot is off for v7.0)."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: D-STOP-THE-LINE; the gap is reproduced on the real path, reachable on every ETH snipe, and D-256 already rules the direction (refuse upgradeable proxies).",
+  "default": "Keep current behaviour until the operator rules (NAC-2: a capital fix lands only in its own behavior commit citing its card)",
+  "behavior_impact": "Decides whether the buy gate refuses EIP-1967 proxies that can rewrite their implementation slot through an unlisted function before the operator fork run.",
+  "findings": [
+    "AUD-BUY-070"
+  ],
+  "needed_by": "27-34 Task 3 (D-48), before the operator fork run",
+  "decided": {
+    "date": "2026-12-18",
+    "ruling": "- **D-48 (H4, an EIP-1967 proxy that can rewrite its implementation slot through an unlisted function; operator, 2026-12-18, the 27-34 findings batch):** 27-FINDINGS.md Group 3 H4, a possible capital gap found read-only: the buy gate (`src/safety/honeypot/bytecodeScan.ts` `isMutableTokenForChain`) passes an EIP-1967 proxy token whose admin slot is zero and which is not a beacon proxy when its own code or its implementation can rewrite the implementation slot through an upgrade function whose selector is on neither selector list, so such a token could be bought and later switched to code that blocks selling. The orchestrator asked whether to reproduce and fix it now or register it for Phase 29. Operator's answer, verbatim: \"Reproduce + fix now (Recommended)\". The option said: write a real-path test that shows the gap; if confirmed, fix it test first in Phase 27 before the fork run. The question's wording and its \"(Recommended)\" label were the orchestrator's, not the operator's.\n  - What changes: D-STOP-THE-LINE handling (NAC-2: its own commits, never inside a refactor). A real-path triage test in the fake-node harness serves a crafted EIP-1967 proxy and shows whether today's gate lets it through. If it does, the finding is registered as the next free AUD ID of its area (capital, owner Phase 27), and a new card OD-85 records this ruling (option `fix-now`). The fix follows Phase 24 D-256 (\"refuse upgradeable proxies\"), failing closed: an EIP-1967 proxy is refused when its own code or its implementation can write the implementation slot by a path not proven safe. Every existing refusal and its reason text stay. Then come one `behavior(27-findings)` commit citing OD-85 with `Fixes: <AUD-ID>` and the Phase 27 closure record. If the test shows the gate already refuses the token, \"not reproduced\" is recorded with the evidence and nothing is fixed.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-48"
+    ],
+    "ruling_sha256": "dac6b192cc3eb975a105eadef69fb00f8b4164e22d1f3620466445e31fd223c1",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

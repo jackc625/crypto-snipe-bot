@@ -43,8 +43,9 @@ import * as path from 'path';
 import { ethers } from 'ethers';
 import * as ts from 'typescript';
 import { loadRepoModules } from '../../helpers/sourceGraph.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -59,7 +60,7 @@ vi.mock('../../../src/utils/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/provider.ts', () => ({
+vi.mock('../../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn(() => ({})),
     getWsProvider: vi.fn(() => null),
 }));
@@ -107,7 +108,9 @@ beforeEach(() => {
     // Baseline env required for buildChainRegistry to succeed for eth.
     process.env.ENABLED_CHAINS = 'eth';
     process.env.ETH_RPC_URL = 'https://eth-rpc.example.com';
-    process.env.FLASHBOTS_AUTH_KEY = 'test-flashbots-key';
+    // Plan 27-17 (AC-29, OD-63): the Flashbots auth key is a signing key (64 hex digits); the boot's
+    // schema validation refuses any other text.
+    process.env.FLASHBOTS_AUTH_KEY = `0x${'f'.repeat(64)}`;
     process.env.PRIVATE_KEY = '0x' + '1'.repeat(64);
 
     // Clear all anti-rug overlay keys so each test starts from defaults.
@@ -130,7 +133,8 @@ afterEach(() => {
 
 /** Build registry via a fresh dynamic import (post-env-set, post-vi.resetModules). */
 async function buildRegistry() {
-    const mod = await import('../../../src/chainRegistry.ts');
+    const mod = await import('../../../src/chain/index.ts');
+    await initForTest();
     return mod.buildChainRegistry();
 }
 
@@ -143,7 +147,8 @@ async function buildRegistry() {
 async function expectRefused(envKey: string, envVal: string, message: string | RegExp = `${envKey} (set to ${envVal}) is not valid`) {
     process.env[envKey] = envVal;
     vi.resetModules();
-    const mod = await import('../../../src/chainRegistry.ts');
+    const mod = await import('../../../src/chain/index.ts');
+    await initForTest();
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => {
         throw new Error('process.exit-called');
     }) as never);
@@ -375,10 +380,13 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
 // `required` and `description` of required entries:
 //   - Test 20 is behavior: with every <CHAIN>_ANTIRUG_* variable unset, the real config
 //     module loads with no fatal exit, so no anti-rug variable is required.
-//   - Tests 19 and 21 protect list contents no runtime code reads, so they find the one
-//     REQUIRED_ENV_VARS declaration by a directory walk of src/ (test/helpers/sourceGraph.ts)
-//     and read its array literal. None or more than one declaration fails, so a rename or a
-//     second list fails loudly. Only entries of that array count.
+//   - Tests 19 and 21 protect list contents no runtime code reads. Plan 27-15 (STRUCT-02, AC-27)
+//     replaced the REQUIRED_ENV_VARS array with the zod config schema, so they find the one
+//     module declaring the schema's env list (SCHEMA_ENTRIES) by a directory walk of src/
+//     (test/helpers/sourceGraph.ts), and read every setting the schema parts pass to its field
+//     builders (numberFields, chainNumberFields over every chain prefix, ruleFields, stringFields),
+//     with its description literal. None or more than one env-list declaration fails, so a rename
+//     or a second list fails loudly.
 
 interface EnvSpecEntry {
     name: string;
@@ -392,34 +400,44 @@ function literalText(node: ts.Expression | undefined): string | null {
 }
 
 let envSpecCache: { files: string[]; entries: EnvSpecEntry[] } | undefined;
-/** The entries of the one REQUIRED_ENV_VARS array declared under src/, found by symbol. */
+const SCHEMA_BUILDERS = ['numberFields', 'chainNumberFields', 'ruleFields', 'stringFields'];
+const SCHEMA_CHAIN_PREFIXES = ['ETH', 'BSC', 'BASE', 'ARB'];
+/** Every setting of the config schema declared under src/ (its parts' field-builder literals), and the modules declaring its env list, found by symbol. */
 function requiredEnvVarEntries(): { files: string[]; entries: EnvSpecEntry[] } {
     if (envSpecCache) return envSpecCache;
-    const decls: { file: string; decl: ts.VariableDeclaration }[] = [];
+    const files: string[] = [];
+    const entries: EnvSpecEntry[] = [];
     for (const mod of loadRepoModules(['src']).values()) {
         const visit = (node: ts.Node): void => {
-            if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'REQUIRED_ENV_VARS') {
-                decls.push({ file: mod.file, decl: node });
+            if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'SCHEMA_ENTRIES') files.push(mod.file);
+            if (
+                ts.isCallExpression(node) &&
+                ts.isIdentifier(node.expression) &&
+                SCHEMA_BUILDERS.includes(node.expression.text) &&
+                node.arguments.length === 1 &&
+                ts.isObjectLiteralExpression(node.arguments[0])
+            ) {
+                const perChain = node.expression.text === 'chainNumberFields';
+                for (const p of node.arguments[0].properties) {
+                    if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name)) continue;
+                    let init: ts.Expression = p.initializer;
+                    // A rule key is written Object.freeze({ ... }).
+                    if (ts.isCallExpression(init) && init.arguments.length === 1) init = init.arguments[0];
+                    const spec = ts.isObjectLiteralExpression(init) ? init : undefined;
+                    const description = literalText(
+                        spec?.properties.find(
+                            (q): q is ts.PropertyAssignment => ts.isPropertyAssignment(q) && ts.isIdentifier(q.name) && q.name.text === 'description',
+                        )?.initializer,
+                    );
+                    const suffix = p.name.text;
+                    for (const name of perChain ? SCHEMA_CHAIN_PREFIXES.map((prefix) => `${prefix}_${suffix}`) : [suffix]) entries.push({ name, description });
+                }
             }
             ts.forEachChild(node, visit);
         };
         visit(mod.sf);
     }
-    const entries: EnvSpecEntry[] = [];
-    if (decls.length === 1) {
-        const init = decls[0].decl.initializer;
-        if (init && ts.isArrayLiteralExpression(init)) {
-            for (const el of init.elements) {
-                if (!ts.isObjectLiteralExpression(el)) continue;
-                const prop = (key: string) =>
-                    el.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === key)
-                        ?.initializer;
-                const name = literalText(prop('name'));
-                if (name !== null) entries.push({ name, description: literalText(prop('description')) });
-            }
-        }
-    }
-    envSpecCache = { files: decls.map((d) => d.file), entries };
+    envSpecCache = { files, entries };
     return envSpecCache;
 }
 
@@ -446,8 +464,12 @@ describe('Phase 19 plan 19-02 Task 2 — config.ts + .env.example', () => {
         vi.resetModules();
         const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
         try {
-            await import('../../../src/config.ts');
-            const { logger } = await import('../../../src/utils/logger.ts');
+            // Plan 27-17 (OD-63): the boot's settings validation (the legacy CONFIG module that loaded it is gone).
+            const { validateEnvVars } = await import('../../../src/config/requiredEnv.ts');
+            const { logger } = await import('../../../src/infra/logger.ts');
+            await initForTest();
+            // Plan 27-19 (D-08, AC-21): the validation runs where the boot calls it, no longer when its module loads.
+            validateEnvVars(logger);
             const fatal = vi.mocked(logger.fatal);
             const missing = fatal.mock.calls
                 .filter((call) => call[1] === 'Missing required environment variables')

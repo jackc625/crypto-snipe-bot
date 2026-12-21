@@ -1,0 +1,362 @@
+import { Contract } from 'ethers';
+import { readEnvNumber } from '../config/envNumber.ts';
+import type { ChainContext, DexConfig } from '../chain/index.ts';
+import { ERC20_ABI } from '../infra/abis.ts';
+import { exitLadderBudgetMs, type ExitBudget } from './exitBudget.ts';
+import {
+    tryAcquireSellLock,
+    releaseSellLock,
+    requestAntiRugUpgrade,
+    sellLockHolder,
+    type SellLockHandoff,
+    type SellLockHeld,
+    type SellLockRelease,
+} from '../infra/concurrency/exitManager.ts';
+import { createNonceLockTicket, type NonceLockOptions } from '../infra/concurrency/nonceAuthority.ts';
+import { positionLogFields, type PositionRef } from '../chain/positionRef.ts';
+import { type FullSellReason, isOperatorSellReason, type FullSellReport, privateAttemptBudget } from './sellPolicy.ts';
+import type { ExitStateData } from './strategyMath.ts';
+import { monitorClosed } from './liveState.ts';
+import { dustThresholdFor, isRoutinePaused, teardownGenuineClose } from './positionMemory.ts';
+import { routinePausedSkip, rearmPollIfHeld, rearmPollOrAlert } from './nonClosing.ts';
+import { watchExitAttempt } from './attempts.ts';
+import { openFullSellRun, exitAfterError, sellFinalityHandler } from './fullSell.steps.ts';
+import { takeRoutineFloor, approveForSell, requoteAfterApproval } from './fullSell.steps.approval.ts';
+import { sellPrivately } from './fullSell.steps.private.ts';
+import { guardOrFallback } from './fullSell.steps.fallback.ts';
+import { recordSell, closeAfterSell } from './fullSell.steps.record.ts';
+
+/**
+ * Plan 24-27 Task 1 (AUD-EXIT-032, 24-REVIEW.md CR-07): when an exit's watchdog gives the exit up (aborts its
+ * give-up signal), for the worker watchdog (src/bot.ts installExitWatchdog) and the anti-rug dispatch
+ * (src/anti-rug/exitTrigger.ts). It is the exit's own ladder bound (exitLadderBudgetMs over its reason's private
+ * attempts), so a missed private attempt still reaches the public fallback. WATCHDOG_BUDGET_MS is a floor under it,
+ * never the budget itself.
+ */
+export function exitGiveUpMs(ctx: ChainContext, reason: FullSellReason): number {
+    const floor = readEnvNumber('WATCHDOG_BUDGET_MS');
+    let ladder: number;
+    try {
+        ladder = exitLadderBudgetMs(ctx, privateAttemptBudget(reason));
+    } catch (err) {
+        // The exit is still attempted: a bound that cannot be computed falls back to the floor, logged.
+        ctx.log.error(
+            { err, reason, floorMs: floor, op: 'exit.watchdog.ladder-unknown' },
+            'The exit ladder bound could not be computed: the watchdog gives up at WATCHDOG_BUDGET_MS',
+        );
+        return floor;
+    }
+    return Math.max(floor, ladder);
+}
+
+/**
+ * Execute a full sell of remaining token balance.
+ * Per D-05: sell entire remaining balance after partial sells.
+ *
+ * Phase 21.2 / Finding A inclusion ladder (D-EXIT-INCLUSION + D-FALLBACK-TRIGGER +
+ * D-FALLBACK-NO-DOUBLE-SELL): the exit (1) escalates PRIVATELY with the independent
+ * sell-leg ceiling (reason-aware attempts), (2) runs the no-double-sell guard
+ * (reconcileInclusion on the last private attempt + a re-fetched balanceOf) if not
+ * landed, then (3) falls back to a guaranteed nonce-locked public-mempool sell.
+ * The public fallback is an ENGINE PATH, not a bypass flag (D-ROLLBACK).
+ *
+ * Phase 21.2 / Finding D balance-truth teardown (D-FAILED-EXIT-KEEP-MONITORING +
+ * D-BALANCE-IS-TRUTH + D-PERSIST-FAILED-HELD): on BOTH the success path AND the
+ * catch the teardown decision is gated on a RE-FETCHED balanceOf. balanceOf <=
+ * dust → genuine close (teardownGenuineClose). balanceOf > dust → still held
+ * (handleNonClosingExit, plan 24-17 Task 5: KEEP anti-rug + re-arm the poll timer + persist
+ * exit_failed_held; bounded routine retries, anti-rug always fires).
+ */
+export async function executeFullSell(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    reason: FullSellReason,
+    ref: PositionRef,
+    reasonDetail: string,
+    opts: { signal?: AbortSignal; monitor?: ExitStateData; report?: FullSellReport; budget?: ExitBudget } = {},
+): Promise<boolean> {
+    const report = opts.report;
+    const budget = opts.budget;
+    // Phase 24 plan 24-05 (AUD-TX-003, OD-17, D-06): the caller's give-up signal (the anti-rug
+    // dispatch's watchdog, src/anti-rug/exitTrigger.ts; the exit worker's watchdog,
+    // src/utils/exitWatchdog.ts) goes to every wallet nonce-lock acquire of this exit: the approval
+    // wraps, the private sell and the public fallback. A caller that gave up has its queued acquire
+    // removed at once, so this exit never signs after it. AUD-EXIT-014 (OD-45, D-03): every
+    // acquisition of this exit run also carries the run's ticket, which an anti-rug exit of the same
+    // token promotes (requestAntiRugUpgrade).
+    const ticket = createNonceLockTicket();
+    // Plan 24-28 Task 1 (AUD-API-030, IN-41): the dashboard job reads from the run's ticket whether this exit waits for
+    // the wallet at any of its acquisitions.
+    budget?.attachTicket(ticket);
+    // Plan 24-18 Task 6 (AUD-API-004, D-48): a dashboard sell's budget is checked at the start of every locked
+    // body of this exit (withNonceLock's atBody, after the grant and before the body's own first statement): a
+    // swap or fallback-sell body starts the clock if no approval did, then checks it; an approval body checks it
+    // once started (its clock starts only right before an approval is signed, ensureApproval's beforeSign).
+    const atBody =
+        budget === undefined
+            ? undefined
+            : (op: string): void => {
+                  budget.enter();
+                  if (op.endsWith('approve')) {
+                      if (budget.startedAt !== null) budget.check();
+                      return;
+                  }
+                  budget.begin('sell-acquisition');
+                  budget.check();
+              };
+    const lockOpts: NonceLockOptions = { signal: opts.signal, ticket, ...(atBody === undefined ? {} : { atBody }) };
+    // An anti-rug exit's own run cannot be upgraded (no ticket on its sell-lock entry), so a second
+    // anti-rug dispatch of the token while it runs is refused as before (AUD-ANTIRUG-003's claim).
+    const sellLock = tryAcquireSellLock(ctx.chain.name, tokenAddress, { ticket: reason === 'anti-rug' ? undefined : ticket, holder: reason });
+    if (!sellLock) {
+        // AUD-EXIT-014 (OD-45, D-03; AC-40): an anti-rug exit is no longer refused while a routine
+        // exit of the same token holds the sell lock. It upgrades that exit (anti-rug settings,
+        // priority lane, a partial sell yields) and reports the POSITION's result: the in-flight exit
+        // hands it the sell lock when it ends, and the handoff re-reads the balance and sells any
+        // remainder with a full anti-rug sell unless the in-flight exit already made an anti-rug
+        // attempt. It waits inside this dispatch's watchdog (opts.signal); a watchdog abort cancels
+        // the handoff, and the in-flight exit keeps the position monitored.
+        if (reason === 'anti-rug') {
+            const upgraded = requestAntiRugUpgrade(
+                ctx.chain.name,
+                tokenAddress,
+                (h) => antiRugHandoff(ctx, dex, tokenAddress, feeTier, ref, reasonDetail, h, lockOpts),
+                opts.signal,
+            );
+            if (upgraded !== null) {
+                ctx.log.info(
+                    { token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.antirug.upgraded-inflight' },
+                    "Anti-rug exit upgraded the in-flight exit of the same token; waiting for the position's result",
+                );
+                const done = await upgraded;
+                if (report) Object.assign(report, { sold: done, reason: done ? null : 'the in-flight exit it upgraded left the position held' });
+                return done;
+            }
+        }
+        const holder = sellLockHolder(ctx.chain.name, tokenAddress) ?? 'another';
+        ctx.log.info({ token: tokenAddress, reason, holder, op: 'exit.sell-lock.held' }, 'Another exit already handling token, skipping');
+        // Plan 24-27 Task 3 (AUD-EXIT-033, CR-08): a caller that cleared the token's poll first (the dashboard
+        // force-sell, Emergency Sell All) gets it re-armed when the position is still held. Not while a partial
+        // sell holds the lock: a monitor armed now would load the stored tiers without the one in flight and
+        // could sell that tier again; the partial sell re-arms the poll itself when it ends.
+        if (reason !== 'anti-rug' && holder !== 'partial-sell') await rearmPollOrAlert(ctx, dex, tokenAddress, feeTier, ref);
+        if (report) Object.assign(report, { sold: false, reason: `sell lock held by the ${holder} exit` });
+        return false;
+    }
+    try {
+        // Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): an exit queued by a monitor whose position was closed
+        // before it ran does nothing (checked with the sell lock held, so no close of the token runs meanwhile):
+        // no balance read, no sale, no write. A re-entry into the token is never sold under the closed trade.
+        if (opts.monitor !== undefined && monitorClosed(opts.monitor)) {
+            ctx.log.info(
+                { token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.queued.closed-skip' },
+                'Queued exit dropped: its position was closed after it was queued',
+            );
+            if (report) Object.assign(report, { sold: false, reason: 'position already closed' });
+            return false;
+        }
+        // Finding D bounded-routine-retry gate (D-FAILED-EXIT-KEEP-MONITORING): a position whose routine
+        // retries are PAUSED (EXIT_ROUTINE_MAX_FAILURES consecutive failures) submits no ROUTINE exit (no
+        // more gas burn); ANTI-RUG exits ALWAYS bypass the pause. Plan 24-17 Task 5 (AUD-EXIT-007, OD-40,
+        // D-35): the refusal re-reads the balance (a balance at or below dust is a genuine close, torn
+        // down) and keeps the monitor armed, with no failure write, no count and no alert
+        // (routinePausedSkip). It runs with the token's sell lock held, so its teardown can never race an
+        // in-flight exit of the token (whose close waits for the confirmation depth, AUD-EXIT-020).
+        // Plan 24-18 Task 4 (AUD-EXIT-008, OD-41, D-47): an operator sell (dashboard force-sell, Emergency Sell
+        // All) bypasses the pause too: the pause alert tells the operator to act manually, and this is the act.
+        if (reason !== 'anti-rug' && !isOperatorSellReason(reason) && isRoutinePaused(ctx.chain.name, tokenAddress)) {
+            await routinePausedSkip(ctx, { dex, tokenAddress, feeTier, ref }, reason);
+            if (report) Object.assign(report, { sold: false, reason: 'routine retries paused' });
+            return false;
+        }
+        const done = await fullSellLocked(ctx, dex, tokenAddress, feeTier, reason, ref, reasonDetail, lockOpts, sellLock, report, budget);
+        if (report && done) Object.assign(report, { sold: true, reason: null });
+        else if (report && report.sold === null) Object.assign(report, { sold: false, reason: report.reason ?? 'not sold (see the log)' });
+        return done;
+    } finally {
+        const released: SellLockRelease = releaseSellLock(ctx.chain.name, tokenAddress);
+        // AUD-TX-032 (OD-45, D-03, D-93): the run has made its last acquisition, so its wallet hold
+        // ends. When the sell lock went straight to a waiting anti-rug dispatch, the hold passes with
+        // it: antiRugHandoff ends it after its own sell, so no routine waiter runs in between.
+        if (released !== 'handed-off') ticket.finish();
+        if (released === 'upgrade-cancelled') await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
+    }
+}
+
+/**
+ * AUD-EXIT-014: the waiting anti-rug dispatch's side of the handoff, run with the sell lock just
+ * passed to it. The position's result: at or below dust it is closed (true, no further sell); above
+ * it, when the in-flight exit made no anti-rug-settings attempt (a partial sell, signed or yielded,
+ * or a routine exit that ended before an attempt boundary), the remainder is sold by the normal
+ * anti-rug body of executeFullSell, whose failure path keeps the position failed-held, monitored and
+ * registered; when the in-flight exit already sold with anti-rug settings and the position is still
+ * held, false (that exit's own failed-held handling ran, under the anti-rug reason; the poll is
+ * re-armed here if it is not armed).
+ */
+async function antiRugHandoff(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    ref: PositionRef,
+    reasonDetail: string,
+    h: SellLockHandoff,
+    lockOpts: NonceLockOptions,
+): Promise<boolean> {
+    // AUD-TX-032 (OD-45, D-03, D-93): the in-flight exit's run handed its wallet hold over with the
+    // sell lock; it ends once this handoff has made its last acquisition (the remainder sell's own
+    // run holds the wallet between that sell's acquisitions).
+    try {
+        return await antiRugHandoffBody(ctx, dex, tokenAddress, feeTier, ref, reasonDetail, h, lockOpts);
+    } finally {
+        h.run?.finish();
+    }
+}
+
+/** The handoff itself (see {@link antiRugHandoff}). */
+async function antiRugHandoffBody(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    ref: PositionRef,
+    reasonDetail: string,
+    h: SellLockHandoff,
+    lockOpts: NonceLockOptions,
+): Promise<boolean> {
+    if (lockOpts.signal?.aborted) return false;
+    const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+    const dust = await dustThresholdFor(ctx, tokenAddress, ref);
+    if (held <= dust) {
+        ctx.log.info(
+            { token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-closed' },
+            'Upgraded anti-rug exit: the position is closed',
+        );
+        return true;
+    }
+    if (h.antiRugAttempted) {
+        ctx.log.warn(
+            { token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-still-held' },
+            'Upgraded anti-rug exit: the in-flight exit sold with anti-rug settings and the position is still held',
+        );
+        await rearmPollIfHeld(ctx, dex, tokenAddress, feeTier, ref);
+        return false;
+    }
+    ctx.log.info(
+        { token: tokenAddress, ...positionLogFields(ref), held: held.toString(), op: 'exit.antirug.upgraded-remainder' },
+        'Upgraded anti-rug exit: selling the remainder with a full anti-rug sell',
+    );
+    const run = createNonceLockTicket();
+    try {
+        return await fullSellLocked(ctx, dex, tokenAddress, feeTier, 'anti-rug', ref, reasonDetail, { signal: lockOpts.signal, ticket: run }, h.held);
+    } finally {
+        run.finish();
+    }
+}
+
+/**
+ * The body of {@link executeFullSell}, run with the token's sell lock held: `sellLock` is the proof (D-03),
+ * which its lock-bound helpers take in turn.
+ */
+async function fullSellLocked(
+    ctx: ChainContext,
+    dex: DexConfig,
+    tokenAddress: string,
+    feeTier: number | null,
+    reason: FullSellReason,
+    ref: PositionRef,
+    reasonDetail: string,
+    lockOpts: NonceLockOptions,
+    sellLock: SellLockHeld,
+    report?: FullSellReport,
+    budget?: ExitBudget,
+): Promise<boolean> {
+    const run = openFullSellRun(ctx, dex, tokenAddress, feeTier, reason, ref, reasonDetail, lockOpts, sellLock, report, budget);
+    const { position, attempt, nonClosing, markSigned, adoptUpgrade } = run;
+    const onSellFinality = sellFinalityHandler(ctx, run);
+
+    try {
+        adoptUpgrade();
+        const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
+        const balance: bigint = await token.balanceOf(ctx.wallet.address);
+
+        if (balance === 0n) {
+            ctx.log.info({ token: tokenAddress, reason: run.reason, op: 'exit.cleanup.zero-balance' }, 'Zero balance, cleaning up');
+            // GENUINE close (no balance) → teardown (D-BALANCE-IS-TRUTH).
+            teardownGenuineClose(ctx, tokenAddress, ref);
+            return true;
+        }
+
+        // Phase 19 / Plan 19-05 — elevated-gas branch for anti-rug exits per
+        // ANTIRUG-08. The gas multiplier (default 2.0×) reflects the higher
+        // urgency of front-running a rug pull. All other reasons use the
+        // chain's standard gas multiplier (unchanged behavior).
+        //
+        // Phase 19 Gap-1 closure (2026-05-24): the gas multiplier is
+        // threaded into the MEV strategy via the sendTxWithRetry sixth
+        // argument. When reason='anti-rug', the chain's anti-rug
+        // multiplier (default 2.0 — see CHAIN_TEMPLATES) elevates the
+        // EIP-1559 maxFee/priorityFee (or legacy gasPrice) of the
+        // populated tx to improve race odds against the rug-puller.
+        // For all other reasons, no multiplier is passed (raw feeData,
+        // preserving prior behavior for trailing-stop / stop-loss /
+        // urgency-market-sell).
+        // Plan 24-18 Task 6 (D-48): Emergency Sell All runs at anti-rug speed (the anti-rug gas multiplier).
+        const gasMultiplier = run.reason === 'anti-rug' || run.reason === 'operator-emergency' ? ctx.chain.antiRug.gasMultiplier : undefined;
+
+        const gasLimit = ctx.chain.gas.maxGasLimit;
+
+        if (!(dex.dexType === 'v3' && feeTier != null) && dex.dexType !== 'v2') {
+            ctx.log.error({ token: tokenAddress, dexType: dex.dexType }, 'Unknown DEX type for sell');
+            // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): a refusal, so a failed exit (counted, alerted once per
+            // streak, routine-paused at EXIT_ROUTINE_MAX_FAILURES), with the position kept armed.
+            await nonClosing(position, run.reason, 'unknown-dex', { detail: `${dex.name}, ${dex.dexType}${dex.dexType === 'v3' ? ', no fee tier' : ''}` });
+            return false;
+        }
+
+        // Plan 24-16 Task 1 (AUD-EXIT-001, OD-14, D-28): a routine sell's floor from a fresh sell
+        // quote of the amount sold, taken before anything is signed. With no usable floor nothing is
+        // approved or sent: not a failed exit (handleNonClosingExit uncounted: no exit_failure_count, no
+        // routine pause); the position stays held with its poll armed and the next poll tries again.
+        if (!(await takeRoutineFloor(ctx, run, sellLock, balance))) return false;
+        const { txBuilder, approvedAtExit } = await approveForSell(ctx, run, sellLock, token, balance, gasLimit);
+        // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): an exit-time approval can take blocks to settle,
+        // so a routine floor taken before it is stale; it is taken again from a fresh sell quote after
+        // the approval settled, right before the sell. With no usable floor then, nothing is sent (the
+        // same no-floor rule as above, D-28: not a failed exit, the next poll tries again).
+        if (!(await requoteAfterApproval(ctx, run, sellLock, balance, approvedAtExit))) return false;
+
+        // ---------------------------------------------------------------------
+        // Finding A inclusion ladder (Phase 21.2 / Plan 21.2-06): private escalate
+        // → no-double-sell guard → public-mempool fallback. The ladder resolves to
+        // a real on-chain tx hash (or null for a no-new-tx close, e.g. the private
+        // bundle landed late or the balance is already 0), plus the amount actually
+        // sold (`soldAmountIn`).
+        // ---------------------------------------------------------------------
+        ctx.log.info({ token: tokenAddress, reason: run.reason, op: 'exit.full.submitted' }, 'Submitting exit sell via MEV-protected path');
+        // Phase 19 / Plan 19-05 — D-VIS-LIVE-EXIT prefixes the live anti-rug
+        // alert with `*[ANTI-RUG EXIT]*`. Existing reasons keep the prior
+        // `*{reason}:*` heading shape (unchanged behavior).
+        const alertHeader = run.reason === 'anti-rug' ? '*[ANTI-RUG EXIT]*' : `*${run.reason}:*`;
+        // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): sent with the attempt's first signature (now, when an
+        // exit-time approval was already signed), never by an attempt that signs nothing.
+        run.announcement = `${alertHeader} ${reasonDetail}`;
+        if (attempt.signedAny) markSigned();
+
+        const { priv, guard, createdBlock } = await sellPrivately(ctx, run, sellLock, token, balance, txBuilder, gasMultiplier, onSellFinality);
+
+        const sold = await guardOrFallback(ctx, run, sellLock, token, balance, priv, guard, createdBlock);
+        if (typeof sold === 'boolean') return sold;
+        const { postSellBalance, stillHeldAfterSell } = await recordSell(ctx, run, sellLock, token, sold.txHash, sold.soldAmountIn);
+        return await closeAfterSell(ctx, run, sellLock, priv, sold.txHash, postSellBalance, stillHeldAfterSell, onSellFinality);
+    } catch (e) {
+        return await exitAfterError(ctx, run, sellLock, e);
+    } finally {
+        run.sellRowSettled();
+        // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): an attempt this run did not settle is decided from chain truth,
+        // re-checked each block.
+        for (const r of [run.privRec, run.fallbackRec]) if (r !== null && r.id !== null && r.unresolved()) watchExitAttempt(ctx, r.id);
+    }
+}

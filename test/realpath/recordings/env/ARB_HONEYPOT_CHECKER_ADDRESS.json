@@ -2,13 +2,32 @@
   "cases": {
     "0": {
       "changes": {
-        "registry": {
-          "value": {
-            "arb": {
-              "honeypotChecker": {
-                "deployedAddress": "0"
-              }
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "ARB_HONEYPOT_CHECKER_ADDRESS (set to 0) is not valid: expected an address (0x and 40 hex digits)"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },
@@ -18,13 +37,32 @@
     },
     "abc": {
       "changes": {
-        "registry": {
-          "value": {
-            "arb": {
-              "honeypotChecker": {
-                "deployedAddress": "abc"
-              }
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "ARB_HONEYPOT_CHECKER_ADDRESS (set to abc) is not valid: expected an address (0x and 40 hex digits)"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
           }
         }
       },

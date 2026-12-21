@@ -23,6 +23,7 @@
 // ctx.log.info call carrying op:'exit.poll.cycle'.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Module mocks (mirror opEnrichment.test.ts / antiRugReason.test.ts)
@@ -31,7 +32,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 const upsertExitStateRun = vi.fn();
 const getExitStateGet = vi.fn();
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -65,33 +66,22 @@ vi.mock('../../../src/utils/db.ts', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn() }),
     },
 }));
 
-vi.mock('../../../src/config.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '', // no partial tiers — keeps the poll tick simple
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-    },
-}));
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 const registerExitMonitorMock = vi.fn();
 // Per-position lock: real-enough behavior (first acquire wins) so the
 // enqueue-and-return tests below exercise the worker's lock without a real Map.
 const tryEnqueuePositionMock = vi.fn().mockReturnValue(true);
 const releasePositionQueueMock = vi.fn();
-vi.mock('../../../src/utils/exitManager.ts', () => ({
+vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -105,14 +95,14 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 
 // withNonceLock: pass-through that still serializes (Finding C worker wraps the
 // submit in it). Kept real so the drain semantics are exercised end-to-end.
-vi.mock('../../../src/utils/nonceAuthority.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/nonceAuthority.ts')>('../../../src/utils/nonceAuthority.ts');
+vi.mock('../../../src/infra/concurrency/nonceAuthority.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/infra/concurrency/nonceAuthority.ts')>('../../../src/infra/concurrency/nonceAuthority.ts');
     return { ...actual };
 });
 
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
-vi.mock('../../../src/utils/txManager.ts', () => ({ sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash') }));
-vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn() }));
+vi.mock('../../../src/submission/txManager.ts', () => ({ sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash') }));
+vi.mock('../../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: vi.fn().mockResolvedValue({ amountOut: '1', gasCost: '1', blockNumber: 1 }),
 }));
 vi.mock('../../../src/anti-rug/registry.ts', () => ({ unregisterAntiRugPosition: vi.fn() }));
@@ -228,7 +218,8 @@ afterEach(() => {
 // await, so [t0, t1] yields durationMs = t1 - t0. The engine is imported before the spy
 // is installed: Vitest 5 calls performance.now() while importing and would use up t0.
 async function runOnePollCycle(monitor: 'start' | 'resume', perfSequence: number[]): Promise<{ telemetry: Record<string, unknown> | undefined; log: CtxLog }> {
-    const mod = await import('../../../src/exitEngine.ts');
+    const mod = await import('../../../src/exit/exitEngine.ts');
+    await initForTest();
     let i = 0;
     perfSpy = vi.spyOn(performance, 'now').mockImplementation(() => {
         const v = perfSequence[Math.min(i, perfSequence.length - 1)];
@@ -361,7 +352,8 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
         );
 
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
-        const mod = await import('../../../src/exitEngine.ts');
+        const mod = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 
@@ -420,7 +412,8 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
             return v;
         });
 
-        const mod = await import('../../../src/exitEngine.ts');
+        const mod = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 
@@ -457,7 +450,8 @@ describe('Finding C — poll trigger enqueues and returns (overruns stays false)
         );
 
         perfSpy = vi.spyOn(performance, 'now').mockReturnValue(0);
-        const mod = await import('../../../src/exitEngine.ts');
+        const mod = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         mod._resetExitWorkerForTesting?.();
         mod._setSellExecutorForTesting(sellExecutor);
 

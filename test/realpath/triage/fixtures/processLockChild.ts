@@ -18,7 +18,7 @@
 // not flush before process.exit.
 
 import * as fs from 'fs';
-import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../../../../src/utils/processLock.ts';
+import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../../../../src/infra/processLock.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);

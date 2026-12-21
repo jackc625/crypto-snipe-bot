@@ -7,19 +7,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import axios from 'axios';
 import { createRequire } from 'node:module';
-import type { ChainContext } from '../../../src/chainRegistry.ts';
+import type { ChainContext } from '../../../src/chain/index.ts';
 
 const recorded = vi.hoisted(() => ({
     broadcasts: [] as Array<{ type: string; data: Record<string, unknown> }>,
 }));
 
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: (type: string, data: Record<string, unknown>) => {
         recorded.broadcasts.push({ type, data });
     },
 }));
 
-import { sendCtxAlert, sendTelegramAlert } from '../../../src/utils/notifier.ts';
+import { sendCtxAlert, sendTelegramAlert } from '../../../src/infra/notifier.ts';
 
 const req = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports

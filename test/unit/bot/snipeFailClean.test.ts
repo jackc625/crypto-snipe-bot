@@ -17,6 +17,7 @@
 // payload carries NO FLASHBOTS_AUTH_KEY / signed raw tx (T-21.3-03-06).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { loadBotModules } from '../../helpers/botModules.ts';
 
 // ---- Module-scope mock instances ----
 const sendTxWithRetryMock = vi.fn();
@@ -53,7 +54,7 @@ const loggerWarnMock = vi.fn();
 const loggerDebugMock = vi.fn();
 const checkEntryExitAffordabilityMock = vi.fn();
 
-vi.doMock('../../../src/utils/tokenSafety.ts', () => ({
+vi.doMock('../../../src/safety/tokenSafety.ts', () => ({
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
     isLiquiditySufficientForChain: isLiquiditySufficientForChainMock,
@@ -62,12 +63,12 @@ vi.doMock('../../../src/utils/tokenSafety.ts', () => ({
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
 }));
 
-vi.doMock('../../../src/utils/honeypot/index.ts', () => ({ simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock }));
-vi.doMock('../../../src/utils/honeypot/bytecodeScan.ts', () => ({ isMutableTokenForChain: isMutableTokenForChainMock }));
-vi.doMock('../../../src/utils/honeypot/sanitize.ts', () => ({ sanitizeReason: (r: string) => r }));
-vi.doMock('../../../src/utils/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: sendCtxAlertMock }));
+vi.doMock('../../../src/safety/honeypot/index.ts', () => ({ simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock }));
+vi.doMock('../../../src/safety/honeypot/bytecodeScan.ts', () => ({ isMutableTokenForChain: isMutableTokenForChainMock }));
+vi.doMock('../../../src/safety/honeypot/sanitize.ts', () => ({ sanitizeReason: (r: string) => r }));
+vi.doMock('../../../src/infra/notifier.ts', () => ({ sendTelegramAlert: vi.fn(), sendCtxAlert: sendCtxAlertMock }));
 
-vi.doMock('../../../src/utils/db.ts', () => ({
+vi.doMock('../../../src/infra/db/index.ts', () => ({
     listChainStops: { all: () => [] },
     insertChainStop: { run: () => ({ changes: 1 }) },
     deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -120,13 +121,13 @@ vi.doMock('../../../src/utils/db.ts', () => ({
     getResumeAntiRugTrades: { all: vi.fn().mockReturnValue([]) },
 }));
 
-vi.doMock('../../../src/utils/provider.ts', () => ({
+vi.doMock('../../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn(),
     getWallet: vi.fn(),
     getWsProvider: vi.fn().mockReturnValue(null),
 }));
 
-vi.doMock('../../../src/utils/txManager.ts', () => ({
+vi.doMock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
     // escalatePrivateBuy is imported by bot.ts but only used by executeDeliberateBuy
@@ -134,12 +135,12 @@ vi.doMock('../../../src/utils/txManager.ts', () => ({
     escalatePrivateBuy: vi.fn(),
 }));
 
-vi.doMock('../../../src/utils/mevStrategies/reconciliation.ts', () => ({
+vi.doMock('../../../src/submission/mev/reconciliation.ts', () => ({
     reconcileInclusion: vi.fn(),
     buildReconcileConfig: vi.fn(),
 }));
 
-vi.doMock('../../../src/exitEngine.ts', () => ({
+vi.doMock('../../../src/exit/exitEngine.ts', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: vi.fn(),
     setExitWorkerWatchdog: vi.fn(),
@@ -153,12 +154,12 @@ vi.doMock('../../../src/anti-rug/lpBaseline.ts', () => ({
 }));
 vi.doMock('../../../src/anti-rug/detector.ts', () => ({ registerAntiRugPosition: vi.fn(), startChainAntiRugListener: vi.fn() }));
 vi.doMock('../../../src/anti-rug/allowlist.ts', () => ({ verifyAllowlistAtStartup: vi.fn() }));
-vi.doMock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.doMock('../../../src/infra/broadcast.ts', () => ({
     broadcast: vi.fn(),
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
-vi.doMock('../../../src/riskManager.ts', () => ({
+vi.doMock('../../../src/risk/riskManager.ts', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
@@ -171,9 +172,13 @@ vi.doMock('../../../src/riskManager.ts', () => ({
 }));
 
 // The mode-aware affordability gate PASSES so the snipe reaches the buy submit.
-vi.doMock('../../../src/preflight.ts', () => ({
+vi.doMock('../../../src/ops/preflight/index.ts', () => ({
     preflight: vi.fn(),
     checkWalletBalance: vi.fn(),
+    checkEntryExitAffordability: checkEntryExitAffordabilityMock,
+}));
+// Plan 27-12 (D-29): the execution-side affordability gate imports the check from its own module, so it is stubbed there too.
+vi.doMock('../../../src/risk/affordability.ts', () => ({
     checkEntryExitAffordability: checkEntryExitAffordabilityMock,
 }));
 
@@ -304,7 +309,7 @@ describe('Phase 21.3 — snipe fail-clean (STOP-THE-LINE-05-D) [REAL-PATH]', () 
     // which runs against testTimeout, not hookTimeout. Measured on Node 22: 1.2 s alone, 2.6 s under the full parallel npm test (wave 6 gate),
     // when several workers compile the same module graph at once. The explicit limit is headroom.
     it('a snipe ceiling-hit throws -> ZERO ETH spent, NO trades row inserted (insertTrade.run never called)', { timeout: 20_000 }, async () => {
-        const bot = await import('../../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';
@@ -320,7 +325,7 @@ describe('Phase 21.3 — snipe fail-clean (STOP-THE-LINE-05-D) [REAL-PATH]', () 
     });
 
     it('emits a structured op:buy.snipe.fail-clean alert (token, chain, attempts, statsRef, reason, remediation) on the throw — no secret leak', async () => {
-        const bot = await import('../../../src/bot.ts');
+        const bot = await loadBotModules();
         const ctx = makeCtx();
         const dex = makeV2Dex();
         const targetToken = '0xToken0000000000000000000000000000000000001';

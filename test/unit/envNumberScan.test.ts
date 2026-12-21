@@ -28,7 +28,7 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
-import { REPO_ROOT, loadRepoModules, moduleExporting } from '../helpers/sourceGraph.ts';
+import { REPO_ROOT, loadRepoModules, moduleGroupExporting, type RepoModule } from '../helpers/sourceGraph.ts';
 
 interface AllowEntry {
     file: string;
@@ -150,8 +150,14 @@ export function scanSource(
     return hits;
 }
 
-/** The property names of `export const <name> = Object.freeze({...})` (or a bare object literal) in the parser module. */
-function specTableKeys(sf: ts.SourceFile, name: string): Set<string> {
+/**
+ * The property names of `export const <name> = Object.freeze({...})` (or a bare object literal) in the parser module.
+ * Phase 27 plan 27-15 (D-05): a table derived from the zod config schema has no object literal of its
+ * own; its keys are then the keys of the spec literals the schema parts pass to `builder`
+ * (numberFields for ENV_NUMBER_SPECS, chainNumberFields for CHAIN_ENV_NUMBER_SPECS), read from every
+ * member of the parser group.
+ */
+function specTableKeys(sf: ts.SourceFile, name: string, members: RepoModule[], builder: string): Set<string> {
     const out = new Set<string>();
     for (const s of sf.statements) {
         if (!ts.isVariableStatement(s)) continue;
@@ -159,12 +165,38 @@ function specTableKeys(sf: ts.SourceFile, name: string): Set<string> {
             if (!ts.isIdentifier(d.name) || d.name.text !== name || !d.initializer) continue;
             let init: ts.Expression = d.initializer;
             if (ts.isCallExpression(init) && init.arguments.length === 1) init = init.arguments[0];
-            if (!ts.isObjectLiteralExpression(init)) throw new Error(`${name} is not an object literal in ${sf.fileName}`);
-            for (const p of init.properties) if (ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) out.add(p.name.text);
+            if (ts.isObjectLiteralExpression(init)) {
+                for (const p of init.properties)
+                    if (ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) out.add(p.name.text);
+                continue;
+            }
+            const visit = (n: ts.Node): void => {
+                if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === builder && n.arguments.length === 1) {
+                    const arg = n.arguments[0];
+                    if (ts.isObjectLiteralExpression(arg))
+                        for (const p of arg.properties)
+                            if (ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) out.add(p.name.text);
+                }
+                ts.forEachChild(n, visit);
+            };
+            for (const m of members) visit(m.sf);
         }
     }
-    if (out.size === 0) throw new Error(`found no keys of ${name} in ${sf.fileName}`);
+    if (out.size === 0) throw new Error(`found no keys of ${name} in ${sf.fileName} or in a schema part's ${builder} call`);
     return out;
+}
+
+/**
+ * Phase 27 plan 27-07 (27-CONTEXT.md D-37): the parser is a group, its entry module plus its private
+ * fragments (test/helpers/sourceGraph.ts moduleGroup). A spec table is read from the one member that
+ * declares it.
+ */
+function declaringModule(members: RepoModule[], name: string): RepoModule {
+    const found = members.filter((m) =>
+        m.sf.statements.some((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === name)),
+    );
+    if (found.length !== 1) throw new Error(`${found.length} parser modules declare ${name}: ${JSON.stringify(found.map((m) => m.file))}`);
+    return found[0];
 }
 
 /** Keys whose active `KEY=value` line in .env.example has a numeric value. */
@@ -188,15 +220,21 @@ let cached: Inventory | null = null;
 function inventory(): Inventory {
     if (cached) return cached;
     const mods = loadRepoModules(['src']);
-    const parser = moduleExporting(mods, 'ENV_NUMBER_SPECS');
-    const specKeys = specTableKeys(parser.sf, 'ENV_NUMBER_SPECS');
-    const chainSuffixes = specTableKeys(parser.sf, 'CHAIN_ENV_NUMBER_SPECS');
+    const parser = moduleGroupExporting(mods, 'ENV_NUMBER_SPECS');
+    const parserFiles = new Set(parser.members.map((m) => m.file));
+    const specKeys = specTableKeys(declaringModule(parser.members, 'ENV_NUMBER_SPECS').sf, 'ENV_NUMBER_SPECS', parser.members, 'numberFields');
+    const chainSuffixes = specTableKeys(
+        declaringModule(parser.members, 'CHAIN_ENV_NUMBER_SPECS').sf,
+        'CHAIN_ENV_NUMBER_SPECS',
+        parser.members,
+        'chainNumberFields',
+    );
     const numericEnv = numericEnvExampleKeys();
     const hits: ScanHit[] = [];
     for (const m of mods.values()) {
-        hits.push(...scanSource(m.file, m.sf.getFullText(), { isParser: m.file === parser.file, specKeys, chainSuffixes, numericEnv }));
+        hits.push(...scanSource(m.file, m.sf.getFullText(), { isParser: parserFiles.has(m.file), specKeys, chainSuffixes, numericEnv }));
     }
-    cached = { parserFile: parser.file, hits, specKeys, chainSuffixes };
+    cached = { parserFile: parser.entry.file, hits, specKeys, chainSuffixes };
     return cached;
 }
 

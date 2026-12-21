@@ -5,22 +5,24 @@ import express from 'express';
 import cookieParser from 'cookie-parser';
 import { MOCK_API_KEY } from '../../fixtures/api.fixtures.ts';
 import http from 'http';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // Mock db module to avoid SQLite initialization in tests
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getOpenPositionCount: { get: () => ({ count: 0 }) },
     getTotalExposure: { get: () => ({ total: 0 }) },
     getPnL: () => [],
 }));
 
 // Mock riskManager
-vi.mock('../../../src/riskManager.ts', () => ({
+vi.mock('../../../src/risk/riskManager.ts', () => ({
     getPortfolioExposure: () => ({ total: 0, byChain: {} }),
 }));
 
 // Dynamic imports after mocks
 const { loginHandler, authMiddleware, sessions } = await import('../../../src/api/middleware/auth.ts');
 const { authRoutes } = await import('../../../src/api/routes/auth.ts');
+await initForTest();
 
 /**
  * Helper: make an HTTP request to a test server.

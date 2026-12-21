@@ -39,7 +39,8 @@ describe('fork rehearsal parity with the fork project', () => {
         for (const k of ['setupFiles', 'fileParallelism', 'pool', 'testTimeout', 'hookTimeout', 'mockReset', 'environment'] as const) {
             expect(rehearsal[k], k).toEqual(fork[k]);
         }
-        expect(rehearsal.setupFiles).toEqual(['test/rails/setup-fork.cjs']);
+        // The fork rail setup first, then the shared init setup (plan 27-18, D-09).
+        expect(rehearsal.setupFiles).toEqual(['test/rails/setup-fork.cjs', 'test/rails/initSetup.ts']);
         expect(rehearsal.fileParallelism).toBe(false);
     });
 

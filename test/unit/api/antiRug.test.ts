@@ -52,7 +52,7 @@ vi.mock('../../../src/anti-rug/circuitBreaker.ts', () => ({
     getRecentTriggers: (...args: any[]) => getRecentTriggersMock(...args),
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: () => {},
@@ -86,7 +86,7 @@ vi.mock('../../../src/api/routes/controls.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },
@@ -97,11 +97,11 @@ vi.mock('../../../src/utils/db.ts', () => ({
     getPnL: () => [],
 }));
 
-vi.mock('../../../src/riskManager.ts', () => ({
+vi.mock('../../../src/risk/riskManager.ts', () => ({
     getPortfolioExposure: () => ({ total: 0, byChain: {} }),
 }));
 
-vi.mock('../../../src/exitEngine.ts', () => ({
+vi.mock('../../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     exitConfig: {
         urgencyWindowMs: 3600000,

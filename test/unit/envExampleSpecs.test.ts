@@ -8,6 +8,18 @@
 // and every allowed value. The checker is run on the real file and on inline fixtures, so the gate
 // is shown able to fail. Read with fs only (no dotenv into process.env, no git).
 //
+// Phase 27 plan 27-15 (AC-27, D-05): the keys and what each must show come from the merged zod config
+// schema (src/config/schema.ts SCHEMA_ENTRIES, its numeric, per-chain and rule settings), the one
+// place every setting is defined; the checks and their expected values are unchanged.
+//
+// Phase 27 plan 27-17 (AC-27, D-ENV-EXAMPLE [USER-BINDING]; OD-63, AUD-DB-016): the text settings too,
+// so .env.example holds every schema key and the check fails when the schema and the file differ. A
+// text key shows `[REQUIRED ...]` when the boot requires it (always, or by its requiredWhen rule) and
+// otherwise `[OPTIONAL]` with a `(default: ...)` clause; a choice names every allowed value; a key and
+// its alias name each other (ETH_RPC_URL and ALCHEMY_URL); a private-key setting's template value is
+// no key (never 64 hex digits). With the five tool keys the schema does not define (the 27-16 check),
+// the file's keys are exactly the schema's.
+//
 // Word counting rule (plan check round 1): take the comment text after `#`, remove every bracketed
 // tag such as [OPTIONAL] or [REQUIRED when ...] and the (default: ...) clause, trim, split on
 // whitespace; each non-empty piece is one word.
@@ -15,18 +27,19 @@
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { SCHEMA_ENTRIES } from '../../src/config/schema.ts';
 import {
     CHAIN_ENV_NUMBER_SPECS,
     CHAIN_PREFIXES,
     CROSS_KEY_RULES,
-    ENV_NUMBER_SPECS,
     ENV_RULE_KEYS,
     crossKeyProblems,
     envRuleProblems,
     telegramListenerConfigured,
     type EnvNumberSpec,
     type EnvRuleKey,
-} from '../../src/utils/envNumber.ts';
+} from '../../src/config/envNumber.ts';
+import type { EnvStringSpec } from '../../src/config/schema/base.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..');
 
@@ -34,18 +47,21 @@ interface Documented {
     key: string;
     numeric?: EnvNumberSpec & { defaultShown: number | null };
     rule?: EnvRuleKey;
+    /** Plan 27-17: a text setting, with its spec (required or requiredWhen, alias, format, allowed values). */
+    text?: EnvStringSpec;
 }
 
-/** Every key the parser and the new rules read, with what .env.example must show for it. */
+/** Every key the parser and the new rules read, with what .env.example must show for it: the schema's numeric, per-chain and rule settings. */
 function documentedKeys(): Documented[] {
     const out: Documented[] = [];
-    for (const [key, spec] of Object.entries(ENV_NUMBER_SPECS)) out.push({ key, numeric: { ...spec, defaultShown: spec.default } });
-    for (const [suffix, spec] of Object.entries(CHAIN_ENV_NUMBER_SPECS))
-        for (const prefix of CHAIN_PREFIXES) {
-            const chain = prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb';
-            out.push({ key: `${prefix}_${suffix}`, numeric: { ...spec, defaultShown: spec.defaults ? spec.defaults[chain] : spec.default } });
-        }
-    for (const rule of ENV_RULE_KEYS) out.push({ key: rule.key, rule });
+    for (const { key, meta } of SCHEMA_ENTRIES) {
+        if (meta.kind === 'number') out.push({ key, numeric: { ...meta.spec, defaultShown: meta.spec.default } });
+        else if (meta.kind === 'chainNumber') {
+            const chain = meta.prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb';
+            out.push({ key, numeric: { ...meta.spec, defaultShown: meta.spec.defaults ? meta.spec.defaults[chain] : meta.spec.default } });
+        } else if (meta.kind === 'rule') out.push({ key, rule: meta.rule });
+        else out.push({ key, text: meta.spec });
+    }
     return out;
 }
 
@@ -65,6 +81,20 @@ export function descriptionWords(comment: string): number {
         .trim();
     return text ? text.split(/\s+/).filter(Boolean).length : 0;
 }
+
+/**
+ * Plan 27-17: text keys the chain registry requires for an enabled chain (it refuses that chain's boot
+ * without them), so .env.example labels them `[REQUIRED when <chain> is enabled]` though the boot's
+ * presence check does not list them (moving that refusal into the presence check would change the env
+ * recordings of their unset cases, which NAC-7 keeps equal).
+ */
+const REGISTRY_REQUIRED: Readonly<Record<string, string>> = {
+    BSC_RPC_URL: 'bsc',
+    BASE_RPC_URL: 'base',
+    ARB_RPC_URL: 'arb',
+    FLASHBOTS_AUTH_KEY: 'eth',
+    BLOXROUTE_AUTH_HEADER: 'bsc',
+};
 
 /** Every problem with the given .env.example text for the given keys (empty = documented). */
 export function envExampleProblems(text: string, keys: Documented[]): string[] {
@@ -108,7 +138,31 @@ export function envExampleProblems(text: string, keys: Documented[]): string[] {
                 if (!new RegExp(`(?<![A-Za-z0-9_-])${escapeRe(v)}(?![A-Za-z0-9_-])`).test(comment))
                     problems.push(`${d.key}: does not name the allowed value ${v}`);
         }
+        if (d.text) {
+            const required = d.text.required || d.text.requiredWhen !== undefined || d.key in REGISTRY_REQUIRED;
+            if (required && !/\[REQUIRED[^\]]*\]/.test(comment)) problems.push(`${d.key}: no "[REQUIRED ...]" label (the boot requires it)`);
+            const chain = REGISTRY_REQUIRED[d.key];
+            if (chain !== undefined && !comment.includes(`[REQUIRED when ${chain} is enabled]`))
+                problems.push(`${d.key}: no "[REQUIRED when ${chain} is enabled]" label`);
+            if (!required) {
+                if (!/\[OPTIONAL\]/.test(comment)) problems.push(`${d.key}: no "[OPTIONAL]" label`);
+                if (!/\(default:[^)]*\)/.test(comment)) problems.push(`${d.key}: no "(default: ...)" clause`);
+            }
+            if (d.text.format === 'choice')
+                for (const v of d.text.allowed ?? [])
+                    if (!new RegExp(`(?<![A-Za-z0-9_-])${escapeRe(v)}(?![A-Za-z0-9_-])`).test(comment))
+                        problems.push(`${d.key}: does not name the allowed value ${v}`);
+            if (d.text.alias !== undefined && !comment.includes(d.text.alias)) problems.push(`${d.key}: does not name its alias ${d.text.alias}`);
+            if (d.text.format === 'privateKey' && /^\s*(0x)?[0-9a-fA-F]{64}\s*(#|$)/.test(m[2])) problems.push(`${d.key}: the template holds a key value`);
+        }
     }
+    // An alias line names the key it stands in for.
+    for (const d of keys)
+        if (d.text?.alias !== undefined) {
+            const aliasLine = lines.find((l) => new RegExp(`^\\s*(#\\s*)?${escapeRe(d.text!.alias!)}\\s*=`).test(l));
+            if (aliasLine !== undefined && !(inlineComment(aliasLine.replace(/^[^=]*=/, '')) ?? '').includes(d.key))
+                problems.push(`${d.text.alias}: does not say it is the alias of ${d.key}`);
+        }
     return problems;
 }
 
@@ -208,6 +262,38 @@ describe('the checker fails on inline fixtures (it is able to fail)', () => {
         ].join('\n');
         const p = envExampleProblems(fixture, [num('D_KEY', 3), num('E_KEY', 3), num('F_KEY', null, 'no extra cap')]);
         expect(p).toEqual(['D_KEY: only a commented "# D_KEY=" line; a commented key counts only when it is [OPTIONAL]']);
+    });
+
+    it('a text key needs its label, a default clause when optional, every allowed value of a choice, its alias named, and no key value (plan 27-17)', () => {
+        const text = (spec: Partial<EnvStringSpec>): EnvStringSpec => ({ required: false, type: 'text', description: 'fixture', ...spec });
+        const keys: Documented[] = [
+            { key: 'H_KEY', text: text({ required: true, format: 'privateKey' }) },
+            { key: 'I_CHOICE', text: text({ format: 'choice', allowed: ['low', 'high'] }) },
+            { key: 'J_URL', text: text({ requiredWhen: () => true, alias: 'K_URL' }) },
+            { key: 'K_URL', text: text({}) },
+        ];
+        const bad = [
+            `H_KEY=${'a'.repeat(64)}   # the fixture wallet key with no label here`,
+            'I_CHOICE=low   # [OPTIONAL] the fixture choice that names only low',
+            'J_URL=   # [REQUIRED when the fixture chain is enabled] the fixture endpoint with no alias named',
+            'K_URL=   # [OPTIONAL] an older fixture endpoint key name (default: unset)',
+            '',
+        ].join('\n');
+        const p = envExampleProblems(bad, keys);
+        expect(p).toContain('H_KEY: no "[REQUIRED ...]" label (the boot requires it)');
+        expect(p).toContain('H_KEY: the template holds a key value');
+        expect(p).toContain('I_CHOICE: no "(default: ...)" clause');
+        expect(p).toContain('I_CHOICE: does not name the allowed value high');
+        expect(p).toContain('J_URL: does not name its alias K_URL');
+        expect(p).toContain('K_URL: does not say it is the alias of J_URL');
+        const good = [
+            'H_KEY=your_key   # [REQUIRED] the fixture wallet key, a secret placeholder',
+            'I_CHOICE=low   # [OPTIONAL] the fixture choice: low or high (default: low)',
+            'J_URL=   # [REQUIRED when the fixture chain is enabled] the fixture endpoint; K_URL is its alias',
+            'K_URL=   # [OPTIONAL] the alias of J_URL, read only when it is unset (default: unset)',
+            '',
+        ].join('\n');
+        expect(envExampleProblems(good, keys)).toEqual([]);
     });
 
     it('a rule key needs its [REQUIRED ...] label and every allowed value', () => {

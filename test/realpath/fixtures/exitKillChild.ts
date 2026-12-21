@@ -24,6 +24,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { loadBotModules } from '../../helpers/botModules.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../rails/initChild.ts';
 
 const LIFETIME_MS = 100_000;
 
@@ -47,14 +49,17 @@ async function main(): Promise<void> {
     if (!fs.existsSync(dbPath)) fail(2, `DB_PATH does not exist: ${JSON.stringify(dbPath)}`);
 
     // Imported only after the checks above: db.ts opens the file at import.
-    const db = await import('../../../src/utils/db.ts');
+    const db = await import('../../../src/infra/db/index.ts');
+    await initChildLogger();
+    await initChildDb();
     if (path.resolve(db.getDbFilePath()) !== path.resolve(dbPath)) fail(3, `src/utils/db opened ${db.getDbFilePath()}, not ${dbPath}`);
-    const bot = await import('../../../src/bot.ts');
-    const reg = await import('../../../src/chainRegistry.ts');
+    const bot = await loadBotModules();
+    await initChildBotConfigs();
+    const reg = await import('../../../src/chain/index.ts');
     const cfg = reg.buildChainRegistry().get('base');
     if (!cfg || !cfg.enabled) fail(3, 'the real registry has no enabled base chain');
     const ctx = reg.createChainContext(cfg);
-    const exitEngine = await import('../../../src/exitEngine.ts');
+    const exitEngine = await import('../../../src/exit/exitEngine.ts');
     await exitEngine.reconcileExitAttempts([ctx]);
     bot.resumeMultiChainMonitoring([ctx]);
     say('CHILD_RESUMED');

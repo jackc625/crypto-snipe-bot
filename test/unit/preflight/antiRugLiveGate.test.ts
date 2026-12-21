@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -20,12 +20,12 @@ vi.mock('../../../src/utils/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     createMevStrategy: vi.fn(() => ({ healthCheck: vi.fn().mockResolvedValue(true), name: 'mock' })),
     sendTxWithRetry: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn(),
     sendTelegramAlert: vi.fn(),
     sendChainAlert: vi.fn(),
@@ -33,7 +33,7 @@ vi.mock('../../../src/utils/notifier.ts', () => ({
 
 // DB mock for getAntirugDryRunStarted prepared statement.
 const dryRunGet = vi.fn();
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getAntirugDryRunStarted: { get: dryRunGet },
     db: { prepare: vi.fn(() => ({ all: vi.fn(() => []), get: vi.fn(), run: vi.fn() })) },
 }));
@@ -71,7 +71,7 @@ describe('checkAntiRugLiveGate', () => {
     it('fails when ETH_ANTIRUG_LIVE_EXECUTE=true and antirug_dry_run_started is NULL', async () => {
         process.env.ETH_ANTIRUG_LIVE_EXECUTE = 'true';
         dryRunGet.mockReturnValue({ antirug_dry_run_started: null });
-        const { checkAntiRugLiveGate } = await import('../../../src/preflight.ts');
+        const { checkAntiRugLiveGate } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkAntiRugLiveGate(makeChain() as never);
         expect(result.passed).toBe(false);
         expect(result.check).toBe('antirug-live-gate');
@@ -84,7 +84,7 @@ describe('checkAntiRugLiveGate', () => {
         const now = 1_700_000_000;
         vi.spyOn(Date, 'now').mockReturnValue(now * 1000);
         dryRunGet.mockReturnValue({ antirug_dry_run_started: now - 3 * 86400 });
-        const { checkAntiRugLiveGate } = await import('../../../src/preflight.ts');
+        const { checkAntiRugLiveGate } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkAntiRugLiveGate(makeChain() as never);
         expect(result.passed).toBe(false);
         expect(result.check).toBe('antirug-live-gate');
@@ -98,7 +98,7 @@ describe('checkAntiRugLiveGate', () => {
         const now = 1_700_000_000;
         vi.spyOn(Date, 'now').mockReturnValue(now * 1000);
         dryRunGet.mockReturnValue({ antirug_dry_run_started: now - 8 * 86400 });
-        const { checkAntiRugLiveGate } = await import('../../../src/preflight.ts');
+        const { checkAntiRugLiveGate } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkAntiRugLiveGate(makeChain() as never);
         expect(result.passed).toBe(true);
         expect(result.check).toBe('antirug-live-gate');
@@ -106,7 +106,7 @@ describe('checkAntiRugLiveGate', () => {
 
     it('passes when ETH_ANTIRUG_LIVE_EXECUTE is unset (dry-run mode never blocks startup)', async () => {
         // unset
-        const { checkAntiRugLiveGate } = await import('../../../src/preflight.ts');
+        const { checkAntiRugLiveGate } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkAntiRugLiveGate(makeChain() as never);
         expect(result.passed).toBe(true);
         // No DB read should have happened — but to keep robust, just assert PASS.
@@ -131,7 +131,7 @@ describe('checkAntiRugLiveGate boundary', () => {
         const now = 1_700_000_000;
         vi.spyOn(Date, 'now').mockReturnValue(now * 1000);
         dryRunGet.mockReturnValue({ antirug_dry_run_started: now - SEVEN_DAYS });
-        const { checkAntiRugLiveGate } = await import('../../../src/preflight.ts');
+        const { checkAntiRugLiveGate } = await import('../../../src/ops/preflight/index.ts');
         const result = await checkAntiRugLiveGate(makeChain() as never);
         expect(result.passed).toBe(true);
         expect(result.check).toBe('antirug-live-gate');

@@ -48,14 +48,14 @@ describe('AUD-BUY-032: the unused honeypot adapters read a partial API response 
         routeHttp('https://api.honeypot.is/v2/IsHoneypot', () => ({ data: { simulationSuccess: true, token: { address: sc.token } } }));
         routeHttp('https://api.honeypot.is/v1/TokenInfo/', () => ({ data: { token: { address: sc.token } } }));
 
-        const goplus = (await import('../../../src/utils/safetyProviders/goplus.ts')) as unknown as Record<string, unknown>;
-        const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
+        const goplus = (await import('../../../src/safety/providers/goplus.ts')) as unknown as Record<string, unknown>;
+        const tokenSafety = (await import('../../../src/safety/tokenSafety.ts')) as unknown as Record<string, unknown>;
         // honeypot.is: D-14 deleted the whole module, so its adapter is measured as the module's absence
         // on disk (every file the TypeScript/Node resolution of the old import would have loaded). A
         // file there again is measured 'module-present', which fails the claim like 'safe-on-partial'
         // would; plan 25-20 replaced the dynamic import of the deleted module with this check (knip:
         // no unresolved import).
-        const honeypotIsBase = path.resolve(import.meta.dirname, '../../../src/utils/safetyProviders/honeypotIs');
+        const honeypotIsBase = path.resolve(import.meta.dirname, '../../../src/safety/providers/honeypotIs');
         // 25-REVIEW WR-90: every extension the old dynamic import could resolve (Vite's default
         // resolve.extensions), as a file or as an index file in a folder of that name.
         const RESOLVE_EXTS = ['.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'];

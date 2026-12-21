@@ -21,14 +21,14 @@ import axios from 'axios';
 
 const recordedBroadcasts = vi.hoisted(() => [] as Array<{ type: string; data: Record<string, unknown> }>);
 
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../../src/infra/broadcast.ts', () => ({
     broadcast: (type: string, data: Record<string, unknown>) => {
         recordedBroadcasts.push({ type, data });
     },
 }));
 
-import { sendCtxAlert, sendTelegramAlert } from '../../../src/utils/notifier.ts';
-import type { ChainContext } from '../../../src/chainRegistry.ts';
+import { sendCtxAlert, sendTelegramAlert } from '../../../src/infra/notifier.ts';
+import type { ChainContext } from '../../../src/chain/index.ts';
 
 const req = createRequire(import.meta.url);
 // eslint-disable-next-line @typescript-eslint/no-require-imports

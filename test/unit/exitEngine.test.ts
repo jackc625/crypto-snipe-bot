@@ -2,12 +2,13 @@
 // Unit tests for exit engine pure functions (TEST-04 partial).
 // All .todo stubs from Phase 7 replaced with real test implementations.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import { createMockExitState, createMockTiers, priceSequences, createMockExitStateRow } from '../fixtures/exitEngine.fixtures.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---- Mock dependencies that exitEngine.ts imports at top level ----
 
-vi.mock('../../src/utils/db.ts', () => ({
+vi.mock('../../src/infra/db/index.ts', () => ({
     db: {},
     insertTrade: { run: vi.fn() },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -40,7 +41,7 @@ vi.mock('../../src/utils/db.ts', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -51,22 +52,22 @@ vi.mock('../../src/utils/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../src/config.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '2x:50,5x:25',
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-    },
-}));
+// Plan 27-17 (OD-63): the partial-sell targets the legacy CONFIG mock gave ('2x:50,5x:25') are the env the
+// exit config reads when it loads, set before any import and restored after the file.
+const savedPartialSellTargets = vi.hoisted(() => {
+    const saved = process.env.PARTIAL_SELL_TARGETS;
+    process.env.PARTIAL_SELL_TARGETS = '2x:50,5x:25';
+    return saved;
+});
+afterAll(() => {
+    if (savedPartialSellTargets === undefined) delete process.env.PARTIAL_SELL_TARGETS;
+    else process.env.PARTIAL_SELL_TARGETS = savedPartialSellTargets;
+});
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
-vi.mock('../../src/utils/exitManager.ts', () => ({
+vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -76,27 +77,28 @@ vi.mock('../../src/utils/exitManager.ts', () => ({
     clearAllTimersForToken: vi.fn(),
 }));
 
-vi.mock('../../src/utils/notifier.ts', () => ({
+vi.mock('../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn(),
 }));
 
-vi.mock('../../src/utils/txManager.ts', () => ({
+vi.mock('../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: vi.fn(),
 }));
 
 // Import after mocks
-let parsePartialSellTargets: (typeof import('../../src/exitEngine.ts'))['parsePartialSellTargets'];
-let computeUrgencyMultiplier: (typeof import('../../src/exitEngine.ts'))['computeUrgencyMultiplier'];
-let computeEffectiveTrailingPct: (typeof import('../../src/exitEngine.ts'))['computeEffectiveTrailingPct'];
-let getUnfilledTiers: (typeof import('../../src/exitEngine.ts'))['getUnfilledTiers'];
-let calculatePartialSellAmount: (typeof import('../../src/exitEngine.ts'))['calculatePartialSellAmount'];
-let VolatilityTracker: (typeof import('../../src/exitEngine.ts'))['VolatilityTracker'];
-let serializeExitState: (typeof import('../../src/exitEngine.ts'))['serializeExitState'];
-let deserializeExitState: (typeof import('../../src/exitEngine.ts'))['deserializeExitState'];
-let exitConfig: (typeof import('../../src/exitEngine.ts'))['exitConfig'];
+let parsePartialSellTargets: (typeof import('../../src/exit/exitEngine.ts'))['parsePartialSellTargets'];
+let computeUrgencyMultiplier: (typeof import('../../src/exit/exitEngine.ts'))['computeUrgencyMultiplier'];
+let computeEffectiveTrailingPct: (typeof import('../../src/exit/exitEngine.ts'))['computeEffectiveTrailingPct'];
+let getUnfilledTiers: (typeof import('../../src/exit/exitEngine.ts'))['getUnfilledTiers'];
+let calculatePartialSellAmount: (typeof import('../../src/exit/exitEngine.ts'))['calculatePartialSellAmount'];
+let VolatilityTracker: (typeof import('../../src/exit/exitEngine.ts'))['VolatilityTracker'];
+let serializeExitState: (typeof import('../../src/exit/exitEngine.ts'))['serializeExitState'];
+let deserializeExitState: (typeof import('../../src/exit/exitEngine.ts'))['deserializeExitState'];
+let exitConfig: (typeof import('../../src/exit/exitEngine.ts'))['exitConfig'];
 
 beforeEach(async () => {
-    const mod = await import('../../src/exitEngine.ts');
+    const mod = await import('../../src/exit/exitEngine.ts');
+    await initForTest();
     parsePartialSellTargets = mod.parsePartialSellTargets;
     computeUrgencyMultiplier = mod.computeUrgencyMultiplier;
     computeEffectiveTrailingPct = mod.computeEffectiveTrailingPct;
@@ -355,8 +357,9 @@ describe('State persistence', () => {
 
         // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): completed tiers are stored by target value against the
         // targets in force, so this test runs with one tier configured (2x) and restores the list after.
-        const savedTiers = exitConfig.partialSellTiers;
-        exitConfig.partialSellTiers = [{ multiple: 2, percent: 50 }];
+        // Plan 27-19 (D-16): exitConfig is a read-only stand-in, so the list is changed in place and restored.
+        const savedTiers = [...exitConfig.partialSellTiers];
+        exitConfig.partialSellTiers.splice(0, exitConfig.partialSellTiers.length, { multiple: 2, percent: 50 });
         try {
             const serialized = serializeExitState(state);
             expect(serialized.tradeId).toBe(42);
@@ -390,7 +393,7 @@ describe('State persistence', () => {
             expect(deserialized.tiersLegacy).toBe(false);
             expect(deserialized.originalTokenAmount).toBe(1000000000000000000n);
         } finally {
-            exitConfig.partialSellTiers = savedTiers;
+            exitConfig.partialSellTiers.splice(0, exitConfig.partialSellTiers.length, ...savedTiers);
         }
     });
 

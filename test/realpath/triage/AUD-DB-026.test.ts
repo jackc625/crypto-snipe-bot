@@ -35,7 +35,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
-import { CURRENT_SCHEMA_VERSION } from '../../../src/utils/dbSchema.ts';
+import { CURRENT_SCHEMA_VERSION } from '../../../src/infra/db/dbSchema.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
 import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, seedDatabase, tempFolder } from './fixtures/childCase.ts';
@@ -133,8 +133,8 @@ describe('AUD-DB-026: npm run preflight writes the live database', () => {
             actual: seen,
         });
         // The database module is never loaded on this path, and the step passed with nothing pending.
-        expect(loaded.filter((f) => f === 'src/utils/db.ts')).toEqual([]);
-        expect(loaded).toContain('src/preflight.ts');
+        expect(loaded.filter((f) => f === 'src/infra/db/index.ts')).toEqual([]);
+        expect(loaded).toContain('src/ops/preflight/index.ts');
         expect(results.find((r) => r.check === 'db-schema')).toEqual({ check: 'db-schema', passed: true, reason: null, note: null });
     });
 
@@ -153,6 +153,6 @@ describe('AUD-DB-026: npm run preflight writes the live database', () => {
             `schema upgrade pending: 4 → ${CURRENT_SCHEMA_VERSION}; run npm run db:upgrade (it takes a fresh backup first) before starting the bot`,
         );
         expect(seen).toEqual({ committedWrite: false, databaseBytesChanged: false, walFrames: 0 });
-        expect(loaded.filter((f) => f === 'src/utils/db.ts')).toEqual([]);
+        expect(loaded.filter((f) => f === 'src/infra/db/index.ts')).toEqual([]);
     });
 });

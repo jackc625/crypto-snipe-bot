@@ -22,13 +22,15 @@
 // a non-default host/port or a remote dashboard; the CLI works out of the box
 // on a fresh clone with the server on its default bind.
 
-import '../src/env/loadLegacyLogOrder.ts';
-// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
-// loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
+import { initConfig } from '../src/config/loadEnv.ts';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11) and Phase 27 plan 27-19 (D-08, AC-30): runCli() calls the
+// config init first (src/config/loadEnv.ts initConfig), which loads .env once, before anything reads a
+// setting; every module imported here is inert when it loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
 // (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate).
 import axios from 'axios';
-import { logger } from '../src/utils/logger.ts';
+import { initLogger, logger } from '../src/infra/logger.ts';
+import { readEnvText } from '../src/config/envNumber.ts';
 
 const log = logger.child({ module: 'resume-cli' });
 
@@ -41,13 +43,13 @@ const log = logger.child({ module: 'resume-cli' });
  * to call again from the crash handler. (Sibling of scripts/pause.ts.)
  */
 function resolveDashboardUrl(): string {
-    const host = process.env.DASHBOARD_HOST || '127.0.0.1';
-    const port = process.env.DASHBOARD_PORT || '8080';
-    return process.env.DASHBOARD_URL || `http://${host}:${port}`;
+    const host = readEnvText('DASHBOARD_HOST') || '127.0.0.1';
+    const port = readEnvText('DASHBOARD_PORT') || '8080';
+    return readEnvText('DASHBOARD_URL') || `http://${host}:${port}`;
 }
 
 async function main(): Promise<void> {
-    const apiKey = process.env.DASHBOARD_API_KEY;
+    const apiKey = readEnvText('DASHBOARD_API_KEY');
     const dashboardUrl = resolveDashboardUrl();
 
     if (!apiKey) {
@@ -98,6 +100,11 @@ function unwrapConnectionCause(err: unknown): { code: string; detail: string } |
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
+    initConfig({ holdBack: ['LOG_LEVEL'] });
+    // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
+    // the logger read from LOG_LEVEL when it loaded before.
+    initLogger({ level: readEnvText('LOG_LEVEL') });
     main().catch((err) => {
         const conn = unwrapConnectionCause(err);
         if (conn) {

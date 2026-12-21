@@ -121,8 +121,8 @@ describe('AUD-TX-028: one stalled HTTP call stalls every later call of the provi
         // static network, chain 1. This is an operator's ETH RPC URL that points at another chain.
         const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
         expect(sc.node.chainId).toBe(56);
-        const { buildHttpProvider } = await import('../../../src/utils/provider.ts');
-        const { checkRpcChainId } = await import('../../../src/preflight.ts');
+        const { buildHttpProvider } = await import('../../../src/infra/providers/index.ts');
+        const { checkRpcChainId } = await import('../../../src/ops/preflight/index.ts');
         const provider = buildHttpProvider(sc.ctx.chain.httpRpcUrl, 1);
         try {
             // The static network: the provider reports chain 1 without asking the node.

@@ -39,30 +39,31 @@ const clearPauseStateRunSpy = vi.fn();
 const getPauseStateGetSpy = vi.fn();
 const broadcastSpy = vi.fn();
 
-vi.mock('../../src/utils/db.ts', () => ({
-    db: {
+vi.mock('../../src/infra/db/index.ts', () => ({
+    // Plan 27-18 (D-16): the routes reach the connection through requireDb() (the former db export).
+    requireDb: () => ({
         prepare: vi.fn().mockReturnValue({ get: vi.fn(), all: vi.fn(), run: vi.fn() }),
-    },
+    }),
     setPauseState: { run: setPauseStateRunSpy },
     clearPauseState: { run: clearPauseStateRunSpy },
     getPauseState: { get: getPauseStateGetSpy },
     forceWalCheckpoint: vi.fn(),
 }));
 
-vi.mock('../../src/api/ws/broadcaster.ts', () => ({
+vi.mock('../../src/infra/broadcast.ts', () => ({
     broadcast: broadcastSpy,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
-vi.mock('../../src/utils/exitManager.ts', () => ({
+vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
     clearAllTimersForToken: vi.fn(),
 }));
 
-vi.mock('../../src/exitEngine.ts', () => ({
+vi.mock('../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: vi.fn(),
     exitConfig: {
@@ -73,7 +74,7 @@ vi.mock('../../src/exitEngine.ts', () => ({
     },
 }));
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),

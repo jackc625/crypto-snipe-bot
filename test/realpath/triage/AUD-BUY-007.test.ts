@@ -92,11 +92,14 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
         { timeout: 60_000 },
         async (ctx) => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
-            const { CONFIG } = await import('../../../src/config.ts');
-            // The ETH scenario's V2 router is the legacy CONFIG.routerAddress simulateSell uses.
-            expect(getAddress(sc.dex.routerAddress)).toBe(getAddress(CONFIG.routerAddress));
-            expect(getAddress(sc.weth)).toBe(getAddress(CONFIG.wethAddress));
-            const router = getAddress(CONFIG.routerAddress);
+            // Plan 27-17 (OD-63): the legacy CONFIG module is gone; the router and WETH addresses simulateSell
+            // used were the ETH template's Uniswap V2 ones (the legacy module said so), read from the template.
+            const { CHAIN_TEMPLATES } = await import('../../../src/chain/index.ts');
+            const uniswapV2 = CHAIN_TEMPLATES.eth.dexes.find((d) => d.name === 'uniswap-v2') as { routerAddress: string };
+            // The ETH scenario's V2 router is the legacy routerAddress simulateSell uses.
+            expect(getAddress(sc.dex.routerAddress)).toBe(getAddress(uniswapV2.routerAddress));
+            expect(getAddress(sc.weth)).toBe(getAddress(CHAIN_TEMPLATES.eth.wethAddress));
+            const router = getAddress(uniswapV2.routerAddress);
             const wallet = sc.wallet.address.toLowerCase();
             const fromWallet = (from: number): Submitted[] => sc.node.submitted.slice(from).filter((s) => s.tx.from?.toLowerCase() === wallet);
 
@@ -145,7 +148,7 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
             const fromLog = recordedLogs().length;
             const fromCall = sc.node.callLog.length;
             // The graph's own module instance (loadGraph reset the registry, then imported the graph).
-            const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
+            const tokenSafety = (await import('../../../src/safety/tokenSafety.ts')) as unknown as Record<string, unknown>;
             const simulateSell = tokenSafety.simulateSell as SimulateSell | undefined;
             let settled = false;
             let returned: boolean | undefined;
@@ -212,7 +215,7 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
             for (const e of mod.exports) if (NAMES.has(e)) declarations.push(`${mod.file}:export ${e}`);
         }
         // The graph's own module instance agrees (what the realpath graph would call).
-        const tokenSafety = (await import('../../../src/utils/tokenSafety.ts')) as unknown as Record<string, unknown>;
+        const tokenSafety = (await import('../../../src/safety/tokenSafety.ts')) as unknown as Record<string, unknown>;
         const exported = Object.keys(tokenSafety).filter((k) => NAMES.has(k));
         // closes-finding: AUD-BUY-007
         fixedBug(ctx, 'AUD-BUY-007', {

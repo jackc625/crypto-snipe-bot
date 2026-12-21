@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // ---------------------------------------------------------------------------
 
 import { createMockProvider } from '../helpers/mockProvider.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Provider cache lifecycle (getWsProvider; removeWsProvider, which no bot path called since plan
@@ -24,7 +25,7 @@ describe('WebSocket provider cache lifecycle', () => {
         // Mock ethers to track WebSocketProvider construction
         const mockWsInstances: any[] = [];
 
-        vi.doMock('../../src/utils/logger.ts', () => ({
+        vi.doMock('../../src/infra/logger.ts', () => ({
             logger: {
                 child: () => ({
                     info: vi.fn(),
@@ -35,13 +36,9 @@ describe('WebSocket provider cache lifecycle', () => {
                 }),
             },
         }));
-        vi.doMock('../../src/config.ts', () => ({
-            CONFIG: {
-                network: 'mainnet',
-                rpc: { mainnet: 'https://eth-rpc.example.com' },
-                walletPrivateKey: '0x' + '1'.repeat(64),
-            },
-        }));
+        // Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+        // validation from running; the validation module is mocked instead, so that still holds.
+        vi.doMock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
         vi.doMock('ethers', async () => {
             const actual = await vi.importActual<typeof import('ethers')>('ethers');
             return {
@@ -79,7 +76,8 @@ describe('WebSocket provider cache lifecycle', () => {
             };
         });
 
-        const mod = await import('../../src/utils/provider.ts');
+        const mod = await import('../../src/infra/providers/index.ts');
+        await initForTest();
         return { mod, mockWsInstances };
     }
 
@@ -115,7 +113,8 @@ describe('WebSocket reconnect exponential backoff (the real src/utils/provider.t
     // 25-REVIEW PRE-D4: these cases used to re-implement the backoff and assert on their own copy, so
     // no src change could fail them. They now call the reconnect loop's own delay function.
     async function delayFn(): Promise<(attempt: number, random?: () => number) => number> {
-        return (await import('../../src/utils/provider.ts')).wsReconnectDelayMs;
+        await initForTest();
+        return (await import('../../src/infra/providers/index.ts')).wsReconnectDelayMs;
     }
 
     it('delay doubles per attempt: 1s -> 2s -> 4s -> ... up to the 60s cap (no jitter)', async () => {

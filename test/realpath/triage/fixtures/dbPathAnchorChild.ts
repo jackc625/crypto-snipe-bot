@@ -11,8 +11,9 @@
 //             repo root src/utils/db.ts uses. Text only: nothing is opened. Exit 0.
 
 import * as path from 'node:path';
+import { initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
-const DB_MODULE = path.resolve(import.meta.dirname, '..', '..', '..', '..', 'src', 'utils', 'db.ts');
+const DB_MODULE = path.resolve(import.meta.dirname, '..', '..', '..', '..', 'src', 'infra', 'db', 'index.ts');
 
 function result(value: Record<string, unknown>): void {
     console.log(`RESULT ${JSON.stringify(value)}`);
@@ -20,8 +21,10 @@ function result(value: Record<string, unknown>): void {
 
 async function open(): Promise<void> {
     try {
-        const m = await import('../../../../src/utils/db.ts');
-        const version = m.db.pragma('user_version', { simple: true });
+        const m = await import('../../../../src/infra/db/index.ts');
+        await initChildLogger();
+        await initChildDb();
+        const version = m.requireDb().pragma('user_version', { simple: true });
         const pause = m.getPauseState.get() as { paused: number } | undefined;
         const buys = m.getOpenPositionCount.get() as { count: number };
         result({ opened: m.getDbFilePath(), version, paused: pause ? pause.paused : null, openBuys: buys.count });
@@ -35,8 +38,8 @@ async function open(): Promise<void> {
 }
 
 async function resolve(): Promise<void> {
-    const { resolveDbPath } = await import('../../../../src/utils/dbPath.ts');
-    const { findRepoRoot } = await import('../../../../src/utils/repoRoot.ts');
+    const { resolveDbPath } = await import('../../../../src/infra/db/dbPath.ts');
+    const { findRepoRoot } = await import('../../../../src/infra/repoRoot.ts');
     const root = findRepoRoot(DB_MODULE);
     result({
         cwd: process.cwd(),

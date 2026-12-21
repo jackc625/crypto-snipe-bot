@@ -22,7 +22,7 @@
 // file. Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, it } from 'vitest';
-import { redactText } from '../../../src/utils/redact.ts';
+import { redactText } from '../../../src/infra/redact.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 
 const SENTINEL_HEX = 'ab12'.repeat(16); // 64 hex digits

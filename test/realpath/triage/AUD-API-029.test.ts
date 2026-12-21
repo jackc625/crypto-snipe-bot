@@ -43,7 +43,7 @@ describe('AUD-API-029: the live-value helper guesses the DEX of a legacy row and
         const pos = await heldPosition(sc);
         sc.graph.db.prepare('UPDATE trades SET dex_name = NULL WHERE id = ?').run(pos.tradeId);
         // Setup facts: the row is a legacy row now, and the sell path's own resolver finds no DEX for it.
-        const { storedPositionDex } = await import('../../../src/utils/positionDex.ts');
+        const { storedPositionDex } = await import('../../../src/chain/positionDex.ts');
         const row = sc.graph.db.prepare('SELECT dex_name, pool_type FROM trades WHERE id = ?').get(pos.tradeId) as {
             dex_name: string | null;
             pool_type: string;

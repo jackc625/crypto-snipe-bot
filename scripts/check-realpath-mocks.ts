@@ -161,9 +161,9 @@ const VI_EXPORTS = new Set(['vi', 'vitest']);
 
 /** The AC-02 list: label and the specifier that names it from the repo root. */
 const ALLOWED_MODULES: ReadonlyArray<readonly [label: string, specifier: string]> = [
-    ['logger', './src/utils/logger.ts'],
-    ['notifier', './src/utils/notifier.ts'],
-    ['broadcaster', './src/api/ws/broadcaster.ts'],
+    ['logger', './src/infra/logger.ts'],
+    ['notifier', './src/infra/notifier.ts'],
+    ['broadcaster', './src/infra/broadcast.ts'],
     ['relay HTTP (axios)', 'axios'],
     ['Telegram client (telegram)', 'telegram'],
     ['Telegram client (telegram/sessions/index.js)', 'telegram/sessions/index.js'],
@@ -793,13 +793,13 @@ export function selfTestCases(): SelfTestCase[] {
         {
             id: 'allowed-mock-passes',
             what: 'mocks of the logger, the notifier, the broadcaster and axios (by resolved path) pass, and the fake clock needs no mock',
-            source: `${head}vi.mock('${src('utils/logger')}', () => ({}));\nvi.mock('${src('utils/notifier')}');\nvi.doMock('${src('api/ws/broadcaster')}');\nvi.mock('${pkg('axios')}');\nvi.useFakeTimers();\nvi.resetModules();\n`,
+            source: `${head}vi.mock('${src('infra/logger')}', () => ({}));\nvi.mock('${src('infra/notifier')}');\nvi.doMock('${src('infra/broadcast')}');\nvi.mock('${pkg('axios')}');\nvi.useFakeTimers();\nvi.resetModules();\n`,
             expect: [],
         },
         {
             id: 'mock-src-db-refused',
             what: 'a vi.mock of src/utils/db is refused (the AC-02 demonstration)',
-            source: `${head}vi.mock('${src('utils/db')}', () => ({ db: {} }));\n`,
+            source: `${head}vi.mock('${src('infra/db/index')}', () => ({ db: {} }));\n`,
             expect: ['forbidden-mock'],
         },
         { id: 'mock-ethers-refused', what: 'a vi.mock of ethers is refused', source: `${head}vi.mock('${pkg('ethers')}');\n`, expect: ['forbidden-mock'] },
@@ -846,7 +846,12 @@ export function selfTestCases(): SelfTestCase[] {
             source: `${head}import process from 'node:process';\nvi.spyOn(process, 'exit');\n`,
             expect: ['spy-on'],
         },
-        { id: 'import-mock-refused', what: 'vi.importMock is refused', source: `${head}void vi.importMock('${src('utils/db')}');\n`, expect: ['import-mock'] },
+        {
+            id: 'import-mock-refused',
+            what: 'vi.importMock is refused',
+            source: `${head}void vi.importMock('${src('infra/db/index')}');\n`,
+            expect: ['import-mock'],
+        },
         {
             id: 'destructured-vi-refused',
             what: 'const { spyOn } = vi is refused',
@@ -868,7 +873,7 @@ export function selfTestCases(): SelfTestCase[] {
         {
             id: 'namespace-import-refused',
             what: "a namespace import (V.vi.mock of src/utils/db, V['vi'].stubGlobal) is checked the same way",
-            source: `import * as V from 'vitest';\nV.vi.mock('${src('utils/db')}');\nV['vi'].stubGlobal('x', 1);\nV.describe('ok', () => {});\n`,
+            source: `import * as V from 'vitest';\nV.vi.mock('${src('infra/db/index')}');\nV['vi'].stubGlobal('x', 1);\nV.describe('ok', () => {});\n`,
             expect: ['forbidden-mock', 'stub-global'],
         },
         {
@@ -880,7 +885,7 @@ export function selfTestCases(): SelfTestCase[] {
         {
             id: 'free-vi-refused',
             what: 'a free vi with no import (Vitest globals) is checked the same way',
-            source: `vi.mock('${src('utils/db')}');\n`,
+            source: `vi.mock('${src('infra/db/index')}');\n`,
             expect: ['forbidden-mock'],
         },
         {
@@ -898,7 +903,7 @@ export function selfTestCases(): SelfTestCase[] {
         {
             id: 'mock-object-refused',
             what: 'vi.mockObject is refused',
-            source: `${head}import * as db from '${src('utils/db')}';\nvoid vi.mockObject(db);\n`,
+            source: `${head}import * as db from '${src('infra/db/index')}';\nvoid vi.mockObject(db);\n`,
             expect: ['mock-object'],
         },
     ];

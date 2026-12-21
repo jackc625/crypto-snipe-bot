@@ -29,6 +29,7 @@
 //     just above → held (keep monitoring).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks
@@ -80,13 +81,13 @@ function setOriginalTokenAmount(s: string) {
 // Plan 24-12 Task 12 (AUD-EXIT-009, OD-54, D-04, D-05): the exit approvals and the public fallback sell settle
 // through the bounded settle helper; this file's stub sends are modelled by their stub wait(), exactly what
 // the old `await tx.wait()` read (test/helpers/exitSettleStub.ts). Every other settle is the real helper.
-vi.mock('../../../src/utils/txSettle.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+vi.mock('../../../src/submission/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txSettle.ts')>('../../../src/submission/txSettle.ts');
     const { exitSettleStub } = await import('../../helpers/exitSettleStub.ts');
     return { ...actual, settleUnderLock: exitSettleStub(actual.settleUnderLock as unknown as (...a: unknown[]) => Promise<unknown>) };
 });
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -124,34 +125,22 @@ vi.mock('../../../src/utils/db.ts', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }),
     },
 }));
 
-vi.mock('../../../src/config.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '',
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-        slippagePercent: 5,
-    },
-}));
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 const clearAllTimersForTokenMock = vi.fn();
 const tryAcquireSellLockMock = vi.fn();
 const releaseSellLockMock = vi.fn();
 const registerExitMonitorMock = vi.fn();
 const hasExitMonitorTimerMock = vi.fn();
-vi.mock('../../../src/utils/exitManager.ts', () => ({
+vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -165,7 +154,7 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 }));
 
 const withNonceLockMock = vi.fn(async (_chain: string, _addr: string, op: () => Promise<unknown>) => op());
-vi.mock('../../../src/utils/nonceAuthority.ts', () => ({
+vi.mock('../../../src/infra/concurrency/nonceAuthority.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
     // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
@@ -175,26 +164,26 @@ vi.mock('../../../src/utils/nonceAuthority.ts', () => ({
 }));
 
 const sendCtxAlertMock = vi.fn();
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
 }));
 
 const sendTxWithRetryMock = vi.fn();
 const escalatePrivateSellMock = vi.fn();
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));
 
 const reconcileInclusionMock = vi.fn();
 const buildReconcileConfigMock = vi.fn();
-vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', () => ({
+vi.mock('../../../src/submission/mev/reconciliation.ts', () => ({
     reconcileInclusion: reconcileInclusionMock,
     buildReconcileConfig: buildReconcileConfigMock,
 }));
 
 const decodeReceiptMock = vi.fn();
-vi.mock('../../../src/utils/receiptDecoder.ts', () => ({
+vi.mock('../../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: decodeReceiptMock,
 }));
 
@@ -254,7 +243,7 @@ function buildCtx() {
         wallet: { address: '0x1111111111111111111111111111111111111111' },
         httpProvider: {},
         log: { info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() },
-    } as unknown as Parameters<typeof import('../../../src/exitEngine.ts').executeFullSell>[0];
+    } as unknown as Parameters<typeof import('../../../src/exit/exitEngine.ts').executeFullSell>[0];
 }
 
 const V2_DEX = {
@@ -295,7 +284,8 @@ beforeEach(async () => {
     delete process.env.EXIT_DUST_THRESHOLD_BPS;
     delete process.env.EXIT_ROUTINE_MAX_FAILURES;
 
-    const { _resetRoutinePauseForTesting } = await import('../../../src/exitEngine.ts');
+    const { _resetRoutinePauseForTesting } = await import('../../../src/exit/exitEngine.ts');
+    await initForTest();
     _resetRoutinePauseForTesting();
 });
 
@@ -305,7 +295,8 @@ beforeEach(async () => {
 
 describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => {
     it('Test 1 (CANONICAL): a failed exit on a STILL-HELD position KEEPS anti-rug + persists exit_failed_held + re-arms the poll timer', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         // The private leg throws → catch. balanceOf re-fetch returns HELD (> dust).
         escalatePrivateSellMock.mockRejectedValueOnce(new Error('tx revert'));
         setBalanceSequence(HELD, HELD);
@@ -327,7 +318,8 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
     });
 
     it('Test 2: a failed exit on a GENUINELY-CLOSED position (balanceOf <= dust) tears down exactly as a real close', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         escalatePrivateSellMock.mockRejectedValueOnce(new Error('tx revert'));
         // Initial balance non-zero (so we get past the zero-balance early return),
         // then the catch re-fetch returns 0 → genuine close.
@@ -346,7 +338,8 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
 
     it('Test 3: after N=5 consecutive ROUTINE failures, routine retries pause — a 6th routine trigger does NOT submit', async () => {
         process.env.EXIT_ROUTINE_MAX_FAILURES = '5';
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // The 5th failure pushes exit_failure_count to 5 → pause set.
         setExitFailureCount(5);
@@ -367,7 +360,8 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
 
     it('Test 4: with routine retries paused, an ANTI-RUG exit STILL fires (bypasses the pause)', async () => {
         process.env.EXIT_ROUTINE_MAX_FAILURES = '5';
-        const { executeFullSell, isRoutinePaused } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell, isRoutinePaused } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
 
         // Drive a routine failure that trips the pause.
         setExitFailureCount(5);
@@ -387,7 +381,8 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
     });
 
     it('Test 5: a failed ANTI-RUG exit on a still-held position re-arms the poll timer AND keeps anti-rug (BOTH present)', async () => {
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         // The anti-rug path clears the timer before the sell (exitTrigger.ts:222);
         // simulate that the timer is now absent.
         hasExitMonitorTimerMock.mockReturnValue(false);
@@ -409,7 +404,8 @@ describe('Phase 21.2 / Finding D — balance-truth failed-exit teardown', () => 
         const dust = (1000000000000000000000n * 1n) / 10_000n; // 1e17
 
         // --- AT the dust threshold → treated as CLOSED ---
-        const { executeFullSell } = await import('../../../src/exitEngine.ts');
+        const { executeFullSell } = await import('../../../src/exit/exitEngine.ts');
+        await initForTest();
         escalatePrivateSellMock.mockRejectedValueOnce(new Error('revert'));
         setBalanceSequence(HELD, dust); // re-fetch returns exactly dust
         const ctxClosed = buildCtx();

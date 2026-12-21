@@ -1,0 +1,41 @@
+{
+  "id": "OD-88",
+  "title": "An undecided anti-rug takeover can hold the wallet lock without limit (AUD-TX-069, 27-REVIEW.md WR-02)",
+  "area": "TX",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-88: Bound the undecided state by the attribution deadline (st.boundMs from when the nonce was first seen consumed, restarted when a reorg un-mines it), then end the settle preempted-by-antirug by the taker's hash with one TAKEN OVER alert that says its transaction could not be read.",
+      "behavior_impact": "After PUBLIC_TX_WAIT_MS of failed reads of the mined taker's transaction, the settle ends preempted-by-antirug with one TAKEN OVER alert and releases the lock. One failed read is still decided at the next check (AUD-TX-068). No other outcome changes.",
+      "risk": "When the taker had in fact re-sent the caller's own approval, the caller is told 'preempted' although the approval took effect: every caller then decides again from the chain (27-CONTEXT.md D-52 lists them)."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until fixed, a provider that keeps failing one call blocks every buy and sell of the wallet, anti-rug exits included, with no alert."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: the lock it holds is the one anti-rug exits need, and the nonce is already used, so holding it protects nothing.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "After PUBLIC_TX_WAIT_MS of failed reads of the mined taker's transaction, the settle ends preempted-by-antirug with one TAKEN OVER alert and releases the lock. One failed read is still decided at the next check (AUD-TX-068). No other outcome changes.",
+  "findings": [
+    "AUD-TX-069"
+  ],
+  "needed_by": "The Phase 27 code review fixes, before the next operator fork run",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-52 (OD-88; operator, 2026-12-20, the Phase 27 code review findings):** Card OD-88 is AUD-TX-069 (27-REVIEW.md WR-02, S2, capital STRAND): an undecided anti-rug takeover holds the wallet lock without limit while the taker's transaction cannot be read. Same question and answer as D-50 (\"Fix all 7 now (Recommended)\"), so OD-88 takes option `fix-now`.\n  - Correction: commit `3c2623c3` (AUD-TX-068, OD-83, D-46) says \"The attribution deadline still bounds the wait\". That is wrong, and so is card OD-83's \"bounded by the settle's existing checks\". The deadline was read only while the taker's receipt stayed hidden; once it was visible, nothing bounded the wait. The history is not rewritten; this record is the correction.\n  - What changes: the undecided state is bounded by the attribution deadline (PUBLIC_TX_WAIT_MS from when the nonce was first seen consumed; a reorg that un-mines it starts the clock again). Then the settle ends `preempted-by-antirug` by the taker's hash, sends one TAKEN OVER alert that says the taker's transaction could not be read, and releases the lock. Both ways in are covered (the main receipt check and OD-83's consumed-nonce scan). One failed read is still decided at the next check (AUD-TX-068).\n  - Caller check, for the case where the taker had in fact re-sent the caller's own transaction. A taker signs only an approval or a sell, so only an approval can be re-sent unchanged:\n    - Approve-at-buy (`armPosition.ts` through `privateApproval.ts`) reads the allowance again and leaves any shortfall to the exit.\n    - An exit's approval (`sellTx.ts`, the V2 and V3 fallbacks, the reset to 0) throws `ExitPreemptedByAntiRug`: no failed exit is counted, the position stays armed, and the next poll reads the allowance again.\n    - A fallback sell cannot be re-sent by another op, because the token's sell lock is held. If it were, the balance is read again and a sold position closes.\n    - The passthrough and deliberate buys, and the bloXroute cancel, are never equal to a taker's transaction. Their intents and exit attempts are decided from chain receipts.\n  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-88 with `Fixes: AUD-TX-069`, then the closure record.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-52"
+    ],
+    "ruling_sha256": "e93581dade16affc389c1db39b6a9ea4deb7d6ef52923544fe2ec943e935e93e",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

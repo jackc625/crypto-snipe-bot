@@ -13,21 +13,22 @@
 // TELEGRAM_SESSION=... (replacing the old value). The session string is a
 // secret — it grants full access to the account; never commit or share it.
 
-import '../src/env/load.ts';
-// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
-// loader (src/env/loadEnv.ts), before any other module loads. It is the plain variant: this script loads no logger.
-// Under Vitest the file is now skipped (the loader's VITEST gate; the old call here was unguarded,
-// and only test processes see the difference).
+import { initConfig } from '../src/config/loadEnv.ts';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11) and Phase 27 plan 27-19 (D-08, AC-30): runCli() calls the
+// config init first (src/config/loadEnv.ts initConfig), which loads .env once, before anything reads a
+// setting. It holds nothing back: this script loads no logger. Under Vitest the file is skipped (the
+// loader's VITEST gate; the old call here was unguarded, and only test processes see the difference).
 import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions/index.js';
 import * as readline from 'readline';
+import { readEnvText } from '../src/config/envNumber.ts';
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const ask = (q: string): Promise<string> => new Promise((resolve) => rl.question(q, (answer) => resolve(answer.trim())));
 
 async function main(): Promise<void> {
-    const apiId = parseInt(process.env.TELEGRAM_API_ID || '', 10);
-    const apiHash = process.env.TELEGRAM_API_HASH || '';
+    const apiId = parseInt(readEnvText('TELEGRAM_API_ID') || '', 10);
+    const apiHash = readEnvText('TELEGRAM_API_HASH') || '';
     if (!apiId || !apiHash) {
         console.error('\nERROR: TELEGRAM_API_ID and/or TELEGRAM_API_HASH are not set in .env.');
         console.error('Get them from https://my.telegram.org → API development tools, then set them in .env.\n');
@@ -64,6 +65,8 @@ async function main(): Promise<void> {
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
+    initConfig();
     main().catch((err) => {
         console.error('Fatal:', err && (err as Error).message ? (err as Error).message : err);
         process.exit(1);

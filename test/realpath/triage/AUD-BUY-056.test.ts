@@ -48,7 +48,7 @@ describe('AUD-BUY-056: an alpha address refused for a transient reason is marked
         await sc.fireNewPair();
         sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
         sc.node.setRead(sc.checker, 'checkV2(address,address,uint256)', REVERT_EMPTY);
-        const risk = await import('../../../src/riskManager.ts');
+        const risk = await import('../../../src/risk/riskManager.ts');
         await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
 
         // A buy was just submitted on this chain: the risk cooldown runs for 30 s.

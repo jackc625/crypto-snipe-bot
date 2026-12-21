@@ -69,13 +69,13 @@ Start the bot from the repository root with the `node.exe` of the Node version i
 (26.15.0), by its full path. In Git Bash:
 
 ```bash
-cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/app/main.ts
 ```
 
 In PowerShell:
 
 ```powershell
-cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/app/main.ts
 ```
 
 To stop it, press `Ctrl+C` once and wait for the prompt; a returned prompt means the bot
@@ -83,9 +83,9 @@ has exited. Do not use `npm start` for real runs: under npm the prompt returns w
 bot is still stopping, so closing the window then can end the bot in the middle of its
 shutdown.
 
-`src/main.ts` is the canonical entry point (starting `src/bot.ts`
-directly refuses before it loads anything): it takes the single-instance process lock and then starts
-`src/bot.ts`, which loads `src/config.ts` (which calls
+`src/app/main.ts` is the canonical entry point (it is the only file that starts
+anything): it takes the single-instance process lock and then starts
+`src/app/orchestrator.ts`, which loads `src/config.ts` (which calls
 `validateEnvVars()` and exits the process with a fatal log if any required variable
 is missing), constructs the multi-chain registry from `src/chainRegistry.ts`, starts
 the dashboard API server (`src/api/server.ts`), starts the Telegram alpha-signal

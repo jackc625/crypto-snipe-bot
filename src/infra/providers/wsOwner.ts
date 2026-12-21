@@ -1,0 +1,518 @@
+import { createRequire } from 'node:module';
+import { ethers, WebSocketProvider, type WebSocketLike } from 'ethers';
+import type WsWebSocket from 'ws';
+import { readEnvNumber } from '../../config/envNumber.ts';
+import { clear, once } from '../timers.ts';
+import {
+    errText,
+    WS_READY_STATE_OPEN,
+    wsLog,
+    type HeartbeatSocket,
+    type WsEntry,
+    type WsSubscriber,
+    type WsSubscriberState,
+    createWsOwnerState,
+    type WsOwnerState,
+} from './wsCommon.ts';
+import { startHealth, stopHealth } from './wsHealth.ts';
+import { attachEntry, detachEntry, emitLifecycle } from './wsSubscribers.ts';
+import { reconnectBackfill } from './wsBackfill.ts';
+
+type WsModule = { WebSocket: new (url: string) => WsWebSocket };
+let wsModuleCache: WsModule | null = null;
+
+/**
+ * The ws module ethers itself loads (resolved from ethers' own folder, so the bot's sockets run on
+ * the same ws release ethers does, as before this change). Its `WebSocket` export is read at each
+ * build, never captured, so whatever class the module exports at that moment is the one used.
+ */
+function wsModule(): WsModule {
+    if (wsModuleCache === null) {
+        const fromHere = createRequire(import.meta.filename);
+        wsModuleCache = createRequire(fromHere.resolve('ethers'))('ws') as WsModule;
+    }
+    return wsModuleCache;
+}
+
+/** Reconnect backoff (copied from the reconnect loops it replaces): 1 s doubling to 60 s. */
+const WS_RECONNECT_BASE_MS = 1_000;
+const WS_RECONNECT_MAX_MS = 60_000;
+/**
+ * The delay before reconnect attempt `attempt` (1, 2, ...): 1 s doubling to 60 s, with jitter that
+ * only shortens it (to between 80% and 100% of the step), so no attempt is ever later than the old
+ * loops' schedule and chains that dropped together do not retry in lockstep. Exported for
+ * test/integration/wsReconnect.test.ts (25-REVIEW PRE-D4), which pins the schedule on this function.
+ */
+export function wsReconnectDelayMs(attempt: number, random: () => number = Math.random): number {
+    const step = Math.min(WS_RECONNECT_BASE_MS * 2 ** Math.max(0, attempt - 1), WS_RECONNECT_MAX_MS);
+    return Math.round(step * (0.8 + 0.2 * random()));
+}
+
+type OpenOutcome = 'open' | 'error' | 'close' | 'timeout' | 'destroyed';
+
+/**
+ * The single per-chain WebSocket owner (D-38, OD-11; Phase 24 plan 24-07, AUD-ANTIRUG-001,
+ * AUD-BUY-008, AUD-ANTIRUG-008). It alone builds (build, the one creator: an 'error' listener on
+ * every socket before its first event), health-checks, reconnects and destroys the chain's
+ * WebSocket provider; ctx.wsProvider is a getter for `current`.
+ *
+ *  - One reconnect loop per chain (guarded by `reconnecting`): backoff 1 s doubling to 60 s with
+ *    jitter. An attempt fails when its socket emits 'error' or 'close' before 'open', or has not
+ *    emitted 'open' within RPC_TIMEOUT_MS (the opening deadline: the socket is terminated, the
+ *    attempt counts as failed and its generation is invalidated, so a late 'open' attaches
+ *    nothing). The old provider is destroyed (awaited, errors caught) before the next is built.
+ *  - Subscribers (DEX listeners, anti-rug) register with it and are re-attached in registration
+ *    order after every reconnect, then given [last live block + 1, head] to backfill.
+ *  - Health: a 'block' subscription tracks the last live block; when no block arrived for
+ *    max(3 x block time, 30 s) while the HTTP head moved past it, the socket is terminated
+ *    (op ws.health.stale), which starts the reconnect. The 30 s ping/pong heartbeat (moved here from
+ *    the anti-rug detector) pings only an OPEN socket (D-62) and terminates one that missed a pong.
+ *  - Lifecycle concurrency: every change (reconnect attempt, register, unregister, pause, resume,
+ *    destroy) runs through one serialized queue; `generation` increases with every socket built, and
+ *    an attach is kept only if, when it completes, its generation is still current, the subscriber
+ *    is still active and the owner is not destroyed; otherwise its detach runs at once
+ *    (op ws.attach.stale). unregister and pause mark the subscriber at once, so no in-flight or later
+ *    re-attach restores it; a register during a reconnect is attached once, on the new connection.
+ */
+export class ChainWsOwner {
+    readonly network: string;
+    readonly url: string;
+    readonly chainId: number | undefined;
+    readonly #s: WsOwnerState;
+    #attempts = 0;
+    #disconnectedAt = 0;
+    #queue: Promise<unknown> = Promise.resolve();
+    #sleep: { timer: NodeJS.Timeout; resolve: () => void } | null = null;
+    #openWaiters = new Set<() => void>();
+
+    constructor(network: string, url: string, chainId?: number) {
+        this.network = network;
+        this.url = url;
+        this.chainId = chainId;
+        this.#s = createWsOwnerState(network);
+    }
+
+    /** The chain's block time (for the health check) and how to read the head over HTTP (health check, backfill range). */
+    configure(opts: { blockTimeMs?: number; readHead?: () => Promise<number> }): void {
+        if (opts.blockTimeMs !== undefined) this.#s.blockTimeMs = opts.blockTimeMs;
+        if (opts.readHead !== undefined) this.#s.readHead = opts.readHead;
+    }
+
+    /** The chain's current provider: the open one, or the one a reconnect attempt is opening (null before create and after destroy). */
+    get current(): WebSocketProvider | null {
+        return this.#s.current;
+    }
+
+    /** Increases with every socket the owner builds. */
+    get generation(): number {
+        return this.#s.generation;
+    }
+
+    /** True while the reconnect loop runs (the connection is down). */
+    get reconnecting(): boolean {
+        return this.#s.reconnecting;
+    }
+
+    get destroyed(): boolean {
+        return this.#s.destroyed;
+    }
+
+    /**
+     * The highest block number the current or an earlier connection delivered live over its socket (null
+     * before the first). Plan 24-24 Task 3 (AUD-ANTIRUG-032, WR-19): never an HTTP-read head.
+     */
+    get lastLiveBlock(): number | null {
+        return this.#s.lastLiveBlock;
+    }
+
+    /** The generation of the socket that delivered the newest block seen; equal to `generation` once the current socket delivered one. */
+    get lastLiveGeneration(): number | null {
+        return this.#s.lastLiveGeneration;
+    }
+
+    /** True only while the current provider's socket has emitted 'open' and not closed or failed since. */
+    isUp(): boolean {
+        return this.#s.up;
+    }
+
+    /** The registered subscribers' names and states, in registration order. */
+    subscribers(): Array<{ name: string; kind: WsSubscriber['kind']; state: WsSubscriberState; attached: boolean }> {
+        return this.#s.entries.map((e) => ({ name: e.sub.name, kind: e.sub.kind, state: e.state, attached: e.detach !== null }));
+    }
+
+    /**
+     * The one creator of every WebSocket provider in src/: the socket is made inside the function
+     * ethers calls, and its 'error' listener is attached before the socket can emit anything, so a
+     * failed connect (refused, an unexpected upgrade answer) or a failed close() of a still-connecting
+     * socket is logged here instead of crashing the process; the 'close' that follows reaches the
+     * owner as for any other drop.
+     */
+    build(): WebSocketProvider {
+        return new ethers.WebSocketProvider(() => {
+            const ws = new (wsModule().WebSocket)(this.url);
+            ws.on('error', (err: unknown) => {
+                wsLog.warn(
+                    { chain: this.network, err: errText(err), readyState: ws.readyState, op: 'ws.error' },
+                    'WebSocket error (handled): the connection is down',
+                );
+            });
+            return ws as unknown as WebSocketLike;
+        }, this.chainId);
+    }
+
+    /**
+     * Build the first provider and make it the chain's current one (getWsProvider at boot).
+     *
+     * Plan 24-24 Task 4 (AUD-TX-033, CR-13): the first socket has the same opening deadline as a reconnect
+     * attempt. If it has not emitted 'open' within RPC_TIMEOUT_MS (a handshake that stalls after the TCP
+     * accept never closes either), the owner logs ws.connect.timeout (initial), invalidates the socket's
+     * generation (its late 'open' or 'close' does nothing) and enters the reconnect loop, which emits
+     * 'disconnected' and terminates the stalled socket. Before, only reconnect attempts had a deadline, so
+     * a stalled first connect left the chain with no reconnect, no lifecycle event and no alert.
+     */
+    create(): WebSocketProvider {
+        if (this.#s.destroyed) throw new Error(`the WebSocket owner of ${this.network} was destroyed`);
+        const gen = ++this.#s.generation;
+        const provider = this.build();
+        this.#s.current = provider;
+        this.#s.up = false;
+        const ws = socketOf(provider);
+        if (ws) {
+            this.#watch(provider, ws, gen, null);
+            this.#armFirstOpenDeadline(provider, ws, gen);
+        }
+        return provider;
+    }
+
+    #armFirstOpenDeadline(provider: WebSocketProvider, ws: WsWebSocket, gen: number): void {
+        const timeoutMs = readEnvNumber('RPC_TIMEOUT_MS');
+        const timer = once('ws.first-open-deadline', timeoutMs, () => {
+            if (gen !== this.#s.generation || this.#s.up || this.#s.destroyed || provider !== this.#s.current) return;
+            wsLog.warn(
+                { chain: this.network, generation: gen, timeoutMs, initial: true, op: 'ws.connect.timeout' },
+                'The first WebSocket did not open within RPC_TIMEOUT_MS; reconnecting',
+            );
+            this.#s.generation += 1;
+            this.#onDown(gen, false);
+        });
+        ws.once('open', () => clear(timer));
+        ws.once('close', () => clear(timer));
+    }
+
+    /** Run `fn` in the owner's queue, after every change queued before it (subscription changes of a subscriber). */
+    serialize<T>(fn: () => T | Promise<T>): Promise<T> {
+        return this.#enqueue(fn);
+    }
+
+    /**
+     * Register a subscriber (or replace the one with the same name, in place). It is attached at
+     * once on the current connection, or, during a reconnect, once on the new connection.
+     */
+    register(sub: WsSubscriber): Promise<void> {
+        return this.#enqueue(async () => {
+            if (this.#s.destroyed) return;
+            const entry: WsEntry = { sub, state: 'active', detach: null, generation: null, backfilledThrough: null, owedFrom: null };
+            const i = this.#s.entries.findIndex((e) => e.sub.name === sub.name);
+            if (i >= 0) {
+                const old = this.#s.entries[i];
+                old.state = 'unregistered';
+                await detachEntry(this.#s, old);
+                this.#s.entries[i] = entry;
+            } else {
+                this.#s.entries.push(entry);
+            }
+            if (!this.#s.reconnecting && this.#s.current) {
+                await attachEntry(this.#s, entry, this.#s.current, this.#s.generation, false);
+            } else {
+                wsLog.debug(
+                    { chain: this.network, subscriber: sub.name, op: 'ws.register.deferred' },
+                    'Subscriber registered during a reconnect; it is attached on the new connection',
+                );
+            }
+        });
+    }
+
+    /** Detach a subscriber and forget it; no later reconnect re-attaches it. */
+    unregister(name: string): Promise<void> {
+        const entry = this.#s.entries.find((e) => e.sub.name === name);
+        if (entry) entry.state = 'unregistered';
+        return this.#enqueue(async () => {
+            if (!entry) return;
+            await detachEntry(this.#s, entry);
+            const i = this.#s.entries.indexOf(entry);
+            if (i >= 0) this.#s.entries.splice(i, 1);
+        });
+    }
+
+    /** Detach every subscriber of `kind` and keep it paused (no reconnect re-attaches it) until resume(kind). */
+    pause(kind: WsSubscriber['kind']): Promise<void> {
+        const entries = this.#s.entries.filter((e) => e.sub.kind === kind && e.state === 'active');
+        // Plan 24-24 Task 5 (AUD-TX-035): a paused subscriber owes nothing; a later resume does not replay a
+        // window from before the pause (a Stop), as no window was replayed after a Stop before.
+        for (const e of entries) {
+            e.state = 'paused';
+            e.owedFrom = null;
+        }
+        return this.#enqueue(async () => {
+            for (const e of entries) await detachEntry(this.#s, e);
+        });
+    }
+
+    /** Attach every paused subscriber of `kind` again (at once, or on the new connection during a reconnect). */
+    resume(kind: WsSubscriber['kind']): Promise<void> {
+        return this.#enqueue(async () => {
+            for (const e of this.#s.entries) {
+                if (e.sub.kind !== kind || e.state !== 'paused') continue;
+                e.state = 'active';
+                if (!this.#s.reconnecting && this.#s.current && !this.#s.destroyed) await attachEntry(this.#s, e, this.#s.current, this.#s.generation, false);
+            }
+        });
+    }
+
+    /**
+     * Shut the owner down for good (bot shutdown): the generation is invalidated and the current
+     * provider destroyed at once, so an attach still in flight detaches itself when it completes and
+     * no reconnect starts; the subscribers are then detached in the queue.
+     */
+    destroy(): Promise<void> {
+        if (this.#s.destroyed) return this.#enqueue(() => undefined);
+        this.#s.destroyed = true;
+        this.#s.generation += 1;
+        this.#s.reconnecting = false;
+        this.#s.up = false;
+        stopHealth(this.#s);
+        this.#cancelSleep();
+        for (const settle of [...this.#openWaiters]) settle();
+        const provider = this.#s.current;
+        this.#s.current = null;
+        const destroying = provider ? destroyQuietly(provider, this.network) : Promise.resolve();
+        return this.#enqueue(async () => {
+            await destroying;
+            for (const e of this.#s.entries) {
+                e.state = 'unregistered';
+                await detachEntry(this.#s, e);
+            }
+            this.#s.entries = [];
+        });
+    }
+
+    #enqueue<T>(fn: () => T | Promise<T>): Promise<T> {
+        const run = this.#queue.then(() => fn());
+        this.#queue = run.then(
+            () => undefined,
+            () => undefined,
+        );
+        return run;
+    }
+
+    /**
+     * Follow one socket of generation `gen`. `settle` is set for a reconnect attempt, which waits
+     * for the socket's outcome; once that socket has opened, its close is a drop like any other.
+     */
+    #watch(provider: WebSocketProvider, ws: WsWebSocket, gen: number, settle: ((o: OpenOutcome) => void) | null): void {
+        let opened = false;
+        ws.on('open', () => {
+            if (gen !== this.#s.generation || this.#s.destroyed || provider !== this.#s.current) {
+                wsLog.info(
+                    { chain: this.network, generation: gen, currentGeneration: this.#s.generation, op: 'ws.open.stale' },
+                    'A replaced WebSocket opened late; nothing is attached to it',
+                );
+                return;
+            }
+            opened = true;
+            if (settle) settle('open');
+            else {
+                this.#s.up = true;
+                startHealth(this.#s, provider, ws, gen);
+            }
+        });
+        ws.on('error', () => {
+            if (!opened && settle && gen === this.#s.generation) settle('error');
+        });
+        ws.on('close', () => {
+            if (gen !== this.#s.generation || this.#s.destroyed) return;
+            if (!opened && settle) {
+                settle('close');
+                return;
+            }
+            // Plan 24-24 Task 4 (AUD-TX-034, WR-23): an attempt socket that opened and closed before the
+            // owner settled the attempt (#finishAttempt waits in the queue): its generation is invalidated,
+            // so #finishAttempt counts the attempt as failed and the loop goes on (before, #onDown returned
+            // because the loop was still running, and #finishAttempt then declared the dead socket up).
+            if (opened && settle && this.#s.reconnecting) this.#s.generation += 1;
+            this.#onDown(gen, opened);
+        });
+    }
+
+    #onDown(gen: number, opened: boolean): void {
+        this.#s.up = false;
+        stopHealth(this.#s);
+        if (this.#s.reconnecting || this.#s.destroyed) return;
+        this.#s.reconnecting = true;
+        this.#attempts = 0;
+        this.#disconnectedAt = Date.now();
+        wsLog.info(
+            { chain: this.network, generation: gen, opened, op: 'ws.disconnected' },
+            opened ? 'WebSocket connection lost; reconnecting' : 'WebSocket connection failed before it opened; reconnecting',
+        );
+        emitLifecycle(this.#s, { type: 'disconnected', attempts: 0, disconnectedMs: 0 });
+        void this.#reconnectLoop();
+    }
+
+    async #reconnectLoop(): Promise<void> {
+        while (this.#s.reconnecting && !this.#s.destroyed) {
+            this.#attempts += 1;
+            await this.#sleepFor(wsReconnectDelayMs(this.#attempts));
+            if (this.#s.destroyed || !this.#s.reconnecting) return;
+            let result: 'opened' | 'retry' | 'stop' = 'retry';
+            let started: { provider: WebSocketProvider; ws: WsWebSocket | null; gen: number; lastLive: number | null; outcome: Promise<OpenOutcome> } | null =
+                null;
+            try {
+                // Build the attempt's provider in the queue (after the old one is destroyed); wait for
+                // its socket OUTSIDE the queue, so a register, unregister or pause meanwhile is not held
+                // up by the opening wait (it marks the subscriber, and the re-attach below honors it);
+                // then settle the outcome in the queue.
+                started = await this.#enqueue(() => this.#startAttempt());
+                if (!started) return;
+                const { provider, ws, gen } = started;
+                const outcome = await started.outcome;
+                result = await this.#enqueue(() => this.#finishAttempt(provider, ws, gen, outcome));
+            } catch (err) {
+                wsLog.error(
+                    { chain: this.network, attempt: this.#attempts, err: errText(err), op: 'ws.reconnect.attempt-error' },
+                    'A WebSocket reconnect attempt threw (caught; the loop retries)',
+                );
+                emitLifecycle(this.#s, { type: 'attempt-failed', attempts: this.#attempts, disconnectedMs: Date.now() - this.#disconnectedAt });
+                result = 'retry';
+            }
+            if (result === 'stop') return;
+            if (result === 'opened' && started) {
+                // The backfill runs outside the queue too (its eth_getLogs calls can take a while).
+                await reconnectBackfill(this.#s, started.gen, started.lastLive);
+                return;
+            }
+        }
+    }
+
+    /** Destroy the old provider and build the attempt's one, in the queue (null: the loop is over). */
+    async #startAttempt(): Promise<{
+        provider: WebSocketProvider;
+        ws: WsWebSocket | null;
+        gen: number;
+        lastLive: number | null;
+        outcome: Promise<OpenOutcome>;
+    } | null> {
+        if (this.#s.destroyed || !this.#s.reconnecting) return null;
+        // The backfill starts after the newest block already covered: delivered live, or read by the
+        // previous reconnect's backfill.
+        const lastLive =
+            this.#s.lastLiveBlock === null
+                ? this.#s.backfilledThrough
+                : this.#s.backfilledThrough === null
+                  ? this.#s.lastLiveBlock
+                  : Math.max(this.#s.lastLiveBlock, this.#s.backfilledThrough);
+        const gen = ++this.#s.generation;
+        const old = this.#s.current;
+        if (old) await destroyQuietly(old, this.network);
+        if (this.#s.destroyed) return null;
+        const provider = this.build();
+        this.#s.current = provider;
+        this.#s.up = false;
+        const ws = socketOf(provider);
+        // The socket's listeners are attached now, in the same turn as its construction, so its
+        // 'open' (or 'error') can never fire before the owner listens.
+        const outcome: Promise<OpenOutcome> = ws ? this.#awaitOpen(provider, ws, gen) : Promise.resolve('open');
+        return { provider, ws, gen, lastLive, outcome };
+    }
+
+    /** Settle one attempt's outcome, in the queue: on 'open', re-attach every active subscriber in registration order. */
+    async #finishAttempt(provider: WebSocketProvider, ws: WsWebSocket | null, gen: number, outcome: OpenOutcome): Promise<'opened' | 'retry' | 'stop'> {
+        if (outcome === 'destroyed' || this.#s.destroyed || !this.#s.reconnecting) return 'stop';
+        if (outcome === 'open' && (gen !== this.#s.generation || provider !== this.#s.current)) outcome = 'close';
+        // Plan 24-24 Task 4 (AUD-TX-034, WR-23): an 'open' outcome whose socket is no longer OPEN is a failed attempt.
+        if (outcome === 'open' && ws && (ws as unknown as HeartbeatSocket).readyState !== WS_READY_STATE_OPEN) outcome = 'close';
+        if (outcome !== 'open') {
+            if (outcome === 'timeout') {
+                // The opening deadline (the generation was invalidated when it fired, so a late
+                // 'open' or the terminated socket's 'close' does nothing): terminate it.
+                wsLog.warn(
+                    { chain: this.network, attempt: this.#attempts, timeoutMs: readEnvNumber('RPC_TIMEOUT_MS'), op: 'ws.connect.timeout' },
+                    'WebSocket did not open within RPC_TIMEOUT_MS; terminated',
+                );
+            }
+            await destroyQuietly(provider, this.network);
+            wsLog.warn({ chain: this.network, attempt: this.#attempts, outcome, op: 'ws.reconnect.failed' }, 'WebSocket reconnect attempt failed');
+            emitLifecycle(this.#s, { type: 'attempt-failed', attempts: this.#attempts, disconnectedMs: Date.now() - this.#disconnectedAt });
+            return 'retry';
+        }
+        const attempts = this.#attempts;
+        const disconnectedMs = Date.now() - this.#disconnectedAt;
+        this.#s.reconnecting = false;
+        this.#attempts = 0;
+        this.#s.up = true;
+        wsLog.info({ chain: this.network, attempts, disconnectedMs, generation: gen, op: 'ws.reconnected' }, 'WebSocket reconnected; re-attaching subscribers');
+        if (ws) startHealth(this.#s, provider, ws, gen);
+        for (const e of [...this.#s.entries]) {
+            if (e.state === 'active') await attachEntry(this.#s, e, provider, gen, true);
+        }
+        emitLifecycle(this.#s, { type: 'reconnected', attempts, disconnectedMs });
+        return 'opened';
+    }
+
+    #awaitOpen(provider: WebSocketProvider, ws: WsWebSocket, gen: number): Promise<OpenOutcome> {
+        return new Promise<OpenOutcome>((resolve) => {
+            let done = false;
+            const settle = (o: OpenOutcome): void => {
+                if (done) return;
+                done = true;
+                clear(timer);
+                this.#openWaiters.delete(onDestroy);
+                resolve(o);
+            };
+            const onDestroy = (): void => settle('destroyed');
+            this.#openWaiters.add(onDestroy);
+            const timer = once('ws.open-deadline', readEnvNumber('RPC_TIMEOUT_MS'), () => {
+                // The opening deadline: invalidate the attempt's generation at once.
+                if (gen === this.#s.generation) this.#s.generation += 1;
+                settle('timeout');
+            });
+            this.#watch(provider, ws, gen, settle);
+        });
+    }
+
+    #sleepFor(ms: number): Promise<void> {
+        return new Promise<void>((resolve) => {
+            const timer = once('ws.reconnect-delay', ms, () => {
+                this.#sleep = null;
+                resolve();
+            });
+            this.#sleep = { timer, resolve };
+        });
+    }
+
+    #cancelSleep(): void {
+        if (!this.#sleep) return;
+        clear(this.#sleep.timer);
+        const { resolve } = this.#sleep;
+        this.#sleep = null;
+        resolve();
+    }
+}
+
+/** The provider's socket, or null when it has none that emits events (a destroyed provider, a test double). */
+function socketOf(provider: WebSocketProvider): WsWebSocket | null {
+    try {
+        const ws = provider.websocket as unknown as WsWebSocket | undefined;
+        return ws && typeof ws.on === 'function' && typeof ws.listenerCount === 'function' ? ws : null;
+    } catch {
+        return null;
+    }
+}
+
+async function destroyQuietly(provider: WebSocketProvider, network: string): Promise<void> {
+    try {
+        await provider.destroy();
+    } catch (err) {
+        wsLog.warn({ chain: network, err: errText(err), op: 'ws.destroy.failed' }, 'Destroying a WebSocket provider failed (ignored)');
+    }
+}

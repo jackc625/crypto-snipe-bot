@@ -17,6 +17,7 @@ import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { initChildDb } from '../initChild.ts';
 
 const core = createRequire(import.meta.filename)('../core.cjs') as {
     railsStatus(): { dbWrapperInstalled: boolean };
@@ -50,7 +51,8 @@ async function run(): Promise<void> {
     if (codeOf(() => fs.readFileSync(path.join(fake, 'data', 'fixture.txt'))) !== 'RAIL_DATA_TRIPWIRE') refuse('data fs block liveness failed on a fake root');
 
     process.env.DB_PATH = './data/bot.db';
-    await import('../../../src/utils/db.ts');
+    await import('../../../src/infra/db/index.ts');
+    await initChildDb();
 
     // Reaching this line means the import did NOT trip: report it loudly.
     process.stderr.write('moduleScopeDb: src/utils/db imported WITHOUT tripping the rails\n');

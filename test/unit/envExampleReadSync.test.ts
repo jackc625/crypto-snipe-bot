@@ -86,10 +86,43 @@ const UNRESOLVED_READS: ReadonlyArray<{ fn: string; expr: string; reason: string
         reason: 'shows the values of a GLOBAL_CROSS_KEY_RULES problem; those keys are ENV_NUMBER_SPECS keys, all read by assertEnvNumbers',
     },
     {
+        // Plan 27-17 (AC-28, OD-63): the alias reader is called with literals by resolveEthRpcUrl
+        // (ETH_RPC_URL, ALCHEMY_URL; resolved there) and with a schema key and its alias by the boot's
+        // presence check (missingRequiredKeys), whose one aliased key is that same pair.
+        fn: 'readEnvTextWithAlias',
+        expr: 'key',
+        reason: 'a schema text key with an alias: ETH_RPC_URL, read with literals by resolveEthRpcUrl and resolved there',
+    },
+    {
+        fn: 'readEnvTextWithAlias',
+        expr: 'alias',
+        reason: "a schema text key's alias: ALCHEMY_URL, read with literals by resolveEthRpcUrl and resolved there",
+    },
+    {
         fn: 'withProcess',
         expr: 'k',
         reason: 'saves a test-tool patch of TEMP, TMP, TMPDIR and the run-id switches to restore it afterwards, never as a setting',
     },
+]);
+
+/**
+ * Phase 27 plan 27-15 (AC-27, D-05): computed reads in the config readers whose key is any setting the
+ * zod config schema defines, so their keys come from the schema. The keys are the keys of the spec
+ * literals the schema parts (src/config/schema/*.ts) pass to the field builders, read from the source
+ * text like every other key; a per-chain suffix is expanded over the chain prefixes. The boot's presence
+ * check (missingRequiredKeys since plan 27-17) reads only the text settings marked `required: true`
+ * or carrying a `requiredWhen` rule (requiredOnly).
+ */
+const SCHEMA_READS: ReadonlyArray<{ fn: string; expr: string; builders: string[]; requiredOnly?: true }> = Object.freeze([
+    { fn: 'readEnvNumber', expr: 'key', builders: ['numberFields'] },
+    { fn: 'readOptionalEnvNumber', expr: 'key', builders: ['numberFields'] },
+    { fn: 'readChainEnvSetting', expr: 'key', builders: ['chainNumberFields'] },
+    { fn: 'envRuleProblems', expr: 'rule.key', builders: ['ruleFields'] },
+    { fn: 'collectEnvProblems', expr: 'key', builders: ['numberFields', 'chainNumberFields'] },
+    { fn: 'collectEnvProblems', expr: 'rule.key', builders: ['ruleFields'] },
+    { fn: 'missingRequiredKeys', expr: 'key', builders: ['stringFields'], requiredOnly: true },
+    // Plan 27-17 (AC-29): the preflight's settings stage judges every set text setting against its format.
+    { fn: 'collectEnvProblems', expr: 'e.key', builders: ['stringFields'] },
 ]);
 
 // ---------------------------------------------------------------------------
@@ -190,6 +223,26 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
     const relOf = (sf: ts.SourceFile): string =>
         (mods.find((m) => m.sf === sf) ?? { file: path.relative(REPO_ROOT, sf.fileName).split(path.sep).join('/') }).file;
 
+    // The declaration of `name` in a walked module. Phase 27 plan 27-07 (27-CONTEXT.md D-37): a split
+    // file's surface re-exports its fragments' names (`export { name } from './fragment.ts'`), so a
+    // name the module does not declare is followed through its named re-exports to the declaring module.
+    const declIn = (rel: string | null, name: string, hops: number): ts.Declaration | undefined => {
+        const mod = rel === null ? undefined : byRel.get(rel);
+        if (!mod || hops > MAX_DEPTH) return undefined;
+        for (const s of mod.sf.statements) {
+            if (ts.isFunctionDeclaration(s) && s.name?.text === name) return s;
+            if (ts.isVariableStatement(s)) for (const v of s.declarationList.declarations) if (ts.isIdentifier(v.name) && v.name.text === name) return v;
+        }
+        for (const s of mod.sf.statements) {
+            if (!ts.isExportDeclaration(s) || s.isTypeOnly || !s.moduleSpecifier || !ts.isStringLiteral(s.moduleSpecifier)) continue;
+            if (!s.exportClause || !ts.isNamedExports(s.exportClause)) continue;
+            for (const e of s.exportClause.elements) {
+                if (e.name.text === name) return declIn(resolveSpecifier(mod.file, s.moduleSpecifier.text), (e.propertyName ?? e.name).text, hops + 1);
+            }
+        }
+        return undefined;
+    };
+
     // The declaration an identifier names; an import is followed into the walked module that exports it.
     const declOf = (id: ts.Identifier): ts.Declaration | undefined => {
         const sym = checker.getSymbolAtLocation(id);
@@ -197,15 +250,7 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
         if (d && ts.isImportSpecifier(d)) {
             const decl = d.parent.parent.parent;
             if (!ts.isStringLiteral(decl.moduleSpecifier)) return undefined;
-            const target = resolveSpecifier(relOf(d.getSourceFile()), decl.moduleSpecifier.text);
-            const mod = target === null ? undefined : byRel.get(target);
-            if (!mod) return undefined;
-            const name = (d.propertyName ?? d.name).text;
-            for (const s of mod.sf.statements) {
-                if (ts.isFunctionDeclaration(s) && s.name?.text === name) return s;
-                if (ts.isVariableStatement(s)) for (const v of s.declarationList.declarations) if (ts.isIdentifier(v.name) && v.name.text === name) return v;
-            }
-            return undefined;
+            return declIn(resolveSpecifier(relOf(d.getSourceFile()), decl.moduleSpecifier.text), (d.propertyName ?? d.name).text, 0);
         }
         return d;
     };
@@ -730,11 +775,58 @@ function repoModules(): ScanModule[] {
     return out;
 }
 
+/**
+ * The keys of the spec literals passed to `builder` (a schema part's field builder) in the modules,
+ * per-chain builders expanded over the prefixes; with `requiredOnly`, only the entries whose own
+ * object literal says `required: true` or carries a `requiredWhen` rule (plan 27-17).
+ */
+function schemaBuilderKeys(mods: ScanModule[], builder: string, requiredOnly = false): string[] {
+    const out: string[] = [];
+    for (const m of mods) {
+        const visit = (n: ts.Node): void => {
+            if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === builder && n.arguments.length === 1) {
+                const arg = n.arguments[0];
+                if (ts.isObjectLiteralExpression(arg))
+                    for (const p of arg.properties) {
+                        const name = ts.isPropertyAssignment(p) ? propName(p.name) : null;
+                        const required =
+                            ts.isPropertyAssignment(p) &&
+                            ts.isObjectLiteralExpression(p.initializer) &&
+                            p.initializer.properties.some(
+                                (q) =>
+                                    ts.isPropertyAssignment(q) &&
+                                    ((propName(q.name) === 'required' && q.initializer.kind === ts.SyntaxKind.TrueKeyword) ||
+                                        propName(q.name) === 'requiredWhen'),
+                            );
+                        if (name !== null && (!requiredOnly || required))
+                            out.push(...(builder === 'chainNumberFields' ? CHAIN_PREFIXES.map((prefix) => `${prefix}_${name}`) : [name]));
+                    }
+            }
+            ts.forEachChild(n, visit);
+        };
+        visit(m.sf);
+    }
+    return out;
+}
+
+/** The scan with every SCHEMA_READS read resolved to the schema's keys (a SCHEMA_READS entry that resolves no key stays unresolved). */
+function resolveSchemaReads(mods: ScanModule[], scan: ReadScan): ReadScan {
+    const keys = new Map(scan.keys);
+    const unresolved: UnresolvedRead[] = [];
+    for (const u of scan.unresolved) {
+        const entry = SCHEMA_READS.find((s) => s.fn === u.fn && s.expr === u.expr);
+        const found = entry ? entry.builders.flatMap((b) => schemaBuilderKeys(mods, b, entry.requiredOnly === true)) : [];
+        if (found.length === 0) unresolved.push(u);
+        else for (const k of found) keys.set(k, [...(keys.get(k) ?? []), `${u.file}:${u.line}`]);
+    }
+    return { keys, unresolved };
+}
+
 let cached: Inventory | null = null;
 function inventory(): Inventory {
     if (cached) return cached;
     const mods = repoModules();
-    const scan = scanEnvReads(mods);
+    const scan = resolveSchemaReads(mods, scanEnvReads(mods));
     const deleted = registryKeys(mods, 'DELETED_ENV_KEYS', 'key');
     const readKeys = new Set([...scan.keys.keys()].filter((k) => !(k in NOT_SETTINGS) && !deleted.includes(k)));
     cached = { files: mods.map((m) => m.file), scan, deleted, readKeys };
@@ -908,6 +1000,43 @@ describe('fixture: the read scan on inline source (it is able to fail)', () => {
             'FIXTURE_REQUIRED',
         ]);
         expect(scan.unresolved.map((u) => u.expr)).toEqual(['someRuntimeName()']);
+    });
+
+    // Plan 27-15 (AC-27): a reader whose key is any setting the schema defines reads the keys the schema
+    // parts pass to the field builders (a per-chain suffix over every prefix); with no schema part the
+    // read stays unresolved. Plan 27-17: the presence check is missingRequiredKeys, and a key with a
+    // requiredWhen rule counts as required.
+    it('fixture: a schema reader resolves to the keys of the schema parts (the presence check to the required ones only); without them it stays unresolved', () => {
+        const reader = [
+            'export function readEnvNumber(key: string, env: NodeJS.ProcessEnv = process.env): string | undefined { return env[key]; }',
+            'export function readChainEnvSetting(key: string, env: NodeJS.ProcessEnv = process.env): string | undefined { return env[key]; }',
+            'readEnvNumber(someRuntimeName());',
+            'readChainEnvSetting(otherRuntimeName());',
+            'export function missingRequiredKeys(env: NodeJS.ProcessEnv = process.env): string[] { const out: string[] = []; for (const { key } of requiredList()) if (!env[key]) out.push(key); return out; }',
+        ].join('\n');
+        const parts = [
+            'const N = numberFields({ FIXTURE_NUM: { default: 1 } });',
+            'const C = chainNumberFields({ FIXTURE_SUFFIX: { default: 1 } });',
+            'const T = stringFields({ FIXTURE_REQUIRED_TEXT: { required: true }, FIXTURE_WHEN_TEXT: { required: false, requiredWhen: () => true }, FIXTURE_OPTIONAL_TEXT: { required: false } });',
+        ].join('\n');
+        const withSchema = fixtureModules({ 'r.ts': reader, 'p.ts': parts });
+        const resolved = resolveSchemaReads(withSchema, scanEnvReads(withSchema));
+        expect([...resolved.keys.keys()].sort()).toEqual([
+            'ARB_FIXTURE_SUFFIX',
+            'BASE_FIXTURE_SUFFIX',
+            'BSC_FIXTURE_SUFFIX',
+            'ETH_FIXTURE_SUFFIX',
+            'FIXTURE_NUM',
+            'FIXTURE_REQUIRED_TEXT',
+            'FIXTURE_WHEN_TEXT',
+        ]);
+        expect(resolved.unresolved).toEqual([]);
+        const withoutSchema = fixtureModules({ 'r.ts': reader });
+        expect(resolveSchemaReads(withoutSchema, scanEnvReads(withoutSchema)).unresolved.map((u) => `${u.fn} ${u.expr}`)).toEqual([
+            'readEnvNumber key',
+            'readChainEnvSetting key',
+            'missingRequiredKeys key',
+        ]);
     });
 
     // 25-REVIEW IN-55: a call through an object counts only when that object really is the helper's

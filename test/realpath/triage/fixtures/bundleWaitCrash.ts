@@ -58,6 +58,8 @@ import {
     until,
     START_HEAD,
 } from './loopbackChain.ts';
+import { loadBotModules } from '../../../helpers/botModules.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 const TARGET = START_HEAD + 1;
 const MINE_AFTER_MS = 2_000;
@@ -117,13 +119,16 @@ async function main(): Promise<void> {
     process.env.ETH_WS_URL = '';
     process.env.DB_PATH = ':memory:';
 
-    await import('../../../../src/main.ts');
-    await import('../../../../src/bot.ts');
-    const reg = await import('../../../../src/chainRegistry.ts');
+    await import('../../../../src/app/main.ts');
+    await initChildLogger();
+    await loadBotModules();
+    await initChildBotConfigs();
+    await initChildDb();
+    const reg = await import('../../../../src/chain/index.ts');
     const cfg = reg.buildChainRegistry().get('eth');
     if (!cfg) return setupError('the real registry has no eth chain');
     const ctx = reg.createChainContext(cfg);
-    const { FlashbotsMevStrategy } = await import('../../../../src/utils/mevStrategies/flashbots.ts');
+    const { FlashbotsMevStrategy } = await import('../../../../src/submission/mev/flashbots.ts');
     const authKey = process.env.FLASHBOTS_AUTH_KEY;
     if (!authKey) return setupError('the FLASHBOTS_AUTH_KEY sentinel is missing');
     // Plan 24-12 (AUD-TX-007): the strategy prices with the real registry chain's fee settings.

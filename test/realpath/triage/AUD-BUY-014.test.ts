@@ -90,7 +90,7 @@ describe('AUD-BUY-014: the mutable-token bytecode scan', () => {
         sc.node.setCode(impl, implCode);
         // The setup's facts, under the scan's own table: the proxy's code holds no listed selector,
         // the implementation's holds setTax.
-        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan.ts');
+        const { MUTABLE_SELECTORS } = await import('../../../src/safety/honeypot/bytecodeScan.ts');
         expect(MUTABLE_SELECTORS.filter((s) => PROXY_RUNTIME.toLowerCase().includes(s))).toEqual([]);
         expect(MUTABLE_SELECTORS.filter((s) => implCode.includes(s))).toEqual([SET_TAX]);
         const r = await launchAndWatch(sc);
@@ -116,7 +116,7 @@ describe('AUD-BUY-014: the mutable-token bytecode scan', () => {
         expect(constant).toHaveLength(64);
         const code = dispatcher(ERC20_SELECTORS) + `7f${constant}50`;
         sc.node.setCode(sc.token, code);
-        const { MUTABLE_SELECTORS } = await import('../../../src/utils/honeypot/bytecodeScan.ts');
+        const { MUTABLE_SELECTORS } = await import('../../../src/safety/honeypot/bytecodeScan.ts');
         // The setup's facts: no dispatcher entry (PUSH4 <selector> EQ) has a listed selector.
         expect(MUTABLE_SELECTORS.filter((s) => code.includes(`63${s}14`))).toEqual([]);
         expect(MUTABLE_SELECTORS.filter((s) => code.includes(s))).toEqual([BLACKLIST]);

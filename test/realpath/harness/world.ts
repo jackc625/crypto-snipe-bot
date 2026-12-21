@@ -8,8 +8,8 @@
 //     with the DB capture (plan 23-02).
 //   - loadGraph(): a whole-graph reset. closeDb() on the previous graph, vi.resetModules(), then
 //     dynamic imports of the real src/ modules on a fresh :memory: database built by the real
-//     migrations (src/utils/db.ts opens and migrates at import). The connection is the existing
-//     `db` export; no getter is added (D-14 as corrected, SPEC Amendment A-3). Every new
+//     migrations (initDb opens and migrates it, called by initForTest right after the database
+//     module's import; plan 27-18). The connection is requireDb() (the former `db` export, D-16). Every new
 //     connection gets the DB capture and the SQL clock in the same helper, so a reset can never
 //     leave a connection uncaptured (RESEARCH Pitfall 5).
 //   - A file database (plan 23-27): createTempDbFile() makes a new folder under os.tmpdir() and
@@ -57,6 +57,8 @@ import {
     type FakeLog,
 } from './chain.ts';
 import { createTimeline, installDbCapture, type Timeline } from './capture.ts';
+import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Fixed clock (D-05)
@@ -216,14 +218,14 @@ export async function stepFor(virtualMs: number, stepMs = 10): Promise<void> {
 // Whole-graph reset
 // ---------------------------------------------------------------------------------------------
 
-type BotModule = typeof import('../../../src/bot.ts');
-type ChainRegistryModule = typeof import('../../../src/chainRegistry.ts');
-type DbModule = typeof import('../../../src/utils/db.ts');
-type ExitEngineModule = typeof import('../../../src/exitEngine.ts');
+type BotModule = BotModules;
+type ChainRegistryModule = typeof import('../../../src/chain/index.ts');
+type DbModule = typeof import('../../../src/infra/db/index.ts');
+type ExitEngineModule = typeof import('../../../src/exit/exitEngine.ts');
 type DetectorModule = typeof import('../../../src/anti-rug/detector.ts');
 type RegistryModule = typeof import('../../../src/anti-rug/registry.ts');
-type ExitManagerModule = typeof import('../../../src/utils/exitManager.ts');
-type TelegramListenerModule = typeof import('../../../src/telegramListener.ts');
+type ExitManagerModule = typeof import('../../../src/infra/concurrency/exitManager.ts');
+type TelegramListenerModule = typeof import('../../../src/detection/telegramListener.ts');
 
 export interface Graph {
     bot: BotModule;
@@ -237,7 +239,7 @@ export interface Graph {
     /** The real Telegram alpha listener; its client is the setup.ts fake (plan 23-27, telegram.ts). */
     telegramListener: TelegramListenerModule;
     /** The real better-sqlite3 connection src/utils/db.ts opened (its existing `db` export). */
-    db: DbModule['db'];
+    db: ReturnType<DbModule['requireDb']>;
 }
 
 let currentGraph: Graph | null = null;
@@ -366,21 +368,31 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
     currentGraph = null;
     vi.resetModules();
     process.env.DB_PATH = file ?? ':memory:';
-    const dbModule = await import('../../../src/utils/db.ts');
+    const dbModule = await import('../../../src/infra/db/index.ts');
+    // Plan 27-18 (D-14, RESEARCH Pitfalls 2 and 13): the fresh registry's explicit-init modules are initialized here,
+    // where the database module opened at import before, so every later import, the file check and the capture
+    // see an open connection. DB_PATH is the one set above; the real-path project lists no shared init setup.
+    await initForTest();
     if (file !== null && comparable(realPathOf(dbModule.getDbFilePath())) !== comparable(realPathOf(file))) {
         dbModule.closeDb();
         throw new Error(`loadGraph: the graph opened ${dbModule.getDbFilePath()}, not the requested ${file}`);
     }
-    const chainRegistry = await import('../../../src/chainRegistry.ts');
-    const exitManager = await import('../../../src/utils/exitManager.ts');
-    const exitEngine = await import('../../../src/exitEngine.ts');
+    const chainRegistry = await import('../../../src/chain/index.ts');
+    // Plan 27-19 (D-08, AC-21): the boot's settings validation ran as the registry loaded (it reached its module);
+    // the harness calls it here, on the harness logger, as the boot entry calls it after its modules load.
+    (await import('../../../src/config/requiredEnv.ts')).validateEnvVars((await import('../../../src/infra/logger.ts')).logger);
+    const exitManager = await import('../../../src/infra/concurrency/exitManager.ts');
+    const exitEngine = await import('../../../src/exit/exitEngine.ts');
     const detector = await import('../../../src/anti-rug/detector.ts');
     // The exit engine and the detector already evaluated the registry (their import), so this returns the cached module and
     // changes no evaluation order.
     const registry = await import('../../../src/anti-rug/registry.ts');
-    const bot = await import('../../../src/bot.ts');
-    const telegramListener = await import('../../../src/telegramListener.ts');
-    const db = dbModule.db;
+    const bot = await loadBotModules();
+    const telegramListener = await import('../../../src/detection/telegramListener.ts');
+    // Plan 27-19 (D-08, D-14): the risk, exit and API inits, now that their modules are loaded (they read their
+    // settings and started the session sweep as they loaded before; nothing in between logs or reads a setting).
+    await initForTest();
+    const db = dbModule.requireDb();
     // The capture and the SQL clock, one call, on every new connection (Pitfall 5). unixepoch()
     // with no argument reads the fake clock; an argument is a capture violation (capture.ts).
     const st = harnessState();

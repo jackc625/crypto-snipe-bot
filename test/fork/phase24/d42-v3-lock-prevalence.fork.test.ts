@@ -17,7 +17,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'fs';
 import { ethers } from 'ethers';
-import { HARDCODED_V3_ALLOWLIST } from '../../../src/chainRegistry.ts';
+import { HARDCODED_V3_ALLOWLIST } from '../../../src/chain/index.ts';
 import { pinFork, recordForkResult, validateForkFixture } from './forkResults.ts';
 import { V3_NPM, V3_NPM_ABI, localForkProvider, fixtureFile, getLogsChunked, FIXTURES } from './forkKit.ts';
 import { requireRealMainnetGate } from '../helpers/realMainnetGate.ts';

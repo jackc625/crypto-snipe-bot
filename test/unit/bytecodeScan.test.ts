@@ -26,9 +26,11 @@
 //  10. Implementation slot read throws                                  -> scan-failed (fail-closed)
 //  11. Implementation slot names an address with no code               -> proxy-implementation-empty
 //  12. Zero implementation slot: no implementation read
+//  13. EIP-7702 delegation designator (AUD-BUY-071, OD-86): exactly 0xef0100 + 20 bytes, with its own log line
+//  14. A designator behind an earlier refusal keeps that refusal's exact hits
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { isMutableTokenForChain, MUTABLE_SELECTORS, EIP1967_IMPLEMENTATION_SLOT, push4Operands } from '../../src/utils/honeypot/bytecodeScan.ts';
+import { isMutableTokenForChain, MUTABLE_SELECTORS, EIP1967_IMPLEMENTATION_SLOT, push4Operands } from '../../src/safety/honeypot/bytecodeScan.ts';
 
 // Minimal `ChainContext`-shaped stub. We only exercise `httpProvider.getCode`
 // and `log.warn`; the rest of the surface is irrelevant to HONEY-12.
@@ -194,6 +196,25 @@ describe('isMutableTokenForChain (HONEY-12)', () => {
         expect(result).toEqual({ isMutable: false, hits: [] });
         expect(ctx.httpProvider.getStorage).toHaveBeenCalledWith(TOKEN, EIP1967_IMPLEMENTATION_SLOT);
         expect(ctx.httpProvider.getCode).toHaveBeenCalledTimes(1);
+    });
+
+    it('Test 13: an EIP-7702 delegation designator is refused with its own hit and log line; one byte more or less is not one', async () => {
+        const { ctx, warn } = makeCtx(async () => '0xEF0100' + 'aB'.repeat(20));
+        expect(await isMutableTokenForChain(ctx as any, TOKEN)).toEqual({ isMutable: true, hits: ['eip7702-delegated-account'] });
+        expect(warn.mock.calls.some(([, msg]) => /EIP-7702 delegated account/.test(String(msg)))).toBe(true);
+        for (const bytes of [19, 21]) {
+            const other = makeCtx(async () => '0xef0100' + 'ab'.repeat(bytes));
+            expect(await isMutableTokenForChain(other.ctx as any, TOKEN), `${bytes} bytes`).toEqual({ isMutable: false, hits: [] });
+        }
+    });
+
+    it("Test 14: a delegated account that an earlier rule already refuses keeps that rule's exact hits", async () => {
+        const IMPL = '0x00000000000000000000000000000000000000bb';
+        const { ctx } = makeCtx(
+            async (addr) => (addr === TOKEN ? '0xef0100' + 'ab'.repeat(20) : '0x6080604052'),
+            async () => '0x' + '0'.repeat(24) + IMPL.slice(2), // every slot set, the admin slot included
+        );
+        expect(await isMutableTokenForChain(ctx as any, TOKEN)).toEqual({ isMutable: true, hits: ['proxy-upgrade-admin'] });
     });
 
     it('exposes all 19 selectors from the HONEY-12 verified table', () => {

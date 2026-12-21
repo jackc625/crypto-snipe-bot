@@ -87,6 +87,8 @@ process.env.MAX_TOTAL_EXPOSURE = '1000';
 import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate.ts';
 import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence.ts';
 import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
+import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
 const FORK_RPC = resolveForkRpcUrl();
@@ -184,9 +186,10 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         // every non-loopback axios request before any connection; the bot reads the refusal as the API
         // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
-        bot = await import('../../src/bot.ts');
-        chainRegistry = await import('../../src/chainRegistry.ts');
-        exitManager = await import('../../src/utils/exitManager.ts');
+        bot = await loadBotModules();
+        chainRegistry = await import('../../src/chain/index.ts');
+        exitManager = await import('../../src/infra/concurrency/exitManager.ts');
+        await initForTest();
 
         const Database = (await import('better-sqlite3')).default;
         readDb = new Database(process.env.DB_PATH as string, { readonly: true });

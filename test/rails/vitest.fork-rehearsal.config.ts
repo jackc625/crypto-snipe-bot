@@ -3,7 +3,8 @@
 // tests (review concern L662@e2e59f6).
 //
 // Runs test/fork/rails/** in real Vitest workers with the fork project's own setup entry
-// (test/rails/setup-fork.cjs) and the fork project's fileParallelism / pool / timeouts /
+// (test/rails/setup-fork.cjs, then the shared init setup test/rails/initSetup.ts, as the fork project
+// lists them since plan 27-18, D-09) and the fork project's fileParallelism / pool / timeouts /
 // mockReset (pinned equal by test/unit/rails/forkRehearsalParity.test.ts), but WITHOUT the
 // fork globalSetup test/fork/setup.ts, which starts Hardhat. Phase 22 runs no Hardhat command
 // (AC-08). The only globalSetup is the rail-ledger run record.
@@ -31,7 +32,7 @@ export default defineConfig({
                     include: ['test/fork/rails/**/*.test.ts'],
                     testTimeout: 120000,
                     environment: 'node',
-                    setupFiles: ['test/rails/setup-fork.cjs'],
+                    setupFiles: ['test/rails/setup-fork.cjs', 'test/rails/initSetup.ts'],
                     globalSetup: ['test/rails/ledgerRun.ts'],
                     env: { CSB_RAIL_PROJECT: 'fork-rehearsal' },
                     fileParallelism: false,

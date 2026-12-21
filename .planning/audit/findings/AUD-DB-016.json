@@ -49,7 +49,7 @@
     }
   ],
   "sibling_sites_checked": "Diff computed over all of src at the base SHA; regex-only hits that are not reads (preflight.ts:63 comment process.env.X, :715 comment MEV_STRATEGY, NODE_ENV) were removed, and MEV_CONFIRM_* / MEV_*_GWEI keys read through a passed env object in reconciliation.ts (TX slice) were checked by hand and are read. FLASHBOTS_AUTH_KEY / BLOXROUTE_AUTH_HEADER are required:false here and enforced per chain at chainRegistry.ts:948-955.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,5 +61,11 @@
   ],
   "tags": [],
   "od_ref": "OD-63",
-  "recommendation": "Generate the env list from one typed schema that the parsers use (key, type, range, default, required-when), add a sync test against .env.example (22-05 already syncs test/.env.test with .env.example), and drop or wire the dead keys. Card DB-06. Phase 27/29."
+  "recommendation": "Generate the env list from one typed schema that the parsers use (key, type, range, default, required-when), add a sync test against .env.example (22-05 already syncs test/.env.test with .env.example), and drop or wire the dead keys. Card DB-06. Phase 27/29.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "the boot and the preflight settings stage judge every setting against the one schema (type, format, range, required-when, cross-key); the env list and .env.example come from it (OD-63)",
+    "fix_commit": "d23a213768d23f0306c5cace3ddd5467d5787d82"
+  }
 }

@@ -24,7 +24,7 @@ import { labelAddress } from '../harness/chain.ts';
 import { recordedAlerts } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
-import { ROUTER_ABI } from '../../../src/utils/abis.ts';
+import { ROUTER_ABI } from '../../../src/infra/abis.ts';
 
 const GWEI = 1_000_000_000n;
 const OTHER = labelAddress('aud-tx-046.other-tool-target');
@@ -49,8 +49,8 @@ describe("AUD-TX-046: the shared helper's alerts are a no-op at every strategy",
         async (ctx) => {
             const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
             const { node } = sc;
-            const { withNonceLock } = await import('../../../src/utils/nonceAuthority.ts');
-            const { sendTxWithRetry } = await import('../../../src/utils/txManager.ts');
+            const { withNonceLock } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
+            const { sendTxWithRetry } = await import('../../../src/submission/txManager.ts');
             let done = false;
             let value: unknown;
             withNonceLock(

@@ -348,7 +348,7 @@ describe('AUD-TX-002, AUD-BUY-025, AUD-EXIT-009: a wait() with no timeout inside
         // The exit's private sell lands and the exit ends; the token's sell lock is released with it (was:
         // the never-settling wait pinned the sell lock, so another exit of the token was refused).
         await driveChain(sc, { mode: 'land', until: () => exitSettled, what: 'the exit completing' });
-        const lockFree = sc.graph.exitManager.tryAcquireSellLock(sc.chain, sc.token);
+        const lockFree = sc.graph.exitManager.tryAcquireSellLock(sc.chain, sc.token) !== null;
         if (lockFree) sc.graph.exitManager.releaseSellLock(sc.chain, sc.token);
         expect(lockFree).toBe(true);
         expect(buyRow(sc)?.status).toBe('sold');
@@ -575,7 +575,7 @@ async function takeoverReadout(w: TwoTokenWorld, d: Dispatch): Promise<TakeoverR
     const buyOutcome = preempted ? `NONCE_LOCK_PREEMPTED:${String(preempted.via ?? 'other')}` : tradeU.n > 0 ? 'landed' : 'unsettled';
     const intent = sc.graph.db.prepare('SELECT state, resolution_reason AS reason FROM buy_intents WHERE token = ? ORDER BY id DESC LIMIT 1').get(u.token) as
         { state: string; reason: string | null } | undefined;
-    const { canSnipe } = await import('../../../src/riskManager.ts');
+    const { canSnipe } = await import('../../../src/risk/riskManager.ts');
     const risk = canSnipe(sc.ctx.chain.name, sc.ctx.chain.snipeAmount, sc.ctx.chain.maxCapital);
     const alertsNamingBoth = taker
         ? recordedAlerts()
@@ -925,7 +925,7 @@ describe('AUD-TX-002 (D-57, D-58): an anti-rug sell takes over the nonce of a pu
         const uRow = uRowOf();
         if (!uRow || uRow.status !== 'pending') throw new Error(`no pending buy row for U (${JSON.stringify(uRow)})`);
         const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
-        const { getStuckWallets } = await import('../../../src/utils/nonceAuthority.ts');
+        const { getStuckWallets } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
         const wallet = sc.wallet.address.toLowerCase();
         const held = new Set<string>();
         const fromSell = sc.node.submitted.length;
@@ -1282,7 +1282,7 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
     it('missed takeover bundle: the anti-rug bundle on the settling deliberate nonce misses its target blocks; the grant stays unsettled (back to the settle, the lock kept), and the next anti-rug attempt keeps the pinned nonce and the bid floor', async () => {
         const w = await heldTAndDeliberatePublic({ ETH_MAX_GAS_PRICE_GWEI: '15' });
         const antiRugCeiling = gweiWei(process.env.ETH_ANTIRUG_MAX_GAS_PRICE_GWEI!);
-        const { getStuckWallets } = await import('../../../src/utils/nonceAuthority.ts');
+        const { getStuckWallets } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
         await driveEth(w.sc, { forMs: SETTLE_WAIT_MS + 13_000, held: w.held, mode: 'miss' });
         // T's V2 public fallback sell (the router's fee-on-transfer sell) estimates and executes.
         w.sc.node.setRead(w.sc.dex.routerAddress, 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)', '0x');
@@ -1456,7 +1456,7 @@ describe('AUD-BUY-025 (D-04, D-05, D-57, D-58): the deliberate public buy settle
         // Not retried: the one deliberate public send at its nonce, nothing after it.
         expect(walletPublicSends(sc).filter((s) => s.tx.to?.toLowerCase() === b.dex.routerAddress.toLowerCase())).toHaveLength(1);
         // The forced reservation is released: the in-flight count is the open trades rows alone.
-        const { riskCountedInputs } = await import('../../../src/riskManager.ts');
+        const { riskCountedInputs } = await import('../../../src/risk/riskManager.ts');
         const openRows = (sc.graph.db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action = 'buy' AND status = 'pending'").get() as { n: number }).n;
         expect(riskCountedInputs('eth').openPositions).toBe(openRows);
         // The chain:token claim is released: B's claim is free again (a claim the step still held refuses

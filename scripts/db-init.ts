@@ -25,20 +25,25 @@
 //   npm run db:init
 //   npm run db:init -- --replace-empty
 
-import '../src/env/loadLegacyLogOrder.ts';
-// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11): the import above loads .env once, through the shared
-// loader (src/env/loadEnv.ts), before any other module loads. It holds LOG_LEVEL back: before the loader
+import { initConfig } from '../src/config/loadEnv.ts';
+// Phase 25 plan 25-16 (CLEAN-04, D-03, D-11) and Phase 27 plan 27-19 (D-08, AC-30): runCli() calls the
+// config init first (src/config/loadEnv.ts initConfig), which loads .env once, before anything reads a
+// setting; every module imported here is inert when it loads. It holds LOG_LEVEL back: before the loader
 // this script's logger read LOG_LEVEL before .env was loaded, so a LOG_LEVEL set only in .env stays ignored
-// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate). .env loads before the
-// Node-floor refusal right below (plan 25-24, scripts/lib/nodeFloor.ts), which reads no env, so nothing it does changes.
+// (Phase 29, OD-10). Under Vitest the file is skipped (the loader's VITEST gate).
+// The Node-floor refusal right below
+// (plan 25-24, scripts/lib/nodeFloor.ts) runs at import, before the config init, as app/main.ts's does; it
+// reads no env, so nothing it does changes.
 import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
 import Database from 'better-sqlite3';
-import { findRepoRoot } from '../src/utils/repoRoot.ts';
-import { probeExistingDb, resolveDbPath, type DbProbe } from '../src/utils/dbPath.ts';
-import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../src/utils/dbSchema.ts';
+import { findRepoRoot } from '../src/infra/repoRoot.ts';
+import { probeExistingDb, resolveDbPath, type DbProbe } from '../src/infra/db/dbPath.ts';
+import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../src/infra/db/dbSchema.ts';
+import { initLogger } from '../src/infra/logger.ts';
+import { isVitest, readEnvText } from '../src/config/envNumber.ts';
 
 function fail(message: string): never {
     process.stderr.write(`db-init: refused: ${message}\n`);
@@ -122,7 +127,7 @@ function buildAtomically(target: string, confirmed: DbProbe): number {
 
 async function main(): Promise<void> {
     const replaceEmpty = process.argv.includes('--replace-empty');
-    const target = resolveDbPath(process.env.DB_PATH, findRepoRoot(import.meta.filename), { vitest: !!process.env.VITEST });
+    const target = resolveDbPath(readEnvText('DB_PATH'), findRepoRoot(import.meta.filename), { vitest: isVitest() });
     process.stdout.write(`Target database: ${target}\n`);
     if (target === ':memory:') fail('DB_PATH is the in-memory database, which cannot be initialised');
 
@@ -156,6 +161,11 @@ async function main(): Promise<void> {
 
 /** Runs this command. Importing the file runs nothing. */
 export function runCli(): void {
+    // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
+    initConfig({ holdBack: ['LOG_LEVEL'] });
+    // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
+    // the logger read from LOG_LEVEL when it loaded before.
+    initLogger({ level: readEnvText('LOG_LEVEL') });
     main().catch((err) => {
         process.stderr.write(`db-init: uncaught error: ${(err as Error).message}\n`);
         process.exit(2);

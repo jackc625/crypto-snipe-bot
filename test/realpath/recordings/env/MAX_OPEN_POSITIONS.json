@@ -26,6 +26,34 @@
     },
     "abc": {
       "changes": {
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "MAX_OPEN_POSITIONS (set to abc) is not valid: expected integer from 0 to 1000 (positions); leave it empty to use the default 10"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
+          }
+        },
         "risk": {
           "error": {
             "$error": {

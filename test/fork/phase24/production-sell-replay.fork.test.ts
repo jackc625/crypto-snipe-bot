@@ -103,28 +103,29 @@ import {
     safeReason,
     FIXTURES,
 } from './forkKit.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // DB isolation: set BEFORE any src/ module loads (src/utils/db.ts binds its SQLite file to DB_PATH at
 // import; the src modules are imported lazily in beforeAll). The real data/ folder is never touched.
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'postfix-replay-'));
 process.env.DB_PATH = path.join(TMP_DIR, 'postfix-replay.db');
 
-type ExitEngineModule = typeof import('../../../src/exitEngine.ts');
-type ChainRegistryModule = typeof import('../../../src/chainRegistry.ts');
-type PrivateApprovalModule = typeof import('../../../src/utils/privateApproval.ts');
-type NonceAuthorityModule = typeof import('../../../src/utils/nonceAuthority.ts');
-type TxSettleModule = typeof import('../../../src/utils/txSettle.ts');
-type ReceiptDecoderModule = typeof import('../../../src/utils/receiptDecoder.ts');
-type PositionRefModule = typeof import('../../../src/utils/positionRef.ts');
-type AbisModule = typeof import('../../../src/utils/abis.ts');
-type ReconciliationModule = typeof import('../../../src/utils/mevStrategies/reconciliation.ts');
-type MinOutModule = typeof import('../../../src/utils/minOut.ts');
-type ReconcileOutcome = import('../../../src/utils/mevStrategies/reconciliation.ts').ReconcileOutcome;
-type ChainContext = import('../../../src/chainRegistry.ts').ChainContext;
-type DexConfig = import('../../../src/chainRegistry.ts').DexConfig;
-type DexConfigV2 = import('../../../src/chainRegistry.ts').DexConfigV2;
-type DexConfigV3 = import('../../../src/chainRegistry.ts').DexConfigV3;
-type PositionRef = import('../../../src/utils/positionRef.ts').PositionRef;
+type ExitEngineModule = typeof import('../../../src/exit/exitEngine.ts');
+type ChainRegistryModule = typeof import('../../../src/chain/index.ts');
+type PrivateApprovalModule = typeof import('../../../src/submission/privateApproval.ts');
+type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
+type TxSettleModule = typeof import('../../../src/submission/txSettle.ts');
+type ReceiptDecoderModule = typeof import('../../../src/submission/receiptDecoder.ts');
+type PositionRefModule = typeof import('../../../src/chain/positionRef.ts');
+type AbisModule = typeof import('../../../src/infra/abis.ts');
+type ReconciliationModule = typeof import('../../../src/submission/mev/reconciliation.ts');
+type MinOutModule = typeof import('../../../src/submission/minOut.ts');
+type ReconcileOutcome = import('../../../src/submission/mev/reconciliation.ts').ReconcileOutcome;
+type ChainContext = import('../../../src/chain/index.ts').ChainContext;
+type DexConfig = import('../../../src/chain/index.ts').DexConfig;
+type DexConfigV2 = import('../../../src/chain/index.ts').DexConfigV2;
+type DexConfigV3 = import('../../../src/chain/index.ts').DexConfigV3;
+type PositionRef = import('../../../src/chain/positionRef.ts').PositionRef;
 
 /** First real run is the operator's (archive reads through Hardhat): no measured time yet. */
 const CASE_TIMEOUT_MS = 600_000;
@@ -729,16 +730,18 @@ function freshRef(): PositionRef {
 beforeAll(async () => {
     provider = localForkProvider();
     wallet = forkWallet(provider);
-    ee = await import('../../../src/exitEngine.ts');
-    chainRegistry = await import('../../../src/chainRegistry.ts');
-    privateApproval = await import('../../../src/utils/privateApproval.ts');
-    nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
-    txSettle = await import('../../../src/utils/txSettle.ts');
-    receiptDecoder = await import('../../../src/utils/receiptDecoder.ts');
-    positionRef = await import('../../../src/utils/positionRef.ts');
-    abis = await import('../../../src/utils/abis.ts');
-    reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
-    minOut = await import('../../../src/utils/minOut.ts');
+    ee = await import('../../../src/exit/exitEngine.ts');
+    chainRegistry = await import('../../../src/chain/index.ts');
+    privateApproval = await import('../../../src/submission/privateApproval.ts');
+    nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
+    txSettle = await import('../../../src/submission/txSettle.ts');
+    receiptDecoder = await import('../../../src/submission/receiptDecoder.ts');
+    await initForTest();
+    positionRef = await import('../../../src/chain/positionRef.ts');
+    abis = await import('../../../src/infra/abis.ts');
+    reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
+    await initForTest();
+    minOut = await import('../../../src/submission/minOut.ts');
     relay = new ForkCaptureRelay(provider);
     await relay.start();
 }, 120_000);

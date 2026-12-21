@@ -55,6 +55,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 import { EventEmitter } from 'node:events';
 import { createRequire } from 'node:module';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Shared spy declarations (assigned in beforeEach)
@@ -196,7 +197,7 @@ beforeEach(() => {
     socketFailuresRemaining = 0;
     wsExports.WebSocket = MockSocket;
 
-    vi.doMock('../../../src/utils/logger.ts', () => ({
+    vi.doMock('../../../src/infra/logger.ts', () => ({
         logger: {
             child: () => ({
                 info: logInfo,
@@ -213,11 +214,11 @@ beforeEach(() => {
         },
     }));
 
-    vi.doMock('../../../src/utils/notifier.ts', () => ({
+    vi.doMock('../../../src/infra/notifier.ts', () => ({
         sendCtxAlert: sendCtxAlertMock,
     }));
 
-    vi.doMock('../../../src/api/ws/broadcaster.ts', () => ({
+    vi.doMock('../../../src/infra/broadcast.ts', () => ({
         broadcast: broadcastMock,
     }));
 
@@ -232,7 +233,7 @@ beforeEach(() => {
     }));
 
     // Capture upsertChainState.run + getChainState.get bindings.
-    vi.doMock('../../../src/utils/db.ts', () => ({
+    vi.doMock('../../../src/infra/db/index.ts', () => ({
         listChainStops: { all: () => [] },
         insertChainStop: { run: () => ({ changes: 1 }) },
         deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
@@ -286,6 +287,7 @@ afterEach(async () => {
     // anti-rug disconnect timers (they would otherwise bleed into the next test).
     try {
         const mod = await import('../../../src/anti-rug/detector.ts');
+        await initForTest();
         if (typeof mod._resetRegistryForTesting === 'function') {
             mod._resetRegistryForTesting();
         }
@@ -386,7 +388,8 @@ async function buildCtxWithWs(
     } = {},
 ): Promise<{ ctx: StubChainCtx; wsProvider: MockWsInstance }> {
     const ctx = buildCtx({ ...opts, withWs: true });
-    const provider = await import('../../../src/utils/provider.ts');
+    const provider = await import('../../../src/infra/providers/index.ts');
+    await initForTest();
     provider.getWsProvider(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
     const owner = provider.getWsOwner(ctx.chain.name, ctx.chain.wsRpcUrl!, ctx.chain.chainId);
     Object.defineProperty(ctx, 'wsProvider', { get: () => owner.current, enumerable: true, configurable: true });
@@ -435,6 +438,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: heartbeat', () => {
         vi.useFakeTimers();
 
         const mod = await import('../../../src/anti-rug/detector.ts');
+        await initForTest();
         const { ctx, wsProvider } = await buildCtxWithWs();
         const pair = '0xaaaa0000000000000000000000000000000000a1';
 
@@ -492,6 +496,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
         vi.useFakeTimers();
 
         const mod = await import('../../../src/anti-rug/detector.ts');
+        await initForTest();
         const { ctx, wsProvider } = await buildCtxWithWs();
         const pair = '0xbbbb0000000000000000000000000000000000a2';
 
@@ -544,6 +549,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
         vi.useFakeTimers();
 
         const mod = await import('../../../src/anti-rug/detector.ts');
+        await initForTest();
         const { ctx, wsProvider } = await buildCtxWithWs();
         const pair = '0xcccc0000000000000000000000000000000000a3';
 
@@ -590,6 +596,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: reconnect', () => {
         vi.useFakeTimers();
 
         const mod = await import('../../../src/anti-rug/detector.ts');
+        await initForTest();
         const { ctx, wsProvider } = await buildCtxWithWs();
         const pair = '0xdddd0000000000000000000000000000000000a4';
 
@@ -640,6 +647,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         vi.useFakeTimers();
 
         const mod = await import('../../../src/anti-rug/detector.ts');
+        await initForTest();
         const { ctx, wsProvider } = await buildCtxWithWs({ backfillCapBlocks: 10 });
         const pair = '0xeeee0000000000000000000000000000000000a5';
 
@@ -693,6 +701,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         vi.useFakeTimers();
 
         const mod = await import('../../../src/anti-rug/detector.ts');
+        await initForTest();
         const { ctx, wsProvider } = await buildCtxWithWs({
             backfillCapBlocks: 10,
             maxBackfillBlocks: 7200,
@@ -740,6 +749,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         vi.useFakeTimers();
 
         const mod = await import('../../../src/anti-rug/detector.ts');
+        await initForTest();
         // Inject a verdict='unsafe' evaluator so backfilled events reach the unsafe branch
         // deterministically (the stub schedules nothing itself).
         const evaluator = vi.fn().mockResolvedValue({
@@ -808,6 +818,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: backfillSinceLastSeen', () => {
         vi.useFakeTimers();
 
         const mod = await import('../../../src/anti-rug/detector.ts');
+        await initForTest();
         const { ctx, wsProvider } = await buildCtxWithWs({
             backfillCapBlocks: 10,
             maxBackfillBlocks: 7200,
@@ -857,6 +868,7 @@ describe('Phase 19 — Anti-rug WS lifecycle: HTTP polling fallback', () => {
         vi.useFakeTimers();
 
         const mod = await import('../../../src/anti-rug/detector.ts');
+        await initForTest();
         const ctx = buildCtx({ withWs: false });
         const pair = '0x3333000000000000000000000000000000000aa9';
 

@@ -94,7 +94,7 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node, wallet } = sc;
         const { maxFeePerGas } = await setBaseFee(sc);
-        const preflight = await import('../../../src/preflight.ts');
+        const preflight = await import('../../../src/ops/preflight/index.ts');
 
         // The gate's floor (src/preflight.ts checkEntryExitAffordability, snipe mode) with a given
         // base fee: snipe + maxGasLimit x maxFeePerGas + the public-exit reserve + cushion.
@@ -147,8 +147,8 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         await stepFor(1_000);
         const ESTIMATE = 250_000n;
         node.setFees({ estimateGas: ESTIMATE });
-        const preflight = await import('../../../src/preflight.ts');
-        const reconciliation = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const preflight = await import('../../../src/ops/preflight/index.ts');
+        const reconciliation = await import('../../../src/submission/mev/reconciliation.ts');
 
         const chain = sc.ctx.chain;
         const snipeValue = parseEther(chain.snipeAmount);

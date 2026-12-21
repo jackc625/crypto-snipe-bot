@@ -31,9 +31,10 @@
 // `await import('../../src/config')` re-import idiom under vi.resetModules().
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // Mock logger to prevent real logging and capture process.exit fatal paths.
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -55,7 +56,7 @@ const REQUIRED_ENV: Record<string, string> = {
     ALCHEMY_URL: 'https://eth-rpc.example.com',
     TELEGRAM_BOT_TOKEN: 'test-bot-token',
     TELEGRAM_CHAT_ID: 'test-chat-id',
-    TELEGRAM_API_ID: 'test-api-id',
+    TELEGRAM_API_ID: '12345',
     TELEGRAM_API_HASH: 'test-api-hash',
     TELEGRAM_SESSION: 'test-session-string',
     DASHBOARD_API_KEY: 'test-dashboard-key',
@@ -109,10 +110,13 @@ const SELL_GAS_LIMIT = 300_000n;
 //   'sell' / 'antirug-sell' → MEV_SELL_MAX_PRIORITY_FEE_GWEI (default 25)
 // The default (no leg) is 'buy' (plan 24-12, AUD-TX-010: the strategies pass each send's leg).
 async function loadReconcileConfig(leg?: 'buy' | 'sell' | 'antirug-sell') {
-    const { CONFIG } = await import('../../../src/config.ts');
-    expect(CONFIG).toBeDefined(); // config imported cleanly (var registered, no exit)
+    // Plan 27-17 (OD-63): the boot's settings validation (the legacy CONFIG module is gone).
+    const { validateEnvVars } = await import('../../../src/config/requiredEnv.ts');
+    await initForTest();
+    expect(validateEnvVars).toBeDefined(); // config imported cleanly (var registered, no exit)
     expect(mockExit).not.toHaveBeenCalled();
-    const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+    const { buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
+    await initForTest();
     const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain.ts');
     return buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, leg, STRATEGY_CHAIN.eth);
 }
@@ -182,13 +186,14 @@ describe('<PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (pe
         const { parseUnits } = await import('ethers');
         setEnv('ETH_PRIORITY_FEE_STEP_GWEI', '2');
         setEnv('ETH_PRIORITY_FEE_FLOOR_GWEI', '0.5');
-        const { readChainGweiWei } = await import('../../../src/utils/envNumber.ts');
+        const { readChainGweiWei } = await import('../../../src/config/envNumber.ts');
         const stepWei = readChainGweiWei('ETH', 'PRIORITY_FEE_STEP_GWEI');
         const floorWei = readChainGweiWei('ETH', 'PRIORITY_FEE_FLOOR_GWEI');
         expect(stepWei).toBe(parseUnits('2', 'gwei'));
         expect(floorWei).toBe(parseUnits('0.5', 'gwei'));
         const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain.ts');
-        const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const { buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
         const chain = { ...STRATEGY_CHAIN.eth, gas: { ...STRATEGY_CHAIN.eth.gas, priorityFeeStepWei: stepWei, priorityFeeFloorWei: floorWei } };
         const cfg = buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, 'buy', chain);
         expect(cfg.priorityFeeStepWei).toBe(parseUnits('2', 'gwei'));
@@ -202,7 +207,7 @@ describe('<PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (pe
             delete process.env[`${p}_PRIORITY_FEE_STEP_GWEI`];
             delete process.env[`${p}_PRIORITY_FEE_FLOOR_GWEI`];
         }
-        const { readChainGweiWei } = await import('../../../src/utils/envNumber.ts');
+        const { readChainGweiWei } = await import('../../../src/config/envNumber.ts');
         const want: Record<'ETH' | 'BSC' | 'BASE' | 'ARB', string> = { ETH: '1', BSC: '0.1', BASE: '0.01', ARB: '0.01' };
         for (const [p, gwei] of Object.entries(want) as Array<['ETH' | 'BSC' | 'BASE' | 'ARB', string]>) {
             expect(readChainGweiWei(p, 'PRIORITY_FEE_STEP_GWEI')).toBe(parseUnits(gwei, 'gwei'));
@@ -215,7 +220,8 @@ describe('<PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (pe
 
     it("refuses (throws) a chain with no tip schedule: never another chain's numbers", async () => {
         const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain.ts');
-        const { buildReconcileConfig } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const { buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
         const { priorityFeeStepWei: _s, priorityFeeFloorWei: _f, ...gas } = STRATEGY_CHAIN.base.gas;
         void _s;
         void _f;
@@ -326,12 +332,20 @@ describe('MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy
     // Plan 24-23 Task 4 (AUD-DB-033, WR-34): old -> new. "a malformed/negative value falls back to 25"
     // -> "a malformed/negative value is refused, naming the key" (the one strict parser; the boot and
     // the preflight's settings stage refuse it before any send).
+    // Phase 27 plan 27-17 (AC-29, OD-63): the boot's schema validation now refuses a malformed value
+    // when the config module loads, so the modules load first (valid env) and the reader is then
+    // called on the malformed value: its own refusal, unchanged.
     it('(c) a malformed/negative MEV_BUY_MAX_PRIORITY_FEE_GWEI is refused, naming the key (never a silent 25)', async () => {
+        await loadReconcileConfig('buy');
+        const { buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
+        const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain.ts');
+        const build = () => buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, 'buy', STRATEGY_CHAIN.eth);
         setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', '-7');
-        await expect(loadReconcileConfig('buy')).rejects.toThrow(/MEV_BUY_MAX_PRIORITY_FEE_GWEI \(set to -7\) is not valid/);
+        expect(build).toThrow(/MEV_BUY_MAX_PRIORITY_FEE_GWEI \(set to -7\) is not valid/);
 
         setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', 'not-a-number');
-        await expect(loadReconcileConfig('buy')).rejects.toThrow(/MEV_BUY_MAX_PRIORITY_FEE_GWEI \(set to not-a-number\) is not valid/);
+        expect(build).toThrow(/MEV_BUY_MAX_PRIORITY_FEE_GWEI \(set to not-a-number\) is not valid/);
     });
 
     it('the default leg (no leg arg) is the BUY leg — the 3 existing strategy callers read the 25-gwei buy ceiling', async () => {
@@ -356,7 +370,8 @@ describe('MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy
 describe('(d) the affordability clamp STILL binds on a thin wallet (the buy raise is INPUT-only — CR-01 not regressed)', () => {
     it('submitted fee = the affordability bound, NOT the raised 25-gwei buy ceiling', async () => {
         const { parseUnits } = await import('ethers');
-        const { computeAffordablePriorityFee } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const { computeAffordablePriorityFee } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
 
         // Buy ceiling = 25 gwei (the new raised default). Desired fee absurdly high.
         const buyCeilingWei = parseUnits('25', 'gwei');
@@ -403,7 +418,8 @@ describe('(d) the affordability clamp STILL binds on a thin wallet (the buy rais
 describe('Test 3 — affordability bound STILL binds at a 10x market rate (try harder, never overspend)', () => {
     it('clamps a 25-gwei sell ceiling down to the affordable 8-gwei bound', async () => {
         const { parseUnits, parseEther } = await import('ethers');
-        const { computeAffordablePriorityFee } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const { computeAffordablePriorityFee } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
 
         // Sell ceiling = 25 gwei; desired (escalated/market) fee absurdly high (10x).
         const sellCeilingWei = parseUnits('25', 'gwei');
@@ -460,7 +476,8 @@ describe('Test 3 — affordability bound STILL binds at a 10x market rate (try h
 describe('Test 4 — the exit reserve: buffered base fee + the sell tip, + the buffered L1 data fee (AUD-TX-021)', () => {
     it('computePublicExitReserveWei = sellGasLimit × (baseFee×buffer + sell tip) + L1 fee×buffer', async () => {
         const { parseUnits } = await import('ethers');
-        const { computePublicExitReserveWei, SELL_GAS_BASEFEE_BUFFER } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const { computePublicExitReserveWei, SELL_GAS_BASEFEE_BUFFER } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
 
         const baseFeeWei = parseUnits('20', 'gwei');
         const sellGasLimit = 300_000n;
@@ -481,7 +498,8 @@ describe('Test 4 — the exit reserve: buffered base fee + the sell tip, + the b
 
     it('includes a one-time approval gas leg when approvalGasLimit is supplied (entry-gate use)', async () => {
         const { parseUnits } = await import('ethers');
-        const { computePublicExitReserveWei, SELL_GAS_BASEFEE_BUFFER } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const { computePublicExitReserveWei, SELL_GAS_BASEFEE_BUFFER } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
 
         const baseFeeWei = parseUnits('20', 'gwei');
         const sellGasLimit = 300_000n;
@@ -498,7 +516,8 @@ describe('Test 4 — the exit reserve: buffered base fee + the sell tip, + the b
 
     it('computeAffordablePriorityFee internally reserves the public-exit gas (more headroom than the old ceiling reserve)', async () => {
         const { parseUnits } = await import('ethers');
-        const { computeAffordablePriorityFee, computePublicExitReserveWei } = await import('../../../src/utils/mevStrategies/reconciliation.ts');
+        const { computeAffordablePriorityFee, computePublicExitReserveWei } = await import('../../../src/submission/mev/reconciliation.ts');
+        await initForTest();
 
         const ceilingWei = parseUnits('25', 'gwei');
         const baseFeeWei = parseUnits('20', 'gwei');

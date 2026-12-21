@@ -13,8 +13,9 @@ const mockExecuteFullSell = vi.fn();
 const mockSetPauseRun = vi.fn();
 
 // Mock db module -- must be before import
-vi.mock('../../../src/utils/db.ts', () => ({
-    db: {
+vi.mock('../../../src/infra/db/index.ts', () => ({
+    // Plan 27-18 (D-16): the routes reach the connection through requireDb() (the former db export).
+    requireDb: () => ({
         prepare: (sql: string) => {
             if (sql.includes('WHERE id = ?')) {
                 return { get: mockGetPendingTrade };
@@ -24,7 +25,7 @@ vi.mock('../../../src/utils/db.ts', () => ({
             }
             return { get: vi.fn(), all: vi.fn() };
         },
-    },
+    }),
     // Plan 24-18 Task 5 (AUD-API-015): Emergency Sell All sets the global pause first.
     setPauseState: { run: (...args: any[]) => mockSetPauseRun(...args) },
     getPauseState: { get: vi.fn() },
@@ -33,7 +34,7 @@ vi.mock('../../../src/utils/db.ts', () => ({
 }));
 
 // Mock exitManager
-vi.mock('../../../src/utils/exitManager.ts', () => ({
+vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -41,7 +42,7 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 }));
 
 // Mock exitEngine
-vi.mock('../../../src/exitEngine.ts', () => ({
+vi.mock('../../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: (...args: any[]) => mockExecuteFullSell(...args),
     privateAttemptBudget: () => 2, // plan 24-18 Task 6: force-sell's budget covers its routine attempts
@@ -54,7 +55,7 @@ vi.mock('../../../src/exitEngine.ts', () => ({
 }));
 
 // Mock logger
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: () => {},

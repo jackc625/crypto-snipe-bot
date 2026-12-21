@@ -104,9 +104,9 @@ After any `.env` change to anti-rug variables (or any other env var):
 grep ANTIRUG .env
 
 # 3. Start the bot with Node 26's node.exe by full path. Git Bash:
-cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/app/main.ts
 #    PowerShell:
-#    cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+#    cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/app/main.ts
 #    Not npm start: under npm the prompt returns while the bot is still
 #    stopping, so closing the window then can end it mid-shutdown.
 
@@ -229,9 +229,9 @@ grep ETH_ANTIRUG_LIVE_EXECUTE .env
 # Expected output: ETH_ANTIRUG_LIVE_EXECUTE=true
 
 # 4. Restart the bot (the §2 start line for your shell). Git Bash:
-cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/main.ts
+cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/app/main.ts
 #    PowerShell:
-#    cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/main.ts
+#    cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/app/main.ts
 
 # 5. Verify live mode is active
 #    Dashboard: the "Anti-Rug" column on each ETH position now shows the

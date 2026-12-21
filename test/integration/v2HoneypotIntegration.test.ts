@@ -13,6 +13,8 @@
 // importing bot.ts (matches test/integration/v3LiquidityWait.test.ts pattern).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---------------------------------------------------------------------------
 // Mock infrastructure — captured fns referenced inside vi.doMock blocks below.
@@ -92,15 +94,15 @@ vi.doMock('ethers', async () => {
     return { ...actual, Contract: MockContract };
 });
 
-vi.doMock('../../src/utils/honeypot/index.ts', () => ({
+vi.doMock('../../src/safety/honeypot/index.ts', () => ({
     simulateHoneypotRoundtrip: simulateHoneypotRoundtripMock,
 }));
 
-vi.doMock('../../src/utils/honeypot/bytecodeScan.ts', () => ({
+vi.doMock('../../src/safety/honeypot/bytecodeScan.ts', () => ({
     isMutableTokenForChain: isMutableTokenForChainMock,
 }));
 
-vi.doMock('../../src/utils/tokenSafety.ts', () => ({
+vi.doMock('../../src/safety/tokenSafety.ts', () => ({
     // Chain-aware versions used by handleNewPairForChain.
     isLiquidityLockedForChain: isLiquidityLockedForChainMock,
     simulateSwapForChain: simulateSwapForChainMock,
@@ -110,18 +112,18 @@ vi.doMock('../../src/utils/tokenSafety.ts', () => ({
     hasMaxWalletOrTxLimitsForChain: hasMaxWalletOrTxLimitsForChainMock,
 }));
 
-vi.doMock('../../src/utils/notifier.ts', () => ({
+vi.doMock('../../src/infra/notifier.ts', () => ({
     sendCtxAlert: sendCtxAlertMock,
     sendTelegramAlert: vi.fn().mockResolvedValue(undefined),
     sendChainAlert: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.doMock('../../src/utils/txManager.ts', () => ({
+vi.doMock('../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     createMevStrategy: vi.fn().mockReturnValue({ healthCheck: vi.fn().mockResolvedValue(true) }),
 }));
 
-vi.doMock('../../src/riskManager.ts', () => ({
+vi.doMock('../../src/risk/riskManager.ts', () => ({
     canSnipe: canSnipeMock,
     recordSnipe: recordSnipeMock,
     // Plan 24-10 Task 7 (AUD-BUY-010, D-13): the handlers reserve the risk budget before their first await;
@@ -133,12 +135,12 @@ vi.doMock('../../src/riskManager.ts', () => ({
     releaseRiskBudget: () => undefined,
 }));
 
-vi.doMock('../../src/exitEngine.ts', () => ({
+vi.doMock('../../src/exit/exitEngine.ts', () => ({
     startExitMonitor: startExitMonitorMock,
     resumeExitMonitor: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.doMock('../../src/utils/db.ts', () => {
+vi.doMock('../../src/infra/db/index.ts', () => {
     const stmt = { run: vi.fn(), get: vi.fn(), all: vi.fn().mockReturnValue([]) };
     return {
         listChainStops: { all: () => [] },
@@ -214,7 +216,7 @@ vi.doMock('../../src/utils/db.ts', () => {
     };
 });
 
-vi.doMock('../../src/utils/logger.ts', () => ({
+vi.doMock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: loggerInfoMock,
@@ -362,7 +364,8 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
             },
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewPairForChain>[0];
 
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);
@@ -389,7 +392,8 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
             },
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewPairForChain>[0];
 
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);
@@ -418,7 +422,8 @@ describe('Phase 18 plan 18-10 — bot.ts V2 honeypot gate wiring (HONEY-07 + HON
             hits: ['2e5bb6ff'],
         });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
         const ctx = makeMockCtx() as unknown as Parameters<typeof bot.handleNewPairForChain>[0];
 
         await bot.handleNewPairForChain(ctx, v2Dex, WETH_ADDR, TARGET_TOKEN, PAIR_ADDR);

@@ -1,0 +1,41 @@
+{
+  "id": "OD-94",
+  "title": "The undecided takeover: empty scans and the alert's time (AUD-TX-074)",
+  "area": "TX",
+  "capital": false,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-94: Count no empty scan while a taker is undecided, reset the count on a reorg, and time the alert from the first failed read.",
+      "behavior_impact": "Such a takeover always ends preempted with its alert, at the deadline. The alert tells the real unread time.",
+      "risk": "The settle can hold the lock up to PUBLIC_TX_WAIT_MS instead of three scans in this case, the bound D-52 set."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until then this case ends without the alert, or with a wrong time in it."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: two small corrections of D-52.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "Such a takeover always ends preempted with its alert, at the deadline. The alert tells the real unread time.",
+  "findings": [
+    "AUD-TX-074"
+  ],
+  "needed_by": "The Phase 27 gate after the code review fixes",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-59 (OD-94; operator, 2026-12-20, the re-review of the code review fixes):** Card OD-94 is AUD-TX-074 (S3, capital none), two faults of the undecided takeover (D-52): three empty scans end it as `nonce-consumed` without the takeover alert, before the deadline, and the count of those scans is kept through a reorg; and the alert can say the taker's transaction \"could not be read for 60 s\" after one failed read. Same question and answer as D-58 (\"Finish it properly (Recommended)\"), so OD-94 takes option `fix-now`.\n  - What changes: empty scans are not counted while a takeover is undecided (the deadline still bounds the wait), the count starts again after a reorg, and the alert tells the time since the read first failed. Outcome and timing of the alert do not change.\n  - Commits: a failing test, then one `behavior(27-findings)` commit citing OD-94 with `Fixes: AUD-TX-074`, then the closure record.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-59"
+    ],
+    "ruling_sha256": "8f0de448cd8d5dae5a2d6dffbb814f3a65b1bb362e876f7d783f743848707b93",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

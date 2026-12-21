@@ -23,6 +23,8 @@
 // strategy edge, not at the lock).
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks — ONLY the strategy/IO edge of sendTxWithRetry and the heavy bot.ts
@@ -34,13 +36,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // so we can prove serialization. It reads the test-controlled `buySubmitImpl`.
 let buySubmitImpl: () => Promise<string> = async () => '0xbuyhash';
 const sendTxWithRetryMock = vi.fn(() => buySubmitImpl());
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     createMevStrategy: vi.fn(),
 }));
 
 // Logger is module-level in bot.ts.
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }),
         info: vi.fn(),
@@ -52,11 +54,11 @@ vi.mock('../../../src/utils/logger.ts', () => ({
 }));
 
 // Silence the side-effecty leaves of the bot import graph that are irrelevant here.
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: vi.fn(), sendTelegramAlert: vi.fn() }));
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({ broadcast: vi.fn() }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: vi.fn(), sendTelegramAlert: vi.fn() }));
+vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 
-let mod: typeof import('../../../src/bot.ts');
-let nonceMod: typeof import('../../../src/utils/nonceAuthority.ts');
+let mod: BotModules;
+let nonceMod: typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 
 const WALLET = '0x1111111111111111111111111111111111111111';
 
@@ -92,8 +94,9 @@ function intentFor(token: string): Parameters<typeof mod.submitBuyTx>[3] {
 
 beforeEach(async () => {
     vi.resetModules();
-    mod = await import('../../../src/bot.ts');
-    nonceMod = await import('../../../src/utils/nonceAuthority.ts');
+    mod = await loadBotModules();
+    nonceMod = await import('../../../src/infra/concurrency/nonceAuthority.ts');
+    await initForTest();
     nonceMod._resetNonceChainsForTesting();
     sendTxWithRetryMock.mockClear();
     buySubmitImpl = async () => '0xbuyhash';

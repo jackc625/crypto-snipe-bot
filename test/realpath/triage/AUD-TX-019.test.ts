@@ -30,6 +30,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { seamBuyIntent } from './fixtures/AUD-BUY-053-intent.ts';
+import { bootRefusal } from './fixtures/AUD-DB-001-limits.ts';
 
 const GWEI = 1_000_000_000n;
 const DEAD = '0x000000000000000000000000000000000000dEaD';
@@ -64,8 +65,8 @@ function alertsNaming(knob: string): number {
 
 /** A private sell through the real escalatePrivateSell (one attempt), inside the wallet lock, run until it settles. */
 async function privateSell(sc: Scenario, leg: 'sell' | 'antirug-sell', gasMultiplier?: number): Promise<void> {
-    const txManager = await import('../../../src/utils/txManager.ts');
-    const nonceAuthority = await import('../../../src/utils/nonceAuthority.ts');
+    const txManager = await import('../../../src/submission/txManager.ts');
+    const nonceAuthority = await import('../../../src/infra/concurrency/nonceAuthority.ts');
     const before = simulatedTxs(sc).length;
     let settled = false;
     void nonceAuthority
@@ -92,14 +93,14 @@ async function privateSell(sc: Scenario, leg: 'sell' | 'antirug-sell', gasMultip
     await stepFor(1_000);
 }
 
-/** The scenario's build: the refusal message, or null when it booted. */
+/**
+ * The scenario's build: the refusal message, or null when it booted. Plan 27-21 (OD-63): since 27-17
+ * the cross-key rule refuses at the boot's settings validation (one fatal 'Invalid environment
+ * variables' line naming both keys, then exit 1), so the refusal is that line's text, recognised by the
+ * AUD-DB-001 fixture's bootRefusal; any other failure or exit is rethrown.
+ */
 async function bootWith(overrides: Record<string, string>): Promise<string | null> {
-    try {
-        await createScenario({ chain: 'eth', dexType: 'v2', overrides });
-        return null;
-    } catch (e) {
-        return e instanceof Error ? e.message : String(e);
-    }
+    return bootRefusal(() => createScenario({ chain: 'eth', dexType: 'v2', overrides }), ['ETH_ANTIRUG_MAX_GAS_PRICE_GWEI', 'ETH_MAX_GAS_PRICE_GWEI']);
 }
 
 describe('AUD-TX-019: no total ceiling on the gas price (OD-55, D-17)', () => {

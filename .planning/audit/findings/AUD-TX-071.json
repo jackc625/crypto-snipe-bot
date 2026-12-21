@@ -1,0 +1,72 @@
+{
+  "id": "AUD-TX-071",
+  "title": "An approval whose public broadcast times out or fails in transport releases the wallet lock, although the node may have accepted it: the V2 and V3 fallback approvals, their resets to 0, and the public approval of privateApproval.ts (Phase 27, the gap AUD-TX-070 left open)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S3",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07"
+  ],
+  "files": [
+    "src/exit/publicFallbackV2.steps.ts",
+    "src/exit/publicFallbackV3.steps.ts",
+    "src/submission/privateApproval.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exit/publicFallbackV2.steps.ts:164-181@d5c24046d09b0665df2e8e1187d6ff05141217ba",
+      "note": "token.approve(...) signs and broadcasts in one call; its error leaves the locked body before settleExitSend runs (the reset to 0 and the approval)"
+    },
+    {
+      "type": "code",
+      "ref": "src/exit/publicFallbackV3.steps.ts:139-156@d5c24046d09b0665df2e8e1187d6ff05141217ba",
+      "note": "the same two sends in the V3 fallback"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/privateApproval.ts:215@d5c24046d09b0665df2e8e1187d6ff05141217ba",
+      "note": "the same on a chain whose strategy is passthrough, before settleUnderLock or the caller's settleExitSend"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-071.test.ts (realpath project)",
+      "note": "for each of the five sends, its eth_sendRawTransaction parked at the node past RPC_TIMEOUT_MS and then accepted, with a second op of the wallet queued on the same lock"
+    }
+  ],
+  "sibling_sites_checked": "With these, every public send of src/ goes through broadcastSigned.ts except the settle's own replacement (txSettle.steps.replace.ts), which keeps the lock on a failed broadcast by itself (AUD-TX-041).",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital STRAND, graded by the 27-REVIEW fixer under the operator standing instruction (no severity interrupts): one step below AUD-TX-070, since an approval moves no funds and the next exit reads the allowance again; the exit is counted as failed and delayed, and the next op can sign at the same nonce. privateApproval.ts's send is reached only on Base and Arbitrum, which the boot refuses today.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-TX-070",
+    "AUD-TX-039"
+  ],
+  "tags": [
+    "phase-27",
+    "27-review-wr-03-approvals",
+    "capital",
+    "fix-before-live-start"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-91",
+  "recommendation": "Populate and sign each approval first, as ethers does inside token.approve(...), then broadcast it through src/submission/broadcastSigned.ts, so an unanswered broadcast goes on to the settle with the lock held.",
+  "reported_by": [
+    "claude (gsd-code-fixer, registered on the operator ruling of 2026-12-20)"
+  ],
+  "found_date": "2026-12-20",
+  "audited_sha": "d5c24046d09b0665df2e8e1187d6ff05141217ba",
+  "owner_phase": "29",
+  "found_phase": "27",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Fix cd3a2ceb undone by 94d14300 on D-62 (OD-91 later-phase); knownBug proof of today's behavior in AUD-TX-071.test.ts; phase \"24\" is the confirmed-record form check.ts accepts (as AUD-BUY-069); owner Phase 29, fix before any live start",
+    "test_id": "AUD-TX-071"
+  }
+}

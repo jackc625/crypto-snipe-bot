@@ -36,6 +36,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { JsonRpcProvider } from 'ethers';
 import { requireRealMainnetGate } from './helpers/realMainnetGate.ts';
 import { pinFork } from './phase24/forkResults.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 /** The local Hardhat fork node test/fork/setup.ts starts (loopback; the only node this file talks to). */
 const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
@@ -65,7 +66,8 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
         await requireRealMainnetGate(provider);
         // Re-pin the shared node (see the header): never read at a block another file left behind.
         await pinFork(provider, IGNITION_DEPLOY_BLOCK, 'HONEY-03 HoneypotChecker deploy block');
-        const { buildChainRegistry } = await import('../../src/chainRegistry.ts');
+        const { buildChainRegistry } = await import('../../src/chain/index.ts');
+        await initForTest();
         resolvedAddress = buildChainRegistry().get('eth')?.honeypotChecker.deployedAddress ?? null;
     });
 

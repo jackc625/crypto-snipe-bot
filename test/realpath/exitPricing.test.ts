@@ -297,4 +297,36 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
         const quotedWei = v2AmountOut(bought, sc.reserves.token, sc.reserves.weth);
         expect(p).toMatchObject({ valueWei: quotedWei.toString(), currentPrice: Number(quotedWei) / 1e18, priceStale: false });
     });
+
+    // Plan 27-21 Task 3 (AUD-API-012; D-22, AC-37, AC-38): the exit poll keeps the per-token probe price it already
+    // computes in memory (lastQuote), with no read of its own, and the dashboard broadcast's values
+    // (buildPositionsWithLivePrices with reuseExitQuotes) take the position's value from it while it is fresh: the
+    // price times the held amount, with no quote of the held amount. GET /api/positions (the case above) still quotes.
+    it(
+        'the exit poll keeps its probe price in memory and the dashboard broadcast values the position with it, quoting nothing itself',
+        { timeout: 60_000 },
+        async () => {
+            const { sc, bought, tradeId } = await armed({ decimals: 18 });
+            const exitEngine = await import('../../src/exit/exitEngine.ts');
+            const { buildPositionsWithLivePrices } = await import('../../src/api/helpers/positions.ts');
+            await stepFor(2 * exitEngine.exitConfig.pollIntervalMs);
+
+            // The poll's own quote of the stored probe, in its own unit (probePricePerToken).
+            const probe = BigInt(exitStateRow(sc, tradeId)!.probe_amount_raw!);
+            const q = exitEngine.liveExitState({ kind: 'trade', tradeId })?.lastQuote;
+            expect(q).toMatchObject({ pricePerToken: perToken(v2AmountOut(probe, sc.reserves.token, sc.reserves.weth), probe, 18), decimals: 18 });
+            expect(Date.now() - q!.at).toBeLessThanOrEqual(2 * exitEngine.exitConfig.pollIntervalMs);
+
+            // The broadcast's values: no getAmountsOut of the held amount reaches the node.
+            const router = v2Dex(sc.dex).routerAddress.toLowerCase();
+            const heldWord = bought.toString(16).padStart(64, '0');
+            const heldQuotes = (): number =>
+                sc.node.callLog.filter((c) => c.method === 'eth_call' && c.to === router && c.data?.slice(10, 74) === heldWord).length;
+            const before = heldQuotes();
+            const [p] = await stepUntil(buildPositionsWithLivePrices([sc.ctx], { reuseExitQuotes: true }));
+            expect(heldQuotes(), 'no quote of the held amount').toBe(before);
+            const valueWei = BigInt(Math.round((q!.pricePerToken * Number(bought)) / 10 ** 18));
+            expect(p).toMatchObject({ tradeId, valueWei: valueWei.toString(), currentPrice: Number(valueWei) / 1e18, priceStale: false, valueReason: null });
+        },
+    );
 });

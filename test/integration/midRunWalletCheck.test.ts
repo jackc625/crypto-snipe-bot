@@ -7,6 +7,8 @@
 // idempotent (T-20-04: re-firing while already paused does NOT alert again).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { loadBotModules } from '../helpers/botModules.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 // Module-scope spies — re-armed in beforeEach because mockReset: true in
 // vitest.config.ts wipes implementations between tests.
@@ -46,13 +48,13 @@ const resumeAntiRugAllMock = vi.fn();
 
 // ---- Mocks (must be registered BEFORE the dynamic import) ----
 
-vi.doMock('../../src/preflight.ts', () => ({
+vi.doMock('../../src/ops/preflight/index.ts', () => ({
     preflight: preflightMock,
     checkWalletBalance: checkWalletBalanceMock,
 }));
 
-vi.doMock('../../src/chainRegistry.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../src/chainRegistry.ts')>('../../src/chainRegistry.ts');
+vi.doMock('../../src/chain/index.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../src/chain/index.ts')>('../../src/chain/index.ts');
     return {
         ...actual,
         buildChainRegistry: buildChainRegistryMock,
@@ -61,7 +63,7 @@ vi.doMock('../../src/chainRegistry.ts', async () => {
     };
 });
 
-vi.doMock('../../src/utils/db.ts', () => {
+vi.doMock('../../src/infra/db/index.ts', () => {
     const stmt = { run: dbStmtRunMock, get: dbStmtGetMock, all: dbStmtAllMock };
     dbPrepareMock.mockReturnValue(stmt);
     return {
@@ -142,22 +144,22 @@ vi.doMock('../../src/api/server.ts', () => ({
     startApiServer: startApiServerMock,
 }));
 
-vi.doMock('../../src/utils/notifier.ts', () => ({
+vi.doMock('../../src/infra/notifier.ts', () => ({
     sendTelegramAlert: sendTelegramAlertMock,
     sendCtxAlert: sendCtxAlertMock,
 }));
 
-vi.doMock('../../src/telegramListener.ts', () => ({
+vi.doMock('../../src/detection/telegramListener.ts', () => ({
     startTelegramListener: startTelegramListenerMock,
 }));
 
-vi.doMock('../../src/api/ws/broadcaster.ts', () => ({
+vi.doMock('../../src/infra/broadcast.ts', () => ({
     broadcast: broadcastMock,
     addClient: vi.fn(),
     getClientCount: vi.fn().mockReturnValue(0),
 }));
 
-vi.doMock('../../src/utils/provider.ts', () => ({
+vi.doMock('../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn().mockReturnValue({
         getNetwork: vi.fn().mockResolvedValue({ chainId: 1n }),
         getBalance: vi.fn().mockResolvedValue(BigInt('1000000000000000000')),
@@ -168,7 +170,7 @@ vi.doMock('../../src/utils/provider.ts', () => ({
     getWsProvider: vi.fn().mockReturnValue(null),
 }));
 
-vi.doMock('../../src/utils/txManager.ts', () => ({
+vi.doMock('../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: vi.fn().mockResolvedValue('0xtxhash'),
     createMevStrategy: createMevStrategyMock,
 }));
@@ -290,7 +292,8 @@ describe('mid-run wallet undercut', () => {
             check: 'wallet-balance',
             passed: true,
         });
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         const callsBefore = checkWalletBalanceMock.mock.calls.length;
@@ -307,7 +310,8 @@ describe('mid-run wallet undercut', () => {
             details: { balance: '0.001', floor: '0.105' },
         });
         // getPauseState defaults to { paused: 0 } from rearmAllMocks
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         await vi.advanceTimersByTimeAsync(300_000);
@@ -340,7 +344,8 @@ describe('mid-run wallet undercut', () => {
         // Simulate already-paused state from before startup.
         getPauseStateGetMock.mockReturnValue({ paused: 1, paused_at: 123, paused_by: 'preflight', reason: 'prior' });
 
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         await vi.advanceTimersByTimeAsync(300_000);
@@ -359,7 +364,8 @@ describe('mid-run wallet undercut', () => {
             check: 'wallet-balance',
             passed: true,
         });
-        const bot = await import('../../src/bot.ts');
+        const bot = await loadBotModules();
+        await initForTest();
         await bot.startMultiChainBot();
 
         // Before 60_000ms: no mid-run call (allow short ticks for the initial

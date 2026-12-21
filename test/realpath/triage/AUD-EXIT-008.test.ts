@@ -158,7 +158,7 @@ describe('AUD-EXIT-008: dashboard sells are refused once routine retries are pau
         const { node } = sc;
         const pos = await heldPosition(sc);
         // Another exit of the token holds its sell lock (a stop-loss exit in flight).
-        expect(sc.graph.exitManager.tryAcquireSellLock('eth', sc.token, { holder: 'stop-loss' })).toBe(true);
+        expect(sc.graph.exitManager.tryAcquireSellLock('eth', sc.token, { holder: 'stop-loss' }) !== null).toBe(true);
         try {
             const { dash, cookie } = await openDashboard(sc);
             const fromRequest = node.submitted.length;

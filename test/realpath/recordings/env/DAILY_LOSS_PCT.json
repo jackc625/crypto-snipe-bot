@@ -2,6 +2,34 @@
   "cases": {
     "0": {
       "changes": {
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "DAILY_LOSS_PCT (set to 0) is not valid: expected number from 0 to 100, not 0 (percent); leave it empty to use the default 10"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
+          }
+        },
         "risk": {
           "error": {
             "$error": {
@@ -22,6 +50,34 @@
     },
     "abc": {
       "changes": {
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "DAILY_LOSS_PCT (set to abc) is not valid: expected number from 0 to 100, not 0 (percent); leave it empty to use the default 10"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
+          }
+        },
         "risk": {
           "error": {
             "$error": {

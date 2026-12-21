@@ -4,7 +4,8 @@
 
 import type { Request, Response, NextFunction } from 'express';
 import { randomUUID, timingSafeEqual } from 'crypto';
-import { logger } from '../../utils/logger.ts';
+import { logger } from '../../infra/logger.ts';
+import { readEnvText } from '../../config/envNumber.ts';
 
 const log = logger.child({ module: 'api:auth' });
 
@@ -15,24 +16,14 @@ export const SESSION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 /** In-memory session store: token -> metadata */
 export const sessions = new Map<string, { createdAt: number }>();
 
-// Periodic cleanup of expired sessions to prevent unbounded memory growth.
-// Runs every hour; removes sessions older than SESSION_TTL_MS.
-const SESSION_CLEANUP_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
-export const _sessionCleanupTimer = setInterval(() => {
-    const now = Date.now();
-    for (const [token, session] of sessions) {
-        if (now - session.createdAt > SESSION_TTL_MS) {
-            sessions.delete(token);
-        }
-    }
-}, SESSION_CLEANUP_INTERVAL_MS);
-_sessionCleanupTimer.unref(); // Do not block process exit
+// Plan 27-19 (D-08, AC-21): the hourly sweep of expired sessions starts in the API init (src/api/init.ts
+// initApi), no longer when this module loads.
 
 // --- Login Handler ---
 
 /**
  * POST /api/auth/login
- * Validates req.body.apiKey against process.env.DASHBOARD_API_KEY.
+ * Validates req.body.apiKey against the DASHBOARD_API_KEY setting, read on every login.
  * On match: generates UUID session, sets httpOnly cookie, returns { ok: true }.
  * On mismatch: returns 401 with descriptive error.
  * 25-REVIEW PRE-A1 (OD-78, D-14): a malformed body never throws into a 500. A present apiKey that is
@@ -43,9 +34,9 @@ _sessionCleanupTimer.unref(); // Do not block process exit
 export function loginHandler(req: Request, res: Response): void {
     const body: unknown = req.body;
     const apiKey: unknown = typeof body === 'object' && body !== null ? (body as { apiKey?: unknown }).apiKey : undefined;
-    const expected = process.env.DASHBOARD_API_KEY;
+    const expected = readEnvText('DASHBOARD_API_KEY');
 
-    // Defense-in-depth: startup validation (REQUIRED_ENV_VARS in config.ts) makes this branch unreachable in normal lifecycle, but it protects against test harnesses, hot-reload, and direct module imports where process.env.DASHBOARD_API_KEY can be mutated post-startup. See Phase 15 D-09.
+    // Defense-in-depth: the boot's presence check (the schema's required settings) makes this branch unreachable in normal lifecycle, but it protects against test harnesses, hot-reload, and direct module imports where DASHBOARD_API_KEY can be changed after startup. See Phase 15 D-09.
     if (!expected) {
         log.error('DASHBOARD_API_KEY not set -- login will always fail');
         res.status(500).json({ error: 'Server misconfigured: DASHBOARD_API_KEY not set' });
@@ -70,7 +61,7 @@ export function loginHandler(req: Request, res: Response): void {
     const token = randomUUID();
     sessions.set(token, { createdAt: Date.now() });
 
-    const isProduction = process.env.NODE_ENV === 'production';
+    const isProduction = readEnvText('NODE_ENV') === 'production';
 
     res.cookie('session', token, {
         httpOnly: true,

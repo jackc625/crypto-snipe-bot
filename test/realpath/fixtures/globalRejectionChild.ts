@@ -66,6 +66,8 @@
 
 import * as fs from 'fs';
 import { JsonRpcProvider, Network } from 'ethers';
+import { loadBotModules } from '../../helpers/botModules.ts';
+import { initChildBotConfigs, initChildDb, initChildLogger } from '../../rails/initChild.ts';
 
 const MODES = [
     'one',
@@ -130,12 +132,15 @@ async function main(): Promise<void> {
     say(`UNHANDLED_LISTENERS_BEFORE ${process.listenerCount('unhandledRejection')}`);
     say(`UNCAUGHT_LISTENERS_BEFORE ${process.listenerCount('uncaughtException')}`);
     // The two modules the production entry loads (literal specifiers; spawnSites refuses a computed one).
-    await import('../../../src/main.ts');
-    const bot = await import('../../../src/bot.ts');
-    const broadcaster = await import('../../../src/api/ws/broadcaster.ts');
-    const exitManager = await import('../../../src/utils/exitManager.ts');
-    const dbm = await import('../../../src/utils/db.ts');
-    const providers = await import('../../../src/utils/provider.ts');
+    await import('../../../src/app/main.ts');
+    await initChildLogger();
+    const bot = await loadBotModules();
+    await initChildBotConfigs();
+    await initChildDb();
+    const broadcaster = await import('../../../src/infra/broadcast.ts');
+    const exitManager = await import('../../../src/infra/concurrency/exitManager.ts');
+    const dbm = await import('../../../src/infra/db/index.ts');
+    const providers = await import('../../../src/infra/providers/index.ts');
     // src/config.ts validated the Telegram client keys at import (the test env's sentinels); the
     // listener reads them when the boot starts it, so blanking them now takes its not-configured
     // branch and no connection is attempted.
@@ -152,7 +157,7 @@ async function main(): Promise<void> {
         say(
             `EXIT_STATE ${JSON.stringify({
                 code,
-                dbOpen: dbm.db.open,
+                dbOpen: dbm.requireDb().open,
                 wsDestroyed: ws?.destroyed ?? null,
                 exitTimer: token === '' ? null : exitManager.hasExitMonitorTimer('eth', token),
             })}`,

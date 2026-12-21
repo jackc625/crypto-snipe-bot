@@ -1,0 +1,41 @@
+{
+  "id": "OD-86",
+  "title": "The buy gate passes an EIP-7702 delegated account as an immutable token (AUD-BUY-071, 27-REVIEW.md CR-01; D-STOP-THE-LINE)",
+  "area": "BUY",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-86: Refuse the delegation designator (exactly 0xef0100 and 20 bytes) as the token's code and as a resolved implementation's code, with its own hit 'eip7702-delegated-account' and log line; every existing refusal keeps its exact hits.",
+      "behavior_impact": "The buy gate refuses a token whose code is an EIP-7702 delegation designator, and a proxy or clone whose implementation's code is one. Every other token's answer and hits are unchanged. No sell, exit or recording changes.",
+      "risk": "A legitimate token run from a delegated account is refused too; its key holder can change its code at any time, which D-256 (refuse upgradeable proxies) already treats as a refusal."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until fixed, a token whose key holder can switch it to sell-blocking code with one transaction can be bought."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: D-STOP-THE-LINE; same harm class and gate as AUD-BUY-070, and D-256 already rules the direction.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "The buy gate refuses a token whose code is an EIP-7702 delegation designator, and a proxy or clone whose implementation's code is one. Every other token's answer and hits are unchanged. No sell, exit or recording changes.",
+  "findings": [
+    "AUD-BUY-071"
+  ],
+  "needed_by": "The Phase 27 code review fixes, before the next operator fork run",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-50 (OD-86; operator, 2026-12-20, the Phase 27 code review findings):** Card OD-86 is AUD-BUY-071 (27-REVIEW.md CR-01, S2, capital LOSS): the buy gate passes an EIP-7702 delegated account as an immutable token. The orchestrator asked one question on 2026-12-20 about seven items together: the six findings of 27-REVIEW.md (CR-01, WR-01, WR-02, WR-03, IN-01, IN-02) and the security audit's open item T-27-34. Operator's answer, verbatim: \"Fix all 7 now (Recommended)\". The question's wording and its \"(Recommended)\" label were the orchestrator's, not the operator's. So OD-86 takes option `fix-now`.\n  - What changes: D-STOP-THE-LINE handling (its own commits). `isMutableTokenForChain` refuses a delegation designator (exactly `0xef0100` and 20 bytes) as the token's code and as a resolved implementation's code, with the hit `eip7702-delegated-account` and its own log line (D-256, fail closed). Every existing refusal keeps its exact hits. A failing `test(27-findings):` commit comes first, then one `behavior(27-findings)` commit citing OD-86 with `Fixes: AUD-BUY-071`, then the Phase 27 closure record.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-50"
+    ],
+    "ruling_sha256": "3b0602a006411067a5745128b2e50cd9059f1eca633a0b04bc38d6485064d826",
+    "option_ids": [
+      "fix-now"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

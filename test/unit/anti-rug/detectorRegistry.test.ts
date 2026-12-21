@@ -71,7 +71,7 @@ const logWarn = vi.fn();
 const logError = vi.fn();
 const logFatal = vi.fn();
 const logDebug = vi.fn();
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: logInfo,
@@ -101,7 +101,7 @@ vi.mock('../../../src/anti-rug/lpBaseline.ts', () => ({
 // once the singleton is created). The chain_state prepared statements are
 // stubbed as no-ops since this test verifies registry/dispatch/topic-filter
 // shape, not db persistence.
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     upsertChainState: { run: vi.fn() },
     getChainState: { get: vi.fn().mockReturnValue(undefined) },
     setAntirugDryRunStarted: { run: vi.fn() },

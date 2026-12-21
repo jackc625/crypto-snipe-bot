@@ -5,7 +5,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -22,18 +22,18 @@ vi.mock('../../../src/utils/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../../src/utils/txManager.ts', () => ({
+vi.mock('../../../src/submission/txManager.ts', () => ({
     createMevStrategy: vi.fn(() => ({ healthCheck: vi.fn().mockResolvedValue(true), name: 'mock' })),
     sendTxWithRetry: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/notifier.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn(),
     sendTelegramAlert: vi.fn(),
     sendChainAlert: vi.fn(),
 }));
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     getAntirugDryRunStarted: { get: vi.fn(() => undefined) },
     db: {},
 }));
@@ -51,6 +51,8 @@ const CROSS_ENV_KEYS = [
     'TELEGRAM_BOT_TOKEN',
     'TELEGRAM_CHAT_ID',
     'ETH_RPC_URL',
+    // Plan 27-17 (AC-28, OD-63): ETH_RPC_URL's alias; cleared too, so "ETH_RPC_URL missing" means neither is set.
+    'ALCHEMY_URL',
     'BSC_RPC_URL',
     'BASE_RPC_URL',
     'ARB_RPC_URL',
@@ -87,7 +89,7 @@ describe('validateCrossEnvRules', () => {
         process.env.ENABLED_CHAINS = 'eth';
         process.env.ETH_RPC_URL = 'https://example';
         // FLASHBOTS_AUTH_KEY intentionally unset
-        const { validateCrossEnvRules } = await import('../../../src/preflight.ts');
+        const { validateCrossEnvRules } = await import('../../../src/ops/preflight/index.ts');
         const results = validateCrossEnvRules();
         const flashbotsViolation = results.find((r) => r.passed === false && /FLASHBOTS_AUTH_KEY/.test(r.reason || ''));
         expect(flashbotsViolation).toBeDefined();
@@ -99,7 +101,7 @@ describe('validateCrossEnvRules', () => {
         process.env.ETH_RPC_URL = 'https://eth';
         process.env.BSC_RPC_URL = 'https://bsc';
         process.env.FLASHBOTS_AUTH_KEY = 'k';
-        const { validateCrossEnvRules } = await import('../../../src/preflight.ts');
+        const { validateCrossEnvRules } = await import('../../../src/ops/preflight/index.ts');
         const results = validateCrossEnvRules();
         const bloxrouteViolation = results.find((r) => r.passed === false && /BLOXROUTE_AUTH_HEADER/.test(r.reason || ''));
         expect(bloxrouteViolation).toBeDefined();
@@ -113,7 +115,7 @@ describe('validateCrossEnvRules', () => {
         process.env.TELEGRAM_API_HASH = 'hash';
         process.env.TELEGRAM_SESSION = 'session';
         // TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID intentionally absent
-        const { validateCrossEnvRules } = await import('../../../src/preflight.ts');
+        const { validateCrossEnvRules } = await import('../../../src/ops/preflight/index.ts');
         const results = validateCrossEnvRules();
         const telegramViolation = results.find((r) => r.passed === false && /TELEGRAM_API_ID/.test(r.reason || ''));
         expect(telegramViolation).toBeDefined();
@@ -126,7 +128,7 @@ describe('validateCrossEnvRules', () => {
         process.env.ENABLED_CHAINS = 'eth';
         process.env.FLASHBOTS_AUTH_KEY = 'k';
         // ETH_RPC_URL intentionally unset
-        const { validateCrossEnvRules } = await import('../../../src/preflight.ts');
+        const { validateCrossEnvRules } = await import('../../../src/ops/preflight/index.ts');
         const results = validateCrossEnvRules();
         const rpcViolation = results.find((r) => r.passed === false && /ETH_RPC_URL/.test(r.reason || ''));
         expect(rpcViolation).toBeDefined();
@@ -146,7 +148,7 @@ describe('validateCrossEnvRules', () => {
         // (not the placeholder, non-empty, >=16 chars) must be set for the
         // all-pass case to hold.
         process.env.DASHBOARD_API_KEY = 'a-strong-random-key-32-characters-long';
-        const { validateCrossEnvRules } = await import('../../../src/preflight.ts');
+        const { validateCrossEnvRules } = await import('../../../src/ops/preflight/index.ts');
         const results = validateCrossEnvRules();
         const failed = results.filter((r) => !r.passed);
         expect(failed).toEqual([]);
@@ -157,7 +159,7 @@ describe('validateCrossEnvRules', () => {
         // bled env into this one, we'd unexpectedly pass. Demonstrate isolation.
         process.env.ENABLED_CHAINS = 'eth';
         // ETH_RPC_URL absent → should produce a violation
-        const { validateCrossEnvRules } = await import('../../../src/preflight.ts');
+        const { validateCrossEnvRules } = await import('../../../src/ops/preflight/index.ts');
         const results = validateCrossEnvRules();
         const rpcViolation = results.find((r) => r.passed === false && /ETH_RPC_URL/.test(r.reason || ''));
         expect(rpcViolation).toBeDefined();
@@ -173,7 +175,7 @@ describe('validateCrossEnvRules', () => {
 
         it('(a) fails with cause "placeholder" when DASHBOARD_API_KEY is the shipped placeholder', async () => {
             process.env.DASHBOARD_API_KEY = 'your-secret-dashboard-api-key-here';
-            const { validateCrossEnvRules } = await import('../../../src/preflight.ts');
+            const { validateCrossEnvRules } = await import('../../../src/ops/preflight/index.ts');
             const failures = dashboardKeyFailures(validateCrossEnvRules());
             expect(failures).toHaveLength(1);
             expect(failures[0].passed).toBe(false);
@@ -183,7 +185,7 @@ describe('validateCrossEnvRules', () => {
 
         it('(b) fails with cause "empty" when DASHBOARD_API_KEY is empty', async () => {
             process.env.DASHBOARD_API_KEY = '';
-            const { validateCrossEnvRules } = await import('../../../src/preflight.ts');
+            const { validateCrossEnvRules } = await import('../../../src/ops/preflight/index.ts');
             const failures = dashboardKeyFailures(validateCrossEnvRules());
             expect(failures).toHaveLength(1);
             expect(failures[0].details?.cause).toBe('empty');
@@ -191,7 +193,7 @@ describe('validateCrossEnvRules', () => {
 
         it('(c) fails with cause "too-short" when DASHBOARD_API_KEY is shorter than 16 chars', async () => {
             process.env.DASHBOARD_API_KEY = 'short';
-            const { validateCrossEnvRules } = await import('../../../src/preflight.ts');
+            const { validateCrossEnvRules } = await import('../../../src/ops/preflight/index.ts');
             const failures = dashboardKeyFailures(validateCrossEnvRules());
             expect(failures).toHaveLength(1);
             expect(failures[0].details?.cause).toBe('too-short');
@@ -199,7 +201,7 @@ describe('validateCrossEnvRules', () => {
 
         it('(d) passes (no dashboard-api-key failure) for a strong 32+ char key', async () => {
             process.env.DASHBOARD_API_KEY = 'a-strong-random-key-32-characters-long';
-            const { validateCrossEnvRules } = await import('../../../src/preflight.ts');
+            const { validateCrossEnvRules } = await import('../../../src/ops/preflight/index.ts');
             const failures = dashboardKeyFailures(validateCrossEnvRules());
             expect(failures).toHaveLength(0);
         });

@@ -18,15 +18,29 @@
     },
     "abc": {
       "changes": {
-        "registry": {
-          "error": {
-            "$error": {
-              "code": "ENV_NUMBER_INVALID",
-              "message": "ETH_MAX_BUY_TAX_BPS (set to abc) is not valid: expected integer from 0 to 10000 (bps); leave it empty to use the default 1000",
-              "name": "EnvNumberError"
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "ETH_MAX_BUY_TAX_BPS (set to abc) is not valid: expected integer from 0 to 10000 (bps); leave it empty to use the default 1000"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
             }
-          },
-          "kind": "threw",
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
           "logs": [],
           "value": {
             "$absent": true

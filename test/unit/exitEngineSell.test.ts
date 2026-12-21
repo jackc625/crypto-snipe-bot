@@ -7,7 +7,8 @@
 // This file replaces the weaker grep-only verification from the initial
 // 14-02-PLAN.md per REVIEWS.md action 8 (Codex HIGH severity).
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
+import { initForTest } from '../rails/initSetup.ts';
 
 // ---- Mock dependencies that exitEngine.ts imports at top level ----
 
@@ -15,7 +16,7 @@ const insertTradeRun = vi.fn();
 const updateTradeStatusRun = vi.fn();
 const deleteExitStateRun = vi.fn();
 
-vi.mock('../../src/utils/db.ts', () => ({
+vi.mock('../../src/infra/db/index.ts', () => ({
     db: {},
     insertTrade: { run: insertTradeRun },
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): the exit attempt statements (schema 15); a landed sell's row goes through insertTrade.
@@ -54,7 +55,7 @@ vi.mock('../../src/utils/db.ts', () => ({
     getTradeIdForPendingToken: { get: vi.fn() },
 }));
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -65,23 +66,23 @@ vi.mock('../../src/utils/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../src/config.ts', () => ({
-    CONFIG: {
-        trailingStopPct: 15,
-        trailingMinPct: 5,
-        trailingMaxPct: 40,
-        stopLossPercent: 25,
-        partialSellTargets: '2x:50,5x:25',
-        exitPollIntervalMs: 5000,
-        urgencyWindowMs: 30 * 60 * 1000,
-        volatilityBaselineCV: 0.03,
-        volatilityMaxSamples: 60,
-        volatilityMinSamples: 12,
-    },
-}));
+// Plan 27-17 (OD-63): the partial-sell targets the legacy CONFIG mock gave ('2x:50,5x:25') are the env the
+// exit config reads when it loads, set before any import and restored after the file.
+const savedPartialSellTargets = vi.hoisted(() => {
+    const saved = process.env.PARTIAL_SELL_TARGETS;
+    process.env.PARTIAL_SELL_TARGETS = '2x:50,5x:25';
+    return saved;
+});
+afterAll(() => {
+    if (savedPartialSellTargets === undefined) delete process.env.PARTIAL_SELL_TARGETS;
+    else process.env.PARTIAL_SELL_TARGETS = savedPartialSellTargets;
+});
+// Plan 27-17 (OD-63): the legacy CONFIG module is gone. Its mock here also kept the boot's settings
+// validation from running; the validation module is mocked instead, so that still holds.
+vi.mock('../../src/config/requiredEnv.ts', () => ({ validateEnvVars: () => {} }));
 
 const tryAcquireSellLockMock = vi.fn().mockReturnValue(true);
-vi.mock('../../src/utils/exitManager.ts', () => ({
+vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -98,7 +99,7 @@ vi.mock('../../src/utils/exitManager.ts', () => ({
     releasePositionQueue: vi.fn(),
 }));
 
-vi.mock('../../src/utils/notifier.ts', () => ({
+vi.mock('../../src/infra/notifier.ts', () => ({
     sendCtxAlert: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -107,20 +108,20 @@ const sendTxWithRetryMock = vi.fn();
 // escalatePrivateSell (the Finding A inclusion ladder). The full-sell tests set
 // this per-case; executePartialSell still uses sendTxWithRetry directly.
 const escalatePrivateSellMock = vi.fn();
-vi.mock('../../src/utils/txManager.ts', () => ({
+vi.mock('../../src/submission/txManager.ts', () => ({
     sendTxWithRetry: sendTxWithRetryMock,
     escalatePrivateSell: escalatePrivateSellMock,
 }));
 
 // The no-double-sell guard probe (reconcileInclusion). Default not-landed.
 const reconcileInclusionMock = vi.fn();
-vi.mock('../../src/utils/mevStrategies/reconciliation.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../src/utils/mevStrategies/reconciliation.ts')>('../../src/utils/mevStrategies/reconciliation.ts');
+vi.mock('../../src/submission/mev/reconciliation.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../src/submission/mev/reconciliation.ts')>('../../src/submission/mev/reconciliation.ts');
     return { ...actual, reconcileInclusion: reconcileInclusionMock };
 });
 
 // withNonceLock: passthrough wrapper (runs the op) for the nonce-locked submits.
-vi.mock('../../src/utils/nonceAuthority.ts', () => ({
+vi.mock('../../src/infra/concurrency/nonceAuthority.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): every exit run creates a nonce-lock ticket.
     createNonceLockTicket: () => ({ promoted: false, promote: () => {}, finish: () => {} }),
     // Plan 24-12 Task 10 (D-57): every exit acquisition body reads its takeover grant through the lock
@@ -130,7 +131,7 @@ vi.mock('../../src/utils/nonceAuthority.ts', () => ({
 }));
 
 const decodeReceiptMock = vi.fn();
-vi.mock('../../src/utils/receiptDecoder.ts', () => ({
+vi.mock('../../src/submission/receiptDecoder.ts', () => ({
     decodeReceipt: decodeReceiptMock,
 }));
 
@@ -173,8 +174,8 @@ vi.mock('ethers', async () => {
 });
 
 // Import after mocks
-let executeFullSell: (typeof import('../../src/exitEngine.ts'))['executeFullSell'];
-let executePartialSell: (typeof import('../../src/exitEngine.ts'))['executePartialSell'];
+let executeFullSell: (typeof import('../../src/exit/exitEngine.ts'))['executeFullSell'];
+let executePartialSell: (typeof import('../../src/exit/exitEngine.ts'))['executePartialSell'];
 
 const mockDex = {
     name: 'uni-v2',
@@ -218,7 +219,8 @@ beforeEach(async () => {
     tryAcquireSellLockMock.mockReset().mockReturnValue(true);
     setBalanceSequence([1000000000000000000n]);
 
-    const mod = await import('../../src/exitEngine.ts');
+    const mod = await import('../../src/exit/exitEngine.ts');
+    await initForTest();
     executeFullSell = mod.executeFullSell;
     executePartialSell = mod.executePartialSell;
 });

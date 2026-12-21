@@ -5,11 +5,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 // ---- ABI imports are direct -- no mocking needed for abis.ts ----
-import { V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from '../../src/utils/abis.ts';
+import { V3_FACTORY_ABI, V3_POOL_ABI, V3_SWAP_ROUTER_ABI, V3_QUOTER_V2_ABI } from '../../src/infra/abis.ts';
 
 // ---- Mock dependencies required before chainRegistry import ----
 
-vi.mock('../../src/utils/logger.ts', () => ({
+vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
         child: () => ({
             info: vi.fn(),
@@ -24,13 +24,13 @@ vi.mock('../../src/utils/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../src/utils/provider.ts', () => ({
+vi.mock('../../src/infra/providers/index.ts', () => ({
     getProvider: vi.fn(() => ({})),
     getWsProvider: vi.fn(() => null),
 }));
 
-let buildChainRegistry: (typeof import('../../src/chainRegistry.ts'))['buildChainRegistry'];
-let isDexV3: (typeof import('../../src/chainRegistry.ts'))['isDexV3'];
+let buildChainRegistry: (typeof import('../../src/chain/index.ts'))['buildChainRegistry'];
+let isDexV3: (typeof import('../../src/chain/index.ts'))['isDexV3'];
 
 beforeEach(async () => {
     // Provide env vars so enabled chain (eth) does not call process.exit
@@ -39,7 +39,7 @@ beforeEach(async () => {
     process.env.FLASHBOTS_AUTH_KEY = 'test-flashbots-key';
     process.env.PRIVATE_KEY = '0x' + '1'.repeat(64);
 
-    const mod = await import('../../src/chainRegistry.ts');
+    const mod = await import('../../src/chain/index.ts');
     buildChainRegistry = mod.buildChainRegistry;
     isDexV3 = mod.isDexV3;
 });

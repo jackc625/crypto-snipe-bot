@@ -18,6 +18,34 @@
     },
     "abc": {
       "changes": {
+        "config": {
+          "code": 1,
+          "kind": "exit",
+          "logs": [
+            {
+              "bindings": {},
+              "fields": {
+                "invalid": [
+                  "MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected number from 0 to 1000000 (native units); leave it empty to use the default 10"
+                ]
+              },
+              "level": "fatal",
+              "msg": "Invalid environment variables"
+            }
+          ],
+          "value": {
+            "$absent": true
+          }
+        },
+        "registry": {
+          "code": 1,
+          "from": "config",
+          "kind": "exit",
+          "logs": [],
+          "value": {
+            "$absent": true
+          }
+        },
         "risk": {
           "error": {
             "$error": {

@@ -25,6 +25,7 @@
 // test's bounded wait times out (the RED proof).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks — the exitEngine.executeFullSell boundary (we control whether it hangs),
@@ -33,14 +34,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // -----------------------------------------------------------------------------
 
 const executeFullSellMock = vi.fn();
-vi.mock('../../../src/exitEngine.ts', () => ({
+vi.mock('../../../src/exit/exitEngine.ts', () => ({
     reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
     executeFullSell: executeFullSellMock,
     // Plan 24-27 Task 1 (AUD-EXIT-032): the dispatch's give-up bound; here the WATCHDOG_BUDGET_MS floor.
     exitGiveUpMs: () => Number(process.env.WATCHDOG_BUDGET_MS || 60000),
 }));
 
-vi.mock('../../../src/utils/exitManager.ts', () => ({
+vi.mock('../../../src/infra/concurrency/exitManager.ts', () => ({
     // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
     requestAntiRugUpgrade: () => null,
     markAntiRugAttempt: () => {},
@@ -49,9 +50,9 @@ vi.mock('../../../src/utils/exitManager.ts', () => ({
 
 // sendCtxAlert MUST return a promise (production calls `.catch(...)` on it).
 const sendCtxAlertMock = vi.fn(() => Promise.resolve(undefined));
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock }));
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({ broadcast: vi.fn() }));
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock }));
+vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }) },
 }));
 
@@ -100,6 +101,7 @@ beforeEach(async () => {
     vi.resetModules();
     process.env.WATCHDOG_BUDGET_MS = '60000'; // the smallest budget the parser accepts is 50000
     mod = await import('../../../src/anti-rug/exitTrigger.ts');
+    await initForTest();
     executeFullSellMock.mockReset();
     isCircuitBreakerTrippedMock.mockReset().mockReturnValue(false);
     incrementCircuitBreakerMock.mockReset();

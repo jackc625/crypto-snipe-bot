@@ -33,6 +33,8 @@
 
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { withL1FeeOracle, NON_BINDING_GAS_CEILINGS, ETH_TIP_SCHEDULE } from '../../helpers/strategyChain.ts';
+import { loadBotModules } from '../../helpers/botModules.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 // Plan 24-12 (AUD-TX-002, OD-54, D-04, D-05): the passthrough strategy no longer reads tx.wait(3); it settles
 // the send through the bounded settle helper (src/utils/txSettle.ts), which returns only once the nonce is
@@ -56,8 +58,8 @@ async function settlePublicBuyStub(sent: PublicBuyStub) {
         ? { kind: 'mined' as const, hash: sent.hash, receipt, replaced: false }
         : { kind: 'reverted' as const, hash: sent.hash, receipt };
 }
-vi.mock('../../../src/utils/txSettle.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/txSettle.ts')>('../../../src/utils/txSettle.ts');
+vi.mock('../../../src/submission/txSettle.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/txSettle.ts')>('../../../src/submission/txSettle.ts');
     return {
         ...actual,
         settleUnderLock: async (sent: PublicBuyStub) =>
@@ -77,7 +79,7 @@ const recordSnipeMock = vi.fn();
 // The just-inserted buy row's tradeId: the id the trades insert returns (plan 24-10 Task 5, AUD-BUY-020).
 const RESOLVED_TRADE_ID = 4242;
 
-vi.mock('../../../src/utils/db.ts', () => ({
+vi.mock('../../../src/infra/db/index.ts', () => ({
     // Plan 24-28 Task 4 (AUD-API-028, D-259): the saved chain stops src/chainStop.ts reads (none saved; plain
     // functions, which mockReset leaves alone). Without them every chain reads as stopped (fail closed).
     listChainStops: { all: () => [] },
@@ -143,7 +145,7 @@ vi.mock('../../../src/utils/db.ts', () => ({
     getResumeAntiRugTrades: { all: vi.fn().mockReturnValue([]) },
 }));
 
-vi.mock('../../../src/riskManager.ts', () => ({
+vi.mock('../../../src/risk/riskManager.ts', () => ({
     canSnipe: vi.fn().mockReturnValue({ allowed: true }),
     recordSnipe: recordSnipeMock,
     // Plan 24-13 Task 2 (AUD-SCRIPTS-004, D-26): the deliberate buy re-evaluates its guards inside its nonce
@@ -153,21 +155,25 @@ vi.mock('../../../src/riskManager.ts', () => ({
     releaseRiskBudget: () => undefined,
 }));
 
-vi.mock('../../../src/utils/logger.ts', () => ({
+vi.mock('../../../src/infra/logger.ts', () => ({
     logger: { child: () => ({ info: vi.fn(), warn: vi.fn(), debug: vi.fn(), error: vi.fn(), fatal: vi.fn() }) },
 }));
 
 const checkEntryExitAffordabilityMock = vi.fn().mockResolvedValue({ passed: true, reason: '', details: {} });
-vi.mock('../../../src/preflight.ts', () => ({
+vi.mock('../../../src/ops/preflight/index.ts', () => ({
     preflight: vi.fn(),
     checkWalletBalance: vi.fn(),
     checkEntryExitAffordability: checkEntryExitAffordabilityMock,
 }));
+// Plan 27-12 (D-29): the execution-side affordability gate imports the check from its own module, so it is stubbed there too.
+vi.mock('../../../src/risk/affordability.ts', () => ({
+    checkEntryExitAffordability: checkEntryExitAffordabilityMock,
+}));
 
 const sendCtxAlertMock = vi.fn();
-vi.mock('../../../src/utils/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock, sendTelegramAlert: vi.fn() }));
+vi.mock('../../../src/infra/notifier.ts', () => ({ sendCtxAlert: sendCtxAlertMock, sendTelegramAlert: vi.fn() }));
 
-vi.mock('../../../src/api/ws/broadcaster.ts', () => ({ broadcast: vi.fn() }));
+vi.mock('../../../src/infra/broadcast.ts', () => ({ broadcast: vi.fn() }));
 
 // The three monitoring functions under test — spied so we can assert the
 // landed deliberate buy ARMS them with the right args. snapshotLpBaseline's
@@ -185,8 +191,8 @@ const readLpBaselineMock = vi.fn((...args: unknown[]) => readLpBaselineImpl(...a
 const persistLpBaselineMock = vi.fn();
 const registerAntiRugPositionMock = vi.fn().mockResolvedValue(undefined);
 
-vi.mock('../../../src/exitEngine.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/exitEngine.ts')>('../../../src/exitEngine.ts');
+vi.mock('../../../src/exit/exitEngine.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/exit/exitEngine.ts')>('../../../src/exit/exitEngine.ts');
     // Keep computePublicMinOut REAL (bot.ts imports it for the slippage math);
     // spy only startExitMonitor.
     return { ...actual, startExitMonitor: startExitMonitorMock };
@@ -220,10 +226,8 @@ const reconcileInclusionMock = vi.fn(async (hash: string, nonce: number) => {
     reconcileCalls.push({ hash, nonce });
     return reconcileImpl(hash, nonce);
 });
-vi.mock('../../../src/utils/mevStrategies/reconciliation.ts', async () => {
-    const actual = await vi.importActual<typeof import('../../../src/utils/mevStrategies/reconciliation.ts')>(
-        '../../../src/utils/mevStrategies/reconciliation.ts',
-    );
+vi.mock('../../../src/submission/mev/reconciliation.ts', async () => {
+    const actual = await vi.importActual<typeof import('../../../src/submission/mev/reconciliation.ts')>('../../../src/submission/mev/reconciliation.ts');
     return { ...actual, reconcileInclusion: reconcileInclusionMock };
 });
 
@@ -384,7 +388,8 @@ const SAVED_ENV: Record<string, string | undefined> = {
 // a real hang in the money path still fails fast. Each test still re-imports src/bot after
 // vi.resetModules(), so this adds no shared state.
 beforeAll(async () => {
-    await import('../../../src/bot.ts');
+    await loadBotModules();
+    await initForTest();
 }, 30_000);
 
 afterEach(() => {
@@ -455,7 +460,8 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         publicBranchBalanceSequence();
         latestNonceValue = SUBMITTED_NONCE;
 
-        const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+        const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);
@@ -503,7 +509,8 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         reconcileImpl = () => ({ outcome: 'not-landed' });
         balanceOfImpl = () => POST_BUY_BALANCE;
 
-        const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+        const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
         // Make the broadcast wait RESOLVE so the private leg lands (landed:true).
         (ctx.wallet as unknown as { sendTransaction: ReturnType<typeof vi.fn> }).sendTransaction = vi.fn().mockResolvedValue({
@@ -542,7 +549,8 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         // balanceOf guard, so the only balanceOf read is the post-record arming read.
         balanceOfImpl = () => POST_BUY_BALANCE;
 
-        const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+        const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);
@@ -570,7 +578,8 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         };
         latestNonceValue = SUBMITTED_NONCE;
 
-        const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+        const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);
@@ -589,7 +598,8 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
         reconcileImpl = (hash: string) => (hash === BROADCAST_HASH_H ? { outcome: 'landed-not-ours' } : { outcome: 'not-landed' });
         balanceOfImpl = () => 0n;
 
-        const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+        const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);
@@ -615,7 +625,8 @@ describe('Phase 21.3 — landed deliberate buy ARMS monitoring (STOP-THE-LINE-06
             throw new Error('reserves RPC failed');
         };
 
-        const { executeDeliberateBuy } = await import('../../../src/bot.ts');
+        const { executeDeliberateBuy } = await loadBotModules();
+        await initForTest();
         const ctx = buildCtx() as unknown as Parameters<typeof executeDeliberateBuy>[0];
 
         const result = await executeDeliberateBuy(ctx, TOKEN, AMOUNT_IN, V2_DEX as never);

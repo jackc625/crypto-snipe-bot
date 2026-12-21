@@ -4,7 +4,7 @@
 // createMevStrategy passes from the chain registry. Tests that build a strategy directly pass the
 // same settings the chain templates in src/chainRegistry.ts hold (gas.type and gas.maxGasLimit).
 import { vi } from 'vitest';
-import type { StrategyChainConfig } from '../../src/utils/mevStrategies/types.ts';
+import type { StrategyChainConfig } from '../../src/submission/mev/types.ts';
 
 // Plan 24-12 Task 5 (AUD-TX-019): plus the total gas-price ceilings the registry builds from the
 // shipped defaults (<PREFIX>_MAX_GAS_PRICE_GWEI, <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI). Task 6

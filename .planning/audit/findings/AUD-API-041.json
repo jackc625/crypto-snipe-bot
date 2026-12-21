@@ -1,0 +1,63 @@
+{
+  "id": "AUD-API-041",
+  "title": "POST /api/controls/pause with no JSON body answers 500 (\"Cannot read properties of undefined (reading 'pausedBy')\") and does not pause buying (Phase 27 alias F27-API-001)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "API",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [],
+  "files": [
+    "src/api/routes/controls.steps.ts",
+    "src/api/server.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/api/routes/controls.steps.ts:183-192@b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
+      "note": "handlePause casts req.body to { reason?, pausedBy? } and reads body.pausedBy; Express 5 leaves req.body undefined when no body parser matched (express.json() at src/api/server.ts:50 parses only a JSON content-type), so the read throws a TypeError"
+    },
+    {
+      "type": "code",
+      "ref": "src/api/routes/controls.steps.ts:204-209@b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
+      "note": "the catch answers 500 'Pause failed: <message>'; setPauseState.run was never reached, so pause_state stays unpaused"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-API-041.test.ts (realpath project; first proven by 27-24 commit 690572a2 in test/realpath/characterization/controlRoutes.test.ts as knownBug F27-API-001)",
+      "note": "the real dashboard server on loopback with the real login: a POST /api/controls/pause with no body answers 500 and pause_state stays paused 0, paused_by null (knownBug claim bodyless-pause-request-fails passes on today's code)"
+    }
+  ],
+  "sibling_sites_checked": "handlePause is the only handler under src/api/routes/ that reads req.body (grep req.body); handleResume and the force-sell and emergency-sell handlers read none. The dashboard (dashboard/src) and npm run pause always send a JSON body with a JSON content-type, so only a hand-made request meets this.",
+  "status": "fixed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 27-33 executor under the operator standing instruction of 2026-11-11 (all bugs get fixed; no severity interrupts) and registered on the operator ruling D-43 (27-CONTEXT.md). Ops friction: a pause sent without a JSON body is refused with a 500 that says so, so the operator sees that buying was not paused; the dashboard and npm run pause are not affected. 27-34 rules it (D-13).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-27",
+    "d-13",
+    "alias-F27-API-001",
+    "characterization-27-24"
+  ],
+  "escalation_ref": null,
+  "od_ref": "OD-81",
+  "recommendation": "Treat a missing body as an empty object in handlePause (const body = (req.body ?? {}) as ...), so a bodyless pause takes the route's defaults (pausedBy manual, reason manual operator pause) as a body with missing fields does today. Test first: the knownBug in test/realpath/triage/AUD-API-041.test.ts becomes a fixedBug, and the pin case in test/realpath/characterization/controlRoutes.test.ts (260:66) changes its plain assertion with it.",
+  "reported_by": [
+    "claude (27-24 executor, AC-16 characterization pins)",
+    "claude (27-33 executor, registered on D-43)"
+  ],
+  "found_date": "2026-12-17",
+  "audited_sha": "b63ad09f4ee7d185aac7a2b6dfbd3bbd3da23224",
+  "owner_phase": "27",
+  "found_phase": "27",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "27",
+    "note": "a POST /api/controls/pause with no JSON body reads as an empty body and pauses buying with the route's defaults (pausedBy manual, reason 'manual operator pause'); OD-81, D-44",
+    "test_id": "AUD-API-041",
+    "fix_commit": "b9eaa0a4c4ac0921360ee4a37cbf1a1d8bfeb9d8"
+  }
+}

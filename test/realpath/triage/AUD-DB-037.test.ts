@@ -17,7 +17,7 @@
 // (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { assertEnvNumbers, collectEnvProblems } from '../../../src/utils/envNumber.ts';
+import { assertEnvNumbers, collectEnvProblems } from '../../../src/config/envNumber.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 
 describe('AUD-DB-037: STALE_WARN_SEC above STALE_ERROR_SEC is accepted', () => {

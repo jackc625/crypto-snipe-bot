@@ -81,30 +81,33 @@ describe('AC-02 real-path mock-list gate', () => {
     });
 
     it('a vi.mock of src/utils/db is refused, naming the file, line, call and the module it reached (the AC-02 demonstration)', () => {
-        const db = posix(path.join(REPO_ROOT, 'src', 'utils', 'db'));
+        const db = posix(path.join(REPO_ROOT, 'src', 'infra', 'db', 'index'));
         const [v, ...rest] = checkSource(`import { vi } from 'vitest';\n\nvi.mock('${db}', () => ({ db: {} }));\n`);
         expect(rest).toEqual([]);
         expect(v).toMatchObject({ line: 3, kind: 'forbidden-mock' });
         expect(v.code.startsWith(`vi.mock('${db}'`)).toBe(true);
-        expect(v.detail).toContain('src/utils/db.ts');
+        expect(v.detail).toContain('src/infra/db/index.ts');
         expect(v.detail).toContain('not on the AC-02 list');
     });
 
     it('compares by resolved file, so a relative, an absolute and a bare specifier of an allowed module all pass, and a sibling file does not', () => {
-        const logger = posix(path.join(REPO_ROOT, 'src', 'utils', 'logger'));
+        const logger = posix(path.join(REPO_ROOT, 'src', 'infra', 'logger'));
         expect(checkSource(`import { vi } from 'vitest';\nvi.mock('${logger}');\nvi.mock('${logger}.ts');\n`)).toEqual([]);
-        // Another file beside it is another module.
+        // Another file beside it is another module (src/infra/redact.ts, in the logger's folder and not on the
+        // AC-02 list; extensionless, as the allowed logger specifier above is).
         const repoRoot = posix(REPO_ROOT);
         expect(
-            checkSource(`import { vi } from 'vitest';\nvi.mock('${repoRoot}/src/utils/db.ts');\nvi.mock('${repoRoot}/src/config');\n`).map((v) => v.kind),
+            checkSource(`import { vi } from 'vitest';\nvi.mock('${repoRoot}/src/infra/db/index.ts');\nvi.mock('${repoRoot}/src/infra/redact');\n`).map(
+                (v) => v.kind,
+            ),
         ).toEqual(['forbidden-mock', 'forbidden-mock']);
     });
 
     it('the allow list is exactly the AC-02 modules, and each resolves to a real file', () => {
         expect(ALLOWED_MODULES.map(([, s]) => s)).toEqual([
-            './src/utils/logger.ts',
-            './src/utils/notifier.ts',
-            './src/api/ws/broadcaster.ts',
+            './src/infra/logger.ts',
+            './src/infra/notifier.ts',
+            './src/infra/broadcast.ts',
             'axios',
             'telegram',
             'telegram/sessions/index.js',
@@ -135,7 +138,7 @@ describe('AC-02 real-path mock-list gate', () => {
     // Phase 23 review WR-26: real-path tests run code from outside test/realpath (helpers, rails,
     // setup files), and vitest.config.ts can swap a bot module with no vi call at all.
     describe('WR-26: modules a real-path test reaches, and the realpath project config', () => {
-        const db = posix(path.join(REPO_ROOT, 'src', 'utils', 'db'));
+        const db = posix(path.join(REPO_ROOT, 'src', 'infra', 'db', 'index'));
         const quietRun = (argv: string[]): { code: number; lines: string[] } => {
             const lines: string[] = [];
             const code = run(argv, { out: (l) => lines.push(l), err: (l) => lines.push(l) });

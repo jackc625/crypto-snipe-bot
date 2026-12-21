@@ -13,7 +13,7 @@
 // `tsc` will fail and this test file will fail to load.
 
 import { describe, it, expect } from 'vitest';
-import type { HoneypotResult } from '../../src/utils/honeypot/types.ts';
+import type { HoneypotResult } from '../../src/safety/honeypot/types.ts';
 
 describe('HONEY-06: HoneypotResult discriminated union (compile-gate)', () => {
     it("Test 1: literal { verdict: 'safe', evidence: {} } fails tsc --noEmit", () => {

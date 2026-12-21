@@ -1,0 +1,41 @@
+{
+  "id": "OD-89",
+  "title": "Three public sends release the wallet lock when their broadcast times out (AUD-TX-070, 27-REVIEW.md WR-03)",
+  "area": "TX",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "fix-now",
+      "name": "Fix now, test first, in one behavior(27-findings) commit citing OD-89: Move passthrough's ambiguous-broadcast rule (broadcastMayHaveLanded and the SentTransaction built from the signed bytes) into one helper under src/submission/ and use it at the three sends, so an ambiguous broadcast goes on to the settle with the lock held; a refusal the node answered is rethrown as today.",
+      "behavior_impact": "A fallback sell or deliberate public buy whose broadcast got no answer is settled under the lock like any sent transaction (watched, replaced while it fits, alerted). A refusal the node answered still throws. Passthrough's and bloXroute's behavior and log lines do not change.",
+      "risk": "When such a transaction never reached the node, the lock is held until the settle resends it at the wait bound, as passthrough sends already do."
+    },
+    {
+      "id": "later-phase",
+      "name": "Keep current behaviour now; Phase 29 (remaining S2-S4 findings) owns the fix",
+      "behavior_impact": "none",
+      "risk": "Until fixed, the wallet can sign a second transaction at the nonce of a sell that may still land, and that sell is counted as a failed exit."
+    }
+  ],
+  "keep_current_option_id": "later-phase",
+  "recommendation": "fix-now: the rule exists and is proven in passthrough; the three sites only need to share it.",
+  "default": "Keep current behaviour until the operator rules (D-13: a finding is fixed only in its own behavior(27-findings) commit citing its card)",
+  "behavior_impact": "A fallback sell or deliberate public buy whose broadcast got no answer is settled under the lock like any sent transaction (watched, replaced while it fits, alerted). A refusal the node answered still throws. Passthrough's and bloXroute's behavior and log lines do not change.",
+  "findings": [
+    "AUD-TX-070"
+  ],
+  "needed_by": "The Phase 27 code review fixes, before the next operator fork run",
+  "decided": {
+    "date": "2026-12-20",
+    "ruling": "- **D-62 (OD-89, OD-91, OD-93; operator, 2026-12-20, the third review of the broadcast work):** Cards OD-89 (AUD-TX-070), OD-91 (AUD-TX-071) and OD-93 (AUD-TX-072 and AUD-TX-073) were ruled `fix-now` (D-53, D-56, D-58) and fixed by `909ebf2d`, `cd3a2ceb` and `1a3158f2`. Three reviews of that broadcast work each found more; the third found 1 blocker, 3 warnings and 4 info items (27-REVIEW-FIX.md and `deferred-items.md`, \"Third review of the broadcast work\"). The orchestrator asked one question on 2026-12-20. Operator's answer, verbatim: \"Undo it, Phase 29 does it (Recommended)\". The label and the wording were the orchestrator's, not the operator's; the option's description said: \"Sends and approvals go back to exactly how they were before today: a timeout releases the lock, which can cost gas and a false 'failed exit'; no double buy or sale was found. ... Phase 29 gets all the findings, next to the two lock bugs, marked 'fix before any live start'.\" So OD-89, OD-91 and OD-93 take option `later-phase`.\n  - What changes: the three commits are undone in `src/` and nothing else. `broadcastSigned.ts`, `broadcastAnswer.ts` and `txSettle.steps.resend.ts` are deleted; the fallback sells, the deliberate public buy, passthrough, the five approvals and the settle act as at `fe9ef95b` again (`settleTakeover.ts` as at `36e91c9c`). Everything else since `fe9ef95b` stays: CR-01, WR-01, WR-02 (`36e91c9c`), AUD-TX-074 (`cf0ab623`), the blank settings, the script and the comment moves.\n  - Behavior today again: a public send or approval whose broadcast times out or fails in transport releases the wallet lock while it may still land, and the exit can be counted as failed; passthrough keeps its AUD-TX-039 rule, which takes some unproven answers for a refusal; an unanswered passthrough send is never sent again. No double buy or sale was found.\n  - Register: AUD-TX-070 to AUD-TX-073 go back from fixed to confirmed, owner Phase 29, **fix before any live start**, next to AUD-TX-075 and AUD-TX-076. Each keeps a knownBug proof of today's behavior in its own triage file (D-43 convention). Their history (`Fixes:` lines, closure commits) is not rewritten; this record is the correction.\n  - Phase 29 gets every finding of the three reviews as design input, with the fix directions in `deferred-items.md`. AUD-TX-076 stays registered as it is: the re-send it is about is gone with the undo, so its case is part of AUD-TX-073 until Phase 29 decides the re-send again, and D-61's \"the rule stays in the code\" no longer holds. The order of D-61 holds: AUD-TX-075 first.\n  - Open for Phase 29 in code that stays (third review INFO 2 and INFO 3): `emptyScans` is reset on any nonce read that lags (`cf0ab623`), and a blank `TELEGRAM_API_ID` still counts as set in `src/ops/preflight/checks/crossEnv.ts:55`.\n  - Commits: one `behavior(27-findings)` commit undoes the code, citing OD-89, OD-91 and OD-93; one `test(27-findings)` commit for the proofs; then the register and these documents.\n  - Reversibility: reversible.",
+    "ruling_ids": [
+      "D-62"
+    ],
+    "ruling_sha256": "b669aa6d02d70035f8d16eff66635e79c361b15879adcca4c7180ab9ade91db1",
+    "option_ids": [
+      "later-phase"
+    ],
+    "ruling_ref": ".planning/phases/27-domain-restructure-runtime-seams/27-CONTEXT.md"
+  }
+}

@@ -12,8 +12,8 @@ import * as path from 'node:path';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild.ts';
-import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/utils/dbSchema.ts';
-import { probeExistingDb } from '../../src/utils/dbPath.ts';
+import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
+import { probeExistingDb } from '../../src/infra/db/dbPath.ts';
 
 const CHILD = 'test/integration/fixtures/dbGuardChild.ts';
 const RESOLVE_CHILD = 'test/integration/fixtures/resolveDbPathChild.ts';

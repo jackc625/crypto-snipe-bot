@@ -25,8 +25,8 @@
 import { describe, expect, it } from 'vitest';
 import { createScenario, stepFor } from './harness/world.ts';
 
-type ExitBudgetModule = typeof import('../../src/utils/exitBudget.ts');
-type AttemptSigned = import('../../src/exitEngine.ts').AttemptSigned;
+type ExitBudgetModule = typeof import('../../src/exit/exitBudget.ts');
+type AttemptSigned = import('../../src/exit/exitEngine.ts').AttemptSigned;
 
 const TAKEOVER: AttemptSigned = { hash: '0x' + '11'.repeat(32), nonce: 7, takeover: { by: 'antirug.sell' } };
 const PLAIN: AttemptSigned = { hash: '0x' + '22'.repeat(32), nonce: 7 };
@@ -35,7 +35,7 @@ const CANCEL: AttemptSigned = { hash: '0x' + '33'.repeat(32), nonce: 7, cancel: 
 /** A graph on the fixed clock, the exit engine's builders and a budget whose time has passed. */
 async function expiredBudgetWorld() {
     const sc = await createScenario({ chain: 'bsc', dexType: 'v3' });
-    const { createExitBudget } = (await import('../../src/utils/exitBudget.ts')) as ExitBudgetModule;
+    const { createExitBudget } = (await import('../../src/exit/exitBudget.ts')) as ExitBudgetModule;
     const budget = createExitBudget(1_000);
     budget.begin('sell-acquisition');
     await stepFor(1_500, 50);

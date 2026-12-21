@@ -1,8 +1,8 @@
 // scripts/deliberate-buy.ts
 //
 // Phase 24 plan 24-13 (AUD-BUY-001, OD-26, D-24, D-ROLLBACK): a THIN LAUNCHER of the main bot. It signs
-// nothing and builds no provider or wallet: it starts the main bot (src/main.ts, with the same Node, as
-// Node 26's node.exe on src/main.ts does) with the one-shot instruction
+// nothing and builds no provider or wallet: it starts the main bot (src/app/main.ts, with the same Node, as
+// Node 26's node.exe on src/app/main.ts does) with the one-shot instruction
 //   --deliberate-buy --chain <chain> --token <tokenAddress> --amount <amountEth>
 // and passes the terminal through (stdio inherited), so the banner, the confirmation and the result are
 // the bot's own. The bot takes the machine-wide process lock (D-07: a second bot for the wallet is
@@ -19,7 +19,7 @@
 // Usage (run in YOUR terminal, with the bot stopped; it broadcasts real transactions):
 //   node scripts/deliberate-buy.ts <chain> <tokenAddress> <amountEth>
 // which is the same as
-//   node.exe src/main.ts --deliberate-buy --chain <chain> --token <tokenAddress> --amount <amountEth>
+//   node.exe src/app/main.ts --deliberate-buy --chain <chain> --token <tokenAddress> --amount <amountEth>
 //
 // Exit: the bot's own exit status (it keeps running until it is stopped); 1 on a usage error or when the
 // bot could not be started.
@@ -32,7 +32,7 @@ function usage(msg: string): never {
     process.stderr.write('Usage: node scripts/deliberate-buy.ts <chain> <tokenAddress> <amountEth>\n');
     process.stderr.write('  e.g. node scripts/deliberate-buy.ts eth 0x12970E6868f88f6557B76120662c1B3E50A646bf 0.01\n');
     process.stderr.write(
-        "  (the same as: node.exe src/main.ts --deliberate-buy --chain eth --token 0x12970E6868f88f6557B76120662c1B3E50A646bf --amount 0.01, with Node 26's node.exe by its full path; not npm start)\n",
+        "  (the same as: node.exe src/app/main.ts --deliberate-buy --chain eth --token 0x12970E6868f88f6557B76120662c1B3E50A646bf --amount 0.01, with Node 26's node.exe by its full path; not npm start)\n",
     );
     process.exit(1);
 }
@@ -42,7 +42,7 @@ function main(): void {
     if (args.length !== 3) usage(`expected exactly 3 arguments <chain> <tokenAddress> <amountEth>, got ${args.length}`);
     const [chain, token, amount] = args;
     const root = path.resolve(import.meta.dirname, '..');
-    const mainEntry = path.join(root, 'src', 'main.ts');
+    const mainEntry = path.join(root, 'src', 'app', 'main.ts');
     const child = spawn(process.execPath, [mainEntry, '--deliberate-buy', '--chain', chain, '--token', token, '--amount', amount], {
         cwd: root,
         stdio: 'inherit',

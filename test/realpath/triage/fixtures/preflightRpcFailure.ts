@@ -27,6 +27,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import axios from 'axios';
+import { initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 
 function setupError(why: string): never {
     fs.writeSync(1, `FIXTURE_SETUP_ERROR ${why}\n`);
@@ -93,9 +94,10 @@ async function main(): Promise<void> {
         return;
     }
 
-    const { buildChainRegistry } = await import('../../../../src/chainRegistry.ts');
-    const { getProvider, getWallet } = await import('../../../../src/utils/provider.ts');
-    const { preflight } = await import('../../../../src/preflight.ts');
+    await initChildLogger();
+    const { buildChainRegistry } = await import('../../../../src/chain/index.ts');
+    const { getProvider, getWallet } = await import('../../../../src/infra/providers/index.ts');
+    const { preflight } = await import('../../../../src/ops/preflight/index.ts');
     const registry = new Map();
     for (const [name, chain] of buildChainRegistry()) {
         if (!chain.enabled) continue;
@@ -105,6 +107,7 @@ async function main(): Promise<void> {
             wallet: getWallet(chain.name, chain.httpRpcUrl, chain.chainId),
         });
     }
+    await initChildDb();
     await preflight(registry as never);
     // preflight() exits 1 itself on any failure; reaching here means every check passed.
     process.exit(0);
