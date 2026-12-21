@@ -206,7 +206,7 @@ Requirement-level map, from RESEARCH:
 | D-10 matrix and placement approval (AC-43) | STRUCT-01, STRUCT-05 | operator ruling | Operator reviews the full placement table, matrix differences M1–M8, the signer set (D-23) and the named import-time exceptions (D-15, D-21) before the first move | ✅ Approved 2026-12-16, no changes: "Approve all (Recommended)" (D-27; 27-PLACEMENT.md as committed in `8a562631`) |
 | AC-15 money-path list and OD-12 sign-off | STRUCT-06 | operator ruling | Operator approves the money-path list with lock attribution and unreachable branches before any money-path break-up | ✅ Approved 2026-12-17 (D-39; 27-MONEY-PATH.md as committed in `451051af`), then the unreachable list amended the same day (D-40) |
 | D-13 findings batch | — | operator ruling | After the final wave gate, operator rules each finding card: fix now (`behavior(27-findings)`) or assign to a later phase | ✅ Ruled 2026-12-18 (D-44 to D-49): AUD-BUY-070, AUD-API-041, AUD-TX-068 and AUD-DB-048 fixed, the rest assigned in deferred-items.md; W4R gate GATE_FAIL=0 at `abf54431` |
-| Operator fork run on the final layout (AC-50) | all | needs the operator's fork environment | Operator runs the fork suite on the final code commit and records the result | ✅ Passed 2026-12-20 on final code commit `6fd2a1f6`: 65 passed, 1 skipped, 0 failed (66 = the static count), verdict untouched (27-FORK-RESULTS.json) |
+| Operator fork run on the final layout (AC-50) | all | needs the operator's fork environment | Operator runs the fork suite on the final code commit and records the result | ✅ Passed 2026-12-21 on final code commit `171b3966`, after the review and security fixes: 65 passed, 1 skipped, 0 failed (66 = the static count), verdict untouched (27-FORK-RESULTS.json). It replaces the 2026-12-20 run on `6fd2a1f6` |
 
 ---
 
@@ -228,3 +228,5 @@ Requirement-level map, from RESEARCH:
 | Gaps found | 0 |
 | Resolved | 0 |
 | Escalated | 0 |
+
+**After the sign-off (2026-12-21):** the code review and security audit led to fixes in `src/`, `test/` and `scripts/` (27-REVIEW-FIX.md, 27-SECURITY.md). The full gate ran again on the final code `171b3966` (`W4R2-GATE-RESULT.json`, GATE_FAIL=0; 528 files, 3332/3332, 0 skipped) and the operator repeated the fork run. The rows above keep their status; their evidence is now that gate.
