@@ -12,7 +12,8 @@
 // NAC-05: the only differences from the preset are the written exceptions below, each with its reason:
 //   - OD-4: inline config is off in src/; elsewhere an inline disable needs a written reason (D-09);
 //   - OD-5: @typescript-eslint/require-await is off;
-//   - D-10: the plain-JS files get only the untyped rules.
+//   - D-10: the plain-JS files get only the untyped rules;
+//   - 28-05 (D-04): no-deprecated is off for src/infra/contractRead.ts (abitype 1.3.0's ParseAbi).
 // The D-07 restrict-plus-operands entry is not an exception: it writes out the preset's own options.
 
 import { defineConfig } from 'eslint/config';
@@ -78,5 +79,14 @@ export default defineConfig(
         // (allowJs), which the SPEC leaves to Phase 28.
         files: ['**/*.{cjs,mjs,js}'],
         extends: [tseslint.configs.disableTypeChecked],
+    },
+    {
+        // Plan 28-05 (QUAL-03, D-04): @typescript-eslint/no-deprecated is off for src/infra/contractRead.ts
+        // only. Its one `ParseAbi` reference is abitype's human-readable ABI parser, which abitype 1.3.0
+        // (pinned exactly by D-04) marks deprecated in favour of ox, a package the project does not use
+        // (a new dependency needs operator approval, D-13). It is the only way abitype types the
+        // human-readable ABI text in src/infra/abis.ts. No guard is involved; the read itself is unchanged.
+        files: ['src/infra/contractRead.ts'],
+        rules: { '@typescript-eslint/no-deprecated': 'off' },
     },
 );
