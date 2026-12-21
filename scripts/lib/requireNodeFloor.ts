@@ -43,7 +43,6 @@ const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
     ['red-proof-conversions', { exitCode: 2 }],
     ['revert-proof', { exitCode: 2 }],
     ['run-fork-suite', {}],
-    ['triage-report', { exitCode: 2 }],
     ['update-recordings', { exitCode: 2 }],
     ['verify-prod-untouched', {}],
     // .planning/audit/tools/

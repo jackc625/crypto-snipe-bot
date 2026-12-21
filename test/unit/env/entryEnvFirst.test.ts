@@ -78,7 +78,6 @@ const ENV_FREE_SCRIPTS: Readonly<Record<string, string>> = {
     'scripts/red-proof-conversions.ts': 'RED-proof runner for the source-text conversions; its dotenv lines are mutant find strings',
     'scripts/revert-proof.ts': 'R2 proof tool over git history; needs no .env setting',
     'scripts/run-fork-suite.ts': 'npm run test:fork wrapper; the fork rails give the workers their env',
-    'scripts/triage-report.ts': 'builds the triage report from Vitest reports and the register; its dotenv text is an operator one-liner',
     'scripts/update-recordings.ts': 'the explicit golden-master re-record command; passes the shell env to its Vitest child',
     'scripts/verify-prod-untouched.ts': 'prod-untouched wrapper around Vitest runs; its header rules out .env, dotenv and src/ imports',
     'scripts/vitest.in-memory-mutant.config.ts': 'the Vitest config the RED-proof runner uses; a config file, not a command',

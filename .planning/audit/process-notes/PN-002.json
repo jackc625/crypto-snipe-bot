@@ -11,7 +11,7 @@
     {
       "type": "command",
       "ref": "node node_modules/vitest/vitest.mjs run --project realpath test/realpath/triage --reporter=json, three runs at 150bb1e (Node 22.16.0, 2026-11-12), then scripts/triage-report.ts",
-      "note": "the three runs agree: 99 knownBug results from 56 files and 121 tests each, including every claim named above"
+      "note": "the three runs agree: 99 knownBug results from 56 files and 121 tests each, including every claim named above; scripts/triage-report.ts was deleted in Phase 28 plan 28-03 (operator answer, AC-40) and is readable at f71004cc93d9a62ba9e917f707c4fdde75d2be7f"
     },
     {
       "type": "command",
