@@ -22,10 +22,10 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-15 at the Phase 26 transition)
+See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 
 **Core value:** Reliably detect, validate, and profitably snipe new token listings across multiple EVM chains with proper risk management — never lose money to preventable bugs, race conditions, or security flaws.
-**Current focus:** Phase 27 — Domain Restructure & Runtime Seams
+**Current focus:** Phase 28 — Lint-Zero & Real-Path Test Quality
 
 ## Current Position
 
@@ -52,6 +52,10 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - Candidates (not committed): CHAIN-05 fully-dynamic capital allocation · DETECT-01 mempool/block-0 sniping · OPS-V2-01 synthetic-monitor canary-trade watchdog.
 
 ## Blockers / Concerns
+
+- **Before any live start (Phase 29 owns the fixes, D-61, D-62):** AUD-TX-075 first (a second anti-rug bundle on a lent nonce is never reported to the lender; read, not proven), then AUD-TX-076, and AUD-TX-070 to AUD-TX-073 (a public send whose answer is lost releases the wallet lock). Design input from three reviews is in 27-REVIEW-FIX.md. Also Phase 29: AUD-BUY-069 (BSC only; BSC is not refused at boot), H1 to H3, the shutdown sell drain. See the Phase 27 deferred-items.md.
+- **Before the next live start, operator:** run the read-only `npm run preflight`; since OD-63 a malformed setting refuses the boot. The bot now starts from `src/app/main.ts` with Node 26.15.0's node.exe by full path.
+- **Phase 27 ship gate (deferred follow-up):** the branch is not pushed, so the new CI steps (dependency rules, file size, function size) have never run on Linux. Confirm every job is green on the ship pull request before merging.
 
 - **Phase 24 owns the real fork run (UFV-01..UFV-09; 24-SPEC R8, moved from Phase 25 by plan 24-01 under AC-55):** deferred at the Phase 22 UAT on 2026-11-09 and first owned by Phase 25 (its success criterion 6 named UFV-01..UFV-05); Phase 24 pulls it forward, so Phase 25 criterion 6 now names no UFV ID and every UFV entry's owner is Phase 24. Plan 24-04's operator run (2026-11-15) ran the fork-project halves of the isolation rails for real: UFV-01..05 passed, UFV-06..09 are answered at pinned blocks (24-FORK-RESULTS.json), and AUD-TESTQ-030..035 are closed fixed (before that run they were rehearsed only). Plan 23-16 added UFV-06..UFV-09 (the fork questions of AUD-ANTIRUG-003, AUD-BUY-015, AUD-BUY-033, AUD-EXIT-003; operator "5. fork questions: all go to Phase 25", changed in the Phase 24 SPEC interview, 24-SPEC.md R8 and its Interview Log). AUD-TESTQ-030..035 (UFV-01..05 and the Phase-22-changed fork files not yet run) are owned by Phase 24 and closed by 24-04 Task 11 from the operator's run. **Done in Phase 24:** the fork run is `.planning/phases/24-capital-safety-fixes/24-FORK-RESULTS.json` (24-04) and the post-fix production-sell replay is `24-FORK-POSTFIX.json` (24-16); nothing fork-related is open for Phase 24.
 - **Phase 24 item (found by the 22 security audit after the seal):** the startup DB probe copies a WAL-mode database to the OS temp folder, and a crash or failed cleanup can leave that copy behind (trade data, no keys). Registered by plan 24-01 as AUD-DB-025 (S3, capital none; card OD-73, ruling D-51: the copy moves beside the database and leftovers are removed at every start); **fixed by plan 24-06 in c3b4801** (proof provedAt c3b4801; a full railed run now leaves no probe copy in the OS temp folder; the 103 csb-db-probe-* folders earlier runs left there are not swept by the fix and can be removed by hand). See 22-SECURITY.md. **Done in Phase 24:** verified at the Wave A gate (24-08), proof `.planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-DB-025.json` (PROOF VALID again at 24-21).
