@@ -706,7 +706,8 @@ Plans:
   - Wave 3: property tests and the Stryker baseline.
   - Wave 4: coverage floors measured on the rewritten suite and enforced.
 **Conventions**: D-STOP-THE-LINE (a lint fix that would change money-path semantics, such as `||`→`??`, a removed guard, or an added `await`, is a finding, not a lint commit; a rewritten real-path test that goes RED on a money path is a finding, never fixed by weakening the test); D-NONCE-AUTHORITY-ALL (promise fixes keep lock scope and the census; interleaving properties run on the real lock); D-TEST-BOTH.
-**Operator decisions**: OD-20 before Wave 1. OD-23 covers `noUncheckedIndexedAccess`, the type-coverage target, and the floor values. OD-24 sets the Stryker scope. OD-4 and OD-5 stay as ruled in Phase 26.
+**Operator decisions**: Decided 2026-12-21 (SPEC interview round 2, recorded in plan 28-01): OD-20 typed-checked (card OD-20; D-22, implemented by D-03 to D-06), OD-23 strict-floors (card OD-23; D-23, floors stored per D-18) and OD-24 calc-modules-once (card OD-24; D-24, Stryker in a temporary copy per D-14). OD-4 and OD-5 stay as ruled in Phase 26.
+**Moved here**: from Phase 31, the blocking CI steps for lint, the format check and type coverage (part of CI-01) and for the fake ban and the coverage floors (part of CI-02); from Phase 29, the test findings AUD-TESTI-031 to AUD-TESTI-034 (owner phase 28, 28-SPEC.md Interview Log round 1).
 **Research flag**: Yes (typed-ABI approach per OD-20; `no-unnecessary-condition` policy for fail-closed branches per OD-4; StrykerJS vitest-runner compatibility with Vitest 5).
 **Plans**: 56 plans in 56 sequential waves (executors commit one at a time on the main working tree). Wave gates: W1 28-13, W2 28-34, W3 28-45, W4 28-55. Operator stops (D-15): 28-02 old-scripts list, 28-51 won't-fix and unreachable-branch lists, 28-56 fork run. Shared executor rules: `28-EXECUTION-RULES.md`.
 
@@ -911,6 +912,7 @@ Plans:
   - Wave 4: scripts audit.
 **Conventions**: D-STOP-THE-LINE (an S2–S4 that proves to be S0/S1 is re-surfaced and becomes a decimal phase); D-NONCE-AUTHORITY-ALL (bundle signing, emergency-sell, signing scripts); D-EVIDENCE-BAR (relay inclusion is closed only by the Phase 32 live roundtrip); D-FORK-REHEARSAL; D-ROLLBACK (the library is removed with no flag back); D-ENV-EXAMPLE [USER-BINDING] (Host allowlist and any new env); D-TEST-BOTH.
 **Carried from Phase 24**: the 20 review IDs the 24-22..24-28 carried-item tables defer here (each `deferred` in 24-REVIEW-DISPOSITION.md with its reason): WR-09, WR-29, IN-01, IN-02, IN-03, IN-05, IN-16, IN-31, IN-32, IN-33, IN-34, IN-35, IN-37, IN-45, IN-46, IN-47, IN-52, IN-53, IN-56, IN-59; the Phase 29 remainders of IN-44 (the `text-loss` token and sticky header) and IN-49 (the dead `priceStale` declaration); and AUD-DB-041 (`npm run preflight` passes a Base or Arbitrum configuration that the boot refuses, D-258). Also carried by operator ruling D-669 (plan 24-31 fixed only the open round-2 criticals): the 61 round-2 review IDs deferred in 24-REVIEW-DISPOSITION.md (WR-58, WR-59, WR-60, WR-61, WR-62, WR-63, WR-64, WR-65, WR-69, WR-70, WR-72, WR-74, WR-76, WR-77, WR-78, WR-79, WR-80, WR-81, WR-82, WR-83, WR-84, WR-85, WR-86, WR-87, WR-88, WR-89, WR-90, WR-91, WR-92, WR-93, WR-94, WR-95, WR-96, WR-97, WR-98, WR-99, WR-100, IN-60, IN-61, IN-62, IN-63, IN-64, IN-65, IN-66, IN-68, IN-69, IN-70, IN-71, IN-72, IN-73, IN-74, IN-77, IN-78, IN-79, IN-80, IN-81, IN-82, IN-83, IN-84, IN-85, IN-88), with the rulings that only they carry out (D-624, D-626, D-627, D-628 dialog half, D-633, D-634) and the verifier items V1 NEW-1..3, V2 NEW-1..3, V3 NEW-1..4, V4 NEW-2..3, V5 NEW-2, V6 NEW-1, V6 NEW-4; V2 NEW-2 is the unused getTradeIdForPendingToken export in src/utils/db.ts, listed in the mocks of 29 test files on 38 lines (`grep -rl getTradeIdForPendingToken test | wc -l`, 2026-12-08). Also carried by operator ruling D-670 (Phase 24 gates after 24-31): the round-3 review items WR-102, IN-89, IN-90, IN-91, IN-92 and IN-93 (each `deferred` in 24-REVIEW-DISPOSITION.md; IN-89 extends IN-60, IN-90 extends WR-58).
+**Moved to Phase 28**: the test findings AUD-TESTI-031 to AUD-TESTI-034 (28-SPEC.md Interview Log round 1; owner phase 28).
 **Operator decisions**: Reconfirm the OD-2 client design before Wave 2. OD-8 and the DASH-07 cards before Wave 3. Won't-fix decisions for any AUDIT-07 item that is not fixed. OD-10 honor-after-redaction, right after the OD-57 logger-level redaction (moved from Phase 25 by Phase 24 ruling D-53).
 **Research flag**: Yes (current Flashbots relay/builder JSON-RPC surface and a no-capital auth check; per-finding research for the S2–S4 items).
 **Plans**: TBD
@@ -971,6 +973,7 @@ Plans:
   - Wave 3: architecture doc and ADR backfill.
   - Wave 4: README, runbook, and the CI checks for the env reference and `npm run` names.
 **Conventions**: D-NONCE-AUTHORITY-ALL and D-EVIDENCE-BAR (recorded as ADRs); D-ENV-EXAMPLE [USER-BINDING] (the env reference, `.env.example`, and the config schema agree); D-STOP-THE-LINE.
+**Moved to Phase 28**: the blocking CI steps for lint, the format check and type coverage (part of CI-01) and for the fake ban and the coverage floors (part of CI-02) are added by Phase 28 (28-SPEC.md R13); this phase keeps the rest of CI-01 and CI-02.
 **Operator decisions**: none open; OD-13 was ruled in Phase 25 (Node 26 only; card OD-13, D-10).
 **Research flag**: No (the versions are verified and the gate order is specified).
 **Plans**: TBD
@@ -1023,11 +1026,11 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-17 | Nonce-lock head-of-line policy and re-entrancy detection | Phase 24 discussion (before Wave A) |
 | OD-18 | Write-ahead intent row + `synchronous=FULL` (schema 7→8) | Phase 24 discussion (before Wave B) |
 | OD-19 | Anti-rug 7-day dry-run state at re-entry | Before resume in Phase 32 |
-| OD-20 | Typed contract bindings approach | Before Phase 28 Wave 1 |
+| OD-20 | Typed contract bindings approach | **Ruled in Phase 28 (card OD-20; D-22 with D-03 to D-06):** typed-checked; result types from the ABI text through abitype, and a result of the wrong type or out of range is a failed read, logged and alerted. |
 | OD-21 | Track `ignition/deployments/` in git | Phase 22 Wave 1, after the backup verifies |
 | OD-22 | Deployer key out of `.env` (keystore) | Before Phase 30 Wave 1 |
-| OD-23 | Strictness target and coverage floors | **Target ruled in Phase 26 (D-03; no card, D-19):** `strictTypeChecked`, with typescript-eslint pinned to an exact version. Phase 28 keeps the rest: `noUncheckedIndexedAccess`, type-coverage and the coverage floors. |
-| OD-24 | Stryker mutation-testing scope | Before Phase 28 Wave 3 |
+| OD-23 | Strictness target and coverage floors | **Target ruled in Phase 26 (D-03; no card, D-19):** `strictTypeChecked`, with typescript-eslint pinned to an exact version. Phase 28 keeps the rest: `noUncheckedIndexedAccess`, type-coverage and the coverage floors. **The rest ruled in Phase 28 (card OD-23; D-23, D-18):** strict-floors; `noUncheckedIndexedAccess` on, type coverage at least 99% per folder, at least 90% branch coverage per money-path area, floors rounded down and only rising. |
+| OD-24 | Stryker mutation-testing scope | **Ruled in Phase 28 (card OD-24; D-24, D-14):** calc-modules-once; one run over the six calculation modules, the gaps closed once, one final run; nothing in CI. |
 | OD-25 | Risk defaults and other inventory thresholds | Surfaced in Phase 22; ruled in the Phase 24 discussion if anything is to change |
 | OD-63 | Env contract (typed schema) | **Ruled in Phase 27 (card OD-63, D-25):** typed-schema; implemented on zod 4.6.7 (D-05 to D-07) |
 | OD-80 | Poll-loop overlap | **Ruled in Phase 27 (card OD-80, D-26):** the D-33 skip rule for every repeating async loop |

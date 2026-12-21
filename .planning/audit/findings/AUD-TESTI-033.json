@@ -59,6 +59,6 @@
     "test/realpath/nonceLock.test.ts \"(vii) isActive reads false while the lock is lent and true once the lender resumes\"",
     "test/realpath/nonceLock.test.ts \"(xi) a promoted taker: lendToPriority grants a routine waiter a ticket promotion renamed antirug.sell, and its op reads the grant\""
   ],
-  "owner_phase": "29",
+  "owner_phase": "28",
   "found_phase": "24"
 }

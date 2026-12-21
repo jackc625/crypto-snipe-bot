@@ -144,7 +144,9 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 ### CI
 
 - [ ] **CI-01**: CI blocks on static gates — format check, lint (`--max-warnings 0`), TS 7 typecheck, knip, dependency-cruiser, type-coverage — each turned blocking only once its baseline is zero, with no allowlists.
+  - (Phase 28 delivers the blocking CI steps for lint, the format check and type coverage, each from the commit where it is clean (28-SPEC.md R13); the rest of CI-01 stays with Phase 31.)
 - [ ] **CI-02**: CI blocks on test gates — unit, integration, money-path coverage floors, mock-path and mechanism-mock guards, and the real-Node import smoke.
+  - (Phase 28 delivers the blocking CI steps for the fake ban and the money-path coverage floors (28-SPEC.md R13); the rest of CI-02 stays with Phase 31.)
 - [ ] **CI-03**: CI covers supply chain — `npm audit --omit=dev` plus `npm audit signatures`, a weekly scheduled prod audit, a one-time full-history gitleaks scan plus a CI secret scan, and Dependabot (grouped, with cooldown).
 - [x] **CI-04**: GitHub Actions are at current versions pinned by commit SHA, workflows use `permissions: contents: read`, and tests run on Node 26 (OD-13, ruled in Phase 25).
 

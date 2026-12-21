@@ -1,0 +1,40 @@
+{
+  "id": "OD-24",
+  "title": "Stryker mutation-testing scope",
+  "area": "root",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "No mutation testing",
+      "behavior_impact": "none",
+      "risk": "Nobody knows whether the tests of the money calculations notice a small break in them (28-SPEC.md R11)."
+    },
+    {
+      "id": "calc-modules-once",
+      "name": "One Stryker run over the six calculation modules; every unnoticed break gets a test or a written reason, then one final run records the score; nothing in CI",
+      "behavior_impact": "none: tests and a recorded score only; Stryker runs in a temporary copy built from git-tracked files (D-14)",
+      "risk": "The score is a one-time measure and is not held by CI, so it can fall later without notice."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "calc-modules-once: fix the gaps once over the calculation modules, then one final run; nothing in CI (28-SPEC.md Interview Log round 2).",
+  "default": "Keep current behaviour until the owning phase decides (milestone contract)",
+  "behavior_impact": "Tests and a recorded mutation score only. No buy, sell, skip or exit decision changes.",
+  "findings": [],
+  "decided": {
+    "date": "2026-12-21",
+    "ruling": "- **D-14 (Stryker's home):** Stryker is not added to `package.json`. It runs in a temporary copy of the repository built from git-tracked files only, so `.env` and `data/` can't be in it (AC-34). Its settings and results are saved in the phase folder so the run can be repeated. Operator's answer: \"In a temporary copy (Recommended)\".\n\n- **D-24 (OD-24; operator, 2026-12-21, SPEC interview round 2):** OD-24 is ruled **calc-modules-once**. Source: 28-SPEC.md, verbatim:\n  - Interview Log round 2, \"What happens with breaks Stryker finds that no test notices? (OD-24)\": \"Fix the gaps once over the calculation modules, then one final run; nothing in CI\".\n  - R11 heading: \"**Mutation score, once (TEST-09; OD-24 ruled: calculation modules, close the gaps once)**\". The six modules of R11: `submission/minOut.ts`, `submission/mev/gasMath.ts`, `infra/amounts.ts`, `exit/strategyMath.ts`, `exit/sellFloor.ts`, `risk/affordability.ts`.\n  - D-14 sets where Stryker runs: a temporary copy built from git-tracked files, not `package.json`.",
+    "ruling_ids": [
+      "D-14",
+      "D-24"
+    ],
+    "ruling_sha256": "e1087d72d571b187ce12f0a8fec0f0bde4e95e1f61d3311e920cf87213ee255a",
+    "option_ids": [
+      "calc-modules-once"
+    ],
+    "ruling_ref": ".planning/phases/28-lint-zero-real-path-test-quality/28-CONTEXT.md"
+  },
+  "needed_by": "Before Phase 28 Wave 1"
+}

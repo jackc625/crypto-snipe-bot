@@ -53,6 +53,6 @@
   "affected_cases": [
     "test/realpath/wsOwner.test.ts \"(4) destroy (shutdown) while the new connection's attaches are held leaves no live provider and no subscription after release\" (counts only subscriptions on sockets that are not closed)"
   ],
-  "owner_phase": "29",
+  "owner_phase": "28",
   "found_phase": "24"
 }

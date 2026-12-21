@@ -1,0 +1,40 @@
+{
+  "id": "OD-23",
+  "title": "Strictness target and coverage floors",
+  "area": "root",
+  "capital": true,
+  "status": "decided",
+  "options": [
+    {
+      "id": "keep-current",
+      "name": "noUncheckedIndexedAccess stays off, type coverage is not measured, and coverage keeps its one global 70% threshold",
+      "behavior_impact": "none",
+      "risk": "A missing array or map entry is typed as present, and a money-path area can lose branch coverage without CI noticing (28-SPEC.md R4, R5, R12)."
+    },
+    {
+      "id": "strict-floors",
+      "name": "noUncheckedIndexedAccess on in both projects, type coverage at least 99% per folder, and at least 90% branch coverage per money-path area, each held by a CI floor that only rises",
+      "behavior_impact": "none intended: a lookup that can be missing on a money path refuses or takes the failed-read path, and no missing value becomes a default (AC-13)",
+      "risk": "Fixing thousands of index-access errors could change a guard; D-11, D-12 and D-STOP-THE-LINE keep every guard doing what it does today."
+    }
+  ],
+  "keep_current_option_id": "keep-current",
+  "recommendation": "strict-floors: 90% of branches per area with operator-approved unreachable branches, 99% type coverage per folder, noUncheckedIndexedAccess on (28-SPEC.md Interview Log round 2).",
+  "default": "Keep current behaviour until the owning phase decides (milestone contract)",
+  "behavior_impact": "Strictness and CI floors only. No buy, sell, skip or exit decision is meant to change.",
+  "findings": [],
+  "decided": {
+    "date": "2026-12-21",
+    "ruling": "- **D-18 (floors; amends AC-36, and AC-15 for the stored number):** Branch-coverage floors are the measured number rounded down to a whole percent. Type-coverage floors are rounded down to a tenth. Neither goes below the SPEC's 90 and 99, and the 90 and 99 themselves are compared unrounded. Operator's answer: \"Rounded down (Recommended)\".\n\n- **D-23 (OD-23; operator, 2026-12-21, SPEC interview round 2):** OD-23 is ruled **strict-floors**. Source: 28-SPEC.md, verbatim:\n  - Interview Log round 2, \"Is there a minimum before the coverage floors are locked in? (OD-23)\": \"90% of branches per area; unreachable branches approved by the operator\".\n  - R4 heading: \"**`noUncheckedIndexedAccess` (QUAL-07; part of OD-23)**\": the compiler treats an array or map lookup as possibly missing, in the root and dashboard projects.\n  - R5 heading: \"**Type coverage (QUAL-06; part of OD-23)**\": at least 99% of identifiers have a real type, not `any`, in each of `src/`, `test/`, `scripts/` and `dashboard/src/`.\n  - R12 heading: \"**Money-path coverage floors (TEST-10; part of OD-23)**\": each money-path area has at least 90% branch coverage, held by a CI floor.\n  - The strictness target itself was ruled in Phase 26 (D-03). D-18 sets how the measured floors are stored.",
+    "ruling_ids": [
+      "D-18",
+      "D-23"
+    ],
+    "ruling_sha256": "1251d809f09ef3a7287c77a9380551f17d3ec74fa858d5d3b4e7664fe2f05c8e",
+    "option_ids": [
+      "strict-floors"
+    ],
+    "ruling_ref": ".planning/phases/28-lint-zero-real-path-test-quality/28-CONTEXT.md"
+  },
+  "needed_by": "Before Phase 28 Wave 1"
+}

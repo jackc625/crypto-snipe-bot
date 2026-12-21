@@ -172,6 +172,7 @@ Measured on `main` at 5d46fb62 (2026-12-21), after Phase 27 merged, on Node 26.1
 - **Test-run economy** (operator rulings 2026-11-16 to 2026-12-14): per commit, type check, lint on changed files and the changed code's own tests; per wave gate, one full run with recordings compared. A one-time demonstration (a rule or property shown failing) is a command whose output goes in the plan SUMMARY, not a permanent test.
 - **Gate agents.** Each gate step is the workflow's single agent unless the operator approves a split after being told the tokens and minutes.
 - **Unverified:** whether StrykerJS works with Vitest 5.1.2. If it doesn't, that goes to the operator as a choice; R11 is not dropped or shrunk silently.
+> Amended 2026-12-21 (28-RESEARCH.md Pattern 5, Table F): StrykerJS 10.2.0 ran on Vitest 5.1.2 with this repository's rails in a throwaway clone with its own Vitest config.
 
 ## Acceptance Criteria
 
@@ -189,8 +190,10 @@ Measured on `main` at 5d46fb62 (2026-12-21), after Phase 27 merged, on Node 26.1
 **R3: Typed contract reads**
 - [ ] AC-8: Every contract read in `src/` has a typed result. No result is cast with `as number`, `as bigint`, `as any` or `as unknown as`.
 - [ ] AC-9: The run-time check accepts every value the contract's own type allows, including 0 and the type's largest value. It treats a wrong type, a missing value, an empty answer and an out-of-range value as a failed read.
+> Amended 2026-12-21 by 28-CONTEXT.md D-03, D-06: the check reads the raw answer, so an over-range number, an address with extra high bytes and a yes/no value other than 0 or 1 are failed reads, while extra trailing bytes and text answers are accepted as today and the optional-function probes keep today's meaning for an empty answer.
 - [ ] AC-10: Real-path tests feed a wrong-typed result into a buy and into a sell. The buy is refused with nothing signed. The sell goes on through the retry and fallback steps it uses today when that read fails. Both tests fail on the code before the check (recorded once).
 - [ ] AC-11: A failed check writes a log line with an `op` field, the contract address and the function name, and sends an alert. The same failing read doesn't send a new alert on every poll.
+> Amended 2026-12-21 by 28-CONTEXT.md D-05, D-06: one alert per chain, contract and function until that read answers correctly again, only when the token is held or being bought or the contract is one every trade uses; a refused candidate is logged, not alerted, and the optional-function probes never alert.
 
 **R4: Index access**
 - [ ] AC-12: `noUncheckedIndexedAccess` is `true` in `tsconfig.json` and `dashboard/tsconfig.json`, `npm run typecheck` passes, and the commit that turns it on changes nothing else.
@@ -199,10 +202,12 @@ Measured on `main` at 5d46fb62 (2026-12-21), after Phase 27 merged, on Node 26.1
 **R5: Type coverage**
 - [ ] AC-14: Type coverage, compared unrounded, is at least 99% in each of the four folders on its own. Exactly 99% passes, and a folder with nothing measured fails.
 - [ ] AC-15: The floors are stored in the repository, and CI fails when a folder drops below its floor. A floor is lowered only by an operator decision named in the commit.
+> Amended 2026-12-21 by 28-CONTEXT.md D-18: the stored type-coverage floor is the measured number rounded down to a tenth, never below 99, and the 99 itself is compared unrounded.
 
 **R6: Pre-commit hook**
 - [ ] AC-16: A commit with an unformatted staged file is refused, and so is one with a lint error in a staged file; each message names the file (one-time demonstration).
 - [ ] AC-17: The hook checks what is staged, not unstaged edits in the same file, and never changes a file or what is staged.
+> Amended 2026-12-21 by 28-CONTEXT.md D-16: for a half-staged file lefthook sets the unstaged edits aside while the checks run and restores them, and AC-17 is read as nothing being changed once the hook ends.
 - [ ] AC-18: A commit with no staged file to lint or format, such as docs only, passes without starting ESLint. A staged empty file is still refused.
 - [ ] AC-19: On a fresh clone, `npm ci` plus at most one documented command installs the hook, and it works from Git Bash, PowerShell and the IDE.
 
@@ -210,6 +215,7 @@ Measured on `main` at 5d46fb62 (2026-12-21), after Phase 27 merged, on Node 26.1
 - [ ] AC-20: No file in the unit, integration, real-path or fork suites replaces a module outside the allowed list.
 - [ ] AC-21: One gate covers all four suites and the helpers they load. It judges the resolved file, so another spelling of the same path is caught. It covers `vi.mock`, `vi.doMock`, `vi.importMock`, `vi.mockObject`, `vi.stubGlobal` and `vi.spyOn` on a bot module, ethers or the Flashbots library. It fails when it finds no test files.
 - [ ] AC-22: Each rewritten test runs the real module it names, against the fake chain or a real test database, and checks an observable effect: an RPC request, a signed transaction, a database row, an alert or a return value. A hand-built stand-in passed as an argument for a banned module counts as a fake; the code review checks for it.
+> Amended 2026-12-21 by 28-CONTEXT.md D-10: the fake-ban gate also fails when a test casts a hand-built object or function to a type from `src/`, ethers or the Flashbots library, while passing a plainly wrong value to prove a guard refuses it stays allowed.
 - [ ] AC-23: A list names each of the 83 files and its outcome: rewritten, merged into a named test, deleted, or not a fake (a string in a gate self-test).
 
 **R8: Test findings**
@@ -238,6 +244,7 @@ Measured on `main` at 5d46fb62 (2026-12-21), after Phase 27 merged, on Node 26.1
 **R12: Coverage floors**
 - [ ] AC-35: On the rewritten suites (unit, integration and real-path), each of the five areas has at least 90% of its branches covered, compared unrounded and not counting operator-approved unreachable branches. Exactly 90% passes, and no area makes up for another.
 - [ ] AC-36: CI enforces a floor per area at the measured number. An area whose folder pattern matches no file fails.
+> Amended 2026-12-21 by 28-CONTEXT.md D-18: the stored branch floor is the measured number rounded down to a whole percent, never below 90, and the 90 itself is compared unrounded.
 - [ ] AC-37: Unreachable branches are approved by the operator from one list with a reason each, starting from Phase 27's approved lists. A floor is lowered only by an operator decision named in the commit.
 
 **R13: Blocking CI**

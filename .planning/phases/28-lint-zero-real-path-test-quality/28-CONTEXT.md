@@ -129,6 +129,16 @@ The SPEC interview (28-SPEC.md Interview Log round 2) ruled OD-20, OD-23 and OD-
   - Every contract read has a typed result. A result of the wrong type, or outside what the contract's own type allows, takes the path a failed network call takes at that spot today: a buy is refused, and a sell uses its existing retry and fallback steps. It is also logged and alerted.
   - D-03 to D-06 are the implementation: the check reads the raw answer (D-03), types come from the ABI text through `abitype` (D-04), one alert per bad read until it recovers (D-05), and only held, buying or shared reads alert (D-06).
   - The change lands in `behavior:` commits citing OD-20 (AC-41).
+- **D-23 (OD-23; operator, 2026-12-21, SPEC interview round 2):** OD-23 is ruled **strict-floors**. Source: 28-SPEC.md, verbatim:
+  - Interview Log round 2, "Is there a minimum before the coverage floors are locked in? (OD-23)": "90% of branches per area; unreachable branches approved by the operator".
+  - R4 heading: "**`noUncheckedIndexedAccess` (QUAL-07; part of OD-23)**": the compiler treats an array or map lookup as possibly missing, in the root and dashboard projects.
+  - R5 heading: "**Type coverage (QUAL-06; part of OD-23)**": at least 99% of identifiers have a real type, not `any`, in each of `src/`, `test/`, `scripts/` and `dashboard/src/`.
+  - R12 heading: "**Money-path coverage floors (TEST-10; part of OD-23)**": each money-path area has at least 90% branch coverage, held by a CI floor.
+  - The strictness target itself was ruled in Phase 26 (D-03). D-18 sets how the measured floors are stored.
+- **D-24 (OD-24; operator, 2026-12-21, SPEC interview round 2):** OD-24 is ruled **calc-modules-once**. Source: 28-SPEC.md, verbatim:
+  - Interview Log round 2, "What happens with breaks Stryker finds that no test notices? (OD-24)": "Fix the gaps once over the calculation modules, then one final run; nothing in CI".
+  - R11 heading: "**Mutation score, once (TEST-09; OD-24 ruled: calculation modules, close the gaps once)**". The six modules of R11: `submission/minOut.ts`, `submission/mev/gasMath.ts`, `infra/amounts.ts`, `exit/strategyMath.ts`, `exit/sellFloor.ts`, `risk/affordability.ts`.
+  - D-14 sets where Stryker runs: a temporary copy built from git-tracked files, not `package.json`.
 
 ### Claude's Discretion
 - The shape of the typed-read helper and the check. One tested option: a subclass of ethers' `Interface` that overrides `decodeFunctionResult` and compares the raw bytes with the re-encoded result. `Interface.from` keeps the instance, and the requests were identical on a stub runner. Not tested: `staticCall`, lists and the honeypot checker's nested results.
