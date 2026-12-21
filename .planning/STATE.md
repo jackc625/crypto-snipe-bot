@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-02-PLAN.md
-last_updated: "2026-12-21T23:28:18.271Z"
+stopped_at: Completed 28-03-PLAN.md
+last_updated: "2026-12-21T23:40:14.320Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: caeb114aa436f34393fef0da6392a904bb3a677e
+state_head: cb8d0bea3988a6b60d26802f4e5c8da41c8ca5b1
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 172
+  completed_plans: 173
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 3 of 56
+Plan: 4 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -312,11 +312,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P35 | about 15 min + close-out | 3 tasks | 2 files |
 | Phase 28 P01 | 8min | 3 tasks | 16 files |
 | Phase 28 P02 | 2 sessions | 2 tasks | 2 files |
+| Phase 28 P03 | 12min | 2 tasks | 25 files |
 
 ## Session
 
-**Last session:** 2026-12-21T23:28:16.792Z
-**Stopped at:** Completed 28-02-PLAN.md
+**Last session:** 2026-12-21T23:40:13.089Z
+**Stopped at:** Completed 28-03-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -452,6 +453,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-01: card ruling IDs recorded in 28-CONTEXT.md order (set-ruling.ts contract): OD-20 D-03..D-06,D-22; OD-23 D-18,D-23; OD-24 D-14,D-24
 - [Phase 28]: 28-01: operator won't-fix records store the operator's answer in triage key ruling (free text); ruling_ref stays a reviews/<ID>.json record
 - [Phase 28]: D-15 stop 1 (AC-39): proposed-plus-red-proof; 28-03 deletes 8 finished scripts; revert-proof.ts and check-knownbug-flips.ts kept in scripts/ and lint-cleaned under R1
+- [Phase 28]: 28-03: hash-pinned register inputs (nac01-backup-scan.json, FIXTURES.json) keep their nac01 mention; a deleted post-base script's ledger row is removed (check.ts extra-row rule, Phase 27 precedent)
 
 ### Blockers
 None
