@@ -58,6 +58,8 @@ Filled by the planner per task and confirmed by `/gsd-validate-phase`. Requireme
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
+Plans that build and prove each row (planner, 2026-12-21; every task carries its own `<automated>` check with a stated failing direction): QUAL-01 28-09..28-12, 28-35..28-43; QUAL-02 28-09 (+ test sites in their rewrite or lint plans); QUAL-03 28-05..28-08; QUAL-06 28-44; QUAL-07 28-12, 28-41, 28-42; TOOL-08 28-04, 28-43; TEST-06 28-14..28-31, 28-37..28-41; TEST-07 28-02, 28-03, 28-15..28-33, 28-54; TEST-08 28-46; TEST-09 28-47..28-49; TEST-10 28-50..28-54. Wave gates: W1 28-13, W2 28-34, W3 28-45, W4 28-55; fork run 28-56. Wave 0 items: contractRead and its tests 28-08; gate scripts 28-14, 28-44, 28-50; register tool 28-01; installs 28-04.
+
 ---
 
 ## Wave 0 Requirements

@@ -708,7 +708,65 @@ Plans:
 **Conventions**: D-STOP-THE-LINE (a lint fix that would change money-path semantics, such as `||`→`??`, a removed guard, or an added `await`, is a finding, not a lint commit; a rewritten real-path test that goes RED on a money path is a finding, never fixed by weakening the test); D-NONCE-AUTHORITY-ALL (promise fixes keep lock scope and the census; interleaving properties run on the real lock); D-TEST-BOTH.
 **Operator decisions**: OD-20 before Wave 1. OD-23 covers `noUncheckedIndexedAccess`, the type-coverage target, and the floor values. OD-24 sets the Stryker scope. OD-4 and OD-5 stay as ruled in Phase 26.
 **Research flag**: Yes (typed-ABI approach per OD-20; `no-unnecessary-condition` policy for fail-closed branches per OD-4; StrykerJS vitest-runner compatibility with Vitest 5).
-**Plans**: TBD
+**Plans**: 56 plans in 56 sequential waves (executors commit one at a time on the main working tree). Wave gates: W1 28-13, W2 28-34, W3 28-45, W4 28-55. Operator stops (D-15): 28-02 old-scripts list, 28-51 won't-fix and unreachable-branch lists, 28-56 fork run. Shared executor rules: `28-EXECUTION-RULES.md`.
+
+Plans:
+- [ ] 28-01-PLAN.md — Record the three operator decisions this phase works under as decided cards, write the CONTEXT/SPEC/ROADMAP/REQUIREMENTS traceability edits, and give the register tool a Phase 28 closure path and an operator won't-fix outcome (D-21).
+- [ ] 28-02-PLAN.md — Record the phase-start test case counts, then put D-15 stop 1 to the operator: the ten finished one-time scripts, what still uses each, and a proposed answer.
+- [ ] 28-03-PLAN.md — Carry out the operator's answer to the old-scripts list (AC-40): delete the approved files with the tests that only test them and every reference, keep the rest for R1.
+- [ ] 28-04-PLAN.md — Install the tools D-13 and D-20 approve, put the lefthook pre-commit hook in place (format and empty-file jobs), add the blocking format CI step, clear the cross-spawn advisories, and copy the wave gate for this phase.
+- [ ] 28-05-PLAN.md — Create the typed contract-read helper and convert every exit-domain read to it.
+- [ ] 28-06-PLAN.md — Convert the buy path, resume, detection and the private approval to typed reads (typing commits only; the check comes in 28-08).
+- [ ] 28-07-PLAN.md — Finish the typed reads: safety, anti-rug, the honeypot checker's revert results and the L1 fee oracle (typing commits only).
+- [ ] 28-08-PLAN.md — Switch on OD-20's run-time check: the contract's raw answer is compared with what its declared type allows, and a bad answer becomes a failed read that is logged and, by role, alerted once.
+- [ ] 28-09-PLAN.md — Add the number exception to the lint config, remove src/'s inline suppression comments, and fix the 30 promise sites in src/ and dashboard/src/ with the full 75-site list.
+- [ ] 28-10-PLAN.md — Bring the three money-path folders exit, execution and submission to zero ESLint problems except no-unnecessary-condition.
+- [ ] 28-11-PLAN.md — Bring the rest of src/ (anti-rug, safety, infra, detection, app, api, ops, config, chain, risk) to zero ESLint problems except no-unnecessary-condition.
+- [ ] 28-12-PLAN.md — Fix every src/ index-access error ahead of the root flip, fix the dashboard's and switch the flag on in the dashboard project, and bring dashboard/src to zero lint problems.
+- [ ] 28-13-PLAN.md — Run the W1 wave gate once on the end of the typed-read, contract-check, src lint and src/dashboard index work.
+- [ ] 28-14-PLAN.md — Extend the existing real-path mock gate into the one fake-ban gate for all four suites, add the D-10 cast rule and a shrinking PENDING list, create the `must()` helper, and seed the AC-23 list.
+- [ ] 28-15-PLAN.md — Rewrite the exit engine's core unit files as real-path tests of the exit modules they name (63 cases in 7 files).
+- [ ] 28-16-PLAN.md — Rewrite the exit files about locks, the watchdog and anti-rug escapes as real-path tests (29 cases in 5 files) and close three S2 findings.
+- [ ] 28-17-PLAN.md — Rewrite the exit record and reconcile files as real-path tests (27 cases in 4 files) and close two S2 findings.
+- [ ] 28-18-PLAN.md — Rewrite the buy-path unit files as real-path tests (29 cases in 5 files) and close two S2 findings.
+- [ ] 28-19-PLAN.md — Rewrite the startup, resume, periodic-check, chain-restart and positions-helper files (35 cases in 5 files) and close two S2 findings.
+- [ ] 28-20-PLAN.md — Rewrite the MEV strategy, bundle, reconciliation and txManager files as real-path tests (54 cases in 5 files), fix the reconciliation-config assertion, and close four findings.
+- [ ] 28-21-PLAN.md — Rewrite the anti-rug unit files (50 cases in 5 files) and close two findings.
+- [ ] 28-22-PLAN.md — Rewrite the anti-rug integration, WebSocket reconnect and provider files (45 cases in 5 files), remove the happy-path mock provider, and close five findings.
+- [ ] 28-23-PLAN.md — Rewrite the first five API integration files (52 cases) and the API fixtures, and close two S2 findings.
+- [ ] 28-24-PLAN.md — Rewrite the remaining API files (41 cases in 5 files) and close AUD-TESTI-012.
+- [ ] 28-25-PLAN.md — Rewrite the kill-switch, pause, wallet-check and preflight-invocation files (37 cases in 5 files) plus preflightCli, and close three findings.
+- [ ] 28-26-PLAN.md — Rewrite the exit monitor, honeypot integration and liquidity-wait files (32 cases in 5 files) and close AUD-TESTI-010.
+- [ ] 28-27-PLAN.md — Rewrite the safety-bank, V3 ABI and Telegram listener files (47 cases in 7 files) and close AUD-TESTU-021.
+- [ ] 28-28-PLAN.md — Rewrite the eight preflight check files (53 cases).
+- [ ] 28-29-PLAN.md — Rewrite the config, registry and risk files (64 cases in 4 files) and the database test helpers and migrations, closing five findings.
+- [ ] 28-30-PLAN.md — Rewrite the one faking fork file, fix the fork-suite findings, settle WINDOWS.md entry 2, and bring the fork folder to lint and index cleanliness.
+- [ ] 28-31-PLAN.md — Fix the six harness findings and the rails env-loading finding, make the launch helpers work on a legacy-fee node, and prepare the IN-95 facts for the operator.
+- [ ] 28-32-PLAN.md — Replace the three dashboard source-text tests with render tests (D-20) and take them off the source-text allow-list.
+- [ ] 28-33-PLAN.md — Close the carried items left after the rewrites (R16) and the two findings that are about test hygiene rather than a single rewritten file (AUD-TESTU-008, AUD-TESTI-016).
+- [ ] 28-34-PLAN.md — Run the W2 wave gate once on the end of the test rewrite and check the fake list is complete.
+- [ ] 28-35-PLAN.md — Lint-clean and index-clean the gate and tooling scripts in scripts/ (pass 1, cond rule aside).
+- [ ] 28-36-PLAN.md — Lint-clean and index-clean the operator scripts and the old scripts the operator kept (pass 1, cond rule aside).
+- [ ] 28-37-PLAN.md — Lint, index and cast clean-up of the real-path triage tests for AUD-TX, AUD-BUY, AUD-ANTIRUG (pass 1, cond rule aside).
+- [ ] 28-38-PLAN.md — Lint, index and cast clean-up of the real-path triage tests for AUD-EXIT, AUD-DB, AUD-API, AUD-DASH, AUD-SCRIPTS, AUD-TESTI, AUD-ROOT (pass 1, cond rule aside).
+- [ ] 28-39-PLAN.md — Lint, index and cast clean-up of every real-path file outside triage/ (pass 1, cond rule aside).
+- [ ] 28-40-PLAN.md — Lint, index and cast clean-up of test/unit (pass 1, cond rule aside).
+- [ ] 28-41-PLAN.md — Finish pass 1 for test/: integration leftovers, rails, helpers and fixtures; make lib.ts index-clean; empty the PENDING map.
+- [ ] 28-42-PLAN.md — Switch noUncheckedIndexedAccess on for the root project in its own commit, then resolve every no-unnecessary-condition hit in src/ under D-11 and D-12, leaving src/ at zero lint problems.
+- [ ] 28-43-PLAN.md — Clean the remaining no-unnecessary-condition hits in scripts/ and test/, reach lint zero across the four folders, make the lint report and its CI step block, and turn on the lefthook lint job.
+- [ ] 28-44-PLAN.md — Add the per-folder type-coverage gate, raise every folder to at least 99% strict, store the floors and make the check a blocking CI step.
+- [ ] 28-45-PLAN.md — Run the W3 wave gate once after lint zero, the root flag and type coverage.
+- [ ] 28-46-PLAN.md — Write the six fast-check property tests of R10 on the real code, with the D-17 seed rule, and show each failing once against a deliberate break.
+- [ ] 28-47-PLAN.md — Run Stryker once over the six calculation modules in a throwaway clone and list every break no test noticed.
+- [ ] 28-48-PLAN.md — Close the unnoticed breaks in minOut.ts, infra/amounts.ts and risk/affordability.ts: a test for each that matters, a written reason for each that cannot.
+- [ ] 28-49-PLAN.md — Close the unnoticed breaks in gasMath.ts, strategyMath.ts and sellFloor.ts, then run Stryker once more over all six modules and record the scores.
+- [ ] 28-50-PLAN.md — Build the per-area coverage-floor gate, measure branch coverage once on the rewritten suites, classify every uncovered arm, and prepare both D-15 stop-2 lists.
+- [ ] 28-51-PLAN.md — D-15 stop 2: put the won't-fix list and the unreachable-branch list to the operator together, then record the answer.
+- [ ] 28-52-PLAN.md — Write the real-path tests that close the reachable coverage gaps in the buy and exit areas, until each is at least 90% of branches.
+- [ ] 28-53-PLAN.md — Close the reachable coverage gaps in the anti-rug, nonce and submission areas, until all five areas are at least 90%.
+- [ ] 28-54-PLAN.md — Store the coverage floors and make them a blocking CI step on one coverage run, finish any work the operator's stop-2 answer created, and prove the phase's closure criteria for findings, counts and lists.
+- [ ] 28-55-PLAN.md — Run the W4 wave gate once on the final code, with coverage on and the floors judged on that run.
+- [ ] 28-56-PLAN.md — D-15 stop 3: the operator runs the fork suite once on the final code commit; record it and sign off the validation map.
 
 ### Phase 29: Remaining Findings, Relay Client & Dashboard
 **Goal**: Every confirmed S2–S4 finding is fixed or closed by an operator decision, with nothing deferred automatically. `@flashbots/ethers-provider-bundle` is replaced by a fork-rehearsed in-repo relay client that sends identical requests on a single ethers instance. The dashboard is upgraded and hardened, and every operator script is either safe or gone. All of this runs under the Phase 28 real-path suite, with lint kept at zero.
