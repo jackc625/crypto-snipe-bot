@@ -43,6 +43,10 @@
 //                  Phase 27 (plan 27-01; PROTOCOL.md section 12): a phase "27"
 //                  record is the same closure record, judged by the same rule
 //                  (lib.ts CLOSURE_RECORD_PHASES, shared with set-triage.ts).
+//                  Phase 28 (plan 28-01; PROTOCOL.md section 13): a phase "28"
+//                  record is that fixed closure record, or an operator won't-fix
+//                  record {outcome operator-wont-fix, note, ruling} with status
+//                  wont-fix, where ruling names the operator's answer (D-21).
 //   phase24        (Phase 24, plan 24-02; PROTOCOL.md section 9) triage's checks
 //                  plus the closure rules over inputs/phase24-population.json,
 //                  judged against lib.ts's frozen constants. --through-wave
@@ -126,6 +130,7 @@ import {
     PHASE24_PROOFS_DIR,
     PHASE24_FORK_CHECKS,
     PHASE24_ONLY_OUTCOMES,
+    PHASE28_ONLY_OUTCOMES,
     CLOSURE_RECORD_PHASES,
     TRIAGE_PHASES,
     closureSection,
@@ -470,6 +475,8 @@ const OUTCOME_STATUS: Record<string, string[]> = {
     unreproduced: ['candidate', 'confirmed', 'decided'],
     // A duplicate keeps its open status until its canonical entry closes (plan 24-02 Task 4, AC-18).
     duplicate: ['candidate', 'confirmed', 'decided'],
+    // Plan 28-01 (D-21): an operator won't-fix decision closes the finding.
+    'operator-wont-fix': ['wont-fix'],
 };
 
 function isStrArray(v: unknown): v is string[] {
@@ -486,11 +493,18 @@ function checkTriageField(R: Reg, file: string, d: any): void {
     }
     for (const k of Object.keys(t)) if (!TRIAGE_KEYS.includes(k)) add(`triage.${k}`, `unknown triage key ${k} (allowed: ${TRIAGE_KEYS.join(', ')})`);
     if (!TRIAGE_OUTCOMES.includes(t.outcome)) add('triage.outcome', `must be one of ${TRIAGE_OUTCOMES.join(', ')}`);
-    if (!TRIAGE_PHASES.includes(t.phase)) add('triage.phase', 'must be the string "23", "24" or "25" (the phase that recorded the outcome) or "27" (a Phase 27 closure record)');
+    if (!TRIAGE_PHASES.includes(t.phase)) add('triage.phase', 'must be the string "23", "24" or "25" (the phase that recorded the outcome) or "27" or "28" (a Phase 27 or Phase 28 closure record)');
     if (PHASE24_ONLY_OUTCOMES.includes(t.outcome) && t.phase !== '24') add('triage.outcome', `outcome ${t.outcome} is valid only on a Phase 24 record (phase "24")`);
-    // Plan 25-01 (PROTOCOL.md section 11), plan 27-01 (section 12): a phase-25 or phase-27 record is a closure only, fixed with its fix commit.
+    if (PHASE28_ONLY_OUTCOMES.includes(t.outcome) && t.phase !== '28') add('triage.outcome', `outcome ${t.outcome} is valid only on a Phase 28 record (phase "28"; PROTOCOL.md section 13)`);
+    // Plan 25-01 (PROTOCOL.md section 11), plan 27-01 (section 12), plan 28-01 (section 13): a closure record is fixed
+    // with its fix commit; a phase-28 record may instead be an operator won't-fix decision naming the operator's ruling (D-21).
     const closure = CLOSURE_RECORD_PHASES.includes(t.phase);
-    if (closure && t.outcome !== 'fixed') add('triage.outcome', `a phase-${t.phase} record is a Phase ${t.phase} closure record, outcome fixed only (outcome is ${t.outcome}; ${closureSection(t.phase)})`);
+    const wontFix = t.phase === '28' && t.outcome === 'operator-wont-fix';
+    if (closure && t.outcome !== 'fixed' && !wontFix)
+        add('triage.outcome', `a phase-${t.phase} record is a Phase ${t.phase} closure record, outcome fixed only${t.phase === '28' ? ' or operator-wont-fix' : ''} (outcome is ${t.outcome}; ${closureSection(t.phase)})`);
+    if (wontFix && !isStr(t.ruling)) add('triage.ruling', "a phase-28 operator-wont-fix record needs ruling, the operator's answer that rules won't-fix (28-STOP2-LISTS.md and the date; D-21, AC-25)");
+    if (wontFix && 'fix_commit' in t) add('triage.fix_commit', 'a phase-28 operator-wont-fix record carries no fix_commit (PROTOCOL.md section 13)');
+    if ('ruling' in t && !wontFix) add('triage.ruling', 'ruling is recorded only on a phase-28 operator-wont-fix record (PROTOCOL.md section 13)');
     if (closure && t.outcome === 'fixed' && !('fix_commit' in t)) add('triage.fix_commit', `a phase-${t.phase} fixed record needs fix_commit, the full 40-hex SHA of the commit that completes the fix (${closureSection(t.phase)})`);
     if (!isStr(t.note)) add('triage.note', 'must be a non-empty one-line note');
     const allowed = OUTCOME_STATUS[String(t.outcome)];
@@ -501,7 +515,7 @@ function checkTriageField(R: Reg, file: string, d: any): void {
     if ('fix_commit' in t) {
         // D-120: a finding fixed after the D-120 commit names its fix commit instead of an R2 proof record.
         if (!ID_RE.sha.test(String(t.fix_commit))) add('triage.fix_commit', 'must be the full 40-hex SHA of the fix commit (D-120)');
-        // A closure record (phase 25 or 27) carries fix_commit by its own rule above (outcome fixed only); phase 23/24 as before.
+        // A closure record (phase 25, 27 or 28) carries fix_commit by its own rule above (outcome fixed only); phase 23/24 as before.
         if (!closure && (t.phase !== '24' || t.outcome !== 'fixed')) add('triage.fix_commit', 'fix_commit is recorded only on a phase-24 fixed record (D-120)');
     }
     if ('ruling_ref' in t && !REVIEW_ID_RE.test(String(t.ruling_ref))) add('triage.ruling_ref', 'must name an operator review record (reviews/<ID>.json, for example TRIAGE-REVIEW-01)');
@@ -1305,6 +1319,12 @@ function p24Closure(R: Reg, ctx: P24Ctx, id: string, depth = 0): P24Verdict {
     if (t && isStr(t.proof) && t.proof.startsWith(PHASE24_PROOFS_DIR) && t.outcome !== 'fixed') {
         const j = judgeProofFile(R, id, t.proof, 'no-fix-commit');
         if (j.problems.length) return { closed: false, msg: `${id}: ${j.problems.join('; ')}` };
+    }
+    // Plan 28-01 (D-21): an operator won't-fix decision closes the entry when its phase-28 record names the ruling.
+    if (F.status === 'wont-fix') {
+        if (t?.outcome !== 'operator-wont-fix' || t.phase !== '28' || !isStr(t.ruling))
+            return { closed: false, msg: `${id} is wont-fix with no phase-28 operator-wont-fix record naming the operator's ruling (PROTOCOL.md section 13)` };
+        return { closed: true };
     }
     if (F.status === 'NOT-A-BUG') {
         if (t?.outcome !== 'NOT-A-BUG') return { closed: false, msg: `${id} is NOT-A-BUG with no NOT-A-BUG triage record (evidence) (AC-02)` };
@@ -3526,7 +3546,7 @@ function selfTest(io: Io): number {
         {
             const root = mutate('46', (r) => {
                 triEdit(r, 'AUD-SRC-002', (t) => {
-                    t.ruling = 'TRIAGE-REVIEW-01';
+                    t.ruling_note = 'TRIAGE-REVIEW-01';
                     t.phase = 23;
                 });
                 triEdit(r, 'AUD-SRC-003', (_t, d) => (d.status = 'candidate'));
@@ -3538,7 +3558,7 @@ function selfTest(io: Io): number {
             const res = runCheckIn(root, repo, 'partial');
             record(
                 '46 triage schema: an unknown key, a numeric phase, a status that contradicts the outcome and an unreproduced entry on a closed status fail',
-                hasFail(res, 'unknown triage key ruling') && hasFail(res, 'must be the string "23"') && hasFail(res, 'triage outcome confirmed needs status confirmed (status is candidate)') && hasFail(res, 'an unreproduced entry stays open'),
+                hasFail(res, 'unknown triage key ruling_note') && hasFail(res, 'must be the string "23"') && hasFail(res, 'triage outcome confirmed needs status confirmed (status is candidate)') && hasFail(res, 'an unreproduced entry stays open'),
                 firstFail(res, 'triage'),
             );
         }
