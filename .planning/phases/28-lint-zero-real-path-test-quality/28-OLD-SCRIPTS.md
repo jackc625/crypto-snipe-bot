@@ -23,4 +23,8 @@ Measured at `f71004cc` (2026-12-21) with `git grep -n <basename>` outside each f
 
 ## Operator answer
 
-(pending: D-15 stop 1)
+**Answer (2026-12-21, D-15 stop 1): `proposed-plus-red-proof`** — "As proposed, and also delete the red-proof family (four files)."
+
+- **Delete (8 files, carried out in 28-03, not in 28-02):** `scripts/triage-report.ts`, `scripts/nac01-exact-value-check.ts`, `scripts/check-restructure-commit.ts`, `scripts/move-module.ts`, `scripts/red-proof-conversions.ts`, `scripts/red-proof-bot-wiring.ts`, `scripts/vitest.in-memory-mutant.config.ts`, `scripts/in-memory-mutant-overlay.cjs`. Each deletion carries the edits and "readable at `f71004cc`" notes named in its row above (AC-40).
+- **Keep and lint-clean under R1 (391 errors):** `scripts/revert-proof.ts` (335) and `scripts/check-knownbug-flips.ts` (56), in place. No move to `.planning/audit/tools/`.
+- Lint effect: 484 errors leave `scripts/` with the deleted files (417 + 67).
