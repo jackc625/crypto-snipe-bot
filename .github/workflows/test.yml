@@ -175,6 +175,12 @@ jobs:
         # connect call, a database opened outside the child's temp folder, a process-lock change, a
         # child that does not end by itself within 30 s, or an empty entry list.
         run: npm run check:smoke
+      - name: Format check (QUAL-01, CI-01 part moved from Phase 31)
+        # QUAL-01 / AC-38: Prettier --check over the format:check globs in package.json (src/, scripts/,
+        # test/, root *.ts/mjs/cjs, dashboard/src). It fails on any file Prettier would reformat, and on
+        # a glob that matches no file (Prettier reports it and exits 2), so it never passes with nothing
+        # checked. Blocking.
+        run: npm run format:check
       - name: Lint report (R2, reports violations)
         # R2 / AC-08 to AC-13: ESLint 10 with typescript-eslint's strictTypeChecked and the recorded
         # exceptions (eslint.config.mjs) over src/, test/, scripts/ and dashboard/src, on the TypeScript
