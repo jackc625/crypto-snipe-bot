@@ -6,10 +6,10 @@ current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: planning
 stopped_at: Phase 27 complete, ready to plan Phase 28
-last_updated: "2026-12-21T17:47:32.001Z"
+last_updated: "2026-12-21T17:51:15.877Z"
 last_activity: 2026-12-21
-last_activity_desc: Phase 27 complete, transitioned to Phase 28
-state_head: 29fa2337efb1fbb8b8125c69babef0337db33bc0
+last_activity_desc: Phase 27 shipped (PR to main opened)
+state_head: 121b77dbc03e2d1d22dfb523e467bfbb1f8d5208
 progress:
   total_phases: 11
   completed_phases: 6
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 Phase: 28 — Lint-Zero & Real-Path Test Quality
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-21 — Phase 27 complete, transitioned to Phase 28
+Last activity: 2026-12-21 -- Phase 27 shipped (PR to main opened)
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
