@@ -823,7 +823,7 @@ function fixtureMode(bin: string, outPath: string): number {
                     `(SQLite file ${gSize} B): ${p1.bytesScanned === textBytes ? 'equal, so the SQLite file contributed zero bytes' : 'NOT equal'}. ` +
                     (detected
                         ? 'dir mode scanned the SQLite file.'
-                        : 'not detected: the known dir-mode binary-file gap; the D-22 exact-value check (scripts/nac01-exact-value-check.ts, binary-SQLite self-test case) covers it.'),
+                        : 'not detected: the known dir-mode binary-file gap; the D-22 exact-value check (scripts/nac01-exact-value-check.ts, binary-SQLite self-test case; deleted in 28-03, readable at f71004cc) covered it.'),
             });
         }
         // h

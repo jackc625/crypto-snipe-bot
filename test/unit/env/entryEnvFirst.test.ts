@@ -23,7 +23,7 @@
 //   (c) every top-level scripts/*.ts is in exactly one of the two lists, so a new script fails here
 //       until it is classified;
 //   (d) in src/ and scripts/ only the module exporting loadEnvOnce uses dotenv's loader (dotenv's
-//       pure parse, as in nac01-exact-value-check, is allowed);
+//       pure parse is allowed);
 //   (e) CONTRACTS_ENV_ENTRIES (named D-11 exception): exactly these files under contracts/ use dotenv's
 //       loader, and each passes an explicit path (the root .env).
 
@@ -73,7 +73,6 @@ const ENV_FREE_SCRIPTS: Readonly<Record<string, string>> = {
     'scripts/fork-results-extract.ts': 'turns Vitest JSON reports into the sanitized fork results file; reads no env at all',
     'scripts/import-smoke.ts': 'real-Node import smoke: imports each entry in a railed child with the inert test env; reads no env itself',
     'scripts/lint-report.ts': 'npm run lint: runs ESLint over the four lint folders and counts the results; reads no env at all',
-    'scripts/nac01-exact-value-check.ts': "parses an env file with dotenv's pure parse to scan a backup; never loads it into process.env",
     'scripts/red-proof-bot-wiring.ts': 'RED-proof runner for botWiring.test.ts; reads no env at all',
     'scripts/red-proof-conversions.ts': 'RED-proof runner for the source-text conversions; its dotenv lines are mutant find strings',
     'scripts/revert-proof.ts': 'R2 proof tool over git history; needs no .env setting',
