@@ -1,0 +1,102 @@
+// src/infra/contractRead.ts
+//
+// Plan 28-05 (QUAL-03, D-04): every contract read in src/ goes through readContract, which takes the
+// read's result type from the ABI text (src/infra/abis.ts, `as const`) through abitype, a types-only
+// dependency. readContract builds the same Contract as the call sites did and calls
+// getFunction(fn).staticCall(...args), which sends the same eth_call as `contract.fn(...args)`
+// (ethers runs a view function through staticCall too), so no request changes.
+//
+// Today it returns what ethers returns and adds no catch: a failed read throws into the caller's own
+// catch exactly as before. Plan 28-08 (OD-20, AC-41) adds the run-time check of the answer, its log and
+// its alert, using `ctx` and `role`.
+//
+// Placement (27-PLACEMENT): infra imports infra, config and chain types only. The caller passes its
+// D-06 role, so this module imports nothing from exit or execution.
+
+import { Contract, type BaseContractMethod, type ContractRunner, type Overrides } from 'ethers';
+import type { AbiFunction, AbiParametersToPrimitiveTypes, AbiParameterToPrimitiveType, ExtractAbiFunction, ExtractAbiFunctionNames, ParseAbi } from 'abitype';
+
+declare module 'abitype' {
+    // ethers returns every integer as a bigint (uint8 included) and every address as a plain string.
+    // Without addressType every string address argument fails to compile against `0x${string}`.
+    interface Register {
+        intType: bigint;
+        bigIntType: bigint;
+        addressType: string;
+    }
+}
+
+/**
+ * The D-06 class of a read, passed by the call site:
+ * - held: a token or pool the wallet holds (balanceOf, allowance, decimals of a held token);
+ * - buying: a read the buy being made depends on;
+ * - shared: a router, quoter or factory read that serves both buys and holds;
+ * - candidate: a token being evaluated before any buy;
+ * - optional: a method some tokens do not have (a missing answer is expected).
+ */
+export type ReadRole = 'held' | 'buying' | 'shared' | 'candidate' | 'optional';
+
+/**
+ * The ABI text parsed by abitype. ParseAbi is the one reference to abitype's human-readable parser, which
+ * 1.3.0 marks deprecated in favour of ox (not a project dependency; D-04 pins abitype 1.3.0). The ESLint
+ * exception for it is in eslint.config.mjs.
+ */
+type Parsed<A extends readonly string[]> = ParseAbi<A>;
+
+/** The names of the functions in ABI text `A`. */
+export type ReadFnName<A extends readonly string[]> = ExtractAbiFunctionNames<Parsed<A>>;
+
+type Fn<A extends readonly string[], N extends string> = ExtractAbiFunction<Parsed<A>, N & ReadFnName<A>>;
+
+/** One output: ethers returns the value itself. Several: the tuple (an ethers Result). */
+type Out<F extends AbiFunction> = F['outputs'] extends readonly [infer O extends F['outputs'][number]]
+    ? AbiParameterToPrimitiveType<O>
+    : AbiParametersToPrimitiveTypes<F['outputs'], 'outputs'>;
+
+/** The bot passes numbers for small integers (fee tiers, deadlines, 0); ethers encodes number and bigint to the same bytes. */
+type Loose<T> = T extends bigint ? bigint | number : T extends readonly unknown[] | object ? { [K in keyof T]: Loose<T[K]> } : T;
+
+/** The result type of function `N` of ABI text `A`. */
+export type ReadResult<A extends readonly string[], N extends string> = Out<Fn<A, N>>;
+
+/** The argument list of function `N` of ABI text `A` (bigint arguments also take a number). */
+export type ReadArgs<A extends readonly string[], N extends string> = Loose<AbiParametersToPrimitiveTypes<Fn<A, N>['inputs'], 'inputs'>>;
+
+/**
+ * What readContract needs of its caller's context. ChainContext satisfies it; a narrow context such as
+ * gasMath's `{ chain, httpProvider }` can supply it with its own logger and alert sender.
+ */
+export interface ReadContext {
+    /** The chain the read goes to. */
+    readonly chain: { readonly name: string };
+    /** The logger a refused answer is logged through. */
+    readonly log: { readonly error: (fields: Record<string, unknown>, msg: string) => void };
+    /** The operator-alert sender, when the context carries its own. */
+    readonly alert?: (message: string) => Promise<void>;
+}
+
+/** One read: the contract, the function and its arguments, the runner it goes through, and the caller's D-06 role. */
+export interface ReadRequest<A extends readonly string[], N extends ReadFnName<A>> {
+    readonly address: string;
+    readonly abi: A;
+    readonly fn: N;
+    /** The function's arguments (always a list; the intersection lets the generic body spread it). */
+    readonly args: ReadArgs<A, N> & readonly unknown[];
+    readonly runner: ContractRunner;
+    readonly role: ReadRole;
+    readonly overrides?: Overrides;
+}
+
+/**
+ * Read function `fn` of the contract at `address` and return the answer typed from the ABI text.
+ * `new Contract(address, abi, runner).getFunction(fn).staticCall(...args)`, with `overrides` appended
+ * only when given (an extra argument would change how ethers matches the function).
+ */
+export async function readContract<const A extends readonly string[], N extends ReadFnName<A>>(
+    ctx: ReadContext,
+    req: ReadRequest<A, N>,
+): Promise<ReadResult<A, N>> {
+    const method = new Contract(req.address, req.abi, req.runner).getFunction<BaseContractMethod<unknown[], ReadResult<A, N>, ReadResult<A, N>>>(req.fn);
+    const args: readonly unknown[] = req.args;
+    return req.overrides === undefined ? method.staticCall(...args) : method.staticCall(...args, req.overrides);
+}
