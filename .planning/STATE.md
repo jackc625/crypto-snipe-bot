@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-53-PLAN.md
-last_updated: "2026-12-22T21:45:02.156Z"
+stopped_at: Completed 28-54-PLAN.md
+last_updated: "2026-12-22T22:06:21.985Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 28 execution started
-state_head: 5d1e0874a891bbfd3a03c41a03508b33a5756f4b
+state_head: 3e1081731969a250c0409a3c15bc270a57706810
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 223
+  completed_plans: 224
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 54 of 56
+Plan: 55 of 56
 Status: Ready to execute
 Last activity: 2026-12-22 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -363,11 +363,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P51 | 3min | 3 tasks | 32 files |
 | Phase 28 P52 | 46min | 3 tasks | 29 files |
 | Phase 28 P53 | 40min | 3 tasks | 28 files |
+| Phase 28 P54 | 21 min | 3 tasks | 12 files |
 
 ## Session
 
-**Last session:** 2026-12-22T21:45:00.670Z
-**Stopped at:** Completed 28-53-PLAN.md
+**Last session:** 2026-12-22T22:06:20.105Z
+**Stopped at:** Completed 28-54-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -614,6 +615,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-53: 13 of the 196 reachable anti-rug, nonce and submission rows cannot be run by any real path; marked not reached in 28-COVERAGE.md, waiting for the operator, not on the approved list
 - [Phase 28]: 28-53: seven approved unreachable arms are covered by new tests; their entries left scripts/coverage-unreachable.json (389 stay)
 - [Phase 28]: 28-53: AUD-BUY-074 and AUD-ANTIRUG-047 graded S2 STRAND, AUD-ANTIRUG-048 S3; owner phase 29
+- [Phase 28]: 28-54: coverage floors stored by D-18 (buy 99, exit 99, anti-rug 98, nonce 100, submission 99), keyed by area folder and judged by one blocking CI step on one coverage run
+- [Phase 28]: 28-54: each CI suite step writes its coverage report to its own folder, because Vitest empties the reports directory at a run's start and would delete the earlier blobs
+- [Phase 28]: 28-54: the spawn-site gate bans process.getBuiltinModule and accepts a railsEntry other than 'preload' only in the two rail proof test files (D-25)
 
 ### Blockers
 None

@@ -35,7 +35,7 @@ key-decisions:
   - "28-54: coverage floors stored by D-18: buy 99, exit 99, anti-rug 98, nonce 100, submission 99; keyed by area folder, and the floors script now requires the file"
   - "28-54: each CI suite step writes its coverage report to its own folder, because Vitest empties the reports directory when a run starts and would delete the earlier blobs in coverage/"
   - "28-54: the spawn-site gate bans process.getBuiltinModule and accepts a railsEntry other than 'preload' only in the two rail proof test files (operator answer D-25)"
-requirements-completed: [TEST-10, TEST-06, TEST-07]
+requirements-completed: [TEST-07]
 coverage:
   - id: D1
     description: "Each money-path area has a stored floor and passes it on the merged report of 28-53"

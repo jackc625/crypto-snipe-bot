@@ -109,7 +109,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 ### Tests (TEST)
 
 - [ ] **TEST-06**: Tests that mock the mechanism under test (the 30 `vi.mock('ethers')` files and nonce/tx/MEV/exit mechanism mocks) are rewritten as real-path tests, and a CI guard bans `vi.mock` of mechanism-set modules.
-- [ ] **TEST-07**: Dead, duplicate, and source-text tests are pruned.
+- [x] **TEST-07**: Dead, duplicate, and source-text tests are pruned.
 - [ ] **TEST-08**: fast-check property tests cover minOut bounds, fee-ceiling clamp, env parsers, `priceMultiple`, `withNonceLock` interleavings, and at most one buy/sell per `chain:token`.
 - [ ] **TEST-09**: A Stryker mutation-score baseline is measured and recorded for the money-math modules (no CI break threshold this milestone).
 - [ ] **TEST-10**: Per-glob coverage floors on money paths (buy, exit, anti-rug, nonce, submission) are set from post-rewrite measurement, ratchet-only, and enforced in CI.
@@ -268,7 +268,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | QUAL-06 | Phase 28 | Pending |
 | QUAL-07 | Phase 28 | Complete |
 | TEST-06 | Phase 28 | Pending |
-| TEST-07 | Phase 28 | Pending |
+| TEST-07 | Phase 28 | Complete |
 | TEST-08 | Phase 28 | Pending |
 | TEST-09 | Phase 28 | Pending |
 | TEST-10 | Phase 28 | Pending |
