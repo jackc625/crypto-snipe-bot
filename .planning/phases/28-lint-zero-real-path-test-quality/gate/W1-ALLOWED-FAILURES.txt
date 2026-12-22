@@ -1,0 +1,43 @@
+# W1 gate (28-13): the only test files allowed to fail. Operator ruling 2026-12-21 (orchestrator AskUserQuestion after 28-07):
+# "Allow those 39 (Recommended)". These unit/integration files fake ethers' Contract without getFunction, so they fail
+# once reads go through readContract (28-05..28-08). Each is rewritten as a real-path test in 28-15..28-29.
+# Any failure outside this list, or any recording difference, fails W1. W2 (28-34) requires zero failures.
+test/integration/anti-rug/botWiring.test.ts
+test/integration/anti-rug/multiSignalEnd2End.test.ts
+test/integration/anti-rug/wsReconnectBackfill.test.ts
+test/integration/killswitchCheckpoints.test.ts
+test/integration/mevStrategies.test.ts
+test/integration/pauseFlow.test.ts
+test/integration/txManager.test.ts
+test/integration/v2HoneypotIntegration.test.ts
+test/integration/v3HoneypotIntegration.test.ts
+test/integration/v3LiquidityWait.test.ts
+test/unit/anti-rug/detectorEvaluator.test.ts
+test/unit/anti-rug/lpBaseline.test.ts
+test/unit/bot/deliberateBuyAffordability.test.ts
+test/unit/bot/deliberateBuyArmMonitoring.test.ts
+test/unit/bot/exitFailedHeldResume.test.ts
+test/unit/bot/noDoubleBuyReconcile.test.ts
+test/unit/bot/snipeFailClean.test.ts
+test/unit/chainRestart.test.ts
+test/unit/exitEngine/antiRugReason.test.ts
+test/unit/exitEngine/exitInclusionLadder.test.ts
+test/unit/exitEngine/exitWorker.test.ts
+test/unit/exitEngine/exitWorkerRealPath.test.ts
+test/unit/exitEngine/failedExitBalanceTruth.test.ts
+test/unit/exitEngine/noDoubleSellReconcile.test.ts
+test/unit/exitEngine/opEnrichment.test.ts
+test/unit/exitEngine/partialSellDecoupled.test.ts
+test/unit/exitEngine/pollTelemetry.test.ts
+test/unit/exitEngineSell.test.ts
+test/unit/exitEngineZeroBalance.test.ts
+test/unit/helpers.smoke.test.ts
+test/unit/mevStrategies/flashbotsBundleHash.test.ts
+test/unit/mevStrategies/flashbotsMultiBuilder.test.ts
+test/unit/mevStrategies/inclusionReconciliation.test.ts
+test/unit/provider.test.ts
+test/unit/safetyBank/checkTokenMetadataForChain.test.ts
+test/unit/safetyBank/hasMaxWalletOrTxLimitsForChain.test.ts
+test/unit/safetyBank/isLiquidityLockedForChain.test.ts
+test/unit/safetyBank/isLiquiditySufficientForChain.test.ts
+test/unit/safetyBank/simulateSwapForChain.test.ts
