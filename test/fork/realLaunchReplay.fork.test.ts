@@ -1,205 +1,138 @@
 // test/fork/realLaunchReplay.fork.test.ts
-// Phase 21 / Plan 21-03 / EXIT-LIVE-09 — replay real ETH launches against the
-// REAL bot handler (validation -> buy -> exit-monitor -> sell lifecycle).
+// Phase 21 / Plan 21-03 / EXIT-LIVE-09 — replay real ETH launches against the REAL bot handler (validation -> buy
+// -> exit-monitor -> sell lifecycle); the exit path asserted per fixture by Phase 28 plan 28-30 (AUD-TESTI-019).
 //
-// This test drives the REAL `handleNewPairForChain` (V2) /
-// `handleNewV3PoolForChain` (V3) per fixture in `fixtures/realLaunches/*.json`
-// — NOT a manual swap (RESEARCH Pitfall 5 / Anti-Pattern A; the antithesis is
-// snipeLifecycle.test.ts, which manually swaps via the V2 router and never
-// touches the handler). It constructs a ChainContext (fork provider + fork-only
-// wallet + ETH chain config), fork-pins to the fixture's settled tradeable
-// block, and invokes the handler with the exact bot.ts arg order.
+// Per fixture in fixtures/realLaunches/*.json the test pins the fork at the fixture's settledForkBlock (a block about
+// 2000 after the launch, where the pool is deep and the LP burned; at the launch moment the bot's gates rightly
+// block), deploys the HoneypotChecker the gate calls, and drives the real handleNewPairForChain (V2) or
+// handleNewV3PoolForChain (V3) with the exact bot.ts argument order. A third-party whale then moves the price (never
+// the bot's buy) so the engine's own poll loop takes the exit the fixture names, and the test asserts that exit:
+//   partial-sell  (LADYS, V2): a whale buy pushes the price past 2x; the 2x:50 tier writes a partial_sell row with
+//                 its amount_out.
+//   trailing-stop (BOBO, V2): the same pump (the partial_sell row, the trailing stop armed at 2x), then the whale
+//                 sells its tokens back, the price falls far below the high-water mark, and the full sell runs with
+//                 reason trailing-stop (a sell row with its amount_out).
+//   stop-loss     (PEPE, V3): a whale with seeded tokens sells into the pool, the price falls past the 30 % stop
+//                 (STOP_LOSS_PCT=30), and the full sell runs with reason stop-loss.
+// The reason is read from the engine's exit.full.executed op through a real pino logger that records its lines
+// (helpers/forkChain.ts recordingLogger); the sell rows are read from the database (D-OP-DB-TRUTH). Before 28-30 the
+// file set STOP_LOSS_PERCENT, which the bot never read (fixed to STOP_LOSS_PCT by 25-REVIEW PRE-D1), and accepted any
+// sell row, so no fixture's exit path was checked.
 //
-// D-TEST-WALLET-FORKONLY: signs with FORK_ONLY_TEST_KEY (Hardhat account #0,
-// fork-only, zero real ETH); NEVER process.env.PRIVATE_KEY (the prod wallet).
-// requireRealMainnetGate() guards before any transaction (D-GATE-BOTH-LAYERS).
+// Fork notes: the chain sends publicly (passthrough; a local fork has no relay); interval mining lets the
+// passthrough confirmations advance; the risk settings are permissive so canSnipe passes for each fixture; every
+// non-loopback axios request is refused (the safety bank's lock API fails as it did live, so the bot takes its
+// on-chain burn-check fallback).
 //
-// D-OP-DB-TRUTH / D-04: the observable effect is read from the `trades` DB
-// rows, NEVER an op-log line. To keep the prod DB untouched, DB_PATH is pointed
-// at an isolated temp file BEFORE any src/ import.
-//
-// FORK-HARNESS NOTES (empirically derived during Plan 21-03 — see
-// fixtures/realLaunches/README.md):
-//   1. Fixtures pin the fork at `settledForkBlock` (a block ~2000 after the
-//      launch where the pool has deep liquidity AND the LP is burned), NOT at
-//      `forkBlockNumber` (= launchBlock-1). At the launch MOMENT the token is
-//      not yet cleanly buyable by the bot's gates (shallow liquidity + LP not
-//      yet locked/burned + launch trading restrictions), so the honeypot /
-//      liquidity / lock gates correctly block. `forkBlockNumber` is retained
-//      for launch-replay provenance.
-//   2. The ChainContext sets `mevStrategy: 'passthrough'` so the buy/sell land
-//      via direct `wallet.sendTransaction` (a local fork has NO Flashbots
-//      relay). This is a TEST-SIDE ChainContext choice, NOT a src/ change.
-//   3. Interval mining (`evm_setIntervalMining`) is enabled so the passthrough
-//      strategy's `tx.wait(3)` confirmations advance (default automine = 1
-//      block/tx would hang the buy waiting for confirmations 2-3).
-//   4. The risk-gate env (MAX_POSITION_SIZE / MAX_OPEN_POSITIONS / cooldown /
-//      MAX_TOTAL_EXPOSURE) is set permissively pre-import so canSnipe (which
-//      runs BEFORE the safety bank) passes for each fixture — the operator's
-//      live .env caps would otherwise block at the risk gate.
-//
-// =====================================================================
-// STOP-THE-LINE-01 (D-STOP-THE-LINE) — V3 tax-gate bug: FIXED in phase 21.1
-// =====================================================================
-// ALL fixtures (V2 AND V3) now drive the full lifecycle (buy +
-// sell/partial_sell with amount_out). The V3 fixture WAS previously blocked by
-// a pre-existing product bug: the V3 buy path at src/bot.ts:610 called
-// hasHighTransferTaxForChain(ctx, dex.swapRouterAddress, token), but that
-// function was hardcoded to V2 (getAmountsOut + the V2 router buy fn, which the
-// V3 SwapRouter does NOT implement), so it reverted -> catch -> returned true
-// ("high tax") -> the V3 safety-bank AND-block aborted EVERY V3 buy.
-// FIXED in plan 21.1-03 (STOP-THE-LINE-01 + STOP-THE-LINE-03, D-V3-TAX-REMOVE /
-// D-V2-TAX-REMOVE): the broken hasHighTransferTaxForChain call was removed from
-// BOTH banks and the function deleted entirely; the on-chain
-// simulateHoneypotRoundtrip gate (bot.ts:253 V2 / :566 V3, fail-closed,
-// HONEY-07/09) remains the authoritative buy+sell-tax gate. The V3 fixture
-// below now asserts the benign-buy + whale-dump -> stop-loss lifecycle, and a
-// high-tax/honeypot token still fails closed via the roundtrip (covered by the
-// V3 honeypot unit/integration tests, e.g. v3HoneypotIntegration.test.ts).
-// =====================================================================
+// Safety: requireRealMainnetGate guards before any transaction; the signer is FORK_ONLY_TEST_KEY (Hardhat account
+// #0), never the prod key; the database is an isolated temp file (DB_PATH stubbed before any src/ module loads).
 
-import { describe, it, expect, beforeAll, afterAll, type TestContext } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { ethers } from 'ethers';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-
-// --- DB isolation + config: set BEFORE importing any src/ module (db.ts binds
-// the singleton to process.env.DB_PATH at import; exitEngine/riskManager read
-// their config from env at module load). The real prod DB is never touched.
-const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'realLaunchReplay-'));
-process.env.DB_PATH = path.join(TMP_DIR, 'replay-test.db');
-// Exit-engine config: a partial tier + tight stop so fixtures can drive
-// different exit branches via price action.
-process.env.PARTIAL_SELL_TARGETS = '2x:50';
-// 25-REVIEW PRE-D1: the setting is STOP_LOSS_PCT (src/config.ts); STOP_LOSS_PERCENT, set here since 21-03,
-// was read by nothing, so the stop sat at the 25% default instead of the 30% the comments below assume.
-process.env.STOP_LOSS_PCT = '30';
-process.env.TRAILING_STOP_PCT = '15';
-// Risk gate (canSnipe runs BEFORE the safety bank). Permissive so the replay
-// reaches the buy path for EACH fixture (test-process env overrides, NOT src/).
-process.env.MAX_POSITION_SIZE = '1';
-process.env.MAX_OPEN_POSITIONS = '50';
-process.env.SNIPE_COOLDOWN_MS = '0';
-process.env.DAILY_LOSS_PCT = '99';
-process.env.MAX_TOTAL_EXPOSURE = '1000';
-
+import type BetterSqlite3 from 'better-sqlite3';
 import { requireRealMainnetGate, FORK_ONLY_TEST_KEY } from './helpers/realMainnetGate.ts';
 import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence.ts';
-import { resolveForkRpcUrl } from './helpers/forkRpcUrl.ts';
-import { loadBotModules } from '../helpers/botModules.ts';
+import { forkEthChain, forkEthContext, recordingLogger, uniswapV2Dex, uniswapV3Dex, type LoggedLine } from './helpers/forkChain.ts';
+import { loadArtifact, deployArtifact, sendCall, readCall, readAddress, readBigint, waitFor, type Artifact } from './helpers/forkCall.ts';
+import { pinFork, validateForkFixture } from './phase24/forkResults.ts';
+import { seedTokenBalance, fixtureFile, deadlineFrom, ERC20_RW_ABI, WETH, V2_ROUTER } from './phase24/forkKit.ts';
+import { loadBotModules, type BotModules } from '../helpers/botModules.ts';
 import { initForTest } from '../rails/initSetup.ts';
+import { must } from '../helpers/must.ts';
+
+// --- DB isolation + config, stubbed BEFORE any src/ module loads (the database, the exit config and the risk gate
+// read them at init). The real prod DB is never touched.
+const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'realLaunchReplay-'));
+const DB_FILE = path.join(TMP_DIR, 'replay-test.db');
+vi.stubEnv('DB_PATH', DB_FILE);
+// One 2x tier that sells half, a 30 % fixed stop below 2x, a 15 % trailing stop from 2x.
+vi.stubEnv('PARTIAL_SELL_TARGETS', '2x:50');
+vi.stubEnv('STOP_LOSS_PCT', '30');
+vi.stubEnv('TRAILING_STOP_PCT', '15');
+// Permissive risk settings so canSnipe (before the safety bank) passes for each fixture.
+vi.stubEnv('MAX_POSITION_SIZE', '1');
+vi.stubEnv('MAX_OPEN_POSITIONS', '50');
+vi.stubEnv('SNIPE_COOLDOWN_MS', '0');
+vi.stubEnv('DAILY_LOSS_PCT', '99');
+vi.stubEnv('MAX_TOTAL_EXPOSURE', '1000');
 
 const PROVIDER_URL = 'http://127.0.0.1:8545';
-const FORK_RPC = resolveForkRpcUrl();
-// Plan 25-26: after every hardhat_reset the next block's base fee is set to FORK_BASE_FEE_WEI, as
-// test/fork/phase24/production-sell-replay.fork.test.ts pins it, and that block is mined so the
-// latest block carries it. The bot prices every send from the latest block's base fee and refuses
-// one above the chain's total gas-price ceiling (ETH_MAX_GAS_PRICE_GWEI, 100 gwei in test/.env.test,
-// plan 24-12); the 2023 pinned blocks' own base fees can be above it. Pool and token state stay
-// the pinned block's.
+// Plan 25-26: after every pin the next block's base fee is set to 10 gwei and mined, so the bot's fee read stays
+// under the chain's 100 gwei ceiling (test/.env.test); the 2023 pinned blocks' own base fees can be above it.
 const FORK_BASE_FEE_WEI = ethers.parseUnits('10', 'gwei');
-
-/** After a pin: the next block's base fee, mined, so the bot's fee read sees it (see FORK_BASE_FEE_WEI). */
-async function pinForkBaseFee(p: ethers.JsonRpcProvider): Promise<void> {
-    await p.send('hardhat_setNextBlockBaseFeePerGas', [ethers.toQuantity(FORK_BASE_FEE_WEI)]);
-    await p.send('evm_mine', []);
-}
-
-const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
-const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
-// Uniswap V3 SwapRouter (the ORIGINAL '0xE592...' router whose exactInputSingle
-// struct embeds `deadline`). Used by dumpV3Pool only — a DIFFERENT swap
-// primitive than the bot's buy (which uses SwapRouter02 '0x68b3...' via a
-// multicall(deadline,[exactInputSingle]) wrapper, src/bot.ts:676-707). Keeping
-// the whale's mover on a distinct primitive preserves the Anti-Pattern-A
-// invariant: the bot's buy is the only thing driving the position under test.
+// The ORIGINAL Uniswap V3 SwapRouter (its exactInputSingle struct has a deadline): the whale's mover, a different
+// primitive from the bot's SwapRouter02 buy, so the bot's buy is the only thing driving the position.
 const UNISWAP_V3_ROUTER = '0xE592427A0AEce92De3Edee1F18E0157C05861564';
+const HONEYPOT_CHECKER_ARTIFACT = path.resolve(import.meta.dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
+
+const V2_PAIR_ABI = ['function getReserves() view returns (uint112 reserve0, uint112 reserve1, uint32 ts)', 'function token0() view returns (address)'];
+const V2_WHALE_ABI = [
+    'function swapETHForExactTokens(uint256 amountOut, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
+    'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
+];
+const V3_WHALE_ABI = [
+    'function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256)',
+];
+
+type ExitPath = 'partial-sell' | 'trailing-stop' | 'stop-loss';
 
 interface LaunchFixture {
     slug: string;
-    chain: string;
     dexType: 'v2' | 'v3';
     tokenAddress: string;
-    tokenSymbol: string | null;
     pairAddress: string | null;
     poolAddress: string | null;
     feeTier: number | null;
-    pairCreatedBlock: number;
     mintBlock: number | null;
-    firstSwapBlock: number | null;
-    forkBlockNumber: number | null;
-    settledForkBlock: number | null;
-    blocked?: boolean;
-    blockedReason?: string;
-    expectedVerdict: string;
-    expectedExitPath: string;
+    settledForkBlock: number;
+    expectedExitPath: ExitPath;
 }
 
-// Static fixture table. REMOVAL-PAIRING RULE (see README): deleting a fixture
-// JSON MUST be paired with removing its entry here, or this test fails to load.
+// Static fixture table. REMOVAL-PAIRING RULE (see README): deleting a fixture JSON MUST be paired with removing its
+// entry here, or this test fails to load.
 const FIXTURE_FILES = ['eth-v2-tp.json', 'eth-v2-partial.json', 'eth-v3-trailing.json'];
-const FIXTURE_DIR = path.resolve(import.meta.dirname, 'fixtures/realLaunches');
 
 function loadFixture(file: string): LaunchFixture {
-    return JSON.parse(fs.readFileSync(path.join(FIXTURE_DIR, file), 'utf-8'));
+    return validateForkFixture<LaunchFixture>(fixtureFile(`realLaunches/${file}`), ['slug', 'dexType', 'tokenAddress', 'settledForkBlock', 'expectedExitPath']);
 }
 
-const HONEYPOT_CHECKER_ARTIFACT = path.resolve(import.meta.dirname, '../../contracts/artifacts/contracts/honeypot/HoneypotChecker.sol/HoneypotChecker.json');
-
-describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (EXIT-LIVE-09)', () => {
+describe('realLaunches replay drives the REAL handler and takes each fixture exit path (EXIT-LIVE-09; AUD-TESTI-019)', () => {
     let provider: ethers.JsonRpcProvider;
     let wallet: ethers.Wallet;
     let thirdPartyFence: ThirdPartyHttpFence | null = null;
-    // Assigned in beforeAll, which throws first when the artifact is missing, so no test body runs
-    // without it (25-REVIEW IN-74: no body re-check).
-    let checkerArtifact: { abi: unknown[]; bytecode: string };
-    // Imported lazily AFTER DB_PATH is set (so they bind to the temp DB).
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let bot: any;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let chainRegistry: any;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let exitManager: any;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let readDb: any;
+    let checkerArtifact: Artifact;
+    // Loaded in beforeAll, after the env stubs above.
+    let bot: BotModules;
+    let chainRegistry: typeof import('../../src/chain/index.ts');
+    let exitManager: typeof import('../../src/infra/concurrency/exitManager.ts');
+    let readDb: BetterSqlite3.Database | null = null;
+    /** The ops the engine logged during the current fixture. */
+    const ops: LoggedLine[] = [];
 
     beforeAll(async () => {
         provider = new ethers.JsonRpcProvider(PROVIDER_URL, undefined, { cacheTimeout: -1 });
-
-        // D-GATE-BOTH-LAYERS layer b: guard BEFORE any transaction.
-        // Plan 25-06 (AC-29): a tripped gate throws out of this hook, failing the file.
+        // D-GATE-BOTH-LAYERS layer b: guard BEFORE any transaction (a tripped gate throws out of this hook, AC-29).
         await requireRealMainnetGate(provider);
-
-        // Fork-only signer (D-TEST-WALLET-FORKONLY). NEVER process.env.PRIVATE_KEY.
         wallet = new ethers.Wallet(FORK_ONLY_TEST_KEY, provider);
-
-        // A missing compiled artifact fails the run (plan 25-06, AC-28).
-        if (!fs.existsSync(HONEYPOT_CHECKER_ARTIFACT)) {
-            throw new Error(`compiled artifact missing: ${HONEYPOT_CHECKER_ARTIFACT} (test/fork/setup.ts compiles before the run)`);
-        }
-        checkerArtifact = JSON.parse(fs.readFileSync(HONEYPOT_CHECKER_ARTIFACT, 'utf-8'));
-
-        // Plan 24-04 repair (AUD-TESTI-017's live third-party API leg): the real V2 handler's safety
-        // bank calls the public Unicrypt lock API through axios; in the operator's first fork run that
-        // was 16 live connections from this suite (ledger gate nonLoopbackAllowed 16). The fence refuses
-        // every non-loopback axios request before any connection; the bot reads the refusal as the API
-        // failing, as every live attempt did in that run, and takes its on-chain burn-check fallback.
+        checkerArtifact = loadArtifact(HONEYPOT_CHECKER_ARTIFACT);
+        // Plan 24-04 repair (AUD-TESTI-017's live third-party API leg): refuse every non-loopback axios request.
         thirdPartyFence = fenceThirdPartyHttp((await import('axios')).default);
         bot = await loadBotModules();
         chainRegistry = await import('../../src/chain/index.ts');
         exitManager = await import('../../src/infra/concurrency/exitManager.ts');
         await initForTest();
-
         const Database = (await import('better-sqlite3')).default;
-        readDb = new Database(process.env.DB_PATH as string, { readonly: true });
-    }, 120000);
+        readDb = new Database(DB_FILE, { readonly: true });
+    }, 120_000);
 
     afterAll(async () => {
-        // 25-REVIEW IN-70 (as captureRehearsal, plan 25-26): the test body stops interval mining; if an
-        // assertion failed before that, stop it here so it does not run on into the next fork file.
+        // 25-REVIEW IN-70: if an assertion failed before the test stopped interval mining, stop it here so it does not
+        // run on into the next fork file.
         try {
-            await provider?.send('evm_setIntervalMining', [0]);
+            await provider.send('evm_setIntervalMining', [0]);
         } catch {
             /* best-effort */
         }
@@ -209,6 +142,7 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         } catch {
             /* best-effort */
         }
+        vi.unstubAllEnvs();
         try {
             fs.rmSync(TMP_DIR, { recursive: true, force: true });
         } catch {
@@ -216,325 +150,167 @@ describe('Phase 21 plan 21-03 — realLaunches replay drives the REAL handler (E
         }
     });
 
-    /**
-     * Build a real ChainContext for ETH on the fork. Uses the canonical ETH
-     * chain template, but sets `mevStrategy: 'passthrough'` (direct send on the
-     * fork — no Flashbots relay locally). A TEST-SIDE ChainContext choice, NOT a
-     * src/ change. ctx.log is a no-op except it records the safety-bank skip
-     * `checks` object so the V3-blocked assertion can read which gate fired.
-     */
-    function buildForkChainContext(): {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        ctx: any;
-        getSkipChecks: () => Record<string, unknown> | null;
-    } {
-        // Plan 25-26: the chain is the bot's own registry chain (test/.env.test), so every field the
-        // registry derives is the production one: gas carries plan 24-12's ceilings and tip floor/step
-        // (5eb04cf4, 9ba6384e), which the template alone lacks. Only the test's own choices below
-        // override it, as test/fork/phase24/production-sell-replay.fork.test.ts builds its chain.
-        const eth = chainRegistry.buildChainRegistry().get('eth');
-        if (!eth) throw new Error('realLaunchReplay setup: buildChainRegistry has no eth chain');
-        const template = chainRegistry.CHAIN_TEMPLATES.eth;
-        let skipChecks: Record<string, unknown> | null = null;
-        const chain = {
-            ...eth,
-            enabled: true,
-            mevStrategy: 'passthrough' as const,
-            mevConfig: { kind: 'passthrough' as const },
-            snipeAmount: '0.05',
-            maxCapital: '100',
-            minLiquidityThreshold: template.defaultMinLiquidityThreshold,
-            gasBuffer: template.defaultGasBuffer,
-            blockAgeToleranceSec: template.defaultBlockAgeToleranceSec,
-            honeypotChecker: {
-                method: 'on-chain-contract' as const,
-                deployedAddress: undefined as string | undefined,
-                maxBuyTaxBps: 10000,
-                maxSellTaxBps: 10000,
-            },
-            antiRug: {
-                ...eth.antiRug,
-                liveExecute: false,
-                lpRemovalPct: 50,
-                confirmBlocks: 0,
-                circuitBreakerTriggers: 3,
-                circuitBreakerWindowHours: 1,
-                gasMultiplier: 2.0,
-                backfillCapBlocks: 10,
-                maxBackfillBlocks: 7200,
-                allowlistV2: [],
-                allowlistV3: [],
-            },
-        };
-        const rec = (obj: unknown, msg?: string) => {
-            const m = msg ?? (typeof obj === 'string' ? obj : '');
-            if ((m === 'Safety checks failed, skipping' || m === 'Safety checks failed, skipping V3 snipe') && typeof obj === 'object' && obj !== null) {
-                skipChecks = (obj as { checks?: Record<string, unknown> }).checks ?? null;
-            }
-        };
-        const ctxLog = {
-            info: rec,
-            warn: rec,
-            error: rec,
-            debug: () => {},
-            fatal: () => {},
-            child: () => ctxLog,
-        };
-        const ctx = { chain, httpProvider: provider, wsProvider: null, wallet, log: ctxLog };
-        return { ctx, getSkipChecks: () => skipChecks };
-    }
-
-    /** Re-pin the fork to a block, fund the wallet, enable interval mining. */
-    async function repinFundAndMine(forkBlock: number): Promise<void> {
-        await provider.send('hardhat_reset', [{ forking: { jsonRpcUrl: FORK_RPC, blockNumber: forkBlock } }]);
-        await pinForkBaseFee(provider);
-        await provider.send('hardhat_setBalance', [wallet.address, '0x' + ethers.parseEther('1000000').toString(16)]);
-        // Interval mining so passthrough tx.wait(3) confirmations advance.
+    /** Re-pin the fork to a block, set the base fee, fund the wallet, enable interval mining. */
+    async function repinFundAndMine(forkBlock: number, label: string): Promise<void> {
+        await pinFork(provider, forkBlock, label);
+        await provider.send('hardhat_setNextBlockBaseFeePerGas', [ethers.toQuantity(FORK_BASE_FEE_WEI)]);
+        await provider.send('evm_mine', []);
+        await provider.send('hardhat_setBalance', [wallet.address, ethers.toQuantity(ethers.parseEther('1000000'))]);
+        // Interval mining so the passthrough confirmations advance.
         await provider.send('evm_setIntervalMining', [500]);
     }
 
-    async function deployChecker(): Promise<string> {
-        const factory = new ethers.ContractFactory(checkerArtifact.abi as ethers.InterfaceAbi, checkerArtifact.bytecode, wallet);
-        const deployed = await factory.deploy();
-        await deployed.waitForDeployment();
-        return deployed.getAddress();
+    /** A fresh whale with fork ETH (a third party, never the bot). */
+    async function newWhale(): Promise<ethers.Wallet> {
+        const whale = new ethers.Wallet(ethers.Wallet.createRandom().privateKey, provider);
+        await provider.send('hardhat_setBalance', [whale.address, ethers.toQuantity(ethers.parseEther('5000000'))]);
+        return whale;
     }
 
-    function countTrades(token: string, action: string): number {
-        const row = readDb.prepare('SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = ?').get(token.toLowerCase(), action) as { n: number };
-        return row.n;
+    function rowsOf(token: string, action: 'buy' | 'sell' | 'partial_sell'): { action: string; amount_out: string | null }[] {
+        return must(readDb, 'the read-only database connection')
+            .prepare<[string, string], { action: string; amount_out: string | null }>('SELECT action, amount_out FROM trades WHERE token = ? AND action = ?')
+            .all(token.toLowerCase(), action);
     }
 
-    /**
-     * Pump the V2 pool >= 2x via a large WHALE buy so the engine's exit-monitor
-     * poll loop fires the partial/trailing exit. This is test scaffolding that
-     * MOVES THE POOL PRICE (a third-party whale) — it does NOT replace the bot's
-     * buy, which goes through the REAL handleNewPairForChain (Pitfall 5 /
-     * Anti-Pattern A). We use the buy-exact-tokens router variant (a DIFFERENT
-     * function than the handler's V2 buy) so the bot's buy path is the only
-     * thing driving the position under test.
-     */
-    async function pumpV2Pool(token: string, pair: string): Promise<void> {
-        const whale = ethers.Wallet.createRandom().connect(provider);
-        await provider.send('hardhat_setBalance', [whale.address, '0x' + ethers.parseEther('5000000').toString(16)]);
-        // Buy ~70% of the token-side reserve. Removing most of the token reserve
-        // pushes the WETH/token price far past 2x. swapETHForExactTokens lets us
-        // target a token amount with a generous ETH cap (the whale is funded
-        // with millions of fork ETH).
-        const pairC = new ethers.Contract(
-            pair,
-            ['function getReserves() view returns (uint112,uint112,uint32)', 'function token0() view returns (address)'],
-            provider,
+    /** Wait up to `ms` for a `action` row of the token with its amount_out set (D-OP-DB-TRUTH). */
+    async function waitForRow(token: string, action: 'sell' | 'partial_sell', ms: number): Promise<{ action: string; amount_out: string }> {
+        return waitFor(
+            `a ${action} row with amount_out for ${token}`,
+            () => {
+                const row = rowsOf(token, action).find((r) => r.amount_out !== null);
+                return row && row.amount_out !== null ? { action: row.action, amount_out: row.amount_out } : undefined;
+            },
+            ms,
+            1000,
         );
-        const reserves = await pairC.getReserves();
-        const token0 = (await pairC.token0()) as string;
-        const tokenReserve = token0.toLowerCase() === token.toLowerCase() ? (reserves[0] as bigint) : (reserves[1] as bigint);
-        const targetTokens = (tokenReserve * 70n) / 100n;
-        const router = new ethers.Contract(UNISWAP_V2_ROUTER, ['function swapETHForExactTokens(uint,address[],address,uint) payable returns (uint[])'], whale);
-        const tx = await router.swapETHForExactTokens(targetTokens, [WETH, token], whale.address, Math.floor(Date.now() / 1000) + 600, {
-            value: ethers.parseEther('1000000'),
-        });
-        await tx.wait();
+    }
+
+    /** The reason of the engine's exit.full.executed op for the token. */
+    function fullSellReason(token: string): unknown {
+        const line = must(
+            ops.find((l) => l.op === 'exit.full.executed' && String(l.fields.token).toLowerCase() === token.toLowerCase()),
+            `the exit.full.executed op of ${token}`,
+        );
+        return line.fields.reason;
     }
 
     /**
-     * Detect the ERC20 `balances` mapping storage slot for `token` against
-     * `holder`, then seed `holder` with `amount` tokens via hardhat_setStorageAt.
-     *
-     * Why seed instead of buy-then-sell: a whale that BUYS its bag from the same
-     * pool and then sells it back nets the pool price to ~neutral (a buy/sell pair
-     * is symmetric minus fees) — that cannot produce the >30% NET drop the
-     * stop-loss needs. Seeding gives the whale "free" tokens it never bought from
-     * this pool, so its subsequent SELL is purely one-directional: it only removes
-     * WETH from the pool and pushes price DOWN. This is the standard fork technique
-     * for one-sided price moves (RESEARCH §Open Q2 "seed via hardhat storage").
-     *
-     * Slot is detected at runtime (not hardcoded) for robustness: for each
-     * candidate slot i in 0..maxSlot we compute the Solidity mapping slot
-     * keccak256(abi.encode(holder, i)), write a sentinel, and check whether
-     * balanceOf(holder) reflects it — restoring the original word if not.
+     * Pump the V2 pool past 2x: a whale buys about 70 % of the token reserve (swapETHForExactTokens, a different router
+     * function from the handler's buy). Returns the whale and the tokens it bought.
      */
-    async function seedTokenBalance(token: string, holder: string, amount: bigint, maxSlot = 20): Promise<void> {
-        const erc20 = new ethers.Contract(token, ['function balanceOf(address) view returns (uint256)'], provider);
-        const sentinel = amount;
-        const sentinelWord = '0x' + sentinel.toString(16).padStart(64, '0');
-        for (let i = 0; i < maxSlot; i++) {
-            const mappingSlot = ethers.keccak256(ethers.AbiCoder.defaultAbiCoder().encode(['address', 'uint256'], [holder, i]));
-            const original: string = await provider.send('eth_getStorageAt', [token, mappingSlot, 'latest']);
-            await provider.send('hardhat_setStorageAt', [token, mappingSlot, sentinelWord]);
-            const probed = (await erc20.balanceOf(holder)) as bigint;
-            if (probed === sentinel) {
-                return; // correct slot found and balance is now seeded
-            }
-            // wrong slot — restore the original word and keep probing
-            await provider.send('hardhat_setStorageAt', [token, mappingSlot, original]);
-        }
-        throw new Error(`seedTokenBalance: could not locate balances slot for ${token} within ${maxSlot} slots`);
+    async function pumpV2Pool(token: string, pair: string): Promise<{ whale: ethers.Wallet; bought: bigint }> {
+        const whale = await newWhale();
+        const [reserve0, reserve1] = await readCall(provider, pair, V2_PAIR_ABI, 'getReserves');
+        const token0 = await readAddress(provider, pair, V2_PAIR_ABI, 'token0');
+        const tokenReserve = token0.toLowerCase() === token.toLowerCase() ? reserve0 : reserve1;
+        if (typeof tokenReserve !== 'bigint') throw new Error(`the token reserve of ${pair} is not a bigint`);
+        await sendCall(
+            whale,
+            V2_ROUTER,
+            V2_WHALE_ABI,
+            'swapETHForExactTokens',
+            [(tokenReserve * 70n) / 100n, [WETH, token], whale.address, await deadlineFrom(provider)],
+            ethers.parseEther('1000000'),
+        );
+        return { whale, bought: await readBigint(provider, token, ERC20_RW_ABI, 'balanceOf', [whale.address]) };
+    }
+
+    /** The pump's whale sells all its tokens back into the V2 pool: the price falls far below the high-water mark. */
+    async function unwindV2Pump(token: string, whale: ethers.Wallet, amount: bigint): Promise<void> {
+        await sendCall(whale, token, ERC20_RW_ABI, 'approve', [V2_ROUTER, ethers.MaxUint256]);
+        await sendCall(whale, V2_ROUTER, V2_WHALE_ABI, 'swapExactTokensForETHSupportingFeeOnTransferTokens', [
+            amount,
+            0n,
+            [token, WETH],
+            whale.address,
+            await deadlineFrom(provider),
+        ]);
     }
 
     /**
-     * Dump the V3 pool >30% via a large WHALE SELL through the V3 SwapRouter,
-     * driving the price DOWN to trigger the fixture's expectedExitPath:"stop-loss"
-     * (STOP_LOSS_PCT=30 -> fixedStopPrice = entryPrice * 0.70). The V3 analog
-     * of pumpV2Pool — same conventions: a fresh random whale funded via
-     * hardhat_setBalance, a THIRD-PARTY price-mover that is NOT the bot's buy
-     * (preserving Anti-Pattern A: the bot's buy is the only thing driving the
-     * position under test). The whale starts with NO tokens, so we seed its bag
-     * via hardhat storage (see seedTokenBalance) — a buy-then-sell would net the
-     * price to neutral and never produce a stop-loss-triggering NET drop.
-     *
-     * Uses the ORIGINAL SwapRouter (exactInputSingle WITH a deadline field) — a
-     * DIFFERENT primitive than the handler's SwapRouter02 multicall buy.
+     * Dump the V3 pool past the 30 % stop: a whale seeded with five times the pool's token balance (forkKit
+     * seedTokenBalance: free tokens, so the sale only pushes the price down) sells them through the original
+     * SwapRouter.
      */
     async function dumpV3Pool(token: string, poolAddress: string, feeTier: number): Promise<void> {
-        const whale = ethers.Wallet.createRandom().connect(provider);
-        await provider.send('hardhat_setBalance', [whale.address, '0x' + ethers.parseEther('5000000').toString(16)]);
-
-        // Size the dump relative to pool depth: read the pool's token balance and
-        // sell a large multiple of it so the price drops far past the 30% stop.
-        // Selling ~5x the pool's current token reserve into the constant-product
-        // curve collapses the token price well below 70% of entry.
-        const tokenC = new ethers.Contract(token, ['function balanceOf(address) view returns (uint256)'], provider);
-        const poolTokenReserve = (await tokenC.balanceOf(poolAddress)) as bigint;
+        const whale = await newWhale();
+        const poolTokenReserve = await readBigint(provider, token, ERC20_RW_ABI, 'balanceOf', [poolAddress]);
         const dumpAmount = poolTokenReserve > 0n ? poolTokenReserve * 5n : ethers.parseUnits('1000000000000', 18);
-
-        // Seed the whale with the dump bag (free tokens — one-directional sell).
-        await seedTokenBalance(token, whale.address, dumpAmount * 2n);
-
-        // Approve the V3 router to pull the whale's tokens.
-        const tokenWithSigner = new ethers.Contract(token, ['function approve(address,uint256) returns (bool)'], whale);
-        await (await tokenWithSigner.approve(UNISWAP_V3_ROUTER, ethers.MaxUint256)).wait();
-
-        // Sell token -> WETH via the original SwapRouter exactInputSingle (struct
-        // includes deadline; amountOutMinimum=0 since this is a price-mover, not a
-        // value-preserving trade; sqrtPriceLimitX96=0 = no limit so the full size
-        // executes and moves price).
-        const router = new ethers.Contract(
-            UNISWAP_V3_ROUTER,
-            [
-                'function exactInputSingle((address tokenIn,address tokenOut,uint24 fee,address recipient,uint256 deadline,uint256 amountIn,uint256 amountOutMinimum,uint160 sqrtPriceLimitX96)) payable returns (uint256)',
-            ],
-            whale,
-        );
-        const tx = await router.exactInputSingle({
-            tokenIn: token,
-            tokenOut: WETH,
-            fee: feeTier,
-            recipient: whale.address,
-            deadline: Math.floor(Date.now() / 1000) + 600,
-            amountIn: dumpAmount,
-            amountOutMinimum: 0,
-            sqrtPriceLimitX96: 0n,
-        });
-        await tx.wait();
-    }
-
-    /** Poll the DB up to ~maxMs for a sell/partial_sell row with amount_out set. */
-    async function waitForSellRow(token: string, maxMs: number): Promise<Array<{ action: string; amount_out: string }>> {
-        const deadline = Date.now() + maxMs;
-        while (Date.now() < deadline) {
-            await new Promise((r) => setTimeout(r, 5000));
-            const rows = readDb
-                .prepare(
-                    `SELECT action, amount_out FROM trades
-                     WHERE token = ? AND action IN ('sell','partial_sell') AND amount_out IS NOT NULL`,
-                )
-                .all(token.toLowerCase()) as Array<{ action: string; amount_out: string }>;
-            if (rows.length > 0) return rows;
-        }
-        return [];
+        await seedTokenBalance(provider, token, whale.address, dumpAmount * 2n);
+        await sendCall(whale, token, ERC20_RW_ABI, 'approve', [UNISWAP_V3_ROUTER, ethers.MaxUint256]);
+        await sendCall(whale, UNISWAP_V3_ROUTER, V3_WHALE_ABI, 'exactInputSingle', [
+            {
+                tokenIn: token,
+                tokenOut: WETH,
+                fee: feeTier,
+                recipient: whale.address,
+                deadline: await deadlineFrom(provider),
+                amountIn: dumpAmount,
+                amountOutMinimum: 0n,
+                sqrtPriceLimitX96: 0n,
+            },
+        ]);
     }
 
     // -- Per-fixture replay --------------------------------------------------
     for (const file of FIXTURE_FILES) {
         const fixture = loadFixture(file);
-        const forkBlock = fixture.settledForkBlock ?? fixture.forkBlockNumber;
 
-        it(`${fixture.slug} (${fixture.dexType}, ${fixture.expectedExitPath}) drives the REAL handler`, async (testCtx: TestContext) => {
-            // A null fork pin would mean an archive-RPC block-pin failure; the
-            // Task-2 precheck PASSED and all fixtures carry resolved pins, so this
-            // is not expected. A null pin is a Vitest skip with its reason, never a
-            // silent pass (plan 25-06, AC-28).
-            if (forkBlock === null) {
-                testCtx.skip(`${fixture.slug}: fork block is null — skip per README Outstanding tracker / recorded archive-RPC blocker.`);
-            }
-
-            await repinFundAndMine(forkBlock);
-            const checkerAddress = await deployChecker();
-            // getSkipChecks is no longer asserted: the V3 branch previously read
-            // checks.hasTax (the field removed in plan 21.1-03); the V3 fixture now
-            // drives the full buy->exit->sell lifecycle like the V2 branch.
-            const { ctx } = buildForkChainContext();
-            ctx.chain.honeypotChecker.deployedAddress = checkerAddress;
-
+        it(`${fixture.slug} (${fixture.dexType}, ${fixture.expectedExitPath}) drives the REAL handler and exits by ${fixture.expectedExitPath}`, async () => {
+            await repinFundAndMine(fixture.settledForkBlock, `realLaunchReplay ${fixture.slug}`);
+            ops.length = 0;
+            const checkerAddress = await deployArtifact(wallet, checkerArtifact, []);
+            const chain = forkEthChain(chainRegistry);
+            const ctx = forkEthContext(
+                { ...chain, honeypotChecker: { ...chain.honeypotChecker, deployedAddress: checkerAddress } },
+                provider,
+                wallet,
+                recordingLogger((line) => {
+                    if (line.op !== null) ops.push(line);
+                }),
+            );
             const token = fixture.tokenAddress;
 
             if (fixture.dexType === 'v2') {
-                const dex = (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find((d) => d.dexType === 'v2' && d.name === 'uniswap-v2');
-                // EXACT bot.ts:909 arg order: handleNewPairForChain(ctx, dex, token0, token1, pair)
-                await bot.handleNewPairForChain(ctx, dex, token, WETH, fixture.pairAddress);
+                const pair = must(fixture.pairAddress, `${fixture.slug}: the pair address`);
+                // EXACT bot.ts arg order: handleNewPairForChain(ctx, dex, token0, token1, pair).
+                await bot.handleNewPairForChain(ctx, uniswapV2Dex(ctx.chain), token, WETH, pair);
+                expect(rowsOf(token, 'buy').length, 'the real handler bought: a buy row').toBeGreaterThanOrEqual(1);
 
-                // The buy must land (the REAL handler ran the full validation +
-                // bought) — observable D-04 ground truth: a buy row in trades.
-                const buyRows = countTrades(token, 'buy');
-                expect(buyRows).toBeGreaterThanOrEqual(1);
+                const pump = await pumpV2Pool(token, pair);
+                // Both V2 paths take the 2x tier first: a partial_sell row with its amount_out.
+                const partial = await waitForRow(token, 'partial_sell', 80_000);
+                expect(BigInt(partial.amount_out)).toBeGreaterThan(0n);
 
-                // Drive price action so the exit-monitor poll loop fires an exit.
-                // A large whale buy pushes price >= 2x (partial tier + trailing
-                // activation); the engine then sells via its own poll loop.
-                await pumpV2Pool(token, fixture.pairAddress as string);
-
-                // Ground truth (D-OP-DB-TRUTH): a sell/partial_sell row with
-                // amount_out NOT NULL for the fixture token — read from the DB,
-                // never from an op log.
-                const sellRows = await waitForSellRow(token, 80000);
-                expect(sellRows.length).toBeGreaterThanOrEqual(1);
-                expect(sellRows[0].amount_out).toBeTruthy();
-
-                exitManager.clearAllTimersForToken('eth', token);
-                await provider.send('evm_setIntervalMining', [0]);
+                if (fixture.expectedExitPath === 'trailing-stop') {
+                    await unwindV2Pump(token, pump.whale, pump.bought);
+                    const sell = await waitForRow(token, 'sell', 80_000);
+                    expect(BigInt(sell.amount_out)).toBeGreaterThan(0n);
+                    expect(fullSellReason(token), 'the full sell is the trailing stop').toBe('trailing-stop');
+                } else if (fixture.expectedExitPath !== 'partial-sell') {
+                    throw new Error(`${fixture.slug}: a V2 fixture's exit path is partial-sell or trailing-stop, not ${fixture.expectedExitPath}`);
+                }
             } else {
-                // V3 path — full validation -> buy -> exit -> sell lifecycle
-                // (D-V3-FIXTURE). The STOP-THE-LINE-01 V3 tax-gate bug is FIXED in
-                // phase 21.1 (plan 21.1-03 removed the broken hasHighTransferTaxForChain
-                // call from the V3 bank and deleted the function), so a benign V3
-                // token now passes the safety bank and the REAL handler buys. This
-                // mirrors the V2 branch above. NOTE: the fork uses the PASSTHROUGH
-                // strategy (buildForkChainContext sets mevStrategy:'passthrough' —
-                // no local Flashbots relay), so this proves the buy->register->exit
-                // wiring + passthrough reconciliation, NOT the Flashbots path (which
-                // is unit-proven in 21.1-04, D-FORK-REHEARSAL-21.1).
-                const dex = (ctx.chain.dexes as Array<{ dexType: string; name: string }>).find((d) => d.dexType === 'v3' && d.name === 'uniswap-v3');
-                // EXACT bot.ts arg order:
-                // handleNewV3PoolForChain(ctx, dex, token0, token1, feeTier, pool, blockNumber)
-                // blockNumber = the historical mintBlock so waitForLiquidity's
-                // same-block Mint query resolves (no 30s timeout).
-                await bot.handleNewV3PoolForChain(ctx, dex, token, WETH, fixture.feeTier, fixture.poolAddress, fixture.mintBlock);
+                const pool = must(fixture.poolAddress, `${fixture.slug}: the pool address`);
+                const feeTier = must(fixture.feeTier, `${fixture.slug}: the fee tier`);
+                const mintBlock = must(fixture.mintBlock, `${fixture.slug}: the mint block`);
+                // EXACT bot.ts arg order: handleNewV3PoolForChain(ctx, dex, token0, token1, feeTier, pool, blockNumber); the
+                // historical mint block so waitForLiquidity's same-block Mint query resolves.
+                await bot.handleNewV3PoolForChain(ctx, uniswapV3Dex(ctx.chain), token, WETH, feeTier, pool, mintBlock);
+                expect(rowsOf(token, 'buy').length, 'the real handler bought: a buy row').toBeGreaterThanOrEqual(1);
+                if (fixture.expectedExitPath !== 'stop-loss') {
+                    throw new Error(`${fixture.slug}: the V3 fixture's exit path is stop-loss, not ${fixture.expectedExitPath}`);
+                }
 
-                // The buy must land — observable D-04 ground truth: a buy row in
-                // trades (the REAL handler ran the full V3 validation + bought).
-                expect(countTrades(token, 'buy')).toBeGreaterThanOrEqual(1);
-
-                // Drive price DOWN >30% via a third-party whale SELL into the PEPE
-                // 1% pool so the exit-monitor poll loop fires the stop-loss
-                // (expectedExitPath:"stop-loss"). dumpV3Pool is NOT the bot's buy.
-                await dumpV3Pool(token, fixture.poolAddress as string, fixture.feeTier as number);
-
-                // Ground truth (D-OP-DB-TRUTH): a sell/partial_sell row with
-                // amount_out NOT NULL for the fixture token — read from the DB,
-                // never from an op log.
-                const sellRows = await waitForSellRow(token, 80000);
-                expect(sellRows.length).toBeGreaterThanOrEqual(1);
-                expect(sellRows[0].amount_out).toBeTruthy();
-
-                exitManager.clearAllTimersForToken('eth', token);
-                await provider.send('evm_setIntervalMining', [0]);
+                await dumpV3Pool(token, pool, feeTier);
+                const sell = await waitForRow(token, 'sell', 80_000);
+                expect(BigInt(sell.amount_out)).toBeGreaterThan(0n);
+                expect(fullSellReason(token), 'the full sell is the 30 % stop-loss').toBe('stop-loss');
             }
-        }, 180000);
-    }
 
-    it('drives the REAL handler (not a manual swap) — handler-export sanity', () => {
-        expect(typeof bot.handleNewPairForChain).toBe('function');
-        expect(typeof bot.handleNewV3PoolForChain).toBe('function');
-    });
+            exitManager.clearAllTimersForToken('eth', token);
+            await provider.send('evm_setIntervalMining', [0]);
+        }, 300_000);
+    }
 });
