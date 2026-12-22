@@ -53,7 +53,7 @@ function exitQuotesByToken(sc: Scenario, fromCall: number): Quote[] {
         const args = V2_ROUTER.decodeFunctionData('getAmountsOut', c.data);
         const path = (args[1] as string[]).map((a) => getAddress(a));
         if (path.length !== 2 || path[1] !== getAddress(sc.weth)) continue;
-        out.push({ token: path[0], router: getAddress(c.to), amountIn: args[0] as bigint });
+        out.push({ token: must(path[0], 'the quoted token'), router: getAddress(c.to), amountIn: args[0] as bigint });
     }
     return out;
 }

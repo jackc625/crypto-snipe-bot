@@ -16,6 +16,7 @@ import type * as net from 'node:net';
 import { expect, vi } from 'vitest';
 import { recordedLogs } from '../harness/capture.ts';
 import { stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 const LISTEN_END = 'tracing:net.server.listen:asyncEnd';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -87,7 +88,7 @@ export async function withBootedBot(sc: Scenario, body: (bot: BootedBot) => Prom
             sigint: sigint[0] as () => void,
             sigterm: sigterm[0] as () => void,
             exitCalls,
-            server: bound[0],
+            server: must(bound[0], 'the dashboard server'),
             fromLog,
             fromCall,
         });

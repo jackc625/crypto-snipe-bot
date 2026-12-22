@@ -134,7 +134,7 @@ describe('the periodic MEV health check (OD-80, AC-33 to AC-35, NAC-9)', () => {
         await stepFor(20);
         const failed = opEntries('mev.health-check.failed', fromLog);
         expect(failed).toHaveLength(1);
-        expect(String((failed[0].err as Error | undefined)?.message)).toMatch(/after 2000 ?ms/);
+        expect(String((must(failed[0], 'the escalation').err as Error | undefined)?.message)).toMatch(/after 2000 ?ms/);
 
         await stepFor(MEV_HEALTH_INTERVAL_MS - 2_010);
         expect(relayPings(), 'the next tick checked again').toBe(2);
@@ -206,8 +206,9 @@ describe('the mid-run wallet check (OD-80, AC-33 to AC-35, NAC-9)', () => {
         await stepFor(RPC_TIMEOUT_MS);
         // Today's outcome of a failed balance read: the check fails closed and the bot pauses, once.
         expect(paused()).toHaveLength(1);
-        expect(paused()[0].level).toBe('fatal');
-        expect(String(paused()[0].obj?.reason)).toMatch(/^wallet balance check threw: /);
+        const line = must(paused()[0], 'the pause line');
+        expect(line.level).toBe('fatal');
+        expect(String(line.obj?.reason)).toMatch(/^wallet balance check threw: /);
         expect(pauseRow(sc)).toMatchObject({ paused: 1, paused_by: 'preflight' });
         expect(
             recordedAlerts()
