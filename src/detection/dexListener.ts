@@ -1,4 +1,5 @@
 import { ethers, Contract, WebSocketProvider } from 'ethers';
+import { mayBeMissing } from '../infra/guardReads.ts';
 import { escapeTelegramMarkdown } from '../infra/telegramMarkdown.ts';
 import type { WsSubscriber } from '../infra/providers/index.ts';
 import { getLogsChunked } from '../infra/logRange.ts';
@@ -176,7 +177,7 @@ export function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber
     // V3: Subscribe to PoolCreated events (V3-01, D-06: all fee tiers)
     const v3Listener = (token0: string, token1: string, fee: unknown, _tickSpacing: unknown, pool: string, event: { log?: ethers.Log }): void => {
         const feeTier = Number(fee);
-        const blockNumber = event?.log?.blockNumber ?? 0;
+        const blockNumber = mayBeMissing(event)?.log?.blockNumber ?? 0;
         // AUD-BUY-005 (D-01): the handler is un-awaited; contain its rejection here.
         contain(
             handleNewV3PoolForChain(ctx, dex as DexConfigV3, token0, token1, feeTier, pool, blockNumber),
