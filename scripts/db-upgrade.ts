@@ -89,6 +89,7 @@ import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { must } from './lib/must.ts';
 import { computeAddress } from 'ethers';
 import { findRepoRoot } from '../src/infra/repoRoot.ts';
 import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/infra/db/dbPath.ts';
@@ -125,9 +126,9 @@ function refuse(code: string, message: string): never {
 }
 
 function argValue(args: string[], name: string): string | undefined {
-    for (let i = 0; i < args.length; i += 1) {
-        if (args[i] === name) return args[i + 1];
-        if (args[i].startsWith(`${name}=`)) return args[i].slice(name.length + 1);
+    for (const [i, arg] of args.entries()) {
+        if (arg === name) return args[i + 1];
+        if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
     }
     return undefined;
 }
@@ -250,7 +251,8 @@ function main(): void {
     try {
         assertDbOpenable(dbPath, probe, { vitest: false, current: CURRENT_SCHEMA_VERSION });
     } catch (err) {
-        refuse(String((err as { code?: unknown }).code ?? 'DB_UPGRADE_REFUSED'), (err as Error).message);
+        const code = (err as { code?: unknown }).code;
+        refuse(typeof code === 'string' || typeof code === 'number' ? String(code) : 'DB_UPGRADE_REFUSED', (err as Error).message);
     }
 
     // 4. No bot may be using the database: the bot's own process lock, held for the whole run ...
@@ -328,7 +330,7 @@ function main(): void {
         const out = runBackupState(repoRoot, ['--source', source, '--dest', backupRoot]);
         const m = /^dated folder:\s+(.+)$/m.exec(out);
         if (!m || !/^BACKUP OK$/m.test(out)) throw new Error(`backup-state.ts did not report BACKUP OK and its folder:\n${out.trim()}`);
-        folder = m[1].trim();
+        folder = must(m[1], 'the dated folder in the backup-state.ts output').trim();
         const verified = runBackupState(repoRoot, ['--verify', folder]);
         if (!/^VERIFY OK folder /m.test(verified)) throw new Error(`backup-state.ts --verify did not report VERIFY OK:\n${verified.trim()}`);
     } catch (err) {
