@@ -117,7 +117,7 @@ Files the gate holds in `PENDING` only for the D-10 cast rule (a hand-built obje
 | test/realpath/harnessAlertHold.test.ts | 1 | 28-39 | pending | – |
 | test/realpath/operator/seededDashboard.serve.ts | 3 | 28-39 | pending | – |
 | test/realpath/ordering/boot.test.ts | 1 | 28-39 | pending | – |
-| test/realpath/triage/AUD-ANTIRUG-037.test.ts | 1 | 28-37 | pending | – |
+| test/realpath/triage/AUD-ANTIRUG-037.test.ts | 1 | 28-37 | cast removed | the `as typeof sc.ctx` on the stub context dropped: the spread of the real context already has that type (no-unnecessary-type-assertion); the context still carries the Proxy around the real HTTP provider whose on('block') rejects, the finding's fault injection, which the gate does not list without the cast; the PENDING entry removed |
 | test/realpath/triage/AUD-API-004.test.ts | 1 | 28-38 | pending | – |
 | test/realpath/triage/AUD-BUY-030.test.ts | 1 | 28-37 | cast removed | the `RUG as never` on triggerAntiRugExit's signal dropped: the signal object already has the parameter's type (no-unnecessary-type-assertion); the PENDING entry removed |
 | test/realpath/triage/AUD-BUY-043.test.ts | 1 | 28-37 | cast removed | the process.exit spy's function literal is no longer cast to never: `mockImplementation(() => undefined as never)` keeps the spy a no-op that returns, as before (process.exit is typed never, so only the returned undefined is cast; a plainly wrong literal, not a hand-built stand-in); the PENDING entry removed |

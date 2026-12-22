@@ -57,6 +57,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, createTempDbFile, disposeScenarios, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for an allowlisted locker: deployed contracts on mainnet, so getCode is non-empty. */
@@ -74,7 +75,7 @@ function lastHealthState(chain: string, from = 0): string | null {
     const evs = harnessState()
         .broadcasts.slice(from)
         .filter((b) => b.type === 'chain_ws_health_change' && (b.data as { chain?: string }).chain === chain);
-    return evs.length > 0 ? String((evs[evs.length - 1].data as { state?: unknown }).state) : null;
+    return evs.length > 0 ? String((must(evs[evs.length - 1], 'evs[evs.length - 1]').data as { state?: unknown }).state) : null;
 }
 
 /** Every chain_ws_health_change state broadcast for `chain` since `from`. */
@@ -91,7 +92,7 @@ function healthStates(chain: string, from = 0): string[] {
  */
 async function healthRow(sc: Scenario): Promise<Record<string, unknown>> {
     const { startApiServer } = await import('../../../src/api/server.ts');
-    const dash = await startDashboard(startApiServer as never, [sc.ctx]);
+    const dash = await startDashboard(startApiServer, [sc.ctx]);
     const cookie = await dash.login();
     const reply = await dash.request('GET', '/api/health/detail', { cookie });
     const chains = (reply.body as { chains?: Array<Record<string, unknown>> }).chains ?? [];
@@ -128,7 +129,7 @@ async function settleSubscriptions(sc: Scenario): Promise<void> {
 function alertsSince(from: number): string[] {
     return recordedAlerts()
         .slice(from)
-        .map((a) => `${a.chain ?? ''} | ${String(a.message)}`);
+        .map((a) => `${a.chain ?? ''} | ${a.message}`);
 }
 
 describe('AUD-ANTIRUG-008: anti-rug health signals do not track protection', () => {
@@ -245,7 +246,7 @@ describe('AUD-ANTIRUG-008: anti-rug health signals do not track protection', () 
             await buyAndMine(sc);
             await waitAntiRugArmed(sc);
             await settleSubscriptions(sc);
-            const trade = buyRow(sc)!;
+            const trade = must(buyRow(sc), 'buyRow(sc)');
 
             // A restart; the boot's allowlist check meets an RPC failure on its first getCode.
             await restartGraph(sc);

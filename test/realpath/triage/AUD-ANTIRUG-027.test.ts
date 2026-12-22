@@ -27,6 +27,7 @@ import { recordedAlerts } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Contract code for the anti-rug allowlist entries, so the resume's allowlist check passes as on mainnet. */
@@ -61,7 +62,7 @@ async function bootSteps(sc: Scenario): Promise<void> {
 function baselineAlerts(sc: Scenario, from: number): number {
     return recordedAlerts()
         .slice(from)
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => m.toLowerCase().includes(sc.token.toLowerCase()) && /ANTI-RUG/.test(m) && /baseline/i.test(m)).length;
 }
 
@@ -76,7 +77,7 @@ describe('AUD-ANTIRUG-027: a restart skips an open position with no LP baseline 
             await listen(sc);
             const launched = await sc.fireNewPair();
             await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy' });
-            const buy = node.submitted[0];
+            const buy = must(node.submitted[0], 'buy');
             // The arming's LP-baseline read of the pair is held once the buy is mined (the reads before
             // the buy, the safety bank's, are not held).
             const held = node.hold('eth_call', { selector: 'getReserves()', to: sc.pair, after: () => node.isMined(buy.hash) });
@@ -116,9 +117,9 @@ describe('AUD-ANTIRUG-027: a restart skips an open position with no LP baseline 
             await sc.fireNewPair();
             await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy' });
             await stepFor(12_000);
-            node.mine({ include: [node.submitted[0].hash] });
+            node.mine({ include: [must(node.submitted[0], 'node.submitted[0]').hash] });
             await waitAntiRugArmed(sc);
-            const row = buyRow(sc)!;
+            const row = must(buyRow(sc), 'buyRow(sc)');
             // The baseline row is gone (an older build's interrupted arming, or a deliberate buy's).
             sc.graph.db.prepare('DELETE FROM lp_baseline WHERE trade_id = ?').run(row.id);
             await restartGraph(sc);
@@ -138,7 +139,7 @@ describe('AUD-ANTIRUG-027: a restart skips an open position with no LP baseline 
             expect(
                 recordedAlerts()
                     .slice(fromAlert)
-                    .filter((a) => String(a.message).includes('[ANTI-RUG RE-BASELINED]')),
+                    .filter((a) => a.message.includes('[ANTI-RUG RE-BASELINED]')),
             ).toHaveLength(1);
         },
     );
@@ -158,9 +159,9 @@ describe('AUD-ANTIRUG-027: a restart skips an open position with no LP baseline 
             await sc.fireNewPair();
             await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy' });
             await stepFor(12_000);
-            node.mine({ include: [node.submitted[0].hash] });
+            node.mine({ include: [must(node.submitted[0], 'node.submitted[0]').hash] });
             await waitAntiRugArmed(sc);
-            const row = buyRow(sc)!;
+            const row = must(buyRow(sc), 'buyRow(sc)');
             sc.graph.db.prepare('DELETE FROM lp_baseline WHERE trade_id = ?').run(row.id);
             await restartGraph(sc);
             deployLockers(sc);
@@ -181,7 +182,7 @@ describe('AUD-ANTIRUG-027: a restart skips an open position with no LP baseline 
             expect(sc.graph.exitManager.hasExitMonitorTimer(sc.chain, sc.token.toLowerCase())).toBe(true);
             const notArmed = recordedAlerts()
                 .slice(fromAlert)
-                .map((a) => String(a.message))
+                .map((a) => a.message)
                 .filter((m) => m.includes('[ANTI-RUG NOT ARMED]') && m.toLowerCase().includes(sc.token.toLowerCase()));
             expect(notArmed).toHaveLength(1);
             expect(notArmed[0]).toMatch(/baseline/i);
@@ -201,13 +202,13 @@ describe('AUD-ANTIRUG-027: a restart skips an open position with no LP baseline 
             expect(
                 recordedAlerts()
                     .slice(fromAlert)
-                    .filter((a) => String(a.message).includes('[ANTI-RUG RE-BASELINED]')),
+                    .filter((a) => a.message.includes('[ANTI-RUG RE-BASELINED]')),
             ).toHaveLength(1);
             // Still one not-armed alert: the retries do not alert again.
             expect(
                 recordedAlerts()
                     .slice(fromAlert)
-                    .filter((a) => String(a.message).includes('[ANTI-RUG NOT ARMED]')),
+                    .filter((a) => a.message.includes('[ANTI-RUG NOT ARMED]')),
             ).toHaveLength(1);
         },
     );

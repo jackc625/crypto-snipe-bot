@@ -26,13 +26,14 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { listen, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 describe('AUD-ANTIRUG-032: the WebSocket owner writes HTTP heads into lastLiveBlock', () => {
     it('reconnect-backfill-head-counted-live: after a drop and reconnect, before any block on the new socket, lastLiveBlock is the HTTP head of the reconnect backfill', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         await listen(sc);
-        const owner = sc.ctx.wsOwner!;
+        const owner = must(sc.ctx.wsOwner, 'sc.ctx.wsOwner');
         node.mine();
         await stepUntilTrue(() => owner.lastLiveBlock === node.head, { what: 'one block delivered live' });
         const lastSocketBlock = owner.lastLiveBlock;

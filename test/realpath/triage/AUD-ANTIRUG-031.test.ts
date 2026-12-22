@@ -77,7 +77,7 @@ describe('AUD-ANTIRUG-031: a refused rug-log subscription leaves the checkpoint 
             await driveFor(sc, () => false, 90_000);
             const unprotectedAlerts = recordedAlerts()
                 .slice(fromAlert)
-                .filter((a) => String(a.message).includes('[ANTI-RUG UNPROTECTED]')).length;
+                .filter((a) => a.message.includes('[ANTI-RUG UNPROTECTED]')).length;
             const health = await sc.graph.detector.antiRugHealth(sc.ctx);
 
             // closes-finding: AUD-ANTIRUG-031

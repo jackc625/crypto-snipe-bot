@@ -29,6 +29,7 @@ import { createScenario, type Scenario } from '../harness/world.ts';
 import { BOOT_OVERRIDES, deployBootContracts } from './fixtures/AUD-API-002-restart.ts';
 import { bootOnce } from './fixtures/AUD-ANTIRUG-017-boot.ts';
 import { bootRefusal } from './fixtures/AUD-DB-001-limits.ts';
+import { must } from '../../helpers/must.ts';
 
 /**
  * The scenario's build: refused (the refusal text) or built, with the anti-rug value it read. Plan 27-22
@@ -46,7 +47,7 @@ async function buildWith(
     const refused = await bootRefusal(async () => {
         sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides });
     }, [key]);
-    return refused !== null ? { refused, value: null } : { refused: null, value: read(sc!.ctx.chain.antiRug) };
+    return refused !== null ? { refused, value: null } : { refused: null, value: read(must(sc, 'sc').ctx.chain.antiRug) };
 }
 
 describe('AUD-ANTIRUG-017: anti-rug numeric settings are parsed loosely', () => {
@@ -73,7 +74,7 @@ describe('AUD-ANTIRUG-017: anti-rug numeric settings are parsed loosely', () => 
         });
         // Counterpart of the old pin (built with gasMultiplier 1000): refused with the parser's range.
         expect(built).toEqual({
-            refused: expect.stringContaining('ETH_ANTIRUG_GAS_MULTIPLIER (set to 1000) is not valid: expected number from 1 to 5') as unknown as string,
+            refused: expect.stringContaining('ETH_ANTIRUG_GAS_MULTIPLIER (set to 1000) is not valid: expected number from 1 to 5') as unknown,
             value: null,
         });
     });

@@ -57,6 +57,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
 import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const V3_POOL = new Interface([
     'event Burn(address indexed owner, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount, uint256 amount0, uint256 amount1)',
@@ -121,13 +122,13 @@ function drain(sc: Scenario<'v3'>, baselineLiquidity: bigint): void {
 /** The destinations of every dry-run anti-rug dispatch since `from`, lower-case. */
 function dispatchedFor(from: number): string[] {
     return opEntries('antirug.dry-run.would-have-sold', from).map((e) =>
-        String((e.signals as { destination?: string } | undefined)?.destination ?? '').toLowerCase(),
+        ((e.signals as { destination?: string } | undefined)?.destination ?? '').toLowerCase(),
     );
 }
 
 /** A V3 position bought and armed; returns the baseline liquidity the bot snapshotted. */
 async function armedV3(): Promise<{ sc: Scenario<'v3'>; baselineLiquidity: bigint }> {
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v3', overrides: { STOP_LOSS_PCT: '99' } })) as Scenario<'v3'>;
+    const sc = await createScenario({ chain: 'eth', dexType: 'v3', overrides: { STOP_LOSS_PCT: '99' } });
     sc.node.setBalance(ACTOR.address, ethers.parseEther('5'));
     await listen(sc);
     await buyAndMine(sc);
@@ -212,7 +213,7 @@ describe('AUD-ANTIRUG-019 / AUD-ANTIRUG-020: V3 pending-Burn bookkeeping', () =>
             // 15 blocks from the first Burn (3 x the 5-block grace), then 1 confirm block, then margin.
             const burns = [firstBurn];
             while (sc.node.head < firstBurn + BOUND_BLOCKS + 3) {
-                if (sc.node.head - burns[burns.length - 1] >= 2) {
+                if (sc.node.head - must(burns[burns.length - 1], 'burns[burns.length - 1]') >= 2) {
                     await stepFor(SLOT_MS);
                     burns.push(await poolEvent(sc, 'Burn', OWNER_A, RANGE_A));
                 } else await nextBlock(sc);

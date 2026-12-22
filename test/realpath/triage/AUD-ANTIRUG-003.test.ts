@@ -31,6 +31,7 @@ import { splitPull } from './fixtures/AUD-ANTIRUG-003-split.ts';
 import { driveChain, heldPosition, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 const TRIGGERS = 3;
 /** A threshold no count in the split case can reach, so the breaker never decides it. */
@@ -48,8 +49,7 @@ describe('AUD-ANTIRUG-003: the anti-rug circuit breaker counts each rug once', (
         // The first anti-rug exit is parked at its Flashbots simulation; later calls pass.
         const fromLog = recordedLogs().length;
         const fromBroadcast = harnessState().broadcasts.length;
-        let sim: HoldHandle | undefined;
-        sim = node.hold('eth_callBundle', { after: () => opLogged('antirug.exit.dispatch', fromLog) && (sim?.heldCount ?? 0) === 0 });
+        const sim: HoldHandle = node.hold('eth_callBundle', { after: () => opLogged('antirug.exit.dispatch', fromLog) && sim.heldCount === 0 });
 
         // One removal, right after an exit poll; one confirm block.
         await afterExitPoll(sc);
@@ -64,14 +64,14 @@ describe('AUD-ANTIRUG-003: the anti-rug circuit breaker counts each rug once', (
             dispatches: opEntries('antirug.exit.dispatch', fromLog).length,
         };
         // The first exit approves (mined as the network would) and is parked at its simulation.
-        await driveChain(sc, { mode: 'land', until: () => sim!.parkedNow === 1, what: "the first anti-rug exit's simulation being held" });
+        await driveChain(sc, { mode: 'land', until: () => sim.parkedNow === 1, what: "the first anti-rug exit's simulation being held" });
 
         // Released, the held exit's bundle lands and the position is sold. Then one more second of
         // fake time, so every count of a returned exit has landed.
-        sim!.release();
+        sim.release();
         await driveChain(sc, {
             mode: 'land',
-            until: () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc),
+            until: () => must(buyRow(sc), 'buyRow(sc)').status === 'sold' && noExitInFlight(sc),
             what: 'the held anti-rug exit selling the position',
         });
         await stepUntilOrFor(() => false, 1_000);
@@ -87,7 +87,9 @@ describe('AUD-ANTIRUG-003: the anti-rug circuit breaker counts each rug once', (
         // tagged with the removal's event, and the other two matched logs were ignored as handled.
         expect(atConfirm).toEqual({ gates: 1, dispatches: 1 });
         expect(cb.getRecentTriggers('eth').map((t) => t.outcome)).toEqual(['exit-fired-success']);
-        expect(cb.getRecentTriggers('eth')[0].rugEventId).toBe(`trade:${pos.tradeId}@${pull.hash.toLowerCase().slice(0, 18)}`);
+        expect(must(cb.getRecentTriggers('eth')[0], "cb.getRecentTriggers('eth')[0]").rugEventId).toBe(
+            `trade:${pos.tradeId}@${pull.hash.toLowerCase().slice(0, 18)}`,
+        );
         expect(exitFiredSince(fromBroadcast, pos.tradeId).map((f) => f.success)).toEqual([true]);
         expect(opEntries('antirug.cb-tripped', fromLog)).toHaveLength(0);
         // The two LP Transfers waited for the Burn (plan 24-19 Task 3, AUD-ANTIRUG-021), which made
@@ -123,7 +125,7 @@ describe('AUD-ANTIRUG-003: the anti-rug circuit breaker counts each rug once', (
         await stepUntilOrFor(() => false, 100);
         await driveChain(sc, {
             mode: 'land',
-            until: () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc),
+            until: () => must(buyRow(sc), 'buyRow(sc)').status === 'sold' && noExitInFlight(sc),
             what: 'the anti-rug exit selling the position',
         });
         await stepUntilOrFor(() => false, 1_000);
@@ -157,7 +159,7 @@ describe('AUD-ANTIRUG-003: the anti-rug circuit breaker counts each rug once', (
         expect(opEntries('antirug.exit.dispatch', fromLog)).toHaveLength(1);
         await driveChain(sc, {
             mode: 'land',
-            until: () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc),
+            until: () => must(buyRow(sc), 'buyRow(sc)').status === 'sold' && noExitInFlight(sc),
             what: 'the anti-rug exit selling the position',
         });
         await stepUntilOrFor(() => false, 1_000);

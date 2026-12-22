@@ -39,6 +39,7 @@ import { Interface, Wallet, ethers, parseEther } from 'ethers';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for an allowlisted locker: deployed contracts on mainnet, so getCode is non-empty. */
@@ -72,10 +73,15 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
         const { node, token, pair } = sc;
         // The anti-rug allowlist lockers are deployed contracts (verifyAllowlistAtStartup reads them).
-        const lockers = sc.ctx.chain.antiRug.allowlistV2.map((e) => e.address).filter((a) => a.toLowerCase() !== DEAD);
+        const allowlisted = sc.ctx.chain.antiRug.allowlistV2.map((e) => e.address).filter((a) => a.toLowerCase() !== DEAD);
         for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
             if (e.address.toLowerCase() !== DEAD) node.setCode(e.address, LOCKER_CODE);
-        expect(lockers.length).toBeGreaterThanOrEqual(2);
+        expect(allowlisted.length).toBeGreaterThanOrEqual(2);
+        const lockers: [string, string, ...string[]] = [
+            must(allowlisted[0], 'the first locker'),
+            must(allowlisted[1], 'the second locker'),
+            ...allowlisted.slice(2),
+        ];
 
         // A real snipe, armed (AC-01 path): trades row, exit monitor, anti-rug subscription, cursor at head.
         await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
@@ -83,7 +89,7 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         await sc.fireNewPair();
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });
         await stepFor(12_000);
-        node.mine({ include: [node.submitted[0].hash] });
+        node.mine({ include: [must(node.submitted[0], 'node.submitted[0]').hash] });
         const cursor = (): number | undefined =>
             (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
         await stepUntilTrue(() => opLogged('exit.monitor.started') && subscribedTo(sc, pair) && cursor() === node.head, { what: 'the position being armed' });
@@ -118,12 +124,14 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         await restartGraph(sc);
         const fromLog = recordedLogs().length;
         const fromCall = node.callLog.length;
-        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+        const resumeErrors: unknown[] = [];
+        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
         await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
         await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog), { what: 'the restarted bot resuming the exit monitor' });
         // Let every request the resume queued reach the node (ethers drains on 10 ms fake timers;
         // five virtual seconds is far beyond it, and holds for the bug and for either fix).
         await stepFor(5_000);
+        expect(resumeErrors).toEqual([]);
 
         // A second transfer, to another locker, after the restart.
         const fromHit = recordedLogs().length;
@@ -163,6 +171,6 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         expect(afterRestart.filter((c) => c.method === 'eth_unsubscribe')).toHaveLength(0);
         const logsSubs = node.subscriptions.filter((s) => s.kind === 'logs');
         expect(logsSubs).toHaveLength(1);
-        expect(JSON.stringify(logsSubs[0].filter).toLowerCase()).toContain(pair.toLowerCase());
+        expect(JSON.stringify(must(logsSubs[0], 'logsSubs[0]').filter).toLowerCase()).toContain(pair.toLowerCase());
     });
 });

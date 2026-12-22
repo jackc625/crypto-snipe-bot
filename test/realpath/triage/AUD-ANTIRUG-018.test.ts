@@ -52,7 +52,7 @@
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { Interface, Wallet, ethers, parseEther } from 'ethers';
 import { harnessState } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
@@ -62,6 +62,7 @@ import { FREE_TIER_LOG_RANGE, limitLogRange, logQueriesFor } from './fixtures/AU
 import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 const V2_PAIR = new Interface([
@@ -86,7 +87,11 @@ async function boot(sc: Scenario<'v2'>): Promise<void> {
                 .some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'),
         { what: 'the HTTP DEX poller starting' },
     );
-    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+    const resumeErrors: unknown[] = [];
+    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+    onTestFinished(() => {
+        expect(resumeErrors).toEqual([]);
+    });
     await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
     await stepUntilTrue(() => opLogged('antirug.http-polling.started', fromLog), { what: 'the anti-rug HTTP poller starting' });
 }
@@ -117,7 +122,7 @@ function healthShown(from: number): string | null {
         .broadcasts.slice(from)
         .filter((b) => b.type === 'chain_ws_health_change' && (b.data as { chain?: string }).chain === 'eth')
         .map((b) => String((b.data as { state?: string }).state));
-    return shown.length > 0 ? shown[shown.length - 1] : null;
+    return shown.length > 0 ? must(shown[shown.length - 1], 'shown[shown.length - 1]') : null;
 }
 
 describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstanding range and never recovers from a gap wider than the provider limit', () => {
@@ -135,12 +140,12 @@ describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstandi
         // A real snipe found by the HTTP DEX poller, bought and armed.
         await sc.fireNewPair();
         await stepUntilTrue(() => sc.node.submitted.length === 1, { what: 'the bot submitting its buy', maxSteps: 20_000 });
-        const buy = sc.node.submitted[0];
+        const buy = must(sc.node.submitted[0], 'buy');
         await stepFor(12_000);
         sc.node.mine({ include: [buy.hash] });
         await stepUntilTrue(() => opLogged('exit.monitor.started') && opLogged('antirug.register'), { what: 'the position being armed', maxSteps: 20_000 });
         installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
-        const tradeId = buyRow(sc)!.id;
+        const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
         // Control: with the position registered, the anti-rug poll covers the pair and the stored
         // cursor follows the head block by block.
         const fromControl = sc.node.callLog.length;
@@ -149,13 +154,16 @@ describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstandi
         await stepUntilTrue(() => cursor(sc) === sc.node.head && logQueriesFor(sc.node, sc.pair, fromControl).length > 0, {
             what: 'the anti-rug poll following the head with the position registered',
         });
-        const storedBeforeRestart = cursor(sc)!;
+        const storedBeforeRestart = must(cursor(sc), 'cursor(sc)');
         const refusedBeforeRestart = limit.fired;
 
         // The bot is down for 6 minutes (30 blocks of 12 s), then boots again on the same file. The
         // tenth downtime block carries an LP transfer of the pair to an allowlisted locker.
         await restartGraph(sc);
-        const locker = sc.ctx.chain.antiRug.allowlistV2.map((e) => e.address).find((a) => a.toLowerCase() !== DEAD)!;
+        const locker = must(
+            sc.ctx.chain.antiRug.allowlistV2.map((e) => e.address).find((a) => a.toLowerCase() !== DEAD),
+            'sc.ctx.chain.antiRug.allowlistV2.map((e) => e.address).find((a) => a.toLowerCase() !== DEAD)',
+        );
         let gapLogBlock = -1;
         for (let i = 0; i < 30; i++) {
             await stepFor(12_000);
@@ -213,7 +221,7 @@ describe('AUD-ANTIRUG-018: the HTTP anti-rug poller asks for its whole outstandi
         );
         expect(control).toContain(`up to a ${FREE_TIER_LOG_RANGE} block range`);
         expect(limit.fired - refusedBeforeRestart).toBe(1);
-        expect(queries[0].from).toBe(storedBeforeRestart + 1);
+        expect(must(queries[0], 'queries[0]').from).toBe(storedBeforeRestart + 1);
         expect(queries.some((q) => q.from <= gapLogBlock && q.to >= gapLogBlock)).toBe(true);
         expect(opEntries('antirug.http-polling.error', fromRestartLog)).toEqual([]);
         expect(opEntries('antirug.http-polling.started', fromRestartLog).every((o) => o.startBlock === storedBeforeRestart)).toBe(true);

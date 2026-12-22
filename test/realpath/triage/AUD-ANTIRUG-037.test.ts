@@ -33,6 +33,7 @@ import { createScenario, stepUntil, stepUntilTrue } from '../harness/world.ts';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 const PAIR_BURN_TOPIC = '0xdccd412f0b1252819cb1fd330b93224ca42612892bb3f4f789976e6d81936496';
 
@@ -53,7 +54,8 @@ function rejectingInstall(rec: InstallRecord): Promise<never> {
     });
     const nativeThen = p.then.bind(p);
     let handled = false;
-    Object.defineProperty(p, 'then', {
+    // void: defineProperty returns the promise it changed; its rejection is what the test watches (contained or not), never awaited here.
+    void Object.defineProperty(p, 'then', {
         value: (onFulfilled?: (v: never) => unknown, onRejected?: (e: unknown) => unknown) => {
             handled = true;
             return nativeThen(onFulfilled, onRejected);
@@ -65,7 +67,8 @@ function rejectingInstall(rec: InstallRecord): Promise<never> {
             if (handled) rec.contained += 1;
             else {
                 rec.uncontained += 1;
-                nativeThen(undefined, () => undefined);
+                // void: this handler only marks the rejection handled after it was recorded as uncontained; its own promise always resolves.
+                void nativeThen(undefined, () => undefined);
             }
             reject(new Error('block subscription refused'));
         });
@@ -77,12 +80,18 @@ describe('AUD-ANTIRUG-037: the confirm gate installs its block listener uncontai
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         expect(sc.ctx.chain.antiRug.confirmBlocks).toBe(1);
         const pos = await heldPosition(sc);
-        const position = sc.graph.registry.getRegisteredPositions(sc.chain).find((p) => p.tradeId === pos.tradeId)!;
+        const position = must(
+            sc.graph.registry.getRegisteredPositions(sc.chain).find((p) => p.tradeId === pos.tradeId),
+            'sc.graph.registry.getRegisteredPositions(sc.chain).find((p) => p.tradeId === pos.tradeId)',
+        );
         expect(position).toBeDefined();
 
         const pull = await pullLiquidity(sc, { removeBps: 9_500n });
         const logs = await stepUntil(sc.ctx.httpProvider.getLogs({ address: sc.pair, fromBlock: pull.block, toBlock: pull.block }));
-        const burn = logs.find((l) => l.topics[0] === PAIR_BURN_TOPIC && l.transactionHash === pull.hash)!;
+        const burn = must(
+            logs.find((l) => l.topics[0] === PAIR_BURN_TOPIC && l.transactionHash === pull.hash),
+            'logs.find((l) => l.topics[0] === PAIR_BURN_TOPIC && l.transactionHash === pull.hash)',
+        );
         expect(burn).toBeDefined();
 
         const rec: InstallRecord = { contained: 0, uncontained: 0 };
@@ -97,7 +106,7 @@ describe('AUD-ANTIRUG-037: the confirm gate installs its block listener uncontai
                 return typeof v === 'function' ? (v as (...args: unknown[]) => unknown).bind(target) : v;
             },
         });
-        const stubCtx = { ...sc.ctx, httpProvider: stubProvider } as typeof sc.ctx;
+        const stubCtx = { ...sc.ctx, httpProvider: stubProvider };
         const fromLog = recordedLogs().length;
         const evaluation = await stepUntil(sc.graph.detector.evaluateRugSignals(stubCtx, position, burn));
         expect(evaluation.verdict).toBe('unsafe');

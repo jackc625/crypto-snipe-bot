@@ -92,7 +92,7 @@ describe('AUD-ANTIRUG-040: backfill chunk ends count as blocks toward the rug ev
             await driveFor(sc, dispatched, WINDOW_MS);
             const failedAlert = recordedAlerts()
                 .slice(fromAlert)
-                .some((a) => String(a.message).includes('[ANTI-RUG EVALUATION FAILED]') && String(a.message).includes(`trade ${pos.tradeId}`));
+                .some((a) => a.message.includes('[ANTI-RUG EVALUATION FAILED]') && a.message.includes(`trade ${pos.tradeId}`));
 
             // closes-finding: AUD-ANTIRUG-040
             fixedBug(ctx, 'AUD-ANTIRUG-040', {

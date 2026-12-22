@@ -32,6 +32,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, stepFor, stepUntil } from '../harness/world.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for an allowlisted locker: deployed contracts on mainnet, so getCode is non-empty. */
@@ -54,7 +55,7 @@ describe('AUD-ANTIRUG-024: the first anti-rug start on a fresh database raises a
         await stepFor(1_000);
         const gapAlerts = recordedAlerts()
             .slice(fromAlert)
-            .filter((a) => String(a.message).includes('[GAP DETECTED]'));
+            .filter((a) => a.message.includes('[GAP DETECTED]'));
         const gapEvents = harnessState()
             .broadcasts.slice(fromBroadcast)
             .filter((b) => b.type === 'antirug_event' && (b.data as { kind?: string }).kind === 'gap-detected');
@@ -76,7 +77,7 @@ describe('AUD-ANTIRUG-024: the first anti-rug start on a fresh database raises a
         // Bug details, after the marker: the alert names block 0 as the start of the gap, the row was
         // created by the dry-run stamp with block 0, and the cursor still ends at the head.
         expect(gapAlerts).toHaveLength(1);
-        expect(gapAlerts[0].message).toBe(
+        expect(must(gapAlerts[0], 'gapAlerts[0]').message).toBe(
             `*[GAP DETECTED]* eth missed ${node.head} blocks (0-${node.head}); backfill skipped per D-BACKFILL fail-closed; review anti-rug events manually`,
         );
         expect(gapEvents.map((b) => (b.data as { fromBlock: number }).fromBlock)).toEqual([0]);
@@ -84,7 +85,7 @@ describe('AUD-ANTIRUG-024: the first anti-rug start on a fresh database raises a
         expect(gap.map((o) => [o.lastSeen, o.currentBlock])).toEqual([[0, node.head]]);
         expect(sc.graph.db.prepare('SELECT last_seen_block AS b, antirug_dry_run_started AS d FROM chain_state WHERE chain = ?').get('eth')).toEqual({
             b: node.head,
-            d: expect.any(Number),
+            d: expect.any(Number) as unknown,
         });
     });
 });

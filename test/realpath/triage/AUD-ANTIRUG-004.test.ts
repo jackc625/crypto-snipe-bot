@@ -38,7 +38,7 @@ import { describe, expect, it } from 'vitest';
 import { harnessState, type Submitted } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepUntilTrue, v3AmountOut, type Scenario } from '../harness/world.ts';
+import { createScenario, stepUntilTrue, v3AmountOut } from '../harness/world.ts';
 import { driveBlocks, pullSecondV2 } from './fixtures/AUD-ANTIRUG-004-retry.ts';
 import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens.ts';
@@ -46,6 +46,7 @@ import { afterExitPoll, breaker, driveFor, exitFiredSince, liveGates, liveOverri
 import { heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyAndMine, buyRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 const TRIGGERS = 100;
 const WINDOW_MS = 120_000;
@@ -90,7 +91,7 @@ describe('AUD-ANTIRUG-004: a failed anti-rug escape is not retried', () => {
         const dispatchesOfTheRug = firstDispatches();
         expect(exitFiredSince(fromBroadcast, pos.tradeId).every((f) => f.success === false)).toBe(true);
         // The escape failed on a still-held position (no sell was sent).
-        expect(buyRow(sc)!.status).not.toBe('sold');
+        expect(must(buyRow(sc), 'buyRow(sc)').status).not.toBe('sold');
         expect(sellsSince(sc, fromSubmit)).toEqual([]);
 
         // The window: 2 minutes of fake time, a block every 12 s, the wallet's transactions landed.
@@ -108,8 +109,8 @@ describe('AUD-ANTIRUG-004: a failed anti-rug escape is not retried', () => {
         // sells the position; the breaker counted the one rug event once.
         expect(dispatchesOfTheRug).toBe(1);
         expect(opEntries('antirug.escape.retry', fromRetry).length).toBeGreaterThanOrEqual(1);
-        await driveFor(sc, () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc), WINDOW_MS);
-        expect(buyRow(sc)!.status).toBe('sold');
+        await driveFor(sc, () => must(buyRow(sc), 'buyRow(sc)').status === 'sold' && noExitInFlight(sc), WINDOW_MS);
+        expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('sold');
         const cb = await breaker();
         expect(cb.getRecentTriggers('eth')).toHaveLength(1);
         expect(opEntries('antirug.retry.exhausted', fromLog)).toEqual([]);
@@ -143,8 +144,8 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         await waitAntiRugArmed(sc);
         const uRow = buyRow(sc);
         if (!uRow || uRow.status !== 'pending') throw new Error(`no pending buy row for U (${JSON.stringify(uRow)})`);
-        installSellPath(sc, { bought: v3AmountOut(uBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
-        const t = secondV2Launch(sc as Scenario<'v3'>);
+        installSellPath(sc, { bought: v3AmountOut(uBuy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
+        const t = secondV2Launch(sc);
         await t.listen();
         await driveBlocks(sc, { blockMs, forMs: 31_000, held: new Set() });
         const wallet = sc.wallet.address.toLowerCase();
@@ -258,7 +259,7 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromLog), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
         node.mine({ include: [] });
         await driveFor(sc, () => opEntries('antirug.escape.retry-pending', fromLog).length >= 5, 300_000);
-        const event1 = `trade:${buyRow(sc)!.id}@${pull1.hash.toLowerCase().slice(0, 18)}`;
+        const event1 = `trade:${must(buyRow(sc), 'buyRow(sc)').id}@${pull1.hash.toLowerCase().slice(0, 18)}`;
         const afterFive = {
             failedAttempts: opEntries('antirug.escape.retry-pending', fromLog).length,
             countForEvent: cb.getRecentTriggers('eth').filter((e) => e.rugEventId === event1).length,
@@ -270,7 +271,7 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
         // A second removal transaction on the same still-held position: a second event.
         const fromSecond = recordedLogs().length;
         const pull2 = await pullLiquidity(sc, { removeBps: 5_000n });
-        const event2 = `trade:${buyRow(sc)!.id}@${pull2.hash.toLowerCase().slice(0, 18)}`;
+        const event2 = `trade:${must(buyRow(sc), 'buyRow(sc)').id}@${pull2.hash.toLowerCase().slice(0, 18)}`;
         await driveFor(sc, () => cb.getRecentTriggers('eth').some((e) => e.rugEventId === event2), 120_000);
         expect(opEntries('antirug.confirm-gate.scheduled', fromSecond).map((e) => e.rugEventId)).toEqual([event2]);
         expect(cb.getRecentTriggers('eth').map((e) => e.rugEventId)).toEqual([event1, event2]);
@@ -278,8 +279,8 @@ describe('AUD-ANTIRUG-004: the retry of a failed escape', () => {
 
         // The refusals stop; the next retry sells.
         failing = false;
-        await driveFor(sc, () => buyRow(sc)!.status === 'sold' && noExitInFlight(sc), 300_000);
-        expect(buyRow(sc)!.status).toBe('sold');
+        await driveFor(sc, () => must(buyRow(sc), 'buyRow(sc)').status === 'sold' && noExitInFlight(sc), 300_000);
+        expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('sold');
         expect(cb.getRecentTriggers('eth')).toHaveLength(2);
         expect(cb.isCircuitBreakerTripped('eth')).toBe(false);
     });

@@ -25,6 +25,7 @@ import { recordedAlerts } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Contract code for the anti-rug allowlist entries, so the resume's allowlist check passes as on mainnet. */
@@ -78,7 +79,7 @@ async function tripBreaker(sc: Scenario): Promise<void> {
 function stillTrippedAlerts(sc: Scenario, from: number): string[] {
     return recordedAlerts()
         .slice(from)
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => /circuit breaker/i.test(m) && m.includes(sc.ctx.chain.name) && /still tripped/i.test(m));
 }
 
@@ -120,7 +121,7 @@ describe('AUD-ANTIRUG-010: a restart clears the anti-rug circuit breaker', () =>
         deployLockers(sc);
         await bootSteps(sc);
         const { startApiServer } = await import('../../../src/api/server.ts');
-        const dash = await startDashboard(startApiServer as never, [sc.ctx]);
+        const dash = await startDashboard(startApiServer, [sc.ctx]);
         const cookie = await stepUntil(dash.login());
 
         // What the banner reads on connect: the persisted trip, its time and its evidence.
@@ -128,8 +129,8 @@ describe('AUD-ANTIRUG-010: a restart clears the anti-rug circuit breaker', () =>
         expect(shown.status).toBe(200);
         const trips = (shown.body as { trips: Record<string, { trippedAt: number; triggerCount: number; triggers: unknown[] }> }).trips;
         expect(Object.keys(trips)).toEqual(['eth']);
-        expect(trips.eth.trippedAt).toBe(trippedRow.tripped_at);
-        expect(trips.eth.triggerCount).toBe(sc.ctx.chain.antiRug.circuitBreakerTriggers);
+        expect(must(trips.eth, 'trips.eth').trippedAt).toBe(trippedRow.tripped_at);
+        expect(must(trips.eth, 'trips.eth').triggerCount).toBe(sc.ctx.chain.antiRug.circuitBreakerTriggers);
 
         // The dashboard reset (the only way to clear it) records its time.
         const beforeReset = Date.now();
