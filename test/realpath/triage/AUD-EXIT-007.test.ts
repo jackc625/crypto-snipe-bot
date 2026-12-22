@@ -75,6 +75,7 @@ import { buyRow, exitStateRow, opEntries, opLogged } from './fixtures/AUD-EXIT-0
 import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { pullLiquidity, pullV3Liquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The anti-rug exit-fired broadcasts for `tradeId` since broadcast index `from`. */
 function exitFiredSince(from: number, tradeId: number): Array<{ success?: boolean }> {
@@ -103,13 +104,13 @@ function failV3QuoteWhile(sc: Scenario, tradeId: number, failing: () => boolean)
     const token = sc.token.toLowerCase();
     const weth = sc.weth.toLowerCase();
     const probe = storedProbe(sc, tradeId);
-    const fee = sc.feeTier!;
+    const fee = must(sc.feeTier, 'sc.feeTier');
     if (sc.dex.dexType !== 'v3') throw new Error('failV3QuoteWhile: a V3 scenario is required');
     node.setRead(sc.dex.quoterAddress, 'quoteExactInputSingle((address,address,uint256,uint24,uint160))', ({ args }) => {
         const [tokenIn, tokenOut, amountIn, qFee] = args[0] as unknown as [string, string, bigint, bigint, bigint];
         if (Number(qFee) !== fee) return REVERT_EMPTY;
-        const tin = String(tokenIn).toLowerCase();
-        const tout = String(tokenOut).toLowerCase();
+        const tin = tokenIn.toLowerCase();
+        const tout = tokenOut.toLowerCase();
         let out: bigint;
         if (tin === token && tout === weth) {
             if (amountIn !== probe && failing()) {
@@ -155,7 +156,7 @@ async function runChain(sc: Scenario, until: () => boolean, maxMs: number, what:
 function alertsSince(from: number): string[] {
     return recordedAlerts()
         .slice(from)
-        .map((a) => String(a.message));
+        .map((a) => a.message);
 }
 
 /** The level of every log line of `op` since log index `from`. */
@@ -208,8 +209,8 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(reply).toEqual({
             status: 409,
             body: {
-                error: expect.stringMatching(/^Force sell did not sell the position: v3-fallback-no-floor/),
-                reason: expect.stringMatching(/^v3-fallback-no-floor/),
+                error: expect.stringMatching(/^Force sell did not sell the position: v3-fallback-no-floor/) as unknown,
+                reason: expect.stringMatching(/^v3-fallback-no-floor/) as unknown,
                 closed: false,
             },
         });
@@ -296,7 +297,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         );
         expect(post.status).toBe(200);
         expect(job.positions.map((p) => [p.tradeId, p.state])).toEqual([[pos.tradeId, 'failed-held']]);
-        expect(job.positions[0].reason).toMatch(/^v3-fallback-no-floor/);
+        expect(must(job.positions[0], 'job.positions[0]').reason).toMatch(/^v3-fallback-no-floor/);
     });
 
     it('antirug-v3-not-landed-leaves-no-poll: a live anti-rug exit of a rugged V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled', async (ctx) => {
@@ -373,7 +374,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         // The fake node's programmed quote of the held amount at the reserves of the moment (no trade moves
         // them before the fallback: the private attempts never mine), floored at the routine exit slippage
         // (5 percent, 500 bps): floorFromQuote(quote, 500) = quote x 9500 / 10000, rounded down.
-        const quote = v3AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth, sc.feeTier!);
+        const quote = v3AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth, must(sc.feeTier, 'sc.feeTier'));
         const expectedFloor = (quote * 9_500n) / 10_000n;
         const reply = await postDriven(sc, dash, `/api/controls/force-sell/${pos.tradeId}`, cookie, 'miss');
 
@@ -385,8 +386,8 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
 
         const publicSells = sellsByRoute(sc, fromSubmit, 'public');
         const router = sellRouterOf(sc);
-        const decoded = publicSells.length > 0 ? decodeSellRaw(publicSells[0].raw, router, sc.token) : null;
-        const signed = publicSells.length > 0 ? Transaction.from(publicSells[0].raw) : null;
+        const decoded = publicSells.length > 0 ? decodeSellRaw(must(publicSells[0], 'publicSells[0]').raw, router, sc.token) : null;
+        const signed = publicSells.length > 0 ? Transaction.from(must(publicSells[0], 'publicSells[0]').raw) : null;
         const ceiling = sc.ctx.chain.gas.maxGasPriceWei;
         fixedBug(ctx, 'AUD-EXIT-007', {
             claim: 'v3-public-fallback-sells-with-floor',
@@ -410,7 +411,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
                 recipient: getAddress(sc.wallet.address),
             }),
         );
-        expect(sc.node.statusOf(publicSells[0].hash)).toBe('mined');
+        expect(sc.node.statusOf(must(publicSells[0], 'publicSells[0]').hash)).toBe('mined');
         expect(opEntries('exit.fallback.public.mined', fromLog).map((o) => o.dexType)).toEqual(['v3']);
         expect(opEntries('exit.sell.no-floor', fromLog)).toEqual([]);
         expect(reply.status).toBe(200);
@@ -431,7 +432,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
         expect(opEntries('exit.private.not-landed', fromLog)).toHaveLength(1);
         expect(fault.failed).toBe(1);
         const wallet = getAddress(sc.wallet.address);
-        expect(sc.node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && getAddress(s.tx.from!) === wallet)).toEqual([]);
+        expect(sc.node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && getAddress(must(s.tx.from, 's.tx.from')) === wallet)).toEqual([]);
         expect(opEntries('exit.sell.no-floor', fromLog).map((o) => o.stage)).toEqual(['v3-public-fallback']);
         expect(opEntries('exit.fallback.public.submit', fromLog)).toEqual([]);
     });
@@ -466,7 +467,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
             await stepUntilTrue(sellLockHeld, { what: 'the partial sell being dispatched', maxSteps: 20_000 });
             await stepFor(5_000, 100);
             const wallet = getAddress(sc.wallet.address);
-            expect(node.submitted.slice(fromSubmit).filter((s) => getAddress(s.tx.from!) === wallet)).toEqual([]);
+            expect(node.submitted.slice(fromSubmit).filter((s) => getAddress(must(s.tx.from, 's.tx.from')) === wallet)).toEqual([]);
             // From here every sell of the token reverts in simulation, in gas estimation and on chain (one read
             // decides all three), so the dispatch's sell is never included and its nonce never consumed.
             const router = sellRouterOf(sc);
@@ -499,7 +500,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
             expect(sc.graph.db.prepare('SELECT partial_tiers_completed AS t FROM exit_state WHERE trade_id = ?').get(pos.tradeId)).toEqual({ t: '[]' });
             expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
             expect(opEntries('exit.failed.held', fromLog).map((o) => o.reason)).toEqual(['anti-rug']);
-            const mined = node.submitted.slice(fromSubmit).filter((s) => getAddress(s.tx.from!) === wallet && s.status === 'mined');
+            const mined = node.submitted.slice(fromSubmit).filter((s) => getAddress(must(s.tx.from, 's.tx.from')) === wallet && s.status === 'mined');
             expect(mined).toEqual([]);
             expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
         },
@@ -537,7 +538,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
             const atPause = { status: exitStatusOf(sc, pos.tradeId), paused: sc.graph.exitEngine.isRoutinePaused('eth', sc.token) };
             await runChain(sc, () => pausedPolls() >= 10, 120_000, 'ten paused polls');
 
-            expect(node.submitted.slice(fromSubmit).filter((s) => getAddress(s.tx.from!) === wallet)).toEqual([]);
+            expect(node.submitted.slice(fromSubmit).filter((s) => getAddress(must(s.tx.from, 's.tx.from')) === wallet)).toEqual([]);
             expect(atPause).toEqual({ status: { exit_status: 'exit_failed_held', exit_failure_count: maxFailures }, paused: true });
             expect(counted()).toBe(maxFailures);
             expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: maxFailures });
@@ -572,7 +573,7 @@ describe('AUD-EXIT-007: exits with nowhere to go leave a held position with no p
             await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromRugLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
             await stepUntilTrue(() => sellsSince(sc, fromRugSubmit).length > 0, { what: 'the anti-rug sell being sent', maxSteps: 20_000 });
             expect(opEntries('exit.full.submitted', fromRugLog).map((o) => o.reason)).toEqual(['anti-rug']);
-            expect(sellsSince(sc, fromRugSubmit)[0].route).toBe('bundle');
+            expect(must(sellsSince(sc, fromRugSubmit)[0], 'sellsSince(sc, fromRugSubmit)[0]').route).toBe('bundle');
         },
     );
 

@@ -50,14 +50,18 @@ import { createScenario, v2AmountOut, type Scenario } from '../harness/world.ts'
 import { heldPosition, incomingHolder } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { exitStateRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const SELLS = new Interface([
     'function swapExactTokensForETH(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
     'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
     'function approve(address spender, uint256 amount)',
 ]);
-const APPROVE = SELLS.getFunction('approve')!.selector;
-const FOT_SELL = SELLS.getFunction('swapExactTokensForETHSupportingFeeOnTransferTokens')!.selector;
+const APPROVE = must(SELLS.getFunction('approve'), "SELLS.getFunction('approve')").selector;
+const FOT_SELL = must(
+    SELLS.getFunction('swapExactTokensForETHSupportingFeeOnTransferTokens'),
+    "SELLS.getFunction('swapExactTokensForETHSupportingFeeOnTransferTokens')",
+).selector;
 
 /** The router's answer to a V2 sell, simulated or mined: constant product, and the minimum output enforced. */
 function installSellReads(sc: Scenario<'v2'>): void {
@@ -68,7 +72,7 @@ function installSellReads(sc: Scenario<'v2'>): void {
     ]) {
         node.setRead(sc.dex.routerAddress, sig, ({ args }) => {
             const [amountIn, minOut, path] = args as unknown as [bigint, bigint, string[]];
-            if (path.length !== 2 || getAddress(path[0]) !== getAddress(token) || getAddress(path[1]) !== getAddress(weth))
+            if (path.length !== 2 || getAddress(must(path[0], 'path[0]')) !== getAddress(token) || getAddress(must(path[1], 'path[1]')) !== getAddress(weth))
                 return revertReason('UniswapV2Router: INVALID_PATH');
             const out = v2AmountOut(amountIn, reserves.token, reserves.weth);
             if (out < minOut) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
@@ -85,7 +89,7 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
         'fallback-floor-from-pre-approve-quote: a fallback sell that must approve first swaps with the floor of its pre-approve quote, above what the moved pool pays',
         { timeout: 240_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
             const pos = await heldPosition(sc);
             const holder = incomingHolder(sc, { bought: pos.bought, holding: pos.bought * 10n });
@@ -101,7 +105,9 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
             let firstSwapEstimate: { amountIn: bigint; minOut: bigint; quote: bigint } | undefined;
             const seenAt = new Map<string, number>();
             const fotEstimates = (): Array<{ data: string }> =>
-                node.callLog.filter((c) => c.method === 'eth_estimateGas' && c.selector === FOT_SELL && c.data !== undefined).map((c) => ({ data: c.data! }));
+                node.callLog
+                    .filter((c) => c.method === 'eth_estimateGas' && c.selector === FOT_SELL && c.data !== undefined)
+                    .map((c) => ({ data: must(c.data, 'c.data') }));
             let estimatesSeen = 0;
             /** Drive the chain one 200 ms step, as the network would, with this test's two interventions. */
             const step = async (): Promise<void> => {
@@ -119,7 +125,7 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
                         }
                         // Each private attempt's slot passes without it (12 s), as at a builder that skips it.
                         if (!seenAt.has(s.hash)) seenAt.set(s.hash, Date.now());
-                        if (Date.now() - seenAt.get(s.hash)! >= 12_000) {
+                        if (Date.now() - must(seenAt.get(s.hash), 'seenAt.get(s.hash)') >= 12_000) {
                             node.mine({ include: [] });
                             seenAt.set(s.hash, Date.now());
                         }
@@ -151,7 +157,7 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
                 if (firstSwapEstimate === undefined && receiptHold !== undefined && est.length > estimatesSeen) {
                     const [amountIn, minOut] = SELLS.decodeFunctionData(
                         'swapExactTokensForETHSupportingFeeOnTransferTokens',
-                        est[estimatesSeen].data,
+                        must(est[estimatesSeen], 'est[estimatesSeen]').data,
                     ) as unknown as [bigint, bigint];
                     firstSwapEstimate = { amountIn, minOut, quote: v2AmountOut(amountIn, sc.reserves.token, sc.reserves.weth) };
                 }
@@ -167,7 +173,7 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
             expect(submit.length).toBeGreaterThanOrEqual(1);
             expect(receiptHold?.heldCount ?? 0).toBeGreaterThanOrEqual(1);
             expect(firstSwapEstimate.amountIn).toBe(pos.bought + pos.bought / 10n);
-            expect(BigInt(String(submit[0].amountIn))).toBe(firstSwapEstimate.amountIn);
+            expect(BigInt(String(must(submit[0], 'submit[0]').amountIn))).toBe(firstSwapEstimate.amountIn);
 
             // closes-finding: AUD-EXIT-011
             fixedBug(ctx, 'AUD-EXIT-011', {
@@ -181,8 +187,8 @@ describe('AUD-EXIT-011: the public fallback floor', () => {
             // (fresh quote x 95 / 100, below the pre-approve one); no exit failed on INSUFFICIENT_OUTPUT_AMOUNT.
             const requoted = opEntries('exit.fallback.public.requoted', fromLog);
             expect(requoted.length).toBeGreaterThanOrEqual(1);
-            expect(firstSwapEstimate.minOut).toBe((BigInt(String(requoted[0].quote)) * 95n) / 100n);
-            expect(firstSwapEstimate.minOut).toBeLessThan((BigInt(String(submit[0].expectedOut)) * 95n) / 100n);
+            expect(firstSwapEstimate.minOut).toBe((BigInt(String(must(requoted[0], 'requoted[0]').quote)) * 95n) / 100n);
+            expect(firstSwapEstimate.minOut).toBeLessThan((BigInt(String(must(submit[0], 'submit[0]').expectedOut)) * 95n) / 100n);
             expect(
                 recordedLogs()
                     .slice(fromLog)

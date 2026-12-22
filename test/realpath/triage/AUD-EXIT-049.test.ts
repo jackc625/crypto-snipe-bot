@@ -77,7 +77,6 @@ import { foreignTrade, installSellPath } from './fixtures/AUD-EXIT-001-sell-path
 import { buyAndMine, buyRow, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { secondV2Launch } from './fixtures/AUD-TX-002-two-tokens.ts';
 import {
-    RUG,
     TAKEOVER_WINDOW_MS,
     deliberatePublicSent,
     deliberateTokenB,
@@ -89,22 +88,27 @@ import {
     senderOf,
     uBuySends,
 } from './fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A held, armed V3 position of the scenario token T on BSC, on a temp database file (its router allowance in place). */
 async function heldTOnFile(file: string, overrides: Record<string, string> = {}): Promise<{ sc: Scenario<'v3'>; tradeId: number }> {
     seenAt.clear();
-    const sc = (await createScenario({
+    const sc = await createScenario({
         chain: 'bsc',
         dexType: 'v3',
         db: { file },
         overrides: { BSC_ANTIRUG_LIVE_EXECUTE: 'true', ...overrides },
-    })) as Scenario<'v3'>;
+    });
     expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
     // T's approve answers true to an eth_call, as a real ERC-20 does (bloXroute simulates approve-at-buy before it sends it).
     sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
     await listen(sc);
-    await buyAndMine(sc, { beforeMine: (b) => installSellPath(sc, { bought: v3AmountOut(b.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) }) });
+    await buyAndMine(sc, {
+        beforeMine: (b) => {
+            installSellPath(sc, { bought: v3AmountOut(b.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
+        },
+    });
     sc.node.mine({ include: [] });
     sc.node.mine({ include: [] });
     await waitAntiRugArmed(sc);
@@ -168,8 +172,7 @@ describe('AUD-EXIT-049: a D-57 takeover of a write-ahead or fail-closed lender s
         { timeout: 300_000 },
         async (ctx) => {
             const file = createTempDbFile();
-            const { sc, tradeId: tTradeId } = await heldTOnFile(file, { PARTIAL_SELL_TARGETS: '2x:25' });
-            void tTradeId;
+            const { sc } = await heldTOnFile(file, { PARTIAL_SELL_TARGETS: '2x:25' });
             const { u, tradeId: uTradeId } = await heldU(sc);
             const wallet = sc.wallet.address.toLowerCase();
             const tRouter = sc.dex.swapRouterAddress.toLowerCase();
@@ -182,7 +185,7 @@ describe('AUD-EXIT-049: a D-57 takeover of a write-ahead or fail-closed lender s
             await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
             await driveWallet(sc, { forMs: 8 * 60_000, held, holdIf, until: () => opEntries('bloxroute.cancel.start', logFrom).length > 0 });
             expect(opEntries('exit.partial.submitted', logFrom).length).toBe(1);
-            const cancel = opEntries('bloxroute.cancel.start', logFrom)[0];
+            const cancel = must(opEntries('bloxroute.cancel.start', logFrom)[0], 'cancel');
             expect(cancel?.leg).toBe('sell');
             const lentNonce = Number(cancel.nonce);
             const fromDispatch = recordedLogs().length;
@@ -225,7 +228,7 @@ describe('AUD-EXIT-049: a D-57 takeover of a write-ahead or fail-closed lender s
             const from = sc.node.submitted.length;
             await u.fire();
             await stepUntilTrue(() => uBuySends(sc, u, from).length >= 1, { what: 'the bot relaying its snipe buy of U', maxSteps: 20_000 });
-            const first = uBuySends(sc, u, from)[0];
+            const first = must(uBuySends(sc, u, from)[0], 'first');
             expect(first.route).toBe('bloxroute');
             const lentNonce = first.tx.nonce;
             const uRouter = u.dex.routerAddress.toLowerCase();
@@ -268,7 +271,7 @@ describe('AUD-EXIT-049: a D-57 takeover of a write-ahead or fail-closed lender s
         async (ctx) => {
             seenAt.clear();
             const file = createTempDbFile();
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file }, overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file }, overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
             expect(sc.ctx.chain.mevStrategy).toBe('flashbots');
             const pos = await heldPosition(sc);
             // T's router allowance is in place, so the anti-rug exit's first transaction is its sell.

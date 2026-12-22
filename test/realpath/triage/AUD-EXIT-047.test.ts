@@ -65,7 +65,7 @@ describe('AUD-EXIT-047: the private sell miss alert repeats on every poll and sa
             expect(exitStatusOf(sc, pos.tradeId)?.exit_failure_count).toBe(3);
             const texts = recordedAlerts()
                 .slice(fromAlert)
-                .map((a) => String(a.message));
+                .map((a) => a.message);
 
             // closes-finding: AUD-EXIT-047
             fixedBug(ctx, 'AUD-EXIT-047', {

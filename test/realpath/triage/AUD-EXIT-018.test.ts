@@ -45,6 +45,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 import { buyAndMine, exitStateRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Contract code for the anti-rug allowlist entries, so the resume's allowlist check passes as on mainnet. */
@@ -70,7 +71,7 @@ function exitStateWrites(sc: Scenario, from: number): number[] {
 function copyRow(sc: Scenario, table: string, where: string, arg: number, set: Record<string, unknown>, drop: string[] = []): number {
     const row = sc.graph.db.prepare(`SELECT * FROM ${table} WHERE ${where}`).get(arg) as Record<string, unknown> | undefined;
     if (!row) throw new Error(`copyRow: no ${table} row where ${where} (${arg})`);
-    for (const c of drop) delete row[c];
+    for (const c of drop) Reflect.deleteProperty(row, c);
     Object.assign(row, set);
     const cols = Object.keys(row);
     return Number(sc.graph.db.prepare(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map((c) => `@${c}`).join(', ')})`).run(row).lastInsertRowid);
@@ -81,13 +82,13 @@ describe('AUD-EXIT-018: one exit monitor per chain:token', () => {
         "second-trade-replaces-first-monitor: with two open trades of one token resumed at boot, the second trade's exit monitor replaces the first one's, which is then never polled",
         { timeout: 60_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
             for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
                 if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
             await listen(sc);
             await buyAndMine(sc);
             await waitAntiRugArmed(sc);
-            const [first] = openBuyIds(sc);
+            const first = must(openBuyIds(sc)[0], 'the first open buy id');
             const firstState = exitStateRow(sc, first);
             expect(firstState).toBeDefined();
 

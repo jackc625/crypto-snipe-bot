@@ -41,7 +41,7 @@ describe('AUD-EXIT-016: exit settings are not range-checked at boot', () => {
         // load refused with the parser's message, naming the key and its range.
         expect(outcome).toEqual({
             loaded: false,
-            error: expect.stringContaining('TRAILING_STOP_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent)'),
+            error: expect.stringContaining('TRAILING_STOP_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent)') as unknown,
         });
     });
 
@@ -57,7 +57,7 @@ describe('AUD-EXIT-016: exit settings are not range-checked at boot', () => {
         // Counterpart of the old pin (loaded with a 0 % stop-loss): the load refused, naming the key.
         expect(outcome).toEqual({
             loaded: false,
-            error: expect.stringContaining('STOP_LOSS_PCT (set to 0) is not valid: expected number from 0 to 99, not 0 (percent)'),
+            error: expect.stringContaining('STOP_LOSS_PCT (set to 0) is not valid: expected number from 0 to 99, not 0 (percent)') as unknown,
         });
     });
 });

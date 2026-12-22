@@ -54,6 +54,7 @@ import { createScenario, createTempDbFile, stepUntilTrue, type Scenario } from '
 import { driveChain, exitStatusOf } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, foreignTrade, installSellPath, landNextSell, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The public fallback's swap (src/exitEngine.ts executePublicFallbackSell). */
 const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
@@ -115,7 +116,7 @@ async function failedExitAfterPartial(
     await buyAndMine(sc);
     await waitAntiRugArmed(sc);
     expect(opLogged('exit.monitor.started')).toBe(true);
-    const row = buyRow(sc)!;
+    const row = must(buyRow(sc), 'buyRow(sc)');
     expect(row.status).toBe('pending');
     expect(exitStateRow(sc, row.id)?.original_token_amount).toBe(position.toString());
 
@@ -145,7 +146,7 @@ async function failedExitAfterPartial(
         what: 'the full exit failing after the partial sell',
     });
     expect(revert.fired).toBe(1);
-    expect(String((opEntries('exit.full.failed')[0]?.err as Error)?.message ?? '')).toContain('TRANSFER_FROM_FAILED');
+    expect((opEntries('exit.full.failed')[0]?.err as Error)?.message ?? '').toContain('TRANSFER_FROM_FAILED');
     return { sc, tradeId: row.id };
 }
 
@@ -201,7 +202,7 @@ describe('AUD-EXIT-022: the dust floor is a fixed 1000 raw units whatever the de
         expect(opEntries('exit.dust.decimals-unknown').map((o) => o.tradeId)).toEqual([tradeId, tradeId]);
         const alerts = recordedAlerts()
             .slice(fromAlert)
-            .map((a) => String(a.message))
+            .map((a) => a.message)
             .filter((m) => m.includes('decimals could not be read'));
         expect(alerts).toHaveLength(1);
         expect(alerts[0]).toContain(sc.token);

@@ -29,12 +29,13 @@
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, createTempDbFile, restartGraph, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
 import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { driveExits, foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { must } from '../../helpers/must.ts';
 
 const OLD_TARGETS = '2x:20,5x:20';
 const NEW_TARGETS = '1.5x:10,2x:20,5x:20';
@@ -76,7 +77,7 @@ async function tierSoldThenRestart(beforeRestart?: (sc: Scenario, tradeId: numbe
     expect(opLogged('exit.monitor.started')).toBe(true);
     const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
     installSellPath(sc, { bought });
-    const tradeId = buyRow(sc)!.id;
+    const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
 
     // The 2x tier sells 20 percent and lands.
     const fromPartial = sc.node.submitted.length;
@@ -90,7 +91,11 @@ async function tierSoldThenRestart(beforeRestart?: (sc: Scenario, tradeId: numbe
     const fromSubmit = sc.node.submitted.length;
     const fromAlert = recordedAlerts().length;
     const fromLog = recordedLogs().length;
-    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+    const resumeErrors: unknown[] = [];
+    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+    onTestFinished(() => {
+        expect(resumeErrors).toEqual([]);
+    });
     await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog), { what: 'the restarted bot resuming the exit monitor' });
     // Setup facts, true under the bug and a fix: the new targets are in force and the position is open.
     expect(sc.graph.exitEngine.exitConfig.partialSellTiers.map((t) => t.multiple)).toEqual([1.5, 2, 5]);
@@ -134,11 +139,13 @@ describe('AUD-EXIT-025: completed partial-sell tiers are stored as array indices
         'legacy-tier-row-reinterpreted: a position whose stored completed-tier list predates the upgrade gets its partial tiers suspended with one alert after the targets change',
         { timeout: 60_000 },
         async (ctx) => {
-            const { sc, tradeId, fromSubmit, fromAlert, fromLog } = await tierSoldThenRestart((s, id) => writeLegacyTierRow(s, id, '[0]'));
+            const { sc, tradeId, fromSubmit, fromAlert, fromLog } = await tierSoldThenRestart((s, id) => {
+                writeLegacyTierRow(s, id, '[0]');
+            });
             const sells = await driveExits(sc, { fromSubmit, forMs: 40_000 });
             const suspendedAlerts = recordedAlerts()
                 .slice(fromAlert)
-                .filter((a) => String(a.message).includes(SUSPENDED_TEXT)).length;
+                .filter((a) => a.message.includes(SUSPENDED_TEXT)).length;
 
             // closes-finding: AUD-EXIT-025
             fixedBug(ctx, 'AUD-EXIT-025', {
@@ -148,10 +155,13 @@ describe('AUD-EXIT-025: completed partial-sell tiers are stored as array indices
             });
             // The alert names the token and chain, says partial take-profit is suspended, that the other exits
             // still protect it, how to take partial profit by hand, and that the suspension ends at the close.
-            const alert = recordedAlerts()
-                .slice(fromAlert)
-                .map((a) => String(a.message))
-                .find((m) => m.includes(SUSPENDED_TEXT))!;
+            const alert = must(
+                recordedAlerts()
+                    .slice(fromAlert)
+                    .map((a) => a.message)
+                    .find((m) => m.includes(SUSPENDED_TEXT)),
+                'recordedAlerts() .slice(fromAlert) .map((a) => String(a.message)) .find((m) => m.includes(SUSPENDED_TEXT))',
+            );
             expect(alert.toLowerCase()).toContain(sc.token.toLowerCase());
             expect(alert).toContain('on eth');
             expect(alert).toContain('stop-loss, trailing, urgency and anti-rug still protect it');

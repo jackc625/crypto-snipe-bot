@@ -40,6 +40,7 @@ import { driveChain, exitStatusOf, heldPosition, sellsSince } from './fixtures/A
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 describe('AUD-EXIT-034: a buy on the nonce freed during the no-double-sell guard skips the public fallback', () => {
     it(
@@ -102,8 +103,14 @@ describe('AUD-EXIT-034: a buy on the nonce freed during the no-double-sell guard
                 .prepare("SELECT nonce, outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1")
                 .get(pos.tradeId) as { nonce: number; outcome_json: string };
             const outcome = JSON.parse(attemptRow.outcome_json) as { reason: string; hash?: string };
-            const bMined = node.submitted.find((x) => bBuys().includes(x.hash) && node.isMined(x.hash))!;
-            const fallback = sellsSince(sc, fromSubmit).find((x) => x.route === 'public' && node.succeeded(x.hash))!;
+            const bMined = must(
+                node.submitted.find((x) => bBuys().includes(x.hash) && node.isMined(x.hash)),
+                'node.submitted.find((x) => bBuys().includes(x.hash) && node.isMined(x.hash))',
+            );
+            const fallback = must(
+                sellsSince(sc, fromSubmit).find((x) => x.route === 'public' && node.succeeded(x.hash)),
+                "sellsSince(sc, fromSubmit).find((x) => x.route === 'public' && node.succeeded(x.hash))",
+            );
             // The buy-first case this finding is about: B's buy signed at the nonce the missed private attempt left free,
             // the attempt is decided from B's buy (nonce-used-by-other), and the fallback signs at the next nonce.
             expect(bMined.tx.nonce).toBe(attemptRow.nonce);

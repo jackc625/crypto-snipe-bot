@@ -1261,7 +1261,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/realpath/triage/AUD-DB-033.test.ts': 'cast: 1',
     'test/realpath/triage/AUD-DB-042.test.ts': 'cast: 1',
     'test/realpath/triage/AUD-DB-051.test.ts': 'cast: 1',
-    'test/realpath/triage/AUD-EXIT-045.test.ts': 'cast: 1',
     'test/realpath/triage/AUD-SCRIPTS-004.test.ts': 'cast: 2',
     'test/realpath/triage/AUD-SCRIPTS-018.test.ts': 'cast: 1',
     'test/realpath/triage/fixtures/AUD-ANTIRUG-017-boot.ts': 'cast: 1',

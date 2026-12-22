@@ -129,7 +129,7 @@ Files the gate holds in `PENDING` only for the D-10 cast rule (a hand-built obje
 | test/realpath/triage/AUD-DB-033.test.ts | 1 | 28-38 | pending | – |
 | test/realpath/triage/AUD-DB-042.test.ts | 1 | 28-38 | pending | – |
 | test/realpath/triage/AUD-DB-051.test.ts | 1 | 28-38 | pending | – |
-| test/realpath/triage/AUD-EXIT-045.test.ts | 1 | 28-38 | pending | – |
+| test/realpath/triage/AUD-EXIT-045.test.ts | 1 | 28-38 | cast removed | the `as never` on sellQuoteForFloor's position dropped: the literal (dex, tokenAddress, feeTier, ref) is a SellQuotePosition as the bot builds it (src/exit/sellFloor.ts), so it type-checks with no cast; the PENDING entry removed |
 | test/realpath/triage/AUD-SCRIPTS-004.test.ts | 2 | 28-38 | pending | – |
 | test/realpath/triage/AUD-SCRIPTS-018.test.ts | 1 | 28-38 | pending | – |
 | test/realpath/triage/AUD-TX-002.test.ts | 1 | 28-37 | cast removed | the `io as never` on runDeliberateBuy's io dropped: the plain io object already has the parameter's type (no-unnecessary-type-assertion); the PENDING entry removed |

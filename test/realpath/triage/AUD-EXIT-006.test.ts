@@ -51,6 +51,7 @@ import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } fr
 import { driveSlots } from '../scenarios/driver.ts';
 import { foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const FOT_SAFE = 'swapExactTokensForETHSupportingFeeOnTransferTokens';
 const CHECKER_V3 = new Interface(['error RoundtripResultV3(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
@@ -97,16 +98,20 @@ async function privateV2Sell(sc: Scenario, move: 'dump' | 'pump'): Promise<{ sub
         .filter((raw) => Transaction.from(raw).hash === sell.hash);
     expect(bodies.length).toBeGreaterThanOrEqual(1);
     const router = getAddress(v2Dex(sc.dex).routerAddress);
-    const submitted = node.submitted.find((x) => x.hash === sell.hash)!;
+    const submitted = must(
+        node.submitted.find((x) => x.hash === sell.hash),
+        'node.submitted.find((x) => x.hash === sell.hash)',
+    );
     const triggers = recordedLogs()
         .slice(fromLog)
+        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
         .map((l) => String(l.obj?.op ?? ''))
         .filter((op) => op === 'exit.full.submitted' || op === 'exit.partial.submitted');
     expect(sell.to).toBe(getAddress(v2Dex(sc.dex).routerAddress));
     return {
-        submittedCall: v2SellFunction(submitted.raw, router, sc.token)!,
-        relayBodyCall: v2SellFunction(bodies[0], router, sc.token)!,
-        trigger: triggers[0],
+        submittedCall: must(v2SellFunction(submitted.raw, router, sc.token), 'v2SellFunction(submitted.raw, router, sc.token)'),
+        relayBodyCall: must(v2SellFunction(must(bodies[0], 'bodies[0]'), router, sc.token), 'v2SellFunction(bodies[0], router, sc.token)'),
+        trigger: must(triggers[0], 'the exit trigger op'),
     };
 }
 
@@ -122,7 +127,7 @@ describe('AUD-EXIT-006: fee-on-transfer sells (calldata half)', () => {
             correct: { submitted: FOT_SAFE, relayBody: FOT_SAFE },
             actual: { submitted: c.submittedCall, relayBody: c.relayBodyCall },
         });
-        await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
+        await stepUntilTrue(() => must(buyRow(sc), 'buyRow(sc)').status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
     });
 
     it('private-v2-partial-sell-not-fot-safe: a V2 take-profit partial sell is sent privately as swapExactTokensForETH', async (ctx) => {
@@ -154,7 +159,7 @@ describe('AUD-EXIT-006: fee-on-transfer sells (calldata half)', () => {
         await stepFor(20_000);
         const bought = node.submitted.length > 0;
         if (bought) {
-            node.mine({ include: [node.submitted[0].hash] });
+            node.mine({ include: [must(node.submitted[0], 'node.submitted[0]').hash] });
             await waitAntiRugArmed(sc);
         }
 
@@ -167,7 +172,7 @@ describe('AUD-EXIT-006: fee-on-transfer sells (calldata half)', () => {
         // Counterpart of the old pin (the V3 buy row was written): no buy row; the refusal is logged and alerted.
         expect(buyRow(sc)).toBeUndefined();
         expect(opEntries('buy.skip.v3-taxed-token')).toEqual([expect.objectContaining({ reason: 'v3-taxed-token', buyTaxBps: 0, sellTaxBps: 500 })]);
-        expect(recordedAlerts().some((a) => String(a.message).includes('v3-taxed-token'))).toBe(true);
+        expect(recordedAlerts().some((a) => a.message.includes('v3-taxed-token'))).toBe(true);
     });
 
     // Plain case (plan 24-16 Task 3, plan check round 3): the public fallback's V2 sell, decoded from

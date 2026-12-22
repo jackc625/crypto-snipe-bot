@@ -49,7 +49,7 @@
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { getAddress } from 'ethers';
 import { REVERT_EMPTY } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
@@ -58,6 +58,7 @@ import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, ste
 import { buyAndMine, buyRow, exitQuotes, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { exitStatusOf, openDashboard, postDriven } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for an allowlisted locker: deployed contracts on mainnet, so getCode is non-empty. */
@@ -88,7 +89,11 @@ async function restartedSushiPosition(): Promise<RestartedPosition> {
     expect(exitStateRow(sc, tradeId)).toEqual(savedState);
     const fromLog = recordedLogs().length;
     const fromCall = node.callLog.length;
-    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+    const resumeErrors: unknown[] = [];
+    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+    onTestFinished(() => {
+        expect(resumeErrors).toEqual([]);
+    });
     await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
     await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog), { what: 'the restarted bot resuming the exit monitor' });
     // Three poll intervals: every quote the resumed monitor makes, and every request the
@@ -96,7 +101,7 @@ async function restartedSushiPosition(): Promise<RestartedPosition> {
     await stepFor(3 * pollMs, 50);
 
     // Setup fact, true under the bug and a fix: the stored row names the dex.
-    expect(buyRow(sc)!.dex_name).toBe('sushiswap-v2');
+    expect(must(buyRow(sc), 'buyRow(sc)').dex_name).toBe('sushiswap-v2');
     return { sc, tradeId, sushiRouter, uniRouter, fromLog, fromCall };
 }
 
@@ -123,19 +128,19 @@ async function armedSushiPosition(overrides: Record<string, string> = {}): Promi
     // A real snipe on the second V2 dex, armed in the running bot.
     await listen(sc);
     const { buy } = await buyAndMine(sc);
-    expect(getAddress(buy.tx.to!)).toBe(sushiRouter);
+    expect(getAddress(must(buy.tx.to, 'buy.tx.to'))).toBe(sushiRouter);
     // The arming wait first: it mines any public transaction of the wallet, so a fix that
     // approves at buy time does not stall the setup of this file.
     await waitAntiRugArmed(sc);
     expect(opLogged('exit.monitor.started')).toBe(true);
-    const row = buyRow(sc)!;
+    const row = must(buyRow(sc), 'buyRow(sc)');
     expect(row).toEqual(expect.objectContaining({ status: 'pending', dex_name: 'sushiswap-v2', pool_type: 'v2' }));
     // Control, before the restart: the in-process monitor quotes the dex the position was bought on.
     await stepFor(2 * pollMs, 50);
     const before = exitQuotes(sc);
     expect(before.length).toBeGreaterThanOrEqual(2);
     expect(new Set(before.map((q) => q.to))).toEqual(new Set([sushiRouter]));
-    const savedState = exitStateRow(sc, row.id)!;
+    const savedState = must(exitStateRow(sc, row.id), 'exitStateRow(sc, row.id)');
     expect(savedState).toBeDefined();
 
     // The real uniswap-v2 router has no pair for this token: its quote reverts with no data.
@@ -177,8 +182,9 @@ describe('AUD-EXIT-013: after a restart a position bought on a second dex is quo
 
     it('antirug-resume-registers-first-v2-dex: a sushiswap-v2 position is re-registered with anti-rug on uniswap-v2 after a restart', async (ctx) => {
         const { sc, tradeId } = await restartedSushiPosition();
-        const registered = sc.graph.registry.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId);
-        expect(registered).toHaveLength(1);
+        const found = sc.graph.registry.getRegisteredPositions('eth').filter((p) => p.tradeId === tradeId);
+        expect(found).toHaveLength(1);
+        const registered: [(typeof found)[number], ...typeof found] = [must(found[0], 'the re-registered position'), ...found.slice(1)];
         // closes-finding: AUD-EXIT-013
         fixedBug(ctx, 'AUD-EXIT-013', {
             claim: 'antirug-resume-registers-first-v2-dex',
@@ -202,7 +208,11 @@ describe('AUD-EXIT-013: after a restart a position bought on a second dex is quo
         const fromCall = node.callLog.length;
         const fromAlert = recordedAlerts().length;
         const fromSubmit = node.submitted.length;
-        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+        const resumeErrors: unknown[] = [];
+        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+        onTestFinished(() => {
+            expect(resumeErrors).toEqual([]);
+        });
         await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
         await stepUntilTrue(() => opEntries('exit.dex.unresolved', fromLog).length >= 2, { what: 'both resume paths reporting the unresolved DEX' });
         await stepFor(3 * pollMs, 50);
@@ -226,7 +236,7 @@ describe('AUD-EXIT-013: after a restart a position bought on a second dex is quo
         expect(node.submitted.slice(fromSubmit)).toEqual([]);
         const alerts = recordedAlerts()
             .slice(fromAlert)
-            .map((a) => String(a.message))
+            .map((a) => a.message)
             .filter((m) => m.includes('[EXIT DEX UNRESOLVED]'));
         expect(alerts).toHaveLength(1);
         expect(alerts[0]).toContain('dex_name missing');

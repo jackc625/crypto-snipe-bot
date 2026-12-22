@@ -32,6 +32,7 @@ import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, typ
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, exitStateRow } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A held position sold whole by the real stop-loss, its sell landed at the head (depth 1). */
 async function soldAtDepth1(sc: Scenario): Promise<{ tradeId: number }> {
@@ -39,8 +40,13 @@ async function soldAtDepth1(sc: Scenario): Promise<{ tradeId: number }> {
     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
     await driveChain(sc, { mode: 'land', until: () => sellsSubmitted(sc).some((s) => sc.node.isMined(s.hash)), what: 'the stop-loss sell landing' });
     await stepFor(10_000);
-    const [sell] = sellsSubmitted(sc).filter((s) => sc.node.isMined(s.hash));
-    expect(sc.node.submitted.find((s) => s.hash === sell.hash)!.block).toBe(sc.node.head);
+    const sell = must(sellsSubmitted(sc).filter((s) => sc.node.isMined(s.hash))[0], 'the mined sell');
+    expect(
+        must(
+            sc.node.submitted.find((s) => s.hash === sell.hash),
+            'sc.node.submitted.find((s) => s.hash === sell.hash)',
+        ).block,
+    ).toBe(sc.node.head);
     expect(buyRow(sc)?.status).toBe('sold');
     expect(exitStateRow(sc, pos.tradeId)).toBeDefined();
     return { tradeId: pos.tradeId };

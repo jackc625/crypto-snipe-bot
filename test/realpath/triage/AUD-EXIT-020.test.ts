@@ -43,6 +43,7 @@ import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
     return sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);
@@ -62,8 +63,14 @@ describe('AUD-EXIT-020: teardown on one confirmation', () => {
             // learns of the inclusion on its next block poll and tears down at depth 1 within them; a bot
             // that waits for a confirmation depth is still waiting.
             await driveChain(sc, { mode: 'land', until: () => sellsSubmitted(sc).some((s) => node.isMined(s.hash)), what: 'the stop-loss sell landing' });
-            const [sell] = sellsSubmitted(sc).filter((s) => node.isMined(s.hash));
-            const sellBlock = node.submitted.find((s) => s.hash === sell.hash)!.block!;
+            const sell = must(sellsSubmitted(sc).filter((s) => node.isMined(s.hash))[0], 'the mined sell');
+            const sellBlock = must(
+                must(
+                    node.submitted.find((s) => s.hash === sell.hash),
+                    'node.submitted.find((s) => s.hash === sell.hash)',
+                ).block,
+                'node.submitted.find((s) => s.hash === sell.hash).block',
+            );
             expect(sellBlock).toBe(node.head);
             await stepFor(10_000);
             expect(node.head).toBe(sellBlock);

@@ -34,6 +34,7 @@ import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { RUG } from './fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
 const WINDOW_MS = 20 * 60_000;
 
@@ -64,7 +65,7 @@ async function driveMissingBundles(sc: Scenario, fromSubmit: number, done: () =>
             if (s.status !== 'accepted' || (s.tx.from ?? '').toLowerCase() !== wallet) continue;
             if (s.route === 'bundle') {
                 if (!seenAt.has(s.hash)) seenAt.set(s.hash, Date.now());
-                if (Date.now() - seenAt.get(s.hash)! >= 12_000) {
+                if (Date.now() - must(seenAt.get(s.hash), 'seenAt.get(s.hash)') >= 12_000) {
                     node.mine({ include: [] });
                     seenAt.set(s.hash, Date.now());
                     mined = true;

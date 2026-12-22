@@ -75,7 +75,7 @@ describe('AUD-EXIT-029: whenAntiRugUpgradeRequested waiters are never removed', 
                     done = true;
                     value = v;
                 },
-                (e) => {
+                (e: unknown) => {
                     done = true;
                     value = e;
                 },

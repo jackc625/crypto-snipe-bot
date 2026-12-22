@@ -48,7 +48,7 @@
 // shared setup (the snipe, the restart and the resume, up to the first poll interval after it) is
 // restartWithSmallerSnipe below, run by each test on its own scenario.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { Interface, parseEther } from 'ethers';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
@@ -56,6 +56,7 @@ import { revertWith } from '../harness/chain.ts';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntilTrue, v2AmountOut } from '../harness/world.ts';
 import { buyAndMine, buyRow, exitQuotes, exitStateRow, listen, msgLogged, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { foreignTrade, installSellPath, landNextSell, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { must } from '../../helpers/must.ts';
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 
@@ -84,9 +85,9 @@ async function restartWithSmallerSnipe() {
     // approves at buy time does not stall the setup of this file.
     await waitAntiRugArmed(sc);
     expect(opLogged('exit.monitor.started')).toBe(true);
-    const row = buyRow(sc)!;
+    const row = must(buyRow(sc), 'buyRow(sc)');
     const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
-    const saved = exitStateRow(sc, row.id)!;
+    const saved = must(exitStateRow(sc, row.id), 'exitStateRow(sc, row.id)');
     expect(saved.original_token_amount).toBe(bought.toString());
     installSellPath(sc, { bought });
     // Control, before the restart: the running monitor probes with one probe, the probe behind the
@@ -116,7 +117,11 @@ async function restartWithSmallerSnipe() {
     const fromLog = recordedLogs().length;
     const fromCall = node.callLog.length;
     const fromSubmit = node.submitted.length;
-    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+    const resumeErrors: unknown[] = [];
+    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+    onTestFinished(() => {
+        expect(resumeErrors).toEqual([]);
+    });
     await stepUntilTrue(() => opEntries('exit.monitor.resumed', fromLog).some((e) => e.tradeId === row.id), {
         what: 'the real resume restoring the stored exit state',
     });
@@ -169,7 +174,7 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
         await listen(sc);
         const { buy } = await buyAndMine(sc);
         await waitAntiRugArmed(sc);
-        const row = buyRow(sc)!;
+        const row = must(buyRow(sc), 'buyRow(sc)');
         const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
         installSellPath(sc, { bought });
         const oldUnit = Number(v2AmountOut(parseEther('0.01'), sc.reserves.token, sc.reserves.weth));
@@ -181,15 +186,19 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
         const fromLog = recordedLogs().length;
         const fromAlert = recordedAlerts().length;
         const fromCall = sc.node.callLog.length;
-        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+        const resumeErrors: unknown[] = [];
+        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+        onTestFinished(() => {
+            expect(resumeErrors).toEqual([]);
+        });
         await stepUntilTrue(() => opEntries('exit.monitor.resumed', fromLog).some((e) => e.tradeId === row.id), {
             what: 'the real resume restoring the stored exit state',
         });
-        const atResume = exitStateRow(sc, row.id)!;
+        const atResume = must(exitStateRow(sc, row.id), 'exitStateRow(sc, row.id)');
         await stepFor(1_000, 50);
         const resetAlerts = recordedAlerts()
             .slice(fromAlert)
-            .filter((a) => String(a.message).includes('stop-loss history reset') && String(a.message).toLowerCase().includes(sc.token.toLowerCase()));
+            .filter((a) => a.message.includes('stop-loss history reset') && a.message.toLowerCase().includes(sc.token.toLowerCase()));
 
         // closes-finding: AUD-EXIT-015
         fixedBug(ctx, 'AUD-EXIT-015', {
@@ -202,13 +211,14 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
         expect(atResume.probe_amount_raw).toBe((bought / 1000n).toString());
         expect(opEntries('exit.monitor.legacy-rebaselined', fromLog).map((e) => e.tradeId)).toEqual([row.id]);
         await stepFor(pollMs, 50);
-        const after = exitStateRow(sc, row.id)!;
+        const after = must(exitStateRow(sc, row.id), 'exitStateRow(sc, row.id)');
         expect(after.token_decimals).toBe(18);
         expect(after.entry_price).toBe((Number(v2AmountOut(bought / 1000n, sc.reserves.token, sc.reserves.weth)) / Number(bought / 1000n)) * 1e18);
         expect(exitQuotes(sc, fromCall).map((q) => q.amountIn)).not.toContain(parseEther('0.002'));
         expect(
             recordedLogs()
                 .slice(fromLog)
+                // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
                 .filter((l) => /^exit\.trigger\./.test(String(l.obj?.op ?? ''))),
         ).toEqual([]);
     });
@@ -231,13 +241,17 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
             await listen(sc);
             const { buy } = await buyAndMine(sc);
             await waitAntiRugArmed(sc);
-            const row = buyRow(sc)!;
+            const row = must(buyRow(sc), 'buyRow(sc)');
             const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
             expect(sc.graph.db.prepare('SELECT sell_tax_bps FROM exit_state WHERE trade_id = ?').get(row.id)).toEqual({ sell_tax_bps: 500 });
             await restartGraph(sc);
             installSellPath(sc, { bought });
             const fromLog = recordedLogs().length;
-            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+            const resumeErrors: unknown[] = [];
+            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+            onTestFinished(() => {
+                expect(resumeErrors).toEqual([]);
+            });
             await stepUntilTrue(() => opEntries('exit.monitor.resumed', fromLog).some((e) => e.tradeId === row.id), {
                 what: 'the real resume restoring the stored exit state',
             });
@@ -249,7 +263,7 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
             const netQuote = v2AmountOut((bought * 9_500n) / 10_000n, atSell.token, atSell.weth);
             expect(sell.minOut).toBe((netQuote * 9_500n) / 10_000n);
             expect(opEntries('exit.sell-tax.assumed-max', fromLog)).toEqual([]);
-            await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
+            await stepUntilTrue(() => must(buyRow(sc), 'buyRow(sc)').status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
         },
     );
 
@@ -264,8 +278,9 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
             expect(sc.reserves).toEqual(reservesBefore);
             const triggers = recordedLogs()
                 .slice(fromLog)
+                // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
                 .filter((l) => /^exit\.trigger\./.test(String(l.obj?.op ?? '')))
-                .map((l) => String(l.obj!.op));
+                .map((l) => String(must(l.obj, 'l.obj').op));
             // closes-finding: AUD-EXIT-015
             fixedBug(ctx, 'AUD-EXIT-015', {
                 claim: 'stop-loss-fires-without-price-change',
@@ -279,7 +294,7 @@ describe('AUD-EXIT-015: resume quotes with the current snipe amount, not the pro
             expect(triggers).toEqual([]);
             expect(sellsSubmitted(sc).length).toBe(0);
             expect(sc.node.submitted.length).toBe(fromSubmit);
-            expect(buyRow(sc)!.status).toBe('pending');
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('pending');
             expect(exitStateRow(sc, row.id)).toBeDefined();
             expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
         },

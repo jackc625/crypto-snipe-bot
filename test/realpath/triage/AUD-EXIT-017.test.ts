@@ -59,7 +59,7 @@
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Transaction, id } from 'ethers';
 import { harnessState, type HoldHandle } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
@@ -70,6 +70,7 @@ import { expectRailedLoopbackOnly, newCaseId } from './fixtures/crashRun.ts';
 import { driveChain, heldPosition, incomingHolder } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, exitStateRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 // Real timers, captured when this module loads (before any scenario installs the fake clock): the
 // child runs on real time and the parent waits for it on real time.
@@ -117,7 +118,7 @@ function startExitChild(envOverrides: Record<string, string>, ledgerRunId: strin
         await ended.catch(() => undefined);
     });
     return {
-        pid: child.pid!,
+        pid: must(child.pid, 'child.pid'),
         out: () => `${stdout}\n--- stderr ---\n${stderr}`,
         alive: () => running,
         ended,
@@ -147,7 +148,7 @@ async function untilReal(pred: () => boolean, ms: number, what: string, c: ExitC
 /** A base V3 position bought and armed in this process on a temp-file database; then this bot stops. */
 async function baseV3Position(overrides: Record<string, string>): Promise<{ sc: Scenario<'v3'>; file: string; bought: bigint; tradeId: number }> {
     const file = createTempDbFile();
-    const sc = (await createScenario({ chain: 'base', dexType: 'v3', db: { file }, overrides })) as Scenario<'v3'>;
+    const sc = await createScenario({ chain: 'base', dexType: 'v3', db: { file }, overrides });
     // The child bot runs on real time and reads the position's stored timestamps (its urgency exit
     // counts from the buy's): this process's fixed clock is set to the real time before the buy, so
     // both processes see one timeline.
@@ -158,15 +159,15 @@ async function baseV3Position(overrides: Record<string, string>): Promise<{ sc: 
     const headBeforeBuy = sc.node.head;
     await sc.fireNewPool();
     await stepUntilTrue(() => sc.node.submitted.length >= 1, { what: 'the base V3 buy being sent', maxSteps: 20_000 });
-    const buy = sc.node.submitted[0];
+    const buy = must(sc.node.submitted[0], 'buy');
     await stepUntilTrue(() => buyRow(sc) !== undefined && opLogged('exit.monitor.started'), {
         what: 'the base V3 buy recorded and its exit monitor started',
         maxSteps: 20_000,
     });
     await waitAntiRugArmed(sc, { cursorAtLeast: headBeforeBuy });
-    const bought = v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+    const bought = v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier'));
     installSellPath(sc, { bought });
-    const tradeId = buyRow(sc)!.id;
+    const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
     expect(exitStateRow(sc, tradeId)).toBeDefined();
     // This bot process stops (its graph is stopped as a killed process's would be); the restarted
     // graph is left idle while the child is the bot.
@@ -186,7 +187,7 @@ function walletSells(sc: Scenario, fromSubmit = 0): Array<{ hash: string; amount
         .filter((s) => (s.tx.from ?? '').toLowerCase() === sc.wallet.address.toLowerCase())
         .map((s) => ({ s, d: decodeSellRaw(s.raw, router, sc.token) }))
         .filter((x) => x.d !== null)
-        .map((x) => ({ hash: x.s.hash, amountIn: x.d!.amountIn, mined: sc.node.isMined(x.s.hash) }));
+        .map((x) => ({ hash: x.s.hash, amountIn: must(x.d, 'x.d').amountIn, mined: sc.node.isMined(x.s.hash) }));
 }
 
 const WETH_TRANSFER_TOPIC = id('Transfer(address,address,uint256)');
@@ -197,7 +198,7 @@ function wethPaidToWallet(sc: Scenario, hash: string): bigint {
     const wallet = sc.wallet.address.toLowerCase();
     return sc.node.logs
         .filter((l) => l.transactionHash === hash && l.address.toLowerCase() === weth && l.topics[0] === WETH_TRANSFER_TOPIC)
-        .filter((l) => `0x${l.topics[2].slice(26)}`.toLowerCase() === wallet)
+        .filter((l) => `0x${must(l.topics[2], 'l.topics[2]').slice(26)}`.toLowerCase() === wallet)
         .reduce((a, l) => a + BigInt(l.data), 0n);
 }
 
@@ -232,7 +233,7 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             expect(child.out()).not.toContain('CHILD_NOT_KILLED');
             const firstSale = walletSells(sc);
             expect(firstSale).toHaveLength(1);
-            expect(firstSale[0].amountIn).toBe((bought * 25n) / 100n);
+            expect(must(firstSale[0], 'firstSale[0]').amountIn).toBe((bought * 25n) / 100n);
             expectRailedLoopbackOnly(runId);
             // What the crash left in the database: no partial_sell row, no tier completed.
             expect(sc.graph.db.prepare("SELECT count(*) AS n FROM trades WHERE action = 'partial_sell'").get()).toEqual({ n: 0 });
@@ -242,7 +243,11 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             await restartGraph(sc);
             await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
             const fromSubmit = sc.node.submitted.length;
-            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+            const resumeErrors: unknown[] = [];
+            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+            onTestFinished(() => {
+                expect(resumeErrors).toEqual([]);
+            });
             await stepUntilTrue(() => opLogged('exit.monitor.resumed'), { what: 'the restarted bot resuming the position', maxSteps: 20_000 });
             await stepFor(30_000);
             const resold = walletSells(sc, fromSubmit).filter((x) => x.amountIn === (bought * 25n) / 100n);
@@ -256,7 +261,7 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             // How it behaves now: the landed partial sale is recorded once from the chain (its row with the landed
             // hash) and its tier completed by target; the position stays held and monitored.
             expect(sc.graph.db.prepare("SELECT tx_hash, amount_in FROM trades WHERE action = 'partial_sell'").all()).toEqual([
-                { tx_hash: firstSale[0].hash, amount_in: ((bought * 25n) / 100n).toString() },
+                { tx_hash: must(firstSale[0], 'firstSale[0]').hash, amount_in: ((bought * 25n) / 100n).toString() },
             ]);
             expect(exitStateRow(sc, tradeId)).toBeDefined();
             expect(
@@ -302,13 +307,17 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             expect(buyRow(sc)?.status).toBe('pending');
             expect(exitStateRow(sc, tradeId)).toBeDefined();
             // The chain's record of the landed sale: its hash and the WETH its receipt paid the wallet.
-            const landedHash = landedSales[0].hash;
+            const landedHash = must(landedSales[0], 'landedSales[0]').hash;
             const landedProceeds = wethPaidToWallet(sc, landedHash);
             expect(landedProceeds).toBeGreaterThan(0n);
 
             await restartGraph(sc);
             await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
-            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+            const resumeErrors: unknown[] = [];
+            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+            onTestFinished(() => {
+                expect(resumeErrors).toEqual([]);
+            });
             await stepFor(10_000);
             const sellRows = sc.graph.db
                 .prepare("SELECT tx_hash, amount_out FROM trades WHERE token = ? AND action = 'sell'")
@@ -359,8 +368,11 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
                 (s) => s.route === 'bundle' && node.succeeded(s.hash) && decodeSellRaw(s.raw, sellRouterOf(sc), sc.token) !== null,
             );
             expect(landed).toHaveLength(1);
-            expect(decodeSellRaw(landed[0].raw, sellRouterOf(sc), sc.token)!.amountIn).toBe(pos.bought);
-            expect(Transaction.from(landed[0].raw).from).toBe(sc.wallet.address);
+            expect(
+                must(decodeSellRaw(must(landed[0], 'landed[0]').raw, sellRouterOf(sc), sc.token), 'decodeSellRaw(landed[0].raw, sellRouterOf(sc), sc.token)')
+                    .amountIn,
+            ).toBe(pos.bought);
+            expect(Transaction.from(must(landed[0], 'landed[0]').raw).from).toBe(sc.wallet.address);
 
             // closes-finding: AUD-EXIT-017
             fixedBug(ctx, 'AUD-EXIT-017', {
@@ -372,7 +384,7 @@ describe('AUD-EXIT-017: exit records are not crash-consistent', () => {
             expect(sell).toBeUndefined();
             expect(
                 sc.graph.db.prepare("SELECT status, amount_in, tx_hash FROM trades WHERE token = ? AND action = 'partial_sell'").all(sc.token.toLowerCase()),
-            ).toEqual([{ status: 'sold', amount_in: pos.bought.toString(), tx_hash: landed[0].hash }]);
+            ).toEqual([{ status: 'sold', amount_in: pos.bought.toString(), tx_hash: must(landed[0], 'landed[0]').hash }]);
             expect(buyRow(sc)?.status).toBe('pending');
             // Not a failed exit (plan 24-27, AUD-EXIT-036): no exit_failed_held marker, no count.
             expect(sc.graph.db.prepare('SELECT exit_status, exit_failure_count FROM exit_state WHERE trade_id = ?').get(pos.tradeId)).toEqual({
