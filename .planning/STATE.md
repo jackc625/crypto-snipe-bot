@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-28-PLAN.md
-last_updated: "2026-12-22T08:11:13.777Z"
+stopped_at: Completed 28-29-PLAN.md
+last_updated: "2026-12-22T08:30:32.717Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: bf1f74e70e5e9f4002b4d261d0ca3bc5e1e0d086
+state_head: b4af8c0f2d20abb46c751d65a37eae90dc7e377e
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 198
+  completed_plans: 199
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 29 of 56
+Plan: 30 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -338,11 +338,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P26 | 25min | 3 tasks | 14 files |
 | Phase 28 P27 | 17min | 3 tasks | 16 files |
 | Phase 28 P28 | 15min | 3 tasks | 13 files |
+| Phase 28 P29 | 17min | 3 tasks | 17 files |
 
 ## Session
 
-**Last session:** 2026-12-22T08:11:12.075Z
-**Stopped at:** Completed 28-28-PLAN.md
+**Last session:** 2026-12-22T08:30:30.989Z
+**Stopped at:** Completed 28-29-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -534,6 +535,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-27: over range for a uint256 limit probe is a 31-byte answer (BAD_DATA), logged with role optional and never alerted (D-06)
 - [Phase 28]: 28-28: exitAffordability moved to the real path (its balance and fee reads need a chain); the preflight checks run on a scenario's chain context as a typed PreflightChain, no cast
 - [Phase 28]: 28-28: rpcHealth's two wrong-chain cases covered by test/realpath/triage/AUD-TX-028.test.ts (D-09); the Flashbots false case passes a non-key mevConfig.authKey (the boot refuses a malformed FLASHBOTS_AUTH_KEY)
+- [Phase 28]: 28-29: AUD-TESTU-023 closed by removing configEnvVar's database and exit-manager fakes (D-07); the exit engine case loads the real database module, so every statement it imports is real
+- [Phase 28]: 28-29: the migration tests build their older database with the production steps (testDb.ts createTestDbAtVersion), run the real upgrade (runUpgradeTransaction) and the bot's own statements via openBotDbOn; 7 production-module cases merged
+- [Phase 28]: 28-29: three db.test.ts P&L cases covered (D-09) by AUD-DB-002 › partial-sell-makes-exposure-negative and AUD-DB-013 › exposure-subtracts-proceeds / partial-sell-charged-full-cost
 
 ### Blockers
 None
