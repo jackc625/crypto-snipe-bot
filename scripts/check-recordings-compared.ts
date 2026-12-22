@@ -613,8 +613,8 @@ let serializerLoads = 0;
 /**
  * Load the real serializer source (read from this repo) as a fresh ES module whose own file sits in
  * `mirrorRoot`, so import.meta.url puts its RECORDINGS_DIR at <mirrorRoot>/test/realpath/recordings
- * and no call can reach the real recordings (checked after the load). Its bare imports (ethers)
- * resolve from this repo's node_modules, through a resolve hook for this one file. The copy is
+ * and no call can reach the real recordings (checked after the load). Its imports (ethers, and
+ * src/infra/guardReads.ts) resolve as they do from the real file, through a resolve hook for this one file. The copy is
  * named .mts so Node reads it as an ES module whatever package.json lies above the temp folder, and
  * each load has its own query string because Node never evaluates one module URL twice.
  */
@@ -626,8 +626,7 @@ async function loadSerializer(mirrorRoot: string): Promise<SerializerModule> {
     const url = `${pathToFileURL(file).href}?selftest=${++serializerLoads}`;
     const realUrl = pathToFileURL(realFile).href;
     const hook = registerHooks({
-        resolve: (specifier, context, nextResolve) =>
-            nextResolve(specifier, context.parentURL === url && !specifier.startsWith('.') ? { ...context, parentURL: realUrl } : context),
+        resolve: (specifier, context, nextResolve) => nextResolve(specifier, context.parentURL === url ? { ...context, parentURL: realUrl } : context),
     });
     try {
         const ser = (await import(url)) as SerializerModule;
