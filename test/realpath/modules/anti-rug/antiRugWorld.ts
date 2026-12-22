@@ -28,7 +28,7 @@ const DEAD = '0x000000000000000000000000000000000000dead';
 /** Contract code for the allowlist entries, so a resume's allowlist check passes as on mainnet. */
 const LOCKER_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
 
-export type RegisteredPosition = ReturnType<Scenario['graph']['registry']['getRegisteredPositions']>[number];
+type RegisteredPosition = ReturnType<Scenario['graph']['registry']['getRegisteredPositions']>[number];
 export type Verdict = Awaited<ReturnType<Scenario['graph']['detector']['evaluateRugSignals']>>;
 
 export interface Armed<D extends 'v2' | 'v3' = 'v2' | 'v3'> {
@@ -72,7 +72,7 @@ export function registerSecond(a: Armed, label: string, opts: { intentId?: numbe
 }
 
 /** Give the anti-rug allowlist entries contract code (the resume verifies them). */
-export function deployLockers(sc: Scenario): void {
+function deployLockers(sc: Scenario): void {
     for (const e of [...sc.ctx.chain.antiRug.allowlistV2, ...sc.ctx.chain.antiRug.allowlistV3])
         if (e.address.toLowerCase() !== DEAD) sc.node.setCode(e.address, LOCKER_CODE);
 }
@@ -208,7 +208,7 @@ export function logReads(sc: Scenario, from: number): Array<[number, number]> {
 }
 
 /** What the provider does with one on('block'): install it, refuse it, throw at once, or install it and refuse once `late` resolves. */
-export type InstallFate = 'install' | 'refuse' | 'throw' | { late: Promise<void> };
+type InstallFate = 'install' | 'refuse' | 'throw' | { late: Promise<void> };
 
 /**
  * From now on the chain's HTTP provider answers each new block listener as `fate(n)` says (n counts them from 1); every
