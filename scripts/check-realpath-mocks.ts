@@ -1225,7 +1225,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/fork/rails/forkRails.fork.test.ts': 'cast: 1',
     'test/fork/realMainnetGate.fork.test.ts': 'cast: 1',
     'test/helpers/botModules.ts': 'cast: 1',
-    'test/integration/api/controls.test.ts': 'fake: exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts',
     'test/integration/api/risk.test.ts': 'fake: infra/db/index.ts, risk/riskManager.ts',
     'test/integration/api/trades.test.ts': 'fake: infra/db/index.ts',
     'test/integration/api/wsPush.test.ts':
