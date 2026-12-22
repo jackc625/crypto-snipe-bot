@@ -68,14 +68,16 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/chainRestart.test.ts › MEV health check returns healthy with no warnings | test/realpath/wsOwner.test.ts › (AC-42 c) two held positions: after Stop both pairs stay subscribed and only the DEX subscriptions are gone; after Start and a second Start the counts equal the boot baseline, on one live socket (the real Start answers warnings []) | 28-19 |
 | unit | test/unit/chainRestart.test.ts › simulates full onRestart flow: owner keeps the provider + MEV check + DEX listener re-registered once | test/realpath/wsOwner.test.ts › (AC-42 c) two held positions: ... after Start and a second Start the counts equal the boot baseline, on one live socket (the real onRestart: warnings [], each DEX subscribed once, the owner's subscriber list) | 28-19 |
 | unit | test/unit/chainRestart.test.ts › collects warning when MEV health check throws | deleted: it tested its own copy of the code (the try/catch re-typed in the test body around a mocked strategy). The real strategies never throw from healthCheck (each catches its own error and answers false: src/submission/mev/bloxroute.ts, flashbots.ts; passthrough answers true) and createMevStrategy throws only for a strategy the registry never builds, so the real onRestart's catch has no trigger; the unhealthy answer is rewritten in test/realpath/modules/app/chainRestart.test.ts | 28-19 |
+| unit | test/unit/bot/twoStageSigint.test.ts › begins graceful shutdown, runs cleanup once, and arms a grace timer (no immediate force-exit) | test/realpath/wiring/twoStageSigint.test.ts › the first SIGINT runs the real cleanup once (exit 0) and arms one grace backstop; a second SIGINT exits 130 at once with no second cleanup or timer, and a SIGTERM after it exits 130 too (merged: its first-signal checks; the whole cleanup is also pinned by test/realpath/ordering/boot.test.ts and test/realpath/shutdownTimers.test.ts) | 28-19 |
+| unit | test/unit/bot/twoStageSigint.test.ts › arms exactly ONE force-exit timer per shutdown (no two competing timers) | test/realpath/wiring/twoStageSigint.test.ts › the first SIGINT runs the real cleanup once (exit 0) and arms one grace backstop; ... (merged: the one backstop and the fake clock's one timer after each signal) | 28-19 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 118 | 1217 |
+| unit | 1335 | 0 | 123 | 1212 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 89 | 0 | 1352 |
+| realpath | 1263 | 91 | 0 | 1354 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
