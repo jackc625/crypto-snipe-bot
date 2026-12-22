@@ -21,8 +21,17 @@ import { getAddress } from 'ethers';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
-import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { opEntries as logEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { must } from '../../helpers/must.ts';
+
+/**
+ * The log entries of `op`, at least one (plan 28-41): the proof reads opEntries(...)[0] in its fixed text, so the
+ * list is typed non-empty and an empty one throws naming what is missing. The test waits for the line first.
+ */
+function opEntries(op: string): [Record<string, unknown>, ...Record<string, unknown>[]] {
+    const [first, ...rest] = logEntries(op);
+    return [must(first, `a ${op} log line`), ...rest];
+}
 
 function walletBundles(sc: Scenario<'v2'>): number {
     const wallet = sc.wallet.address.toLowerCase();
@@ -44,7 +53,7 @@ describe('AUD-BUY-057: the fail-clean snipe log hard-codes four attempts', () =>
             sc.graph.dbModule.setPauseState.run(Math.floor(Date.now() / 1000), 'manual', 'aud-buy-057 pause while the snipe escalates');
             await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the snipe settling', maxVirtualMs: 600_000 });
             await snipe;
-            await stepUntilTrue(() => opEntries('buy.snipe.fail-clean').length === 1, { what: 'the fail-clean line', maxSteps: 20_000 });
+            await stepUntilTrue(() => logEntries('buy.snipe.fail-clean').length === 1, { what: 'the fail-clean line', maxSteps: 20_000 });
             // Setup fact: one attempt was signed and sent.
             expect(walletBundles(sc)).toBe(1);
 

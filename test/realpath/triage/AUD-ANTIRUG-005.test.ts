@@ -58,7 +58,7 @@ import { afterExitPoll, breaker, driveFor, liveGates, liveOverrides } from './fi
 import { heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
-import { must } from '../../helpers/must.ts';
+import { byLength, must } from '../../helpers/must.ts';
 
 const TRIGGERS = 100;
 
@@ -92,7 +92,8 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         node.mine({ include: [] });
         await driveFor(sc, () => must(buyRow(sc), 'buyRow(sc)').status === 'sold', 120_000);
         const eventId = `trade:${pos.tradeId}@${pull.hash.slice(0, 18).toLowerCase()}`;
-        const dispatches = opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId);
+        // Typed by length, so the proof's dispatches[0] after its length check reads no unchecked index (its text is fixed).
+        const dispatches = byLength(opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId));
 
         // closes-finding: AUD-ANTIRUG-005
         fixedBug(ctx, 'AUD-ANTIRUG-005', {

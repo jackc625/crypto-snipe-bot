@@ -59,7 +59,7 @@ import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
-import { must } from '../../helpers/must.ts';
+import { byLength, must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 const V2_PAIR = new Interface([
@@ -152,7 +152,8 @@ describe('AUD-ANTIRUG-001: the anti-rug reconnect and the DEX reconnect loops ea
         await armedPosition(sc);
         expect(covering(sc, sc.pair).map((s) => s.connection.socket)).toEqual([ctxSocket(sc)]);
         await dropAndReconnect(sc);
-        const subs = covering(sc, sc.pair);
+        // Typed by length, so the proof's subs[0] after its length check reads no unchecked index (its text is fixed).
+        const subs = byLength(covering(sc, sc.pair));
 
         // closes-finding: AUD-ANTIRUG-001
         fixedBug(ctx, 'AUD-ANTIRUG-001', {
