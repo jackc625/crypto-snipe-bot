@@ -1,8 +1,8 @@
 // test/realpath/modules/infra/wsReconnect.test.ts
 // Phase 28 plan 28-22 (TEST-06, D-07, D-08; AUD-TESTI-013, AUD-TESTI-002): the chain WebSocket provider and the DEX
 // listeners' reconnect on the real path. Rewritten from test/integration/wsReconnect.test.ts, whose provider cases
-// replaced ethers with a WebSocketProvider stub that had no socket, and whose disconnect cases only called
-// test/helpers/mockProvider.ts and caught its rejections in the test body (they are deleted, 28-PRUNE-LIST.md).
+// replaced ethers with a WebSocketProvider stub that had no socket, and whose disconnect cases only called the shared
+// happy-path mock provider (deleted in this plan) and caught its rejections in the test body (they are deleted, 28-PRUNE-LIST.md).
 //
 // The providers are the real ethers WebSocketProvider the chain's owner builds (src/infra/providers/wsOwner.ts) on the
 // harness transport (harness/chain.ts FakeWebSocket), and the listeners are the bot's own startDexListener. A dropped

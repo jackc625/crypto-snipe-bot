@@ -4,7 +4,7 @@
 // the FakeNode and its relay, inside the wallet's real withNonceLock. Rewritten from
 // test/integration/txManager.test.ts, which replaced the three strategies with a class whose sendTransaction was a
 // vi.fn (asserting the arguments it was called with), faked the Flashbots library, ethers' FetchRequest, axios and the
-// database, and fed the strategy the happy-path mock provider of test/helpers/mockProvider.ts (every receipt status
+// database, and fed the strategy the happy-path mock provider (the shared test helper deleted in 28-22: every receipt status
 // 1, no replacement, no reorg; AUD-TESTI-002).
 //
 // Here each case reads what reached the node or relay (the signed attempts, their nonces and fees, the relay calls)

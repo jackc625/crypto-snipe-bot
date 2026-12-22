@@ -3,8 +3,8 @@
 // strategies (src/submission/mev/flashbots.ts, bloxroute.ts, passthrough.ts), built the way the bot builds them
 // (src/submission/txManager.ts createMevStrategy from the scenario's own chain config) and sent directly, inside the
 // wallet's real withNonceLock. Rewritten from test/integration/mevStrategies.test.ts, which faked the Flashbots
-// library, ethers' FetchRequest, axios and the database, and fed the strategies the happy-path mock provider of
-// test/helpers/mockProvider.ts (every receipt status 1, a wait() that resolves or rejects on command), so a status-0
+// library, ethers' FetchRequest, axios and the database, and fed the strategies the happy-path mock provider (the
+// shared test helper deleted in 28-22: every receipt status 1, a wait() that resolves or rejects on command), so a status-0
 // receipt, a never-mined transaction and a replacement could not be expressed (AUD-TESTI-002). Its passthrough
 // "wait-timeout" case faked a tx.wait(3) rejection that ethers 6 cannot produce (no timeout is armed by default,
 // AUD-TESTI-003).
