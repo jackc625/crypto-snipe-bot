@@ -7,9 +7,8 @@
 import { describe, expect, it } from 'vitest';
 import { holdAlerts, recordedAlerts } from './harness/capture.ts';
 import { harnessState } from './harness/chain.ts';
+import { createScenario } from './harness/world.ts';
 import { sendChainAlert, sendCtxAlert, sendTelegramAlert } from '../../src/infra/notifier.ts';
-
-const ctx = { chain: { name: 'eth', displayName: '[ETH]' } } as never;
 
 /** Whether `p` settled after the pending microtasks drained. */
 async function settled(p: Promise<unknown>): Promise<boolean> {
@@ -23,6 +22,7 @@ async function settled(p: Promise<unknown>): Promise<boolean> {
 
 describe('harness: holdAlerts (a notifier that never answers)', () => {
     it('records each held call at once, keeps its promise pending, and answers all on release', async () => {
+        const { ctx } = await createScenario({ chain: 'eth', dexType: 'v2' });
         const from = recordedAlerts().length;
         expect(await settled(sendCtxAlert(ctx, 'before the hold'))).toBe(true);
         const hold = holdAlerts();
@@ -47,6 +47,7 @@ describe('harness: holdAlerts (a notifier that never answers)', () => {
     });
 
     it('a hold left at the end of a test is released by the teardown (the next test starts unheld)', async () => {
+        const { ctx } = await createScenario({ chain: 'eth', dexType: 'v2' });
         holdAlerts();
         const pending = sendCtxAlert(ctx, 'left held');
         expect(await settled(pending)).toBe(false);
@@ -55,6 +56,7 @@ describe('harness: holdAlerts (a notifier that never answers)', () => {
 
     it('the next test starts with no hold', async () => {
         expect(harnessState().alertHold).toBeNull();
+        const { ctx } = await createScenario({ chain: 'eth', dexType: 'v2' });
         expect(await settled(sendCtxAlert(ctx, 'unheld'))).toBe(true);
     });
 });

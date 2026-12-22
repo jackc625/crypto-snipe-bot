@@ -54,6 +54,7 @@ import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, ste
 import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun.ts';
 import { childMarker, childOp, realNowMs, realSleep, serveThirdParty, startBuyChild, untilReal, type BuyChild } from './fixtures/buyKillParent.ts';
 import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
+import { must } from '../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -108,7 +109,7 @@ async function startChild(l: Launched, label: string, mode: 'kill' | 'end' = 'ki
         `token1=${l.sc.weth}`,
         `pair=${l.sc.pair}`,
     ];
-    if (l.kind === 'v3') args.push(`fee=${l.sc.feeTier}`, `block=${l.launchBlock}`);
+    if (l.kind === 'v3') args.push(`fee=${String(l.sc.feeTier)}`, `block=${l.launchBlock}`);
     const child = startBuyChild(
         args,
         { DB_PATH: l.file, ENABLED_CHAINS: 'eth', ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: '', ETH_HONEYPOT_CHECKER_ADDRESS: l.sc.checker },
@@ -171,7 +172,7 @@ function intents(sc: Scenario): Array<{
 function alertsWith(text: string, from = 0): string[] {
     return recordedAlerts()
         .slice(from)
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => m.includes(text));
 }
 
@@ -206,13 +207,22 @@ async function restartAndBoot(sc: Scenario): Promise<{ fromLog: number; fromAler
     const onEnd = (m: unknown): void => void bound.push((m as { server: net.Server }).server);
     dc.subscribe(LISTEN_END, onEnd);
     const exitCalls: unknown[] = [];
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => void exitCalls.push(code)) as never);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((code?: unknown) => {
+        exitCalls.push(code);
+        return undefined as never;
+    });
     harnessState().disposers.push(async () => {
         for (const l of process.listeners('SIGINT').filter((x) => !sigintBefore.includes(x))) process.removeListener('SIGINT', l);
         for (const l of process.listeners('SIGTERM').filter((x) => !sigtermBefore.includes(x))) process.removeListener('SIGTERM', l);
         dc.unsubscribe(LISTEN_END, onEnd);
         exitSpy.mockRestore();
-        for (const s of bound) if (s.listening) await new Promise<void>((resolve) => s.close(() => resolve()));
+        for (const s of bound)
+            if (s.listening)
+                await new Promise<void>((resolve) =>
+                    s.close(() => {
+                        resolve();
+                    }),
+                );
     });
     const fromLog = recordedLogs().length;
     const fromAlert = recordedAlerts().length;
@@ -244,7 +254,7 @@ async function bundleAccepted(l: Launched, child: BuyChild): Promise<string> {
     );
     const [buy] = walletBuys(l.sc);
     expect(buy).toMatchObject({ route: 'bundle', mined: false });
-    return buy.hash;
+    return must(buy, 'buy').hash;
 }
 
 /**
@@ -344,8 +354,8 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
                 created_block: l.launchBlock,
                 valid_until_block: l.launchBlock + TARGET_BLOCKS,
             });
-            expect(JSON.parse(before[0].signed_hashes)).toEqual([
-                { hash: expect.stringMatching(/^0x[0-9a-f]{64}$/), nonce: 0, lastTargetBlock: l.launchBlock + TARGET_BLOCKS },
+            expect(JSON.parse(must(before[0], 'before[0]').signed_hashes)).toEqual([
+                { hash: expect.stringMatching(/^0x[0-9a-f]{64}$/) as unknown, nonce: 0, lastTargetBlock: l.launchBlock + TARGET_BLOCKS },
             ]);
 
             const r = await restartAndBoot(l.sc);
@@ -379,8 +389,8 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
                 actual: tracked(l.sc, r.fromAlert),
             });
             const rows = buyRows(l.sc);
-            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
-            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id, nonce: 0 }]);
+            expect(rows).toEqual([{ id: must(rows[0], 'rows[0]').id, status: 'pending', tx_hash: hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: must(rows[0], 'rows[0]').id, nonce: 0 }]);
             expect(alertsWith(hash, r.fromAlert).filter((m) => m.includes('[BUY RECOVERED]'))).toHaveLength(1);
             await settleTraffic(l.sc);
         },
@@ -400,8 +410,8 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
                 actual: tracked(l.sc, r.fromAlert),
             });
             const rows = buyRows(l.sc);
-            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
-            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
+            expect(rows).toEqual([{ id: must(rows[0], 'rows[0]').id, status: 'pending', tx_hash: hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: must(rows[0], 'rows[0]').id }]);
             await settleTraffic(l.sc);
         },
         CASE_TIMEOUT_MS,
@@ -435,8 +445,8 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             // At the boot the intent was NOT resolved: one "may still land" alert, then the recovery.
             expect(alertsWith('[BUY MAY STILL LAND]', r.fromAlert)).toHaveLength(1);
             const rows = buyRows(l.sc);
-            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
-            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
+            expect(rows).toEqual([{ id: must(rows[0], 'rows[0]').id, status: 'pending', tx_hash: hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: must(rows[0], 'rows[0]').id }]);
             await settleTraffic(l.sc);
         },
         CASE_TIMEOUT_MS,
@@ -461,14 +471,14 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             });
             expect(lag.hidden).toBe(2);
             const rows = buyRows(l.sc);
-            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
+            expect(rows).toEqual([{ id: must(rows[0], 'rows[0]').id, status: 'pending', tx_hash: hash }]);
             // Tracked at the boot from chain truth (held-receipt-pending), then resolved landed by its receipt.
             expect(
                 recordedLogs()
                     .slice(r.fromLog)
                     .some((x) => x.obj?.op === 'buy.intent.held-receipt-pending'),
             ).toBe(true);
-            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: must(rows[0], 'rows[0]').id }]);
             expect(
                 recordedLogs()
                     .slice(r.fromLog)
@@ -507,8 +517,8 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             expect(lag.hidden).toBe(3);
             expect(tracked(l.sc, r.fromAlert)).toEqual(ONE_RECOVERED);
             const rows = buyRows(l.sc);
-            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
-            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
+            expect(rows).toEqual([{ id: must(rows[0], 'rows[0]').id, status: 'pending', tx_hash: hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: must(rows[0], 'rows[0]').id }]);
             await settleTraffic(l.sc);
         },
         CASE_TIMEOUT_MS,
@@ -527,8 +537,8 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             await untilReal(() => hold.parkedNow === 1, 90_000, "the arming step's first read after the trades row", child);
             await killAt(l, child, runId);
             const rows = buyRows(l.sc);
-            expect(rows).toEqual([{ id: rows[0].id, status: 'pending', tx_hash: hash }]);
-            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: rows[0].id }]);
+            expect(rows).toEqual([{ id: must(rows[0], 'rows[0]').id, status: 'pending', tx_hash: hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'landed', trade_id: must(rows[0], 'rows[0]').id }]);
             const r = await restartAndBoot(l.sc);
             await stepFor(24_000);
             // One tracked position, the exit monitor armed, anti-rug re-armed, no duplicate row and no
@@ -536,7 +546,7 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             // D-66): the LP baseline was stored with the row, so the anti-rug resume re-registers the
             // position (before, the kill fell between the row and the baseline and anti-rug was not
             // re-armed, which this case found).
-            expect(lpBaselineTradeIds(l.sc)).toEqual([rows[0].id]);
+            expect(lpBaselineTradeIds(l.sc)).toEqual([must(rows[0], 'rows[0]').id]);
             expect(tracked(l.sc, r.fromAlert)).toEqual({ trackedPositions: 1, monitorArmed: true, antiRugRegistered: true, recoveryAlerts: 0 });
             expect(buyRows(l.sc)).toEqual(rows);
             await settleTraffic(l.sc);
@@ -588,7 +598,7 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
             expect(walletBuys(l.sc)).toEqual([]);
             const [refused] = intents(l.sc);
             expect(refused).toMatchObject({ state: 'not-landed', trade_id: null, signed_hashes: '[]' });
-            expect(refused.resolution_reason).toMatch(/^refused-before-sign: /);
+            expect(must(refused, 'refused').resolution_reason).toMatch(/^refused-before-sign: /);
             await restartAndBoot(l.sc);
             expect(l.sc.graph.db.prepare("SELECT count(*) AS n FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending')").get()).toEqual({
                 n: 0,
@@ -599,10 +609,10 @@ describe('AC-33: a buy killed at each point restarts with exactly one tracked po
                 what: 'the later buy reaching the relay',
                 maxSteps: 20_000,
             });
-            l.sc.node.mine({ include: [walletBuys(l.sc)[0].hash] });
+            l.sc.node.mine({ include: [must(walletBuys(l.sc)[0], 'walletBuys(l.sc)[0]').hash] });
             await stepUntil(buy, { maxSteps: 20_000 });
-            expect(buyRows(l.sc)).toMatchObject([{ status: 'pending', tx_hash: walletBuys(l.sc)[0].hash }]);
-            expect(intents(l.sc)).toMatchObject([{ state: 'not-landed' }, { state: 'landed', trade_id: buyRows(l.sc)[0].id }]);
+            expect(buyRows(l.sc)).toMatchObject([{ status: 'pending', tx_hash: must(walletBuys(l.sc)[0], 'walletBuys(l.sc)[0]').hash }]);
+            expect(intents(l.sc)).toMatchObject([{ state: 'not-landed' }, { state: 'landed', trade_id: must(buyRows(l.sc)[0], 'buyRows(l.sc)[0]').id }]);
             await settleTraffic(l.sc);
         },
         CASE_TIMEOUT_MS,
@@ -717,12 +727,12 @@ describe('T-24-11016: a hard-killed buy whose position closed before its trades 
             const sells = walletSellHashes(l.sc).filter((h) => l.sc.node.isMined(h));
             expect(sells).toHaveLength(1);
             const [sellHash] = sells;
-            expect(l.sc.node.succeeded(sellHash)).toBe(true);
+            expect(l.sc.node.succeeded(must(sellHash, 'sellHash'))).toBe(true);
             expect(walletEthBuys(l.sc)).toEqual([buyHash]);
             const [left] = intents(l.sc);
             expect(intents(l.sc)).toHaveLength(1);
             expect(left).toMatchObject({ state: 'landed', trade_id: null });
-            expect(left.resolution_reason).toBe(`closed-before-row: ${sellHash}`);
+            expect(must(left, 'left').resolution_reason).toBe(`closed-before-row: ${sellHash}`);
             expect(l.sc.graph.db.prepare('SELECT count(*) AS n FROM trades').get()).toEqual({ n: 0 });
 
             // The fault is gone at the next start; the real boot runs on the same file.
@@ -738,9 +748,11 @@ describe('T-24-11016: a hard-killed buy whose position closed before its trades 
             const buyId = rows[0]?.id;
             expect(rows).toEqual([
                 { id: buyId, action: 'buy', status: 'sold', tx_hash: buyHash, buy_trade_id: null },
-                { id: expect.any(Number), action: 'sell', status: 'sold', tx_hash: sellHash, buy_trade_id: buyId },
+                { id: expect.any(Number) as unknown, action: 'sell', status: 'sold', tx_hash: sellHash, buy_trade_id: buyId },
             ]);
-            expect(intents(l.sc)).toMatchObject([{ id: left.id, state: 'landed', trade_id: buyId, resolution_reason: `closed-before-row: ${sellHash}` }]);
+            expect(intents(l.sc)).toMatchObject([
+                { id: must(left, 'left').id, state: 'landed', trade_id: buyId, resolution_reason: `closed-before-row: ${sellHash}` },
+            ]);
             expect(l.sc.graph.db.prepare("SELECT count(*) AS n FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending')").get()).toEqual({
                 n: 0,
             });
@@ -819,7 +831,7 @@ describe('KP-takeover (D-57): a buy whose settling nonce an anti-rug sell took o
             await waitAntiRugArmed(sc);
             const tRow = buyRow(sc);
             if (!tRow || tRow.status !== 'pending') throw new Error(`no pending buy row for T (${JSON.stringify(tRow)})`);
-            installSellPath(sc, { bought: v3AmountOut(tBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+            installSellPath(sc, { bought: v3AmountOut(tBuy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
             sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
             const u = secondV2Launch(sc);
             await u.listen();
@@ -831,7 +843,7 @@ describe('KP-takeover (D-57): a buy whose settling nonce an anti-rug sell took o
                     .filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && s.tx.to?.toLowerCase() === u.dex.routerAddress.toLowerCase());
             await u.fire();
             await stepUntilTrue(() => uSends().length === 1, { what: 'the snipe buy of U', maxSteps: 20_000 });
-            const buy = uSends()[0];
+            const buy = must(uSends()[0], 'uSends()[0]');
             held.add(buy.hash);
             await drive(5_000);
             const takeoverOf = (): (typeof sc.node.submitted)[number] | undefined =>
@@ -853,23 +865,32 @@ describe('KP-takeover (D-57): a buy whose settling nonce an anti-rug sell took o
             ).catch(() => undefined);
             await drive(60_000, () => hold.parkedNow > 0);
             expect(hold.parkedNow).toBeGreaterThan(0);
-            const takeover = takeoverOf()!;
+            const takeover = must(takeoverOf(), 'takeoverOf()');
             if (sc.node.statusOf(takeover.hash) !== 'mined') sc.node.mine({ include: [takeover.hash] });
             expect(sc.node.statusOf(takeover.hash)).toBe('mined');
             // Durable before broadcast: the intent row already holds the takeover hash, tagged.
-            const before = intents(sc).find((i) => i.nonce === buy.tx.nonce)!;
+            const before = must(
+                intents(sc).find((i) => i.nonce === buy.tx.nonce),
+                'intents(sc).find((i) => i.nonce === buy.tx.nonce)',
+            );
             expect(before.state).toBe('signed');
             expect(
                 (JSON.parse(before.signed_hashes) as Array<{ hash: string; takeover?: { by: string } }>).filter((h) => h.takeover).map((h) => h.hash),
             ).toEqual([takeover.hash]);
 
             await restartGraph(sc);
-            const atRestart = intents(sc).find((i) => i.nonce === buy.tx.nonce)!;
+            const atRestart = must(
+                intents(sc).find((i) => i.nonce === buy.tx.nonce),
+                'intents(sc).find((i) => i.nonce === buy.tx.nonce)',
+            );
             expect(atRestart.state).toBe('signed');
             const fromLog = recordedLogs().length;
             const fromAlert = recordedAlerts().length;
             await stepUntil(sc.graph.bot.reconcileBuyIntents([sc.ctx]), { maxSteps: 20_000 });
-            const after = intents(sc).find((i) => i.id === atRestart.id)!;
+            const after = must(
+                intents(sc).find((i) => i.id === atRestart.id),
+                'intents(sc).find((i) => i.id === atRestart.id)',
+            );
             expect({ state: after.state, reason: after.resolution_reason, trade: after.trade_id }).toEqual({
                 state: 'not-landed',
                 reason: `preempted-by-antirug: ${takeover.hash}`,

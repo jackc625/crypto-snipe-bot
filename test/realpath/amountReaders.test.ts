@@ -29,6 +29,7 @@ import { dashboardOverrides, heldPosition, openDashboard } from './triage/fixtur
 import { foreignTrade, landNextSell } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { exitStateRow, opLogged } from './triage/fixtures/AUD-EXIT-002-position.ts';
 import { buyGasFromChain } from './triage/fixtures/AUD-DB-013-shares.ts';
+import { must } from '../helpers/must.ts';
 
 /** ETH as the API reports it: the stored wei through formatEther, as a number. */
 const eth = (wei: bigint): number => Number(formatEther(wei));
@@ -59,11 +60,17 @@ async function partiallySold(decimals: number): Promise<{ sc: Scenario; buy: Sto
         maxSteps: 20_000,
     });
     const all = rows(sc);
-    const buy = all.find((r) => r.action === 'buy')!;
-    const partial = all.find((r) => r.action === 'partial_sell')!;
+    const buy = must(
+        all.find((r) => r.action === 'buy'),
+        "all.find((r) => r.action === 'buy')",
+    );
+    const partial = must(
+        all.find((r) => r.action === 'partial_sell'),
+        "all.find((r) => r.action === 'partial_sell')",
+    );
     const state = exitStateRow(sc, buy.id);
     expect(state).toBeDefined();
-    return { sc, buy, partial, original: String(state!.original_token_amount) };
+    return { sc, buy, partial, original: must(state, 'state').original_token_amount };
 }
 
 function rows(sc: Scenario): StoredRow[] {
@@ -78,9 +85,9 @@ describe('amount readers: every stored amount is read in its unit and reported i
             const { sc, buy, partial, original } = await partiallySold(18);
             // The stored units: the buy's cost in wei (the configured 0.01 ETH), the partial's proceeds and gas in wei.
             expect(buy.amount_in).toBe('10000000000000000');
-            const cost = BigInt(buy.amount_in!);
-            const proceeds = BigInt(partial.amount_out!);
-            const gas = BigInt(partial.gas_cost!);
+            const cost = BigInt(must(buy.amount_in, 'buy.amount_in'));
+            const proceeds = BigInt(must(partial.amount_out, 'partial.amount_out'));
+            const gas = BigInt(must(partial.gas_cost, 'partial.gas_cost'));
             expect(proceeds).toBeGreaterThan(0n);
             expect(gas).toBeGreaterThan(0n);
             // Plan 24-09 Task 9 (AUD-DB-013, D-21): the buy's own receipt gas is recorded (buy_gas_wei) and
@@ -92,13 +99,19 @@ describe('amount readers: every stored amount is read in its unit and reported i
             expect(buyGas).toBeGreaterThan(0n);
             const pnl = proceeds - cost - buyGas - gas;
             const total = BigInt(original);
-            const sold = BigInt(partial.amount_in!);
+            const sold = BigInt(must(partial.amount_in, 'partial.amount_in'));
             const eventPnl = proceeds - (cost * sold) / total - (buyGas * sold) / total - gas;
             const unsoldCost = cost - (cost * sold) / total;
 
             // The P&L query.
             const [q] = sc.graph.dbModule.getPnL({ chain: 'eth' });
-            expect({ buyCost: q.buy_cost, sellRevenue: q.sell_revenue, sellGas: q.sell_gas, realizedPnl: q.realized_pnl, sellCount: q.sell_count }).toEqual({
+            expect({
+                buyCost: must(q, 'q').buy_cost,
+                sellRevenue: must(q, 'q').sell_revenue,
+                sellGas: must(q, 'q').sell_gas,
+                realizedPnl: must(q, 'q').realized_pnl,
+                sellCount: must(q, 'q').sell_count,
+            }).toEqual({
                 buyCost: formatEther(cost),
                 sellRevenue: eth(proceeds),
                 sellGas: eth(gas),
@@ -123,7 +136,7 @@ describe('amount readers: every stored amount is read in its unit and reported i
             const csv = await stepUntil(dash.request('GET', '/api/trades/export', { cookie }));
             expect(csv.status).toBe(200);
             const [header, line] = String(csv.body).trim().split(/\r?\n/);
-            const col = (name: string) => line.split(',')[header.split(',').indexOf(name)];
+            const col = (name: string) => must(line, 'line').split(',')[must(header, 'header').split(',').indexOf(name)];
             // A value starting with '-' is written quoted with a leading apostrophe (the export's spreadsheet
             // formula guard), so the loss reads "'-0.006...".
             expect({ pnl: col('P&L'), buyCost: col('Buy Cost'), sellRevenue: col('Sell Revenue'), sellGas: col('Sell Gas') }).toEqual({
@@ -142,7 +155,10 @@ describe('amount readers: every stored amount is read in its unit and reported i
             // Risk: the P&L series (one sell event, charged its 25% share of the cost and buy gas, plan 24-09
             // Task 9) and the exposure (the cost of the unsold 75%, per chain and per currency).
             // Plan 24-28 (AUD-API-033, D-21): the series is per native currency.
-            const series = ((await get('/api/risk/pnl?range=all')).seriesByCurrency as Record<string, Array<{ value: number }>>).ETH;
+            const series = must(
+                ((await get('/api/risk/pnl?range=all')).seriesByCurrency as Record<string, Array<{ value: number }>>).ETH,
+                "((await get('/api/risk/pnl?range=all')).seriesByCurrency as Record<...",
+            );
             expect(series.map((d) => d.value)).toEqual([Math.round(eth(eventPnl) * 1e8) / 1e8]);
             // Plan 24-28 Task 3 (AUD-API-027, D-21): per chain and per currency, no mixed-currency total.
             const exposure = await get('/api/risk/exposure');
@@ -166,8 +182,8 @@ describe('amount readers: every stored amount is read in its unit and reported i
         async (decimals) => {
             const { partial, original } = await partiallySold(decimals);
             const amounts = await import('../../src/infra/amounts.ts');
-            const sold = amounts.soldTokenUnits({ ...partial })!;
-            expect(sold).toBe(BigInt(partial.amount_in!));
+            const sold = must(amounts.soldTokenUnits({ ...partial }), 'amounts.soldTokenUnits({ ...partial })');
+            expect(sold).toBe(BigInt(must(partial.amount_in, 'partial.amount_in')));
             // The tier sold a quarter of the position, in token base units of the same position: exactly the
             // quarter of original_token_amount the exit engine computes (25 / 100, rounded down).
             expect(sold).toBe((BigInt(original) * 25n) / 100n);

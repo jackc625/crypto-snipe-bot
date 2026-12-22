@@ -33,6 +33,7 @@ import { createScenario, stepFor, stepUntil, v2AmountOut, type Scenario } from '
 import { buyAndMine, buyRow, exitStateRow, listen, opEntries, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position.ts';
 import { foreignTrade, installSellPath, sellsSubmitted } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { dashboardOverrides, openDashboard } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { must } from '../helpers/must.ts';
 
 const GET_AMOUNTS_OUT = 'getAmountsOut(uint256,address[])';
 
@@ -42,10 +43,13 @@ function perToken(out: bigint, probe: bigint, decimals: number): number {
 }
 
 function exitTriggers(fromLog: number): string[] {
-    return recordedLogs()
-        .slice(fromLog)
-        .filter((l) => /^exit\.trigger\./.test(String(l.obj?.op ?? '')))
-        .map((l) => String(l.obj!.op));
+    return (
+        recordedLogs()
+            .slice(fromLog)
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
+            .filter((l) => /^exit\.trigger\./.test(String(l.obj?.op ?? '')))
+            .map((l) => String(must(l.obj, 'l.obj').op))
+    );
 }
 
 /**
@@ -57,7 +61,7 @@ function setTokenQuotes(sc: Scenario, answer: (amountIn: bigint) => bigint | 'fa
     const weth = sc.weth.toLowerCase();
     sc.node.setRead(v2Dex(sc.dex).routerAddress, GET_AMOUNTS_OUT, ({ args }) => {
         const amountIn = args[0] as bigint;
-        const p = (args[1] as string[]).map((a) => String(a).toLowerCase());
+        const p = (args[1] as unknown[]).map((a) => String(a).toLowerCase());
         if (p.length === 2 && p[0] === token && p[1] === weth) {
             const out = answer(amountIn);
             return out === 'fail' ? REVERT_EMPTY : encodeResult(['uint256[]'], [[amountIn, out]]);
@@ -108,7 +112,7 @@ async function armed(opts: {
     });
     const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
     await waitAntiRugArmed(sc);
-    const row = buyRow(sc)!;
+    const row = must(buyRow(sc), 'buyRow(sc)');
     expect(row.status).toBe('pending');
     return { sc, bought, tradeId: row.id };
 }
@@ -134,7 +138,7 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
         // One million whole tokens against 1 ETH: about 1e12 wei per whole token.
         const pool = { weth: 10n ** 18n, token: 1_000_000n * 10n ** BigInt(decimals) };
         const { sc, bought, tradeId } = await armed({ decimals, pool });
-        const row = exitStateRow(sc, tradeId)!;
+        const row = must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)');
         const probe = bought / 1000n > 0n ? bought / 1000n : 1n;
         expect(row.probe_amount_raw).toBe(probe.toString());
         expect(row.token_decimals).toBe(decimals);
@@ -143,7 +147,7 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
         // ... which is the pool's spot price per whole token less the 0.3 percent pool fee (the probe is a
         // negligible share of the pool): within 0.1 percent of 0.997 x spot.
         const spot = (Number(sc.reserves.weth) / Number(sc.reserves.token)) * 10 ** decimals;
-        expect(Math.abs(row.entry_price! / spot - 0.997)).toBeLessThan(0.001);
+        expect(Math.abs(must(row.entry_price, 'row.entry_price') / spot - 0.997)).toBeLessThan(0.001);
     });
 
     // Measured on Node 22 (plan 24-17): about 3 s alone.
@@ -156,7 +160,7 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
             installSellPath(sc, { bought });
             const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
             expect(sc.graph.exitEngine.exitConfig.stopLossPct).toBe(25);
-            expect(exitStateRow(sc, tradeId)!.entry_price).toBeGreaterThan(0);
+            expect(must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').entry_price).toBeGreaterThan(0);
             const fromLog = recordedLogs().length;
             await movePriceTo(sc, 0.8);
             await stepFor(2 * pollMs, 50);
@@ -165,7 +169,9 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
             await stepFor(2 * pollMs, 50);
             expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.stop-loss']));
             // The trigger read the real move: about 0.74 of the entry price.
-            expect(String(opEntries('exit.trigger.stop-loss', fromLog)[0].detail)).toMatch(/^Fixed stop-loss at 0\.7[34]x/);
+            expect(String(must(opEntries('exit.trigger.stop-loss', fromLog)[0], "opEntries('exit.trigger.stop-loss', fromLog)[0]").detail)).toMatch(
+                /^Fixed stop-loss at 0\.7[34]x/,
+            );
         },
     );
 
@@ -175,11 +181,13 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
         const { sc, bought, tradeId } = await armed({
             decimals: 0,
             pool: { weth: 10n ** 18n, token: 1_000_000n },
-            beforeArm: (s) => setTokenQuotes(s, (amountIn) => amountIn * price),
+            beforeArm: (s) => {
+                setTokenQuotes(s, (amountIn) => amountIn * price);
+            },
         });
         installSellPath(sc, { bought });
         const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
-        expect(exitStateRow(sc, tradeId)!.entry_price).toBe(4000);
+        expect(must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').entry_price).toBe(4000);
         const fromLog = recordedLogs().length;
         price = 3001n;
         await stepFor(2 * pollMs, 50);
@@ -195,19 +203,21 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
         const { sc, bought, tradeId } = await armed({
             decimals: 0,
             pool: { weth: 10n ** 18n, token: 1_000_000n },
-            beforeArm: (s) => setTokenQuotes(s, (amountIn) => amountIn * price),
+            beforeArm: (s) => {
+                setTokenQuotes(s, (amountIn) => amountIn * price);
+            },
         });
         installSellPath(sc, { bought });
         const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
         const fromLog = recordedLogs().length;
         await stepFor(2 * pollMs, 50);
         // A 0 probe price is never a baseline: still unbaselined, nothing triggered.
-        expect(exitStateRow(sc, tradeId)!.entry_price).toBeNull();
-        expect(exitStateRow(sc, tradeId)!.high_water_mark).toBeNull();
+        expect(must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').entry_price).toBeNull();
+        expect(must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').high_water_mark).toBeNull();
         expect(exitTriggers(fromLog)).toEqual([]);
         price = 1000n;
         await stepFor(pollMs + 1_000, 50);
-        expect(exitStateRow(sc, tradeId)!.entry_price).toBe(1000);
+        expect(must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').entry_price).toBe(1000);
         price = 700n;
         await stepFor(pollMs + 1_000, 50);
         expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.stop-loss']));
@@ -221,16 +231,21 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
             // 255 decimals: a quote of 1e54 wei per raw unit reads 1e54 x 10^255 per whole token, which is
             // Infinity (every quoted amount still fits a uint256).
             let price: bigint = 10n ** 54n;
-            const { sc, bought, tradeId } = await armed({ decimals: 255, beforeArm: (s) => setTokenQuotes(s, (amountIn) => amountIn * price) });
+            const { sc, bought, tradeId } = await armed({
+                decimals: 255,
+                beforeArm: (s) => {
+                    setTokenQuotes(s, (amountIn) => amountIn * price);
+                },
+            });
             installSellPath(sc, { bought });
             const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
             const fromLog = recordedLogs().length;
             await stepFor(2 * pollMs, 50);
-            expect(exitStateRow(sc, tradeId)!.entry_price).toBeNull();
+            expect(must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').entry_price).toBeNull();
             expect(exitTriggers(fromLog)).toEqual([]);
             price = 1000n;
             await stepFor(pollMs + 1_000, 50);
-            expect(exitStateRow(sc, tradeId)!.entry_price).toBe(1000 * 10 ** 255);
+            expect(must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').entry_price).toBe(1000 * 10 ** 255);
             price = 700n;
             await stepFor(pollMs + 1_000, 50);
             expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.stop-loss']));
@@ -244,18 +259,18 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
         async () => {
             const { sc, bought, tradeId } = await armed({ decimals: 18 });
             installSellPath(sc, { bought });
-            const held = BigInt(exitStateRow(sc, tradeId)!.original_token_amount);
+            const held = BigInt(must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').original_token_amount);
             const sellQuoteAmounts = new Set([held, (held * (10_000n - BigInt(sc.ctx.chain.honeypotChecker.maxSellTaxBps))) / 10_000n]);
             setTokenQuotes(sc, (amountIn) => (sellQuoteAmounts.has(amountIn) ? v2AmountOut(amountIn, sc.reserves.token, sc.reserves.weth) : 'fail'));
-            const startedAt = exitStateRow(sc, tradeId)!.urgency_start_ts;
+            const startedAt = must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').urgency_start_ts;
             const fromLog = recordedLogs().length;
             await stepFor(sc.graph.exitEngine.exitConfig.urgencyWindowMs + 30_000 - (Date.now() - startedAt), 1_000);
             expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.urgency']));
             const sells = sellsSubmitted(sc);
             expect(sells.length).toBeGreaterThanOrEqual(1);
             expect(new Set(sells.map((x) => x.amountIn))).toEqual(new Set([held]));
-            expect(sells[0].minOut).toBeGreaterThan(0n);
-            expect(sells[0].minOut).toBeLessThanOrEqual(v2AmountOut(held, sc.reserves.token, sc.reserves.weth));
+            expect(must(sells[0], 'sells[0]').minOut).toBeGreaterThan(0n);
+            expect(must(sells[0], 'sells[0]').minOut).toBeLessThanOrEqual(v2AmountOut(held, sc.reserves.token, sc.reserves.weth));
         },
     );
 
@@ -268,7 +283,7 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
             const fromAlert = recordedAlerts().length;
             const fromSubmit = sc.node.submitted.length;
             setTokenQuotes(sc, () => 'fail');
-            const startedAt = exitStateRow(sc, tradeId)!.urgency_start_ts;
+            const startedAt = must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').urgency_start_ts;
             const fromLog = recordedLogs().length;
             await stepFor(sc.graph.exitEngine.exitConfig.urgencyWindowMs + 30_000 - (Date.now() - startedAt), 1_000);
             expect(exitTriggers(fromLog).length).toBeGreaterThanOrEqual(1);
@@ -279,9 +294,9 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
             expect(
                 recordedAlerts()
                     .slice(fromAlert)
-                    .some((a) => String(a.message).includes('[EXIT NOT SENT]')),
+                    .some((a) => a.message.includes('[EXIT NOT SENT]')),
             ).toBe(true);
-            expect(buyRow(sc)!.status).toBe('pending');
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('pending');
         },
     );
 
@@ -312,10 +327,12 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
             await stepFor(2 * exitEngine.exitConfig.pollIntervalMs);
 
             // The poll's own quote of the stored probe, in its own unit (probePricePerToken).
-            const probe = BigInt(exitStateRow(sc, tradeId)!.probe_amount_raw!);
+            const probe = BigInt(
+                must(must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').probe_amount_raw, 'exitStateRow(sc, tradeId).probe_amount_raw'),
+            );
             const q = exitEngine.liveExitState({ kind: 'trade', tradeId })?.lastQuote;
             expect(q).toMatchObject({ pricePerToken: perToken(v2AmountOut(probe, sc.reserves.token, sc.reserves.weth), probe, 18), decimals: 18 });
-            expect(Date.now() - q!.at).toBeLessThanOrEqual(2 * exitEngine.exitConfig.pollIntervalMs);
+            expect(Date.now() - must(q, 'q').at).toBeLessThanOrEqual(2 * exitEngine.exitConfig.pollIntervalMs);
 
             // The broadcast's values: no getAmountsOut of the held amount reaches the node.
             const router = v2Dex(sc.dex).routerAddress.toLowerCase();
@@ -325,7 +342,7 @@ describe('exit pricing (AC-39, D-30): a decimals-aware stored probe, a real pric
             const before = heldQuotes();
             const [p] = await stepUntil(buildPositionsWithLivePrices([sc.ctx], { reuseExitQuotes: true }));
             expect(heldQuotes(), 'no quote of the held amount').toBe(before);
-            const valueWei = BigInt(Math.round((q!.pricePerToken * Number(bought)) / 10 ** 18));
+            const valueWei = BigInt(Math.round((must(q, 'q').pricePerToken * Number(bought)) / 10 ** 18));
             expect(p).toMatchObject({ tradeId, valueWei: valueWei.toString(), currentPrice: Number(valueWei) / 1e18, priceStale: false, valueReason: null });
         },
     );

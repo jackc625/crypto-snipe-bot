@@ -86,6 +86,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Transaction, computeAddress, keccak256 } from 'ethers';
+import { must } from '../helpers/must.ts';
 
 /** AC-22: the explicit empty list, byte for byte (equal to serializer.ts EMPTY_SUBMITTED_LINE). */
 export const EMPTY_SUBMITTED_LINE = '{"submitted":[]}';
@@ -221,8 +222,8 @@ export function readSentinels(file: string): Sentinels {
     const byName = new Map<string, string>();
     for (const line of fs.readFileSync(file, 'utf8').split(/\r?\n/)) {
         const m = line.trim().match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
-        if (!m || !SENTINEL_KEY.test(m[1]) || m[2] === '') continue;
-        byName.set(m[1], m[2]);
+        if (!m || !SENTINEL_KEY.test(must(m[1], 'm[1]')) || m[2] === '') continue;
+        byName.set(must(m[1], 'm[1]'), must(m[2], 'm[2]'));
     }
     return { byName, values: new Set(byName.values()) };
 }
@@ -326,10 +327,10 @@ function recordingFacts(docs: unknown[], text: string, s: Sentinels): RecordingF
     const parsed = new Map<string, SignedFacts | null>();
     const signed = (raw: unknown): SignedFacts | null => {
         if (typeof raw !== 'string') return null;
-        if (parsed.has(raw)) return parsed.get(raw)!;
+        if (parsed.has(raw)) return must(parsed.get(raw), 'parsed.get(raw)');
         const tx = parseSigned(raw);
         const hash = tx?.hash ? tx.hash.toLowerCase() : null;
-        const from = hash !== null && tx!.from ? tx!.from.toLowerCase() : null;
+        const from = hash !== null && must(tx, 'tx').from ? must(must(tx, 'tx').from, "must(tx, 'tx').from").toLowerCase() : null;
         const out: SignedFacts | null = tx ? { hash, from } : null;
         parsed.set(raw, out);
         if (hash !== null) {
@@ -351,7 +352,7 @@ function recordingFacts(docs: unknown[], text: string, s: Sentinels): RecordingF
             else if (SIGNED_TX_ARRAYS.has(k) && Array.isArray(val)) {
                 const txs = val.map(signed);
                 if (txs.length > 0 && txs.every((t) => t?.hash))
-                    facts.bundleHashes.add(keccak256(`0x${txs.map((t) => t!.hash!.slice(2)).join('')}`).toLowerCase());
+                    facts.bundleHashes.add(keccak256(`0x${txs.map((t) => must(must(t, 't').hash, 't.hash').slice(2)).join('')}`).toLowerCase());
             } else visit(val, relay);
         }
     };
@@ -496,7 +497,7 @@ function checkString(value: string, key: string | null, parent: Record<string, u
             return;
         }
         if (key === 'raw' && parent && !Array.isArray(parent) && typeof parent.hash === 'string' && tx.hash !== parent.hash) {
-            c.out.push(`${at}: raw transaction hash ${tx.hash} differs from the entry's hash ${String(parent.hash)}`);
+            c.out.push(`${at}: raw transaction hash ${String(tx.hash)} differs from the entry's hash ${parent.hash}`);
         }
         return;
     }

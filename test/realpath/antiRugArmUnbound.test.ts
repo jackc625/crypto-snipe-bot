@@ -27,6 +27,7 @@ import { createScenario, stepFor, type Scenario } from './harness/world.ts';
 import { driveChain, heldPosition } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { foreignTrade, sellsSubmitted } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, exitStateRow, opLogged } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../helpers/must.ts';
 
 function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
     return sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);
@@ -36,7 +37,7 @@ function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
 function alertsSince(from: number): string[] {
     return harnessState()
         .alerts.slice(from)
-        .map((a) => String(a.message));
+        .map((a) => a.message);
 }
 
 describe('anti-rug arm unbound at a reorg restore (plan 25-17)', () => {
@@ -51,7 +52,13 @@ describe('anti-rug arm unbound at a reorg restore (plan 25-17)', () => {
             await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
             await driveChain(sc, { mode: 'land', until: () => sellsSubmitted(sc).some((s) => node.isMined(s.hash)), what: 'the stop-loss sell landing' });
             const [sell] = sellsSubmitted(sc).filter((s) => node.isMined(s.hash));
-            const sellBlock = node.submitted.find((s) => s.hash === sell.hash)!.block!;
+            const sellBlock = must(
+                must(
+                    node.submitted.find((s) => s.hash === must(sell, 'sell').hash),
+                    'node.submitted.find((s) => s.hash === sell.hash)',
+                ).block,
+                'node.submitted.find((s) => s.hash === sell.hash).block',
+            );
             expect(sellBlock).toBe(node.head);
             await stepFor(10_000);
             expect(node.head).toBe(sellBlock);
@@ -61,8 +68,8 @@ describe('anti-rug arm unbound at a reorg restore (plan 25-17)', () => {
             const fromAlert = harnessState().alerts.length;
             sc.graph.registry.bindAntiRugArm(undefined as never);
             try {
-                node.reorg({ fromBlock: sellBlock, drop: [sell.hash] });
-                expect(node.isMined(sell.hash)).toBe(false);
+                node.reorg({ fromBlock: sellBlock, drop: [must(sell, 'sell').hash] });
+                expect(node.isMined(must(sell, 'sell').hash)).toBe(false);
                 for (let i = 0; i < 5; i++) {
                     await stepFor(12_000);
                     node.mine({ include: [] });

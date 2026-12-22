@@ -21,6 +21,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { createScenario, createTempDbFile, type Scenario } from './harness/world.ts';
+import { must } from '../helpers/must.ts';
 
 const H = (n: number): string => `0x${n.toString(16).padStart(64, '0')}`;
 
@@ -78,7 +79,7 @@ describe('buy intent statements (plan 24-10 Task 2, D-12, schema version 12)', (
         m.appendIntentHash.run(id, { hash: H(3), nonce: 5, deadlineTs: 1700000600 });
         // A takeover hash (D-57) records the hash but extends no window.
         m.appendIntentHash.run(id, { hash: H(4), nonce: 5, lastTargetBlock: 9999, deadlineTs: 1800000000, takeover: { by: 'antirug-sell' } });
-        const after = m.getBuyIntent.get(id)!;
+        const after = must(m.getBuyIntent.get(id), 'm.getBuyIntent.get(id)');
         expect(after).toMatchObject({ state: 'signed', nonce: 5, valid_until_block: 1240, valid_until_ts: 1700000600 });
         expect(m.parseIntentHashes(after)).toEqual([
             { hash: H(1), nonce: 5, lastTargetBlock: 1237 },

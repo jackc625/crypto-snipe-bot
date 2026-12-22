@@ -24,13 +24,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Database from 'better-sqlite3';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Interface, JsonRpcProvider, Network, Wallet, ethers, parseEther } from 'ethers';
 import { FakeNode, harnessState, installSeams, labelAddress } from './harness/chain.ts';
 import { recordedAlerts, recordedLogs, type OpEntry } from './harness/capture.ts';
 import { runRailedChildToEnd, serveLoopback, type ChildRun } from './harness/loopback.ts';
 import { createScenario, createTempDbFile, loadGraph, restartGraph, stepFor, stepUntil, stepUntilTrue, useFixedClock, type Scenario } from './harness/world.ts';
 import { sendTelegramAlert } from '../../src/infra/notifier.ts';
+import { must } from '../helpers/must.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 
@@ -57,7 +58,7 @@ async function buyAndArm(sc: Scenario<'v2'>): Promise<{ buyHash: string }> {
     );
     await sc.fireNewPair();
     await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });
-    const buyHash = node.submitted[0].hash;
+    const buyHash = must(node.submitted[0], 'node.submitted[0]').hash;
     await stepFor(12_000);
     node.mine({ include: [buyHash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the buy' });
@@ -93,7 +94,7 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         const before = sc.graph.db.prepare('SELECT * FROM exit_state WHERE trade_id = ?').get(trade.id) as Record<string, unknown> | undefined;
         expect(before).toBeDefined();
         const alertsBefore = [...recordedAlerts()];
-        expect(alertsBefore.some((a) => String(a.message).includes('New Token Detected'))).toBe(true);
+        expect(alertsBefore.some((a) => a.message.includes('New Token Detected'))).toBe(true);
         const timelineBefore = sc.timeline.entries.length;
 
         const oldGraph = sc.graph;
@@ -120,12 +121,16 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
 
         // The real resume path, on the new graph.
         const fromLog = recordedLogs().length;
-        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+        const resumeErrors: unknown[] = [];
+        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+        onTestFinished(() => {
+            expect(resumeErrors).toEqual([]);
+        });
         await stepUntilTrue(() => opLogged('exit.monitor.resumed', fromLog), { what: 'the exit monitor resuming from the stored exit_state row' });
         const resumed = sc.timeline.entries.filter((e): e is OpEntry => e.kind === 'op' && e.op === 'exit.monitor.resumed');
         expect(resumed).toHaveLength(1);
-        expect(resumed[0].fields.tradeId).toBe(trade.id);
-        expect(resumed[0].fields.token).toBe(sc.token.toLowerCase());
+        expect(must(resumed[0], 'resumed[0]').fields.tradeId).toBe(trade.id);
+        expect(must(resumed[0], 'resumed[0]').fields.token).toBe(sc.token.toLowerCase());
         // No fresh-state start: neither the pre-Phase-7 branch nor a new exit monitor.
         const sinceResume = recordedLogs().slice(fromLog);
         expect(sinceResume.some((l) => l.msg === 'Created fresh exit state for pre-Phase7 trade')).toBe(false);
@@ -161,8 +166,8 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
 
         // Through createScenario too, and the memory mode refuses a DB_PATH smuggled in through
         // an override, so no path can bypass the rule.
-        const inRepo = outside[0];
-        await expect(createScenario({ chain: 'eth', dexType: 'v2', db: { file: inRepo } })).rejects.toThrow(/refused database file/);
+        const inRepo = must(outside[0], 'outside[0]');
+        await expect(createScenario({ chain: 'eth', dexType: 'v2', db: { file: must(inRepo, 'inRepo') } })).rejects.toThrow(/refused database file/);
         expect(recordedLogs()).toHaveLength(0);
         await expect(createScenario({ chain: 'eth', dexType: 'v2', overrides: { DB_PATH: inRepo } })).rejects.toThrow(/refused DB_PATH .* in memory mode/);
         expect(recordedLogs()).toHaveLength(0);
@@ -271,7 +276,7 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
         expect(sc.graph.db.prepare('SELECT COUNT(*) AS c FROM trades WHERE token = ?').get(token)).toEqual({ c: 0 });
         expect(recordedLogs().some((l) => l.obj?.op === 'harness.old-graph.catch')).toBe(false);
         expect(sc.timeline.entries.some((e) => e.kind === 'op' && e.op === 'harness.old-graph.catch')).toBe(false);
-        expect(recordedAlerts().some((a) => String(a.message).includes('an alert from the old graph'))).toBe(false);
+        expect(recordedAlerts().some((a) => a.message.includes('an alert from the old graph'))).toBe(false);
         expect(
             harnessState()
                 .broadcasts.slice(broadcastsBefore)
@@ -327,7 +332,9 @@ let caseCounter = 0;
 function newCaseId(label: string): string {
     caseCounter += 1;
     const id = `case-realpath-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`;
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true });
+    });
     return id;
 }
 
@@ -358,7 +365,7 @@ function expectLoopbackOnly(entries: LedgerEntry[]): void {
 }
 
 function describeRun(r: ChildRun): string {
-    return `status ${r.status} signal ${r.signal}\nstdout:\n${r.stdout.slice(-3000)}\nstderr:\n${r.stderr.slice(-3000)}`;
+    return `status ${String(r.status)} signal ${String(r.signal)}\nstdout:\n${r.stdout.slice(-3000)}\nstderr:\n${r.stderr.slice(-3000)}`;
 }
 
 /** Wait for `n` subscriptions on the node, failing by name if the child ends first. */
@@ -469,8 +476,8 @@ describe('realpath harness: a real child shares the database and the chain (plan
 
             const watched = labelAddress('loopback.watched-pair');
             const other = labelAddress('loopback.other-pair');
-            const syncTopic = V2_PAIR.getEvent('Sync')!.topicHash;
-            const transferTopic = V2_PAIR.getEvent('Transfer')!.topicHash;
+            const syncTopic = must(V2_PAIR.getEvent('Sync'), "V2_PAIR.getEvent('Sync')").topicHash;
+            const transferTopic = must(V2_PAIR.getEvent('Transfer'), "V2_PAIR.getEvent('Transfer')").topicHash;
             const ledgerRunId = newCaseId('ws-subscribe');
             const running = runRailedChildToEnd(process.execPath, ['test/realpath/fixtures/wsSubscribeChild.ts', watched, syncTopic, transferTopic], {
                 envOverrides: { ETH_RPC_URL: lb.httpUrl, ETH_WS_URL: lb.wsUrl },
@@ -503,7 +510,10 @@ describe('realpath harness: a real child shares the database and the chain (plan
             const subscribes = node.callLog.filter((c) => c.method === 'eth_subscribe');
             expect(subscribes.map((c) => (c.params as unknown[])[0]).sort()).toEqual(['logs', 'newHeads']);
             expect(subscribes.every((c) => c.endpoint === 'ws' && c.url === lb.wsUrl)).toBe(true);
-            const logsSub = subscribes.find((c) => (c.params as unknown[])[0] === 'logs')!;
+            const logsSub = must(
+                subscribes.find((c) => (c.params as unknown[])[0] === 'logs'),
+                "subscribes.find((c) => (c.params as unknown[])[0] === 'logs')",
+            );
             expect(JSON.stringify((logsSub.params as unknown[])[1]).toLowerCase()).toContain(watched.toLowerCase());
 
             // Once the child is gone its socket's subscriptions are gone: a later push writes to
@@ -524,7 +534,9 @@ describe('realpath harness: a real child shares the database and the chain (plan
                 }),
             );
             node.mine({ include: [later] });
-            expect(() => node.emitLogs([{ address: watched, topics: sync.topics, data: sync.data, transactionHash: later }])).not.toThrow();
+            expect(() => {
+                node.emitLogs([{ address: watched, topics: sync.topics, data: sync.data, transactionHash: later }]);
+            }).not.toThrow();
             node.mine();
             expect(node.strays).toEqual([]);
             expectLoopbackOnly(takeCaseLedger(ledgerRunId));
@@ -543,7 +555,9 @@ describe('realpath harness: a real child shares the database and the chain (plan
                     (res) => {
                         let text = '';
                         res.on('data', (c: Buffer) => (text += c.toString('utf8')));
-                        res.on('end', () => resolve({ status: res.statusCode ?? 0, text }));
+                        res.on('end', () => {
+                            resolve({ status: res.statusCode ?? 0, text });
+                        });
                     },
                 );
                 req.on('error', reject);
@@ -586,7 +600,9 @@ describe('realpath harness: a real child shares the database and the chain (plan
         const url = 'http://realpath-automine.invalid/rpc';
         node.serve({ rpc: [url] });
         const provider = new JsonRpcProvider(url, 1, { staticNetwork: Network.from(1), cacheTimeout: -1 });
-        harnessState().disposers.push(async () => provider.destroy());
+        harnessState().disposers.push(async () => {
+            provider.destroy();
+        });
         const wallet = new Wallet(ethers.id('realpath.automine'), provider);
         node.setBalance(wallet.address, parseEther('1'));
         const to = labelAddress('automine.recipient');
@@ -605,13 +621,15 @@ describe('realpath harness: a real child shares the database and the chain (plan
         expect(node.head).toBe(start + 3);
         const receipt = await stepUntil(provider.getTransactionReceipt(second.hash));
         expect(receipt?.blockNumber).toBe(start + 1);
-        expect(await stepUntil(receipt!.confirmations())).toBe(3);
+        expect(await stepUntil(must(receipt, 'receipt').confirmations())).toBe(3);
 
         node.autoMine(false);
         const third = await stepUntil(wallet.sendTransaction({ to, value: 3n }));
         expect(node.statusOf(third.hash)).toBe('accepted');
         expect(node.head).toBe(start + 3);
-        expect(() => node.autoMine({ confirmations: 0 })).toThrow(/positive integer/);
+        expect(() => {
+            node.autoMine({ confirmations: 0 });
+        }).toThrow(/positive integer/);
         node.mine({ include: [third.hash] });
     });
 });

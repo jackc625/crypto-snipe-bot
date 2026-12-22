@@ -28,6 +28,7 @@ import { describe, expect, it, onTestFailed } from 'vitest';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, readCaseLedger, seedDatabase, tempFolder } from './triage/fixtures/childCase.ts';
+import { must } from '../helpers/must.ts';
 
 // Two railed children per case (headroom for a loaded machine; measured times in the SUMMARY).
 const CHILD_TIMEOUT_MS = 110_000;
@@ -66,7 +67,7 @@ function runMode(mode: 'cli' | 'boot', template: string, envOverrides: Record<st
     const line = run.stdout.split(/\r?\n/).find((l) => l.startsWith('STANDINS '));
     expect(line, `${mode}: the child printed STANDINS`).toBeDefined();
     expectRailedLoopbackOnly(ledgerRunId);
-    const standIns = JSON.parse(line!.slice('STANDINS '.length)) as StandIns;
+    const standIns = JSON.parse(must(line, 'line').slice('STANDINS '.length)) as StandIns;
     const texts = standIns.telegramBodies.map((b) => (typeof b === 'string' ? b : JSON.stringify(b)));
     return { run, standIns, lines: outputLines(run).filter((l) => !l.startsWith('STANDINS ')), texts, ledgerRunId };
 }

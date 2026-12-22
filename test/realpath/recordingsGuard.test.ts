@@ -47,6 +47,7 @@ import {
     tagIds,
     updateAllowed,
 } from './harness/serializer.ts';
+import { must } from '../helpers/must.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const FINDINGS_DIR = path.join(REPO_ROOT, '.planning', 'audit', 'findings');
@@ -125,7 +126,7 @@ const planted = (() => {
         word,
         headerWord: `live-${word}`,
         telegram: [
-            String(100_000_000 + bytes('tg')[0]),
+            String(100_000_000 + must(bytes('tg')[0], "bytes('tg')[0]")),
             `AA${alphabet('tg-secret', 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-', 33)}`,
         ].join(':'),
         hex32: ethers.id('realpath.wr-34.hex32').slice(2, 34),
@@ -307,22 +308,30 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
             'env/BAD_VAR.json': { text: JSON.stringify({ note: PLANTED_KEY }), rule: /64-hex run outside a named hash field/ },
             // The plan 23-22 bloXroute answer rule is that one field of that one op, holding that one value.
             'relay-answer-other-hash.jsonl': {
-                text: recording('relay-answer-other-hash', relayAccepted({ txHash: PLANTED_KEY.slice(2) }, tx.hash!)),
+                text: recording('relay-answer-other-hash', relayAccepted({ txHash: PLANTED_KEY.slice(2) }, must(tx.hash, 'tx.hash'))),
                 rule: /64-hex run outside a named hash field/,
             },
             'relay-answer-other-op.jsonl': {
-                text: recording('relay-answer-other-op', relayAccepted({ txHash: tx.hash!.slice(2) }, tx.hash!, 'x.y')),
+                text: recording('relay-answer-other-op', relayAccepted({ txHash: must(tx.hash, 'tx.hash').slice(2) }, must(tx.hash, 'tx.hash'), 'x.y')),
                 rule: /64-hex run outside a named hash field/,
             },
             'relay-answer-other-field.jsonl': {
                 text: recording(
                     'relay-answer-other-field',
-                    relayAccepted({ txHash: tx.hash!.slice(2) }, tx.hash!, 'bloxroute.relay.accepted', { note: tx.hash!.slice(2) }),
+                    relayAccepted({ txHash: must(tx.hash, 'tx.hash').slice(2) }, must(tx.hash, 'tx.hash'), 'bloxroute.relay.accepted', {
+                        note: must(tx.hash, 'tx.hash').slice(2),
+                    }),
                 ),
                 rule: /64-hex run outside a named hash field/,
             },
             'relay-answer-nested.jsonl': {
-                text: recording('relay-answer-nested', relayAccepted({ txHash: tx.hash!.slice(2), inner: { txHash: tx.hash!.slice(2) } }, tx.hash!)),
+                text: recording(
+                    'relay-answer-nested',
+                    relayAccepted(
+                        { txHash: must(tx.hash, 'tx.hash').slice(2), inner: { txHash: must(tx.hash, 'tx.hash').slice(2) } },
+                        must(tx.hash, 'tx.hash'),
+                    ),
+                ),
                 rule: /64-hex run outside a named hash field/,
             },
             // WR-33: `data` is calldata only at a submit entry's request.data; a hash field holds a real hash.
@@ -482,7 +491,7 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
             expect
                 .soft(
                     v.some((x) => c.rule.test(x)),
-                    `${rel} must fail with ${c.rule}: ${JSON.stringify(v)}`,
+                    `${rel} must fail with ${String(c.rule)}: ${JSON.stringify(v)}`,
                 )
                 .toBe(true);
         }
@@ -549,7 +558,7 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
                 op(
                     {
                         txHash: tx.hash,
-                        bundleHash: bundleHashOf([tx.hash!, tx2.hash!]),
+                        bundleHash: bundleHashOf([must(tx.hash, 'tx.hash'), must(tx2.hash, 'tx2.hash')]),
                         topics: [tx.hash],
                         consideredByBuilders: [`0x${'ab'.repeat(48)}`],
                         gasMultiplier: 1.2,
@@ -604,7 +613,7 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
                     method: 'bsc_private_tx',
                     params: { transaction: tx.serialized.slice(2) },
                 }),
-                relayAccepted({ txHash: tx.hash!.slice(2) }, tx.hash!),
+                relayAccepted({ txHash: must(tx.hash, 'tx.hash').slice(2) }, must(tx.hash, 'tx.hash')),
                 JSON.stringify({
                     kind: 'relay',
                     at: 2,
@@ -613,7 +622,7 @@ describe('recordings guard (AC-21, AC-22, AC-26, AC-51)', () => {
                     method: 'bsc_private_tx',
                     params: { transaction: tx2.serialized.slice(2) },
                 }),
-                relayAccepted({ txHash: tx2.hash!.slice(2).toUpperCase() }, tx2.hash!),
+                relayAccepted({ txHash: must(tx2.hash, 'tx2.hash').slice(2).toUpperCase() }, must(tx2.hash, 'tx2.hash')),
             ),
             'env/_baseline.json': JSON.stringify({
                 PRIVATE_KEY: s.byName.get('PRIVATE_KEY'),
@@ -644,9 +653,9 @@ describe('serializer (AC-22, AC-26)', () => {
             kind: 'submit',
             at: 6,
             route: 'public',
-            hash: tx.hash!,
+            hash: must(tx.hash, 'tx.hash'),
             raw: tx.serialized,
-            from: tx.from!,
+            from: must(tx.from, 'tx.from'),
             to: tx.to,
             nonce: tx.nonce,
             status: 'accepted',
@@ -654,7 +663,7 @@ describe('serializer (AC-22, AC-26)', () => {
         const withSubmit = serializeTimeline([opEntry, submit], { scenario: 'with-submit', tag: 'KEEP' });
         expect(withSubmit).not.toContain('"submitted":[]');
         // The submit line carries the decoded request, amounts as whole-number text.
-        const line = JSON.parse(withSubmit.split('\n')[2]) as { request: Record<string, unknown> };
+        const line = JSON.parse(must(withSubmit.split('\n')[2], "withSubmit.split('\\n')[2]")) as { request: Record<string, unknown> };
         expect(line.request).toEqual({
             type: 2,
             chainId: '1',
@@ -734,7 +743,7 @@ describe('serializer (AC-22, AC-26)', () => {
 function withEnv<T>(env: { update: string | undefined; ci: string | undefined }, fn: () => T): T {
     const saved = { update: process.env[UPDATE_SWITCH], ci: process.env.CI };
     const apply = (k: string, v: string | undefined): void => {
-        if (v === undefined) delete process.env[k];
+        if (v === undefined) Reflect.deleteProperty(process.env, k);
         else process.env[k] = v;
     };
     apply(UPDATE_SWITCH, env.update);
@@ -778,11 +787,12 @@ function deadPid(): number {
 /** Run `fn` with process.stderr captured; returns the lines written. */
 function captureStderr(fn: () => void): string[] {
     const chunks: string[] = [];
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- kept only to be put back in the finally below; never called unbound
     const orig = process.stderr.write;
-    process.stderr.write = ((chunk: unknown) => {
+    process.stderr.write = (chunk: unknown) => {
         chunks.push(String(chunk));
         return true;
-    }) as typeof process.stderr.write;
+    };
     try {
         fn();
     } finally {
@@ -821,12 +831,12 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             expect(() => compareRecording('x.jsonl', changed, { dir })).toThrow(/differs/);
             expect(fs.readFileSync(file).equals(before)).toBe(true);
         };
-        withLiveToken((token) =>
+        withLiveToken((token) => {
             withEnv({ update: token, ci: 'true' }, () => {
                 expect(updateAllowed()).toBe(false);
                 unchanged();
-            }),
-        );
+            });
+        });
         for (const value of ['1', 'true', randomBytes(16).toString('hex'), 'A'.repeat(32)]) {
             withEnv({ update: value, ci: undefined }, () => {
                 expect(updateAllowed(), `switch ${JSON.stringify(value)}`).toBe(false);
@@ -834,24 +844,22 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             });
         }
         // A token whose file names a process that is not running (the wrapper was killed) never writes.
-        withLiveToken(
-            (token) =>
-                withEnv({ update: token, ci: undefined }, () => {
-                    expect(updateAllowed()).toBe(false);
-                    unchanged();
-                }),
-            deadPid(),
-        );
+        withLiveToken((token) => {
+            withEnv({ update: token, ci: undefined }, () => {
+                expect(updateAllowed()).toBe(false);
+                unchanged();
+            });
+        }, deadPid());
         // A token file that is not the wrapper's record never writes either.
-        withLiveToken((token) =>
+        withLiveToken((token) => {
             withEnv({ update: token, ci: undefined }, () => {
                 fs.writeFileSync(path.join(os.tmpdir(), `${UPDATE_TOKEN_PREFIX}${token}`), 'not a record');
                 expect(updateAllowed()).toBe(false);
                 unchanged();
-            }),
-        );
+            });
+        });
         // A live token with CI unset writes, and says so on stderr for every write.
-        withLiveToken((token) =>
+        withLiveToken((token) => {
             withEnv({ update: token, ci: undefined }, () => {
                 expect(updateAllowed()).toBe(true);
                 const stderr = captureStderr(() => {
@@ -865,8 +873,8 @@ describe('compare and write (AC-25), order (AC-23)', () => {
                     '[recordings] WROTE x.jsonl (update run)',
                     '[recordings] WROTE env/SOME_VAR.json (update run)',
                 ]);
-            }),
-        );
+            });
+        });
     });
 
     it('a recording path is relative to the recordings folder, carries .jsonl or .json, and cannot leave it', () => {
@@ -935,7 +943,9 @@ describe('compare and write (AC-25), order (AC-23)', () => {
             const entries = lines.map((l) => JSON.parse(l) as { kind: string; at: number });
             // Recorded order is time order on the fake clock: `at` never goes back.
             for (let i = 1; i < entries.length; i++)
-                expect(entries[i].at, `${rel} body line ${i + 1} is in recorded (time) order`).toBeGreaterThanOrEqual(entries[i - 1].at);
+                expect(must(entries[i], 'entries[i]').at, `${rel} body line ${i + 1} is in recorded (time) order`).toBeGreaterThanOrEqual(
+                    must(entries[i - 1], 'entries[i - 1]').at,
+                );
             // Plan 23-22: a scenario with no submission (AC-22: it ends in the empty list) can be a
             // few entries of one kind (a risk-gate refusal seeds db rows only) or none at all
             // (today's AUD-BUY-016 skip), where "not sorted" cannot tell recorded order from a
@@ -1016,11 +1026,13 @@ describe('compare and write (AC-25), order (AC-23)', () => {
         // before the row and stored in its transaction, so those reads' fake-clock ticks come
         // between: the inclusion op, the stats body and the stats op still share one time, and the
         // row is the next recorded entry, later.
-        const included = order[2];
+        const included = must(order[2], 'order[2]');
         expect(
-            lines.slice(included, included + 4).map((e) => `${e.kind}:${e.kind === 'db' ? `${e.table}.${e.op}` : e.kind === 'relay' ? e.method : e.op}`),
+            lines
+                .slice(included, included + 4)
+                .map((e) => `${e.kind}:${e.kind === 'db' ? `${String(e.table)}.${String(e.op)}` : e.kind === 'relay' ? String(e.method) : String(e.op)}`),
         ).toEqual(['op:flashbots.bundle.included', 'relay:flashbots_getBundleStatsV2', 'op:flashbots.bundle.stats', 'db:trades.insert']);
         expect(new Set(lines.slice(included, included + 3).map((e) => e.at)).size).toBe(1);
-        expect(lines[included + 3].at).toBeGreaterThan(lines[included].at);
+        expect(must(lines[included + 3], 'lines[included + 3]').at).toBeGreaterThan(must(lines[included], 'lines[included]').at);
     });
 });

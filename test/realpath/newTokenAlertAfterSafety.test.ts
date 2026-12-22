@@ -37,11 +37,11 @@ async function listen(sc: Scenario): Promise<void> {
 }
 
 function skipLine(msg: string): { checks?: Record<string, unknown> } | undefined {
-    return recordedLogs().find((l) => l.msg === msg)?.obj as { checks?: Record<string, unknown> } | undefined;
+    return recordedLogs().find((l) => l.msg === msg)?.obj;
 }
 
 function newTokenAlerts(header: string): unknown[] {
-    return recordedAlerts().filter((a) => String(a.message).startsWith(header));
+    return recordedAlerts().filter((a) => a.message.startsWith(header));
 }
 
 describe('PRE-A2: the New-Token alert is sent only after the safety bank passes', () => {

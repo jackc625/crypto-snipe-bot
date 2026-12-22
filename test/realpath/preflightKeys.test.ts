@@ -32,6 +32,7 @@ import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../rails/spawnRailedChild.ts';
 import { CHAIN_ENV_NUMBER_SPECS, CHAIN_PREFIXES, ENV_NUMBER_SPECS, ENV_RULE_KEYS } from '../../src/config/envNumber.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder } from './triage/fixtures/childCase.ts';
+import { must } from '../helpers/must.ts';
 
 // One railed child per case (headroom for a loaded machine; measured times in the SUMMARY).
 const CHILD_TIMEOUT_MS = 110_000;
@@ -65,7 +66,11 @@ function runPreflight(label: string, envOverrides: Record<string, string>, plant
     expectRailedLoopbackOnly(ledgerRunId);
     // A secret-named value is never printed (the dashboard key here is a distinctive sentinel).
     expect(run.stdout + run.stderr).not.toContain(DASH_SECRET);
-    return { run, lines: outputLines(run).filter((l) => !l.startsWith('LOADED ')), loaded: JSON.parse(loadedLine!.slice('LOADED '.length)) as string[] };
+    return {
+        run,
+        lines: outputLines(run).filter((l) => !l.startsWith('LOADED ')),
+        loaded: JSON.parse(must(loadedLine, 'loadedLine').slice('LOADED '.length)) as string[],
+    };
 }
 
 /** The settings-stage line for a key: `  FAIL setting <key>: <message>` (plain text, no logger). */
@@ -89,7 +94,7 @@ describe('AC-61: preflight names every missing, invalid and stale setting (R10)'
     it('(b) MAX_OPEN_POSITIONS=ten: FAIL naming the key, the allowed range and the default', { timeout: TEST_TIMEOUT_MS }, () => {
         const r = runPreflight('b', { MAX_OPEN_POSITIONS: 'ten' });
         expect(r.run.status).toBe(1);
-        const spec = ENV_NUMBER_SPECS.MAX_OPEN_POSITIONS;
+        const spec = must(ENV_NUMBER_SPECS.MAX_OPEN_POSITIONS, 'ENV_NUMBER_SPECS.MAX_OPEN_POSITIONS');
         const line = failLine(r, 'MAX_OPEN_POSITIONS');
         expect(line, 'a FAIL line names MAX_OPEN_POSITIONS').toBeDefined();
         expect(line).toContain('(set to ten)');

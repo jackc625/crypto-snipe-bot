@@ -99,7 +99,7 @@ async function driveBuy(opts: { holdSend?: boolean } = {}): Promise<{ sc: Scenar
         expect(Date.now()).toBe(submittedAt);
     }
     await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });
-    const buyHash = node.submitted[0].hash;
+    const buyHash = must(node.submitted[0], 'node.submitted[0]').hash;
 
     await stepFor(12_000);
     node.mine({ include: [buyHash] });
@@ -145,10 +145,10 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         // The DB write, exactly as it landed, after all of them.
         const inserts = dbEntries(entries, 'trades', 'insert');
         expect(inserts).toHaveLength(1);
-        const insertIdx = entries.indexOf(inserts[0]);
+        const insertIdx = entries.indexOf(must(inserts[0], 'inserts[0]'));
         expect(insertIdx).toBeGreaterThan(submitIdx);
         expect(insertIdx).toBeGreaterThan(sendBundleIdx);
-        expect(inserts[0].row).toMatchObject({
+        expect(must(inserts[0], 'inserts[0]').row).toMatchObject({
             token: sc.token.toLowerCase(),
             chain: 'eth',
             action: 'buy',
@@ -158,8 +158,8 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         });
         // Plan 24-10 (AUD-DB-004, D-12): the trades row and its intent link are written in one
         // transaction (insertTradeAndLinkIntent), and the intent row was inserted before the relay bodies.
-        expect(inserts[0].inTransaction).toBe(true);
-        const intentInsertIdx = entries.indexOf(dbEntries(entries, 'buy_intents', 'insert')[0]);
+        expect(must(inserts[0], 'inserts[0]').inTransaction).toBe(true);
+        const intentInsertIdx = entries.indexOf(must(dbEntries(entries, 'buy_intents', 'insert')[0], "dbEntries(entries, 'buy_intents', 'insert')[0]"));
         expect(intentInsertIdx).toBeGreaterThanOrEqual(0);
         expect(intentInsertIdx).toBeLessThan(callBundleIdx);
         // Today the insert follows every relay body of the buy: the bundle fan-out and the stats
@@ -186,7 +186,7 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         const times = sc.timeline.entries.map((e) => e.at);
         expect(times).toEqual([...times].sort((a, b) => a - b));
         // The trades insert came later on the same fake clock.
-        const insert = dbEntries(sc.timeline.entries, 'trades', 'insert')[0];
+        const insert = must(dbEntries(sc.timeline.entries, 'trades', 'insert')[0], "dbEntries(sc.timeline.entries, 'trades', 'insert')[0]");
         expect(insert.at).toBeGreaterThan(submit.at);
         // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): the bot starts approve-at-buy once the position
         // is armed; land it before the test ends, so it does not run on into the next test.
@@ -478,7 +478,7 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         const { sc } = await driveBuy();
         const detected = recordedAlerts().filter((a) => typeof a.message === 'string' && a.message.startsWith('*New Token Detected!*'));
         expect(detected).toHaveLength(1);
-        const alert = detected[0];
+        const alert = must(detected[0], 'detected[0]');
         expect(alert.via).toBe('ctx');
         expect(alert.chain).toBe('eth');
         const text = alert.message;

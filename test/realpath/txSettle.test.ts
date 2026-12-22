@@ -22,6 +22,7 @@ import { labelAddress } from './harness/chain.ts';
 import { recordedAlerts, recordedLogs } from './harness/capture.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world.ts';
 import { dashboardOverrides, openDashboard } from './triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { must } from '../helpers/must.ts';
 
 type TxSettleModule = typeof import('../../src/submission/txSettle.ts');
 type NonceAuthorityModule = typeof import('../../src/infra/concurrency/nonceAuthority.ts');
@@ -37,7 +38,7 @@ async function graphModules(): Promise<{ settle: TxSettleModule; lock: NonceAuth
 interface Run {
     sent: TransactionResponse;
     result: Promise<unknown>;
-    done(): boolean;
+    done: () => boolean;
     value(): unknown;
 }
 
@@ -70,7 +71,7 @@ async function sendAndSettle(
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -105,7 +106,7 @@ function opCount(op: string): number {
 
 function alertsMatching(re: RegExp): string[] {
     return recordedAlerts()
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => re.test(m));
 }
 
@@ -130,12 +131,12 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
             type: 2,
             chainId: o.chainId,
             nonce: o.nonce,
-            to: o.to!,
+            to: must(o.to, 'o.to'),
             data: o.data,
             value: o.value,
             gasLimit: o.gasLimit,
-            maxFeePerGas: (o.maxFeePerGas! * 12n) / 10n,
-            maxPriorityFeePerGas: (o.maxPriorityFeePerGas! * 12n) / 10n,
+            maxFeePerGas: (must(o.maxFeePerGas, 'o.maxFeePerGas') * 12n) / 10n,
+            maxPriorityFeePerGas: (must(o.maxPriorityFeePerGas, 'o.maxPriorityFeePerGas') * 12n) / 10n,
         });
         const copy = sc.node.addForeignTransaction(raw);
         sc.node.mine({ include: [copy] });
@@ -175,16 +176,20 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
             sc.node.neverMine(run.sent.hash);
             await blocksUntil(sc, () => walletSends(sc).length === 2, 90_000);
             const [orig, repl] = walletSends(sc);
-            expect(repl.nonce).toBe(orig.nonce);
-            expect(repl.data).toBe(orig.data);
-            expect(repl.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(orig.maxFeePerGas! * 9n);
-            expect(repl.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(orig.maxPriorityFeePerGas! * 9n);
-            expect(repl.maxFeePerGas!).toBeLessThanOrEqual(sc.ctx.chain.gas.maxGasPriceWei);
+            expect(must(repl, 'repl').nonce).toBe(must(orig, 'orig').nonce);
+            expect(must(repl, 'repl').data).toBe(must(orig, 'orig').data);
+            expect(must(must(repl, 'repl').maxFeePerGas, 'repl.maxFeePerGas') * 8n).toBeGreaterThanOrEqual(
+                must(must(orig, 'orig').maxFeePerGas, 'orig.maxFeePerGas') * 9n,
+            );
+            expect(must(must(repl, 'repl').maxPriorityFeePerGas, 'repl.maxPriorityFeePerGas') * 8n).toBeGreaterThanOrEqual(
+                must(must(orig, 'orig').maxPriorityFeePerGas, 'orig.maxPriorityFeePerGas') * 9n,
+            );
+            expect(must(must(repl, 'repl').maxFeePerGas, 'repl.maxFeePerGas')).toBeLessThanOrEqual(sc.ctx.chain.gas.maxGasPriceWei);
             expect(alertsMatching(/TX REPLACED/)).toHaveLength(1);
             expect(run.done()).toBe(false);
-            sc.node.mine({ include: [repl.hash!] });
+            sc.node.mine({ include: [must(must(repl, 'repl').hash, 'repl.hash')] });
             await blocksUntil(sc, run.done, 60_000);
-            expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash, replaced: true });
+            expect(run.value()).toMatchObject({ kind: 'mined', hash: must(repl, 'repl').hash, replaced: true });
         },
     );
 
@@ -195,13 +200,13 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         sc.node.neverMine(run.sent.hash);
         await blocksUntil(sc, () => walletSends(sc).length === 2, 90_000);
         const [orig, repl] = walletSends(sc);
-        expect(repl.type).toBe(0);
-        expect(repl.nonce).toBe(orig.nonce);
-        expect(repl.gasPrice! * 8n).toBeGreaterThanOrEqual(orig.gasPrice! * 9n);
-        expect(repl.gasPrice!).toBeLessThanOrEqual(sc.ctx.chain.gas.maxGasPriceWei);
-        sc.node.mine({ include: [repl.hash!] });
+        expect(must(repl, 'repl').type).toBe(0);
+        expect(must(repl, 'repl').nonce).toBe(must(orig, 'orig').nonce);
+        expect(must(must(repl, 'repl').gasPrice, 'repl.gasPrice') * 8n).toBeGreaterThanOrEqual(must(must(orig, 'orig').gasPrice, 'orig.gasPrice') * 9n);
+        expect(must(must(repl, 'repl').gasPrice, 'repl.gasPrice')).toBeLessThanOrEqual(sc.ctx.chain.gas.maxGasPriceWei);
+        sc.node.mine({ include: [must(must(repl, 'repl').hash, 'repl.hash')] });
         await blocksUntil(sc, run.done, 60_000);
-        expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash });
+        expect(run.value()).toMatchObject({ kind: 'mined', hash: must(repl, 'repl').hash });
     });
 
     it(
@@ -225,11 +230,13 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
             // The fee falls: the next block's re-check sends a valid replacement.
             await blocksUntil(sc, () => walletSends(sc).length === 2, 60_000, 20n);
             const [orig, repl] = walletSends(sc);
-            expect(repl.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(orig.maxFeePerGas! * 9n);
+            expect(must(must(repl, 'repl').maxFeePerGas, 'repl.maxFeePerGas') * 8n).toBeGreaterThanOrEqual(
+                must(must(orig, 'orig').maxFeePerGas, 'orig.maxFeePerGas') * 9n,
+            );
             expect(lock.getStuckWallets()).toHaveLength(1);
-            sc.node.mine({ include: [repl.hash!] });
+            sc.node.mine({ include: [must(must(repl, 'repl').hash, 'repl.hash')] });
             await blocksUntil(sc, run.done, 60_000, 20n);
-            expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash });
+            expect(run.value()).toMatchObject({ kind: 'mined', hash: must(repl, 'repl').hash });
             expect(lock.getStuckWallets()).toEqual([]);
             expect(alertsMatching(/WALLET RECOVERED/)).toHaveLength(1);
         },
@@ -249,9 +256,9 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
         );
         sc.node.neverMine(run.sent.hash);
         await blocksUntil(sc, () => walletSends(sc).length === 2, 90_000);
-        const repl = walletSends(sc)[1];
+        const repl = must(walletSends(sc)[1], 'walletSends(sc)[1]');
         expect(seen).toEqual([{ hash: repl.hash, nonce: run.sent.nonce, nodeHadIt: false, deadlineTs: 1_800_000_000 }]);
-        sc.node.mine({ include: [repl.hash!] });
+        sc.node.mine({ include: [must(repl.hash, 'repl.hash')] });
         await blocksUntil(sc, run.done, 60_000);
         expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash });
     });
@@ -297,14 +304,16 @@ describe('settleUnderLock (plan 24-12 Task 10, D-04, D-05)', () => {
             await blocksUntil(sc, () => lock.getStuckWallets().length > 0, 90_000, 150n);
             const [mark] = lock.getStuckWallets();
             expect(mark).toMatchObject({ chain: 'eth', wallet: sc.ctx.wallet.address.toLowerCase(), nonce: run.sent.nonce, hash: run.sent.hash });
-            expect(mark.reason).toContain('ETH_MAX_GAS_PRICE_GWEI');
+            expect(must(mark, 'mark').reason).toContain('ETH_MAX_GAS_PRICE_GWEI');
             expect(await health()).toEqual([mark]);
             // A later op for the wallet waits its bound and is dropped; its alert names the stuck nonce.
             const probe = lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, async () => 'ran');
             let probeErr: unknown;
-            probe.catch((e) => (probeErr = e));
+            probe.catch((e: unknown) => {
+                probeErr = e;
+            });
             await blocksUntil(sc, () => probeErr !== undefined, 430_000, 150n);
-            expect(String((probeErr as Error).message)).toContain('wait timeout');
+            expect(String((probeErr as { message?: unknown }).message)).toContain('wait timeout');
             expect(alertsMatching(new RegExp(`STUCK behind nonce ${run.sent.nonce} \\(transaction ${run.sent.hash}`))).toHaveLength(1);
             // The original mines once the fee falls: the mark is dropped.
             sc.node.mine({ include: [run.sent.hash], baseFeePerGas: 20n * GWEI });
@@ -324,7 +333,7 @@ async function queueWaiter(
     sc: Scenario,
     op: string,
     body: () => Promise<unknown> = async () => 'ran',
-): Promise<{ started(): boolean; done(): boolean; value(): unknown }> {
+): Promise<{ started(): boolean; done: () => boolean; value(): unknown }> {
     const { lock } = await graphModules();
     let started = false;
     let done = false;
@@ -342,7 +351,7 @@ async function queueWaiter(
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -387,7 +396,7 @@ function takerBody(
             gasLimit: 21_000n,
             ...(r.bid as { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint }),
         });
-        const hash = Transaction.from(raw).hash!;
+        const hash = must(Transaction.from(raw).hash, 'Transaction.from(raw).hash');
         t.payload.recordSigned(hash, t.grant.nonce, { token: labelAddress('tx-settle.token-t') });
         seen.recordedBeforeNode = sc.node.statusOf(hash) === undefined;
         await sc.ctx.httpProvider.broadcastTransaction(raw);
@@ -428,9 +437,13 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
             expect(seen.grantNonce).toBe(run.sent.nonce);
             const [, takeover] = walletSends(sc);
             expect(walletSends(sc)).toHaveLength(2);
-            expect(takeover.hash).toBe(seen.hash);
-            expect(takeover.maxFeePerGas! * 8n).toBeGreaterThanOrEqual(run.sent.maxFeePerGas! * 9n);
-            expect(takeover.maxPriorityFeePerGas! * 8n).toBeGreaterThanOrEqual(run.sent.maxPriorityFeePerGas! * 9n);
+            expect(must(takeover, 'takeover').hash).toBe(seen.hash);
+            expect(must(must(takeover, 'takeover').maxFeePerGas, 'takeover.maxFeePerGas') * 8n).toBeGreaterThanOrEqual(
+                must(run.sent.maxFeePerGas, 'run.sent.maxFeePerGas') * 9n,
+            );
+            expect(must(must(takeover, 'takeover').maxPriorityFeePerGas, 'takeover.maxPriorityFeePerGas') * 8n).toBeGreaterThanOrEqual(
+                must(run.sent.maxPriorityFeePerGas, 'run.sent.maxPriorityFeePerGas') * 9n,
+            );
             expect(seen.recordedBeforeNode).toBe(true);
             expect(recorded).toEqual([{ hash: seen.hash, takeover: { by: 'antirug.sell' } }]);
             await blocksUntil(sc, run.done, 30_000);
@@ -445,7 +458,7 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
             const both = alertsMatching(/TAKEN OVER BY ANTI-RUG/);
             expect(both).toHaveLength(1);
             expect(both[0]).toContain(run.sent.hash);
-            expect(both[0]).toContain(seen.hash!);
+            expect(both[0]).toContain(must(seen.hash, 'seen.hash'));
         },
     );
 
@@ -489,7 +502,7 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
                 maxFeePerGas: 60n * GWEI,
                 maxPriorityFeePerGas: 6n * GWEI,
             });
-            const priorHash = Transaction.from(priorRaw).hash!;
+            const priorHash = must(Transaction.from(priorRaw).hash, 'Transaction.from(priorRaw).hash');
             const run = await sendAndSettle(sc, { maxFee: 40n, tip: 3n }, { priorHashes: [priorHash] }, 'antirug-sell');
             expect(run.sent.nonce).toBe(priorNonce);
             sc.node.neverMine(run.sent.hash);
@@ -576,14 +589,14 @@ describe('settleUnderLock D-57 / D-58 takeover (plan 24-12 Task 10)', () => {
             await blocksUntil(sc, () => walletSends(sc).length === 2, 30_000);
             expect(lock.getStuckWallets()).toEqual([]);
             expect(waiter.started()).toBe(false);
-            const repl = walletSends(sc)[1];
-            sc.node.neverMine(repl.hash!);
+            const repl = must(walletSends(sc)[1], 'walletSends(sc)[1]');
+            sc.node.neverMine(must(repl.hash, 'repl.hash'));
             await blocksUntil(sc, () => lock.getStuckWallets().length > 0, 120_000, 400n);
             expect(lock.getStuckWallets()[0]).toMatchObject({ nonce: run.sent.nonce, takeoverBlocked: true, ownerOp: 'unnamed' });
             expect(opCount('tx.stuck.antirug-blocked')).toBe(1);
             await blocksUntil(sc, () => walletSends(sc).length === 3, 60_000, 20n);
             expect(lock.getStuckWallets()[0]).toMatchObject({ takeoverBlocked: false });
-            sc.node.mine({ include: [walletSends(sc)[2].hash!] });
+            sc.node.mine({ include: [must(must(walletSends(sc)[2], 'walletSends(sc)[2]').hash, 'walletSends(sc)[2].hash')] });
             await blocksUntil(sc, () => run.done() && waiter.done(), 60_000, 20n);
             expect(lock.getStuckWallets()).toEqual([]);
             expect(waiter.value()).toBe('ran');

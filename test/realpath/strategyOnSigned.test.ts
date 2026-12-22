@@ -25,6 +25,7 @@ import { Contract, ethers } from 'ethers';
 import type { TimelineEntry } from './harness/capture.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from './harness/world.ts';
 import { ROUTER_ABI } from '../../src/infra/abis.ts';
+import { must } from '../helpers/must.ts';
 
 interface HookCall {
     hash: string;
@@ -77,27 +78,27 @@ function hookRecorder(sc: Scenario): { calls: HookCall[]; onSigned: (a: { hash: 
 
 describe('BroadcastHandle.onSigned: every strategy reports the signed hash before any send (plan 24-10, D-12)', () => {
     it('Flashbots (eth): the hook runs before the relay sees the bundle, with the bundle hash, its nonce and its last target block', async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         expect(process.env.MEV_BUY_TARGET_BLOCKS).toBe('3');
         const rec = hookRecorder(sc);
         const startHead = node.head;
         const done = lockedBuySend(sc, buyBuilder(sc), { onSigned: rec.onSigned });
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bundle submitted', maxSteps: 20_000 });
-        const bundle = node.submitted[0];
+        const bundle = must(node.submitted[0], 'node.submitted[0]');
         await stepFor(12_000);
         node.mine({ include: [bundle.hash] });
         const hash = await stepUntil(done, { maxSteps: 20_000 });
 
         expect(rec.calls).toHaveLength(1);
         const [call] = rec.calls;
-        expect(call.relayBodiesAtHook).toBe(0);
-        expect(call.submittedAtHook).toBe(0);
-        expect(call.hash).toBe(bundle.hash);
-        expect(call.nonce).toBe(bundle.tx.nonce);
+        expect(must(call, 'call').relayBodiesAtHook).toBe(0);
+        expect(must(call, 'call').submittedAtHook).toBe(0);
+        expect(must(call, 'call').hash).toBe(bundle.hash);
+        expect(must(call, 'call').nonce).toBe(bundle.tx.nonce);
         expect(bundle.route).toBe('bundle');
         expect(bundle.targetBlocks).toEqual([startHead + 1, startHead + 2, startHead + 3]);
-        expect(call.lastTargetBlock).toBe(startHead + 3);
+        expect(must(call, 'call').lastTargetBlock).toBe(startHead + 3);
         expect(hash).toBe(bundle.hash);
         // The relay's simulate and sendBundle both came after the hook.
         const relayMethods = sc.timeline.entries.filter((e): e is Extract<TimelineEntry, { kind: 'relay' }> => e.kind === 'relay').map((e) => e.method);
@@ -105,7 +106,7 @@ describe('BroadcastHandle.onSigned: every strategy reports the signed hash befor
     });
 
     it('public route (base): the hook runs before the transaction reaches the node, with the hash the node mined and submitBuyTx returned', async () => {
-        const sc = (await createScenario({ chain: 'base', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'base', dexType: 'v2' });
         const { node } = sc;
         node.autoMine({ confirmations: 3 });
         const rec = hookRecorder(sc);
@@ -114,36 +115,36 @@ describe('BroadcastHandle.onSigned: every strategy reports the signed hash befor
 
         expect(rec.calls).toHaveLength(1);
         const [call] = rec.calls;
-        expect(call.submittedAtHook).toBe(0);
+        expect(must(call, 'call').submittedAtHook).toBe(0);
         expect(node.submitted).toHaveLength(1);
-        const sent = node.submitted[0];
+        const sent = must(node.submitted[0], 'node.submitted[0]');
         expect(sent.route).toBe('public');
-        expect(call.hash).toBe(sent.hash);
-        expect(call.nonce).toBe(sent.tx.nonce);
-        expect(call.lastTargetBlock).toBeUndefined();
+        expect(must(call, 'call').hash).toBe(sent.hash);
+        expect(must(call, 'call').nonce).toBe(sent.tx.nonce);
+        expect(must(call, 'call').lastTargetBlock).toBeUndefined();
         expect(node.isMined(sent.hash)).toBe(true);
         expect(hash).toBe(sent.hash);
     });
 
     it('bloXroute (bsc): the hook runs before the relay sees the transaction, with the hash the relay accepted', async () => {
-        const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
         const { node } = sc;
         const rec = hookRecorder(sc);
         const done = lockedBuySend(sc, buyBuilder(sc), { onSigned: rec.onSigned });
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the relay accepting the transaction', maxSteps: 20_000 });
-        const sent = node.submitted[0];
+        const sent = must(node.submitted[0], 'node.submitted[0]');
         await stepFor(750);
         node.mine({ include: [sent.hash] });
         const hash = await stepUntil(done, { maxSteps: 20_000 });
 
         expect(rec.calls).toHaveLength(1);
         const [call] = rec.calls;
-        expect(call.relayBodiesAtHook).toBe(0);
-        expect(call.submittedAtHook).toBe(0);
+        expect(must(call, 'call').relayBodiesAtHook).toBe(0);
+        expect(must(call, 'call').submittedAtHook).toBe(0);
         expect(sent.route).toBe('bloxroute');
-        expect(call.hash).toBe(sent.hash);
-        expect(call.nonce).toBe(sent.tx.nonce);
-        expect(call.lastTargetBlock).toBeUndefined();
+        expect(must(call, 'call').hash).toBe(sent.hash);
+        expect(must(call, 'call').nonce).toBe(sent.tx.nonce);
+        expect(must(call, 'call').lastTargetBlock).toBeUndefined();
         expect(hash).toBe(sent.hash);
     });
 });

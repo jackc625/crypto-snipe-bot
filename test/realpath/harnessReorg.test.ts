@@ -23,6 +23,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { Interface, Wallet, ethers, parseEther } from 'ethers';
 import { FakeNode, encodeResult, harnessState, labelAddress } from './harness/chain.ts';
 import { useFixedClock } from './harness/world.ts';
+import { must } from '../helpers/must.ts';
 
 const CHAIN_ID = 1;
 const ALICE = new Wallet(ethers.id('realpath.harness-reorg.alice'));
@@ -129,7 +130,12 @@ async function transcript(node: FakeNode): Promise<string[]> {
     await call('eth_getBalance', [ALICE.address, 'latest']);
     await call('eth_getLogs', [{ fromBlock: ethers.toQuantity(1_000), toBlock: 'latest' }]);
     await call('eth_getLogs', [
-        { fromBlock: ethers.toQuantity(1_001), toBlock: ethers.toQuantity(1_001), address: TOKEN, topics: [ERC20.getEvent('Transfer')!.topicHash] },
+        {
+            fromBlock: ethers.toQuantity(1_001),
+            toBlock: ethers.toQuantity(1_001),
+            address: TOKEN,
+            topics: [must(ERC20.getEvent('Transfer'), "ERC20.getEvent('Transfer')").topicHash],
+        },
     ]);
     await call('eth_call', [{ to: TOKEN, data: ERC20.encodeFunctionData('balanceOf', [ALICE.address]) }, 'latest']);
     await call('eth_gasPrice');
@@ -145,7 +151,7 @@ describe('HARNESS-SELFTEST FakeNode.reorg at the RPC surface (plan 24-03 Task 2)
         const n2 = node.mine({ include: [b0] });
         const n3 = node.mine({ include: [] });
         const before = [await block(node, n1), await block(node, n2), await block(node, n3)];
-        expect(before[1].parentHash).toBe(before[0].hash);
+        expect(must(before[1], 'before[1]').parentHash).toBe(must(before[0], 'before[0]').hash);
 
         const r = node.reorg({ fromBlock: n2, drop: [b0] });
         expect(r).toEqual({ fromBlock: n2, head: n3, dropped: [b0] });
@@ -153,15 +159,15 @@ describe('HARNESS-SELFTEST FakeNode.reorg at the RPC surface (plan 24-03 Task 2)
         const after = [await block(node, n1), await block(node, n2), await block(node, n3)];
         // Below the reorg: unchanged. At and above it: new hashes, the parent links chain on.
         expect(after[0]).toEqual(before[0]);
-        expect(after[1].hash).not.toBe(before[1].hash);
-        expect(after[2].hash).not.toBe(before[2].hash);
-        expect(after[1].parentHash).toBe(after[0].hash);
-        expect(after[2].parentHash).toBe(after[1].hash);
-        expect(after[1].transactions).toEqual([]);
+        expect(must(after[1], 'after[1]').hash).not.toBe(must(before[1], 'before[1]').hash);
+        expect(must(after[2], 'after[2]').hash).not.toBe(must(before[2], 'before[2]').hash);
+        expect(must(after[1], 'after[1]').parentHash).toBe(must(after[0], 'after[0]').hash);
+        expect(must(after[2], 'after[2]').parentHash).toBe(must(after[1], 'after[1]').hash);
+        expect(must(after[1], 'after[1]').transactions).toEqual([]);
         // The old hashes are no longer blocks of this chain; the new ones are.
-        expect(await rpc(node, 'eth_getBlockByHash', [before[1].hash, false])).toBeNull();
-        expect(((await rpc(node, 'eth_getBlockByHash', [after[2].hash, false])) as Block).number).toBe(ethers.toQuantity(n3));
-        expect(((await rpc(node, 'eth_getBlockByNumber', ['latest', false])) as Block).hash).toBe(after[2].hash);
+        expect(await rpc(node, 'eth_getBlockByHash', [must(before[1], 'before[1]').hash, false])).toBeNull();
+        expect(((await rpc(node, 'eth_getBlockByHash', [must(after[2], 'after[2]').hash, false])) as Block).number).toBe(ethers.toQuantity(n3));
+        expect(((await rpc(node, 'eth_getBlockByNumber', ['latest', false])) as Block).hash).toBe(must(after[2], 'after[2]').hash);
         expect(node.history.filter((h) => h.hash === b0).map((h) => h.event)).toEqual(['accepted', 'mined', 'reorged']);
     });
 
