@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-38-PLAN.md
-last_updated: "2026-12-22T13:04:05.096Z"
+stopped_at: Completed 28-39-PLAN.md
+last_updated: "2026-12-22T13:47:06.304Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: f51ecd0f737184ecc3decddd459de6a61a196377
+state_head: b2ed99b2c1ff583ef3eae1ddb8315e34cf112106
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 208
+  completed_plans: 209
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 39 of 56
+Plan: 40 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -348,11 +348,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P36 | 75min | 3 tasks | 15 files |
 | Phase 28 P37 | 85 min | 3 tasks | 117 files |
 | Phase 28 P38 | 150min | 3 tasks | 179 files |
+| Phase 28 P39 | 37 min | 3 tasks | 77 files |
 
 ## Session
 
-**Last session:** 2026-12-22T13:04:03.284Z
-**Stopped at:** Completed 28-38-PLAN.md
+**Last session:** 2026-12-22T13:47:04.619Z
+**Stopped at:** Completed 28-39-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -568,6 +569,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-38: railed child fixtures build a real ChainContext (buildChainRegistry + createChainContext, HTTP side only, fixtures/childChainContext.ts) instead of a hand-built object cast to never
 - [Phase 28]: 28-38: fixedBug proof text stays byte-identical; index reads in it are made clean by typing the variable outside the call (tuple, length-typed union, undefined-accepting helper); lint hits in it get a rule-named disable
 - [Phase 28]: 28-38: fixtures/scriptsStatic.ts mirrors the signing census's getFunction('m')(...) and .send forms (28-36 moved recover-sell-ladys to them; AUD-SCRIPTS-002 was failing)
+- [Phase 28]: 28-39: globalRejectionChild's dashboard client is a real ws WebSocket built as ws's server builds one (no connection), its send printing BROADCAST synchronously; buyKillChild's forwarded axios answer is an AxiosResponse literal
+- [Phase 28]: 28-39: fixedBug proof text stays byte-identical (ordering/boot AUD-BUY-038 keeps its ! under a named disable); the 4 triage index lines in proof text remain for 28-41
 
 ### Blockers
 None
