@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-45-PLAN.md
-last_updated: "2026-12-22T16:52:02.958Z"
+stopped_at: Completed 28-46-PLAN.md
+last_updated: "2026-12-22T17:02:23.562Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 28 execution started
-state_head: 67d259217cd7e2eb6ee23e00e11edacf4f5ddee0
+state_head: 03cdc918394fdcad7ec61eda6c72b5d2d906f895
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 215
+  completed_plans: 216
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 46 of 56
+Plan: 47 of 56
 Status: Ready to execute
 Last activity: 2026-12-22 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -355,11 +355,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P43 | 41m | 3 tasks | 114 files |
 | Phase 28 P44 | 8m | 3 tasks | 6 files |
 | Phase 28 P45 | 27 min | 2 tasks | 5 files |
+| Phase 28 P46 | 6 min | 3 tasks | 10 files |
 
 ## Session
 
-**Last session:** 2026-12-22T16:52:01.123Z
-**Stopped at:** Completed 28-45-PLAN.md
+**Last session:** 2026-12-22T17:02:21.709Z
+**Stopped at:** Completed 28-46-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -589,6 +590,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-44: test/ type coverage includes the four dashboard render tests checked by test/unit/dashboard/tsconfig.json
 - [Phase 28]: 28-44: type-coverage floors src 99.3, test 99.5, scripts 99.5, dashboard/src 99.6; a missing floors file fails the gate (exit 2)
 - [Phase 28]: 28-45: W3 gate passes at 61f46eb1; the two AUD-SCRIPTS-002 census rows name the .send call form (same sites, floor 17 unchanged)
+- [Phase 28]: 28-46: the minimum-output property asserts the documented refusal at 0% and 100% slippage (floorFromQuote allows 1 to 9999 bps), not the plan text 'slippage 0 gives the quote'
+- [Phase 28]: 28-46: AUD-DB-052 (S4, owner phase 29): a native amount above its maximum by less than a number can hold is accepted; found by the env parser property, asserted by its knownBug test
 
 ### Blockers
 None
