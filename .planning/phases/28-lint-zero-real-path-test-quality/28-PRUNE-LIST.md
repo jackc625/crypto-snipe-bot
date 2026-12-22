@@ -39,3 +39,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 
 - 28-03 (operator answer to the old-scripts list, AC-40): the eight deleted scripts had no test that only tested them, so no case was deleted. `test/unit/env/entryEnvFirst.test.ts` lost list entries (data), not cases.
 - 28-15: a case moved to another suite counts as deleted in its old suite and added in its new one; a case covered by a real-path test (D-09) counts as deleted only, with its row above.
+- 28-15: test/unit/exitEngine.test.ts (35 cases) tests pure functions only, so it stays in the unit suite with its fakes removed (D-07); no case moved or deleted.
