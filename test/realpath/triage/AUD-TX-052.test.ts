@@ -56,6 +56,7 @@ import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXI
 import { buyAndMine, buyRow, listen, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { secondV2Launch, type SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens.ts';
 import { RUG, dispatchExit, driveWallet, heldT, heldU, seenAt, senderOf, uBuySends } from './fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
 interface IntentRow {
     id: number;
@@ -74,12 +75,12 @@ interface World {
 /** T bought and armed on BSC (bloXroute), its sell side installed; U launched on the V2 DEX and listened to. */
 async function bscWorld(): Promise<World> {
     seenAt.clear();
-    const sc = (await createScenario({
+    const sc = await createScenario({
         chain: 'bsc',
         dexType: 'v3',
         db: { file: createTempDbFile() },
         overrides: { BSC_ANTIRUG_LIVE_EXECUTE: 'true' },
-    })) as Scenario<'v3'>;
+    });
     expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
     expect(sc.ctx.chain.antiRug.liveExecute).toBe(true);
     // T's exits approve first (fixtures/AUD-EXIT-002-position.ts refuseApproveAtBuy), as in AUD-TX-051's world.
@@ -91,7 +92,7 @@ async function bscWorld(): Promise<World> {
     await waitAntiRugArmed(sc);
     const row = buyRow(sc);
     if (!row || row.status !== 'pending') throw new Error(`bscWorld: no pending buy row for T (${JSON.stringify(row)})`);
-    installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+    installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
     sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
     const u = secondV2Launch(sc);
     await u.listen();
@@ -105,7 +106,7 @@ async function uBuyRelayed(w: World): Promise<{ first: Submitted; held: Set<stri
     const from = w.sc.node.submitted.length;
     await w.u.fire();
     await stepUntilTrue(() => uBuySends(w.sc, w.u, from).length >= 1, { what: 'the bot relaying its snipe buy of U', maxSteps: 20_000 });
-    const first = uBuySends(w.sc, w.u, from)[0];
+    const first = must(uBuySends(w.sc, w.u, from)[0], 'first');
     expect(first.route).toBe('bloxroute');
     const router = w.u.dex.routerAddress.toLowerCase();
     const held = new Set<string>([first.hash]);
@@ -128,7 +129,7 @@ function otherAtNonce(sc: Scenario, u: SecondV2Launch, nonce: number): Submitted
 function nonceUsedAlerts(fromAlert: number): number {
     return recordedAlerts()
         .slice(fromAlert)
-        .filter((a) => String(a.message).includes('BUY NONCE USED')).length;
+        .filter((a) => a.message.includes('BUY NONCE USED')).length;
 }
 
 /**
@@ -167,14 +168,15 @@ describe('AUD-TX-052: the bloXroute nonce cancel records neither the taker nor i
             // Preconditions: T's anti-rug transaction (not a transfer to the wallet) is mined at the buy's nonce and no
             // relayed U buy is.
             expect(taker).toBeDefined();
-            expect(taker!.tx.to?.toLowerCase()).not.toBe(sc.wallet.address.toLowerCase());
-            expect(sc.node.statusOf(taker!.hash)).toBe('mined');
+            expect(must(taker, 'taker').tx.to?.toLowerCase()).not.toBe(sc.wallet.address.toLowerCase());
+            expect(sc.node.statusOf(must(taker, 'taker').hash)).toBe('mined');
             expect(uBuySends(sc, w.u, r.from).every((s) => sc.node.statusOf(s.hash) !== 'mined')).toBe(true);
-            const intent = uIntent(sc, nonce)!;
+            const intent = must(uIntent(sc, nonce), 'uIntent(sc, nonce)');
 
             // closes-finding: AUD-TX-052
             fixedBug(ctx, 'AUD-TX-052', {
                 claim: 'takeover-read-landed-not-ours',
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 correct: { state: 'not-landed', reason: `preempted-by-antirug: ${taker!.hash}`, nonceUsedAlerts: 0 },
                 actual: { state: intent.state, reason: intent.resolution_reason, nonceUsedAlerts: nonceUsedAlerts(fromAlert) },
             });
@@ -194,7 +196,7 @@ describe('AUD-TX-052: the bloXroute nonce cancel records neither the taker nor i
             const hold = sc.node.hold('eth_getTransactionReceipt', { after: () => otherAtNonce(sc, w.u, nonce) !== undefined });
             await driveWallet(sc, { forMs: 5 * 60_000, held: r.held, holdIf: r.holdIf, until: () => hold.parkedNow > 0 });
             expect(hold.parkedNow).toBeGreaterThan(0);
-            const taker = otherAtNonce(sc, w.u, nonce)!;
+            const taker = must(otherAtNonce(sc, w.u, nonce), 'otherAtNonce(sc, w.u, nonce)');
             expect(taker.tx.to?.toLowerCase()).not.toBe(sc.wallet.address.toLowerCase());
             if (sc.node.statusOf(taker.hash) !== 'mined') sc.node.mine({ include: [taker.hash] });
             expect(sc.node.statusOf(taker.hash)).toBe('mined');
@@ -207,7 +209,7 @@ describe('AUD-TX-052: the bloXroute nonce cancel records neither the taker nor i
             // check), as startMultiChainBot starts them.
             sc.graph.bot.startBuyIntentWatchers();
             await driveWallet(sc, { forMs: 5 * 60_000, held: r.held, holdIf: r.holdIf, until: () => uIntent(sc, nonce)?.state !== 'signed' });
-            const intent = uIntent(sc, nonce)!;
+            const intent = must(uIntent(sc, nonce), 'uIntent(sc, nonce)');
 
             // closes-finding: AUD-TX-052
             fixedBug(ctx, 'AUD-TX-052', {
@@ -231,17 +233,18 @@ describe('AUD-TX-052: the bloXroute nonce cancel records neither the taker nor i
             const cancel = otherAtNonce(sc, w.u, nonce);
             // Preconditions: the cancel is a 0-value transfer to the wallet itself, mined at the buy's nonce.
             expect(cancel).toBeDefined();
-            expect(cancel!.tx.to?.toLowerCase()).toBe(sc.wallet.address.toLowerCase());
-            expect(cancel!.tx.value).toBe(0n);
-            expect(sc.node.statusOf(cancel!.hash)).toBe('mined');
-            const intent = uIntent(sc, nonce)!;
+            expect(must(cancel, 'cancel').tx.to?.toLowerCase()).toBe(sc.wallet.address.toLowerCase());
+            expect(must(cancel, 'cancel').tx.value).toBe(0n);
+            expect(sc.node.statusOf(must(cancel, 'cancel').hash)).toBe('mined');
+            const intent = must(uIntent(sc, nonce), 'uIntent(sc, nonce)');
             const recorded = (JSON.parse(intent.signed_hashes) as Array<{ hash: string; cancel?: true }>).find(
-                (h) => h.hash.toLowerCase() === cancel!.hash.toLowerCase(),
+                (h) => h.hash.toLowerCase() === must(cancel, 'cancel').hash.toLowerCase(),
             );
 
             // closes-finding: AUD-TX-052
             fixedBug(ctx, 'AUD-TX-052', {
                 claim: 'cancel-read-landed-not-ours',
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 correct: { state: 'not-landed', reason: `cancelled: ${cancel!.hash}`, cancelRecordedAsCancel: true, nonceUsedAlerts: 0 },
                 actual: {
                     state: intent.state,
@@ -309,7 +312,7 @@ describe("AUD-TX-052 plain cases: the bloXroute nonce cancel and an anti-rug tak
                 holdIf: isRelayedSell,
                 until: () => result !== undefined && privateAttempt(sc, tradeId)?.resolved_at != null,
             });
-            const row = privateAttempt(sc, tradeId)!;
+            const row = must(privateAttempt(sc, tradeId), 'privateAttempt(sc, tradeId)');
             const cancels = node.submitted.filter((s) => senderOf(s) === wallet && (s.tx.to ?? '').toLowerCase() === wallet && s.tx.value === 0n);
             // Preconditions: T's private sells were relayed and none mined; a cancel mined at the attempt's nonce.
             expect(node.submitted.filter(isRelayedSell).length).toBeGreaterThanOrEqual(1);
@@ -318,10 +321,10 @@ describe("AUD-TX-052 plain cases: the bloXroute nonce cancel and an anti-rug tak
             expect(minedCancel).toBeDefined();
             // The cancels are on the attempt, tagged cancel.
             const recorded = JSON.parse(row.signed_hashes) as Array<{ hash: string; cancel?: true }>;
-            expect(recorded.find((h) => h.hash.toLowerCase() === minedCancel!.hash.toLowerCase())?.cancel).toBe(true);
+            expect(recorded.find((h) => h.hash.toLowerCase() === must(minedCancel, 'minedCancel').hash.toLowerCase())?.cancel).toBe(true);
             // The attempt resolves not-landed as cancelled, decided from the mined cancel.
             expect(row.state).toBe('not-landed');
-            const outcome = JSON.parse(row.outcome_json!) as { reason: string; cancelHash?: string };
+            const outcome = JSON.parse(must(row.outcome_json, 'row.outcome_json')) as { reason: string; cancelHash?: string };
             expect(outcome.reason).toBe('cancelled');
             expect(cancels.some((c) => c.hash.toLowerCase() === outcome.cancelHash?.toLowerCase() && node.statusOf(c.hash) === 'mined')).toBe(true);
             // No sell or partial row carries a cancel's hash: T's only sale rows are its public fallback's.
@@ -361,21 +364,24 @@ describe("AUD-TX-052 plain cases: the bloXroute nonce cancel and an anti-rug tak
                 holdIf: isURelayedSell,
                 until: () => privateAttempt(sc, uTradeId)?.resolved_at != null && d.settled() && uResult !== undefined,
             });
-            const row = privateAttempt(sc, uTradeId)!;
+            const row = must(privateAttempt(sc, uTradeId), 'privateAttempt(sc, uTradeId)');
             // Preconditions: no relayed sell of U mined; T's transaction (not a transfer to the wallet, not a U sell) mined
             // at a nonce of U's attempt.
             expect(node.submitted.filter(isURelayedSell).every((s) => node.statusOf(s.hash) !== 'mined')).toBe(true);
             const recorded = JSON.parse(row.signed_hashes) as Array<{ hash: string; nonce: number; takeover?: { by: string } }>;
             const taker = recorded.find((h) => h.takeover !== undefined);
             expect(taker).toBeDefined();
-            const takerTx = node.submitted.find((s) => s.hash.toLowerCase() === taker!.hash.toLowerCase())!;
+            const takerTx = must(
+                node.submitted.find((s) => s.hash.toLowerCase() === must(taker, 'taker').hash.toLowerCase()),
+                'node.submitted.find((s) => s.hash.toLowerCase() === taker.hash.toLowerCase())',
+            );
             expect(senderOf(takerTx)).toBe(wallet);
             expect((takerTx.tx.to ?? '').toLowerCase()).not.toBe(wallet);
             expect((takerTx.tx.to ?? '').toLowerCase()).not.toBe(uRouter);
             expect(node.statusOf(takerTx.hash)).toBe('mined');
             // The attempt resolves preempted-by-antirug with T's transaction.
             expect(row.state).toBe('preempted-by-antirug');
-            const outcome = JSON.parse(row.outcome_json!) as { takeoverHash?: string };
+            const outcome = JSON.parse(must(row.outcome_json, 'row.outcome_json')) as { takeoverHash?: string };
             expect(outcome.takeoverHash?.toLowerCase()).toBe(takerTx.hash.toLowerCase());
             // No row of U carries T's transaction.
             expect(sellRows(sc, u.token).some((r) => r.tx_hash.toLowerCase() === takerTx.hash.toLowerCase())).toBe(false);

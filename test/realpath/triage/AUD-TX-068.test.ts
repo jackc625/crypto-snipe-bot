@@ -29,6 +29,7 @@ import { Transaction, parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 type TxSettleModule = typeof import('../../../src/submission/txSettle.ts');
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
@@ -83,7 +84,7 @@ async function sendAndSettle(
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -109,12 +110,12 @@ async function blocksUntil(sc: Scenario, pred: () => boolean, windowMs: number, 
 function ops(op: string): Array<Record<string, unknown>> {
     return recordedLogs()
         .filter((l) => l.obj?.op === op)
-        .map((l) => l.obj!);
+        .map((l) => must(l.obj, 'l.obj'));
 }
 
 function alertsMatching(re: RegExp): string[] {
     return recordedAlerts()
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => re.test(m));
 }
 
@@ -142,7 +143,7 @@ async function queueWaiter(
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -162,7 +163,7 @@ async function signTakeover(
     const r = rec.replacementBid(t.payload.previousBid, market, t.payload.ceilings, t.payload.feeMarket, { takeover: true });
     if (r.kind !== 'bid') throw new Error(`signTakeover: no valid takeover bid (${r.field})`);
     const raw = await sc.ctx.wallet.signTransaction({ chainId: sc.ctx.chain.chainId, nonce: t.grant.nonce, gasLimit: 60_000n, ...tx, ...r.bid });
-    return { raw, hash: Transaction.from(raw).hash! };
+    return { raw, hash: must(Transaction.from(raw).hash, 'Transaction.from(raw).hash') };
 }
 
 /**
@@ -190,7 +191,10 @@ describe('AUD-TX-068: the consumed-nonce scan finds an anti-rug taker whose tran
             let takerHash = '';
             let hidden: { readonly hidden: number } | undefined;
             const taker = await queueWaiter(sc, 'antirug.sell', async () => {
-                const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+                const t = must(
+                    settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address),
+                    'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)',
+                );
                 const s = await signTakeover(sc, t, { to: labelAddress('char-settle.antirug'), data: '0x', value: 0n });
                 t.payload.recordSigned(s.hash, t.grant.nonce);
                 await sc.ctx.httpProvider.broadcastTransaction(s.raw);
@@ -203,7 +207,7 @@ describe('AUD-TX-068: the consumed-nonce scan finds an anti-rug taker whose tran
             });
             await parkScanRead(sc, () => (hidden?.hidden ?? 0) >= 2);
             await blocksUntil(sc, () => taker.done() && run.done(), 30_000);
-            expect(hidden!.hidden).toBe(2);
+            expect(must(hidden, 'hidden').hidden).toBe(2);
             const v = run.value() as { kind: string; takeoverHash?: string };
             // Correct behavior (OD-83): decided at the next check, as the main check already does for an undecided takeover.
             expect({ kind: v.kind, takenOverAlerts: alertsMatching(/TAKEN OVER BY ANTI-RUG/).length }).toStrictEqual({

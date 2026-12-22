@@ -110,8 +110,8 @@ the file's rewrite, D-10).
 | 59 | test/realpath/triage/AUD-SCRIPTS-004.test.ts:430 | floating | observed in-flight call (`runDeliberateBuy(...).then`) | keep the promise and await it, or `.catch` failing the test | 28-38 |
 | 60 | test/realpath/triage/AUD-SCRIPTS-004.test.ts:468 | floating | observed in-flight call (`runDeliberateBuy(...).then`) | keep the promise and await it, or `.catch` failing the test | 28-38 |
 | 61 | test/realpath/triage/AUD-SCRIPTS-004.test.ts:481 | floating | observed in-flight call (`runDeliberateBuy(...).then`) | keep the promise and await it, or `.catch` failing the test | 28-38 |
-| 62 | test/realpath/triage/AUD-TX-002.test.ts:375 | floating | observed in-flight call (`exit.then`) | keep the promise and await it, or `.catch` failing the test | 28-37 |
-| 63 | test/realpath/triage/AUD-TX-072.test.ts:153 | floating | observed in-flight call (`sc.graph.exitEngine...` chain) | keep the promise and await it, or `.catch` failing the test | 28-37 |
+| 62 | test/realpath/triage/AUD-TX-002.test.ts:375 | floating | observed in-flight call (`exit.then`) | keep the promise and await it, or `.catch` failing the test; done in 28-37: kept as `exitDone` and awaited once the exit has completed | 28-37 |
+| 63 | test/realpath/triage/AUD-TX-072.test.ts:153 | floating | observed in-flight call (`sc.graph.exitEngine...` chain) | keep the promise and await it, or `.catch` failing the test; done in 28-37: kept as `sellDone` and awaited (stepUntil) before the test ends | 28-37 |
 | 64 | test/realpath/triage/fixtures/AUD-EXIT-017-exitChild.ts:61 | floating | un-awaited entry point (`resumeMultiChainMonitoring` in the child) | await, or `.catch` reporting the error to the parent | 28-38 |
 | 65 | test/unit/anti-rug/detectorEvaluator.test.ts:484 | misused | async mock implementation | removed with the fake by the rewrite | 28-21 |
 | 66 | test/unit/anti-rug/detectorRegistry.test.ts:575 | misused | async mock implementation | removed with the fake by the rewrite | 28-21 |

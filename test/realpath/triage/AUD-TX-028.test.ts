@@ -49,6 +49,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world.ts';
 import { GET_AMOUNTS_OUT, buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 const GET_RESERVES = FunctionFragment.from('getReserves()').selector;
 const TOTAL_SUPPLY = FunctionFragment.from('totalSupply()').selector;
@@ -61,13 +62,12 @@ describe('AUD-TX-028: one stalled HTTP call stalls every later call of the provi
         await buyAndMine(sc);
         await waitAntiRugArmed(sc);
         expect(opLogged('exit.monitor.started')).toBe(true);
-        const tradeId = buyRow(sc)!.id;
+        const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
         expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
 
         // The next exit quote is held (only the first such call).
-        let held: HoldHandle | undefined;
-        held = node.hold('eth_call', { selector: GET_AMOUNTS_OUT, to: sc.dex.routerAddress, after: () => (held?.heldCount ?? 0) === 0 });
-        await stepUntilTrue(() => held!.parkedNow === 1, { what: 'the next exit-poll quote being held', maxSteps: 1_000 });
+        const held: HoldHandle = node.hold('eth_call', { selector: GET_AMOUNTS_OUT, to: sc.dex.routerAddress, after: () => held.heldCount === 0 });
+        await stepUntilTrue(() => held.parkedNow === 1, { what: 'the next exit-poll quote being held', maxSteps: 1_000 });
 
         // The liquidity pull, and the detector's reads of the pair.
         const pull = await pullLiquidity(sc, { removeBps: 9_500n });
@@ -83,7 +83,7 @@ describe('AUD-TX-028: one stalled HTTP call stalls every later call of the provi
         });
         // Two more seconds of chain time, still short of the next poll tick.
         await stepFor(2_000);
-        expect(held!.parkedNow).toBe(1);
+        expect(held.parkedNow).toBe(1);
         const finishedWhileHeld = opLogged('antirug.confirm-gate.scheduled', fromLog);
 
         // closes-finding: AUD-TX-028
@@ -93,13 +93,16 @@ describe('AUD-TX-028: one stalled HTTP call stalls every later call of the provi
             actual: { antiRugEvaluationFinishedWhileQuoteHeld: finishedWhileHeld },
         });
         // The node answered the detector's reads while the quote was held: none was parked.
-        expect(held!.heldCount).toBe(1);
+        expect(held.heldCount).toBe(1);
         expect(pairReads().length).toBeGreaterThanOrEqual(2);
         expect(opEntries('antirug.evaluator.v2-error', fromLog)).toEqual([]);
         // The evaluation scheduled the confirm gate for this position while the quote was still held.
-        const scheduled = recordedLogs()
-            .slice(fromLog)
-            .find((l) => l.obj?.op === 'antirug.confirm-gate.scheduled')!;
+        const scheduled = must(
+            recordedLogs()
+                .slice(fromLog)
+                .find((l) => l.obj?.op === 'antirug.confirm-gate.scheduled'),
+            "recordedLogs().slice(fromLog).find((l) => l.obj?.op === 'antirug.confirm-gate.scheduled')",
+        );
         expect(scheduled.obj?.tradeId).toBe(tradeId);
         // Old -> new: "no eth_chainId reached the node after the held quote (it waited behind it in
         // the batch)" -> no eth_chainId reaches the node at all: the provider never re-checks its
@@ -109,8 +112,8 @@ describe('AUD-TX-028: one stalled HTTP call stalls every later call of the provi
         // Released: the held quote is answered. Old -> new: "the node answers the batch's eth_chainId
         // after the release, before the evaluation is scheduled" -> still no eth_chainId after the
         // release, and the evaluation was already scheduled before it.
-        held!.release();
-        await stepUntilTrue(() => held!.parkedNow === 0, { what: 'the held quote being answered', maxSteps: 2_000 });
+        held.release();
+        await stepUntilTrue(() => held.parkedNow === 0, { what: 'the held quote being answered', maxSteps: 2_000 });
         await stepFor(1_000);
         expect(node.callLog.filter((c) => c.method === 'eth_chainId')).toEqual([]);
         expect(node.isMined(pull.hash)).toBe(true);
@@ -130,9 +133,7 @@ describe('AUD-TX-028: one stalled HTTP call stalls every later call of the provi
             expect(Number((await stepUntil(provider.getNetwork())).chainId)).toBe(1);
             expect(sc.node.callLog.slice(before).filter((c) => c.method === 'eth_chainId')).toEqual([]);
             // The check asks the node itself, and the mismatch fails by name.
-            const result = await stepUntil(
-                checkRpcChainId({ ...sc.ctx.chain, name: 'eth', chainId: 1, httpProvider: provider, wallet: sc.ctx.wallet } as never),
-            );
+            const result = await stepUntil(checkRpcChainId({ ...sc.ctx.chain, name: 'eth', chainId: 1, httpProvider: provider, wallet: sc.ctx.wallet }));
             expect(result).toEqual({
                 chain: 'eth',
                 check: 'rpc-chainid',

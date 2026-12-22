@@ -34,6 +34,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { v2Dex } from '../harness/v2Dex.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 1_000_000_000n;
 const OTHER = labelAddress('aud-tx-054.operator-other');
@@ -83,7 +84,7 @@ async function sendApproval(sc: Scenario): Promise<Run> {
             settledAt = Date.now();
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             settledAt = Date.now();
             value = e;
@@ -93,7 +94,15 @@ async function sendApproval(sc: Scenario): Promise<Run> {
     const sent = await sentP;
     // Past ethers' 250 ms request cache, so the settle's own start-block read reaches the node.
     await stepFor(300, 50);
-    return { sent, start: () => startResolve(), done: () => done, settledAt: () => settledAt, value: () => value };
+    return {
+        sent,
+        start: () => {
+            startResolve();
+        },
+        done: () => done,
+        settledAt: () => settledAt,
+        value: () => value,
+    };
 }
 
 /** The operator's own transaction at the approval's nonce, mined in the next block; returns its block number. */
@@ -183,7 +192,7 @@ describe('AUD-TX-054: a consumed nonce whose consumer cannot be attributed holds
             // consumer's block read failed at every pass.
             const readBlocks = blockReads()
                 .slice(fromReads)
-                .map((c) => Number(BigInt((c.params as string[])[0])));
+                .map((c) => Number(BigInt(must((c.params as string[])[0], '(c.params as string[])[0]'))));
             expect(Math.min(...readBlocks)).toBeLessThanOrEqual(consumerBlock - 200);
             expect(consumerRead.fired).toBeGreaterThan(0);
             expect(opEntries('tx.settle.scan-incomplete').length).toBeGreaterThan(0);

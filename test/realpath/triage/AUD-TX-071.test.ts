@@ -29,14 +29,15 @@ import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harnes
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { probeWalletLock } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 const ERC20 = new Interface(['function approve(address spender, uint256 amount) returns (bool)']);
-const APPROVE = ERC20.getFunction('approve')!.selector;
+const APPROVE = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 const PAST_RPC_TIMEOUT_MS = 16_000;
 const REFUSED = { code: -32000, message: 'insufficient funds for gas * price + value' };
 
 interface Op {
-    done(): boolean;
+    done: () => boolean;
     value(): unknown;
 }
 
@@ -101,7 +102,7 @@ async function baseWorld(): Promise<World> {
     const sc = await createScenario({ chain: 'base', dexType: 'v2' });
     const { approvePrivately } = await import('../../../src/submission/privateApproval.ts');
     const bought = 1_000_000n;
-    const spender = (sc as Scenario<'v2'>).dex.routerAddress;
+    const spender = sc.dex.routerAddress;
     const start = (): Op => background(approvePrivately(sc.ctx, sc.token, spender, bought, 'sell', { currentAllowance: 0n, caller: 'AUD-TX-071' }));
     return { sc, from: sc.node.submitted.length, fromLog: recordedLogs().length, bought, start };
 }
@@ -119,7 +120,7 @@ async function timedOutThenMined(w: World): Promise<{ op: Op; sent: Submitted; l
     await stepFor(PAST_RPC_TIMEOUT_MS, 50);
     send.release();
     await stepUntilTrue(() => walletPublic(sc, from).length >= 1, { what: 'the node accepting the approval', maxSteps: 2_000 });
-    const sent = walletPublic(sc, from)[0];
+    const sent = must(walletPublic(sc, from)[0], 'sent');
     await stepFor(20_000, 50);
     const lockReleasedWhileNonceOpen = probe.started() && probe.minedAtStart() === sent.tx.nonce;
     sc.node.mine({ include: [sent.hash] });
@@ -204,6 +205,6 @@ describe('AUD-TX-071: an approval whose broadcast got no answer settles with the
         else expect(op.value()).toBe(false);
         expect(walletPublic(w.sc, w.from)).toEqual([]);
         const probe = await probeWalletLock(w.sc);
-        await stepUntilTrue(probe.started, { what: 'the next op getting the lock', maxSteps: 100 });
+        await stepUntilTrue(() => probe.started(), { what: 'the next op getting the lock', maxSteps: 100 });
     });
 });

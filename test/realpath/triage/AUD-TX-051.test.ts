@@ -53,6 +53,7 @@ import {
     routineFallbackOfU,
     senderOf,
 } from './fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The fixed fake time each case drives after the lender mines (see the header). */
 const AFTER_LENDER_MS = 150_000;
@@ -133,7 +134,9 @@ describe('AUD-TX-051: later reconcile windows read a late lender as landed-not-o
             // No builder includes the bundle and the lender stays held: the bundle is past its last target block.
             await driveEth(sc, { forMs: 120_000, held: w.held, mode: 'miss', until: () => opEntries('tx.takeover.not-landed').length > 0 });
             expect(opEntries('tx.takeover.not-landed').length).toBe(1);
-            expect(node.head).toBeGreaterThanOrEqual(taker.targetBlocks[taker.targetBlocks.length - 1]);
+            expect(node.head).toBeGreaterThanOrEqual(
+                must(taker.targetBlocks[taker.targetBlocks.length - 1], 'taker.targetBlocks[taker.targetBlocks.length - 1]'),
+            );
             // The next block, inside the helper's reconcile window: the lender's public transaction mines.
             await stepFor(ETH_BLOCK_MS, 50);
             node.mine({ include: [w.publicSend.hash] });

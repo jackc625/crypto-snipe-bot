@@ -25,6 +25,7 @@ import { recordedAlerts } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 1_000_000_000n;
 const ERC20 = new Interface(['function approve(address spender, uint256 amount) returns (bool)']);
@@ -69,7 +70,7 @@ describe('AUD-TX-047: a same-token approval re-sent by a taker is reported as "n
                     lenderDone = true;
                     lenderValue = v;
                 },
-                (e) => {
+                (e: unknown) => {
                     lenderDone = true;
                     lenderValue = e;
                 },
@@ -115,7 +116,7 @@ describe('AUD-TX-047: a same-token approval re-sent by a taker is reported as "n
                 () => (takerDone = true),
             );
             await stepUntilTrue(() => takerHash !== null, { what: 'the taker broadcasting its approval', maxSteps: 4_000 });
-            const taker: string = takerHash!;
+            const taker = must<string>(takerHash, 'the taker hash');
             // Setup facts: the taker signed on the lender's nonce, and its approval is the lender's in substance.
             expect(opEntries('tx.takeover.lend').map((e) => e.takenBy)).toEqual(['antirug.approve']);
             await stepFor(1_000, 50);
@@ -131,7 +132,7 @@ describe('AUD-TX-047: a same-token approval re-sent by a taker is reported as "n
             }
             const v = lenderValue as { kind?: string; hash?: string; replaced?: boolean } | undefined;
             const nothingExecuted = recordedAlerts()
-                .map((a) => String(a.message))
+                .map((a) => a.message)
                 .filter((m) => m.includes('Nothing of the cancelled'));
 
             // closes-finding: AUD-TX-047

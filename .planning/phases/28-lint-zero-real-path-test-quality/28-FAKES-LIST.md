@@ -132,8 +132,8 @@ Files the gate holds in `PENDING` only for the D-10 cast rule (a hand-built obje
 | test/realpath/triage/AUD-EXIT-045.test.ts | 1 | 28-38 | pending | – |
 | test/realpath/triage/AUD-SCRIPTS-004.test.ts | 2 | 28-38 | pending | – |
 | test/realpath/triage/AUD-SCRIPTS-018.test.ts | 1 | 28-38 | pending | – |
-| test/realpath/triage/AUD-TX-002.test.ts | 1 | 28-37 | pending | – |
-| test/realpath/triage/AUD-TX-028.test.ts | 1 | 28-37 | pending | – |
+| test/realpath/triage/AUD-TX-002.test.ts | 1 | 28-37 | cast removed | the `io as never` on runDeliberateBuy's io dropped: the plain io object already has the parameter's type (no-unnecessary-type-assertion); the PENDING entry removed |
+| test/realpath/triage/AUD-TX-028.test.ts | 1 | 28-37 | cast removed | the `as never` on checkRpcChainId's argument dropped: the scenario's real chain config spread with its real provider and wallet already has the parameter's type; the PENDING entry removed |
 | test/realpath/triage/fixtures/AUD-ANTIRUG-017-boot.ts | 1 | 28-38 | pending | – |
 | test/realpath/triage/fixtures/AUD-API-002-restart.ts | 1 | 28-38 | pending | – |
 | test/realpath/triage/fixtures/AUD-DB-001-limits.ts | 1 | 28-38 | pending | – |

@@ -67,7 +67,7 @@ describe('AUD-TX-045: settle-loop listeners pile up for the whole length of a se
                 done = true;
                 value = v;
             },
-            (e) => {
+            (e: unknown) => {
                 done = true;
                 value = e;
             },

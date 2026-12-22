@@ -51,6 +51,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { listen, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 1_000_000_000n;
 const MARKET_GAS_PRICE = 10n * GWEI;
@@ -76,9 +77,11 @@ describe('AUD-TX-018: an escalation retry is not a valid replacement bid', () =>
                     .map((r) => (r.startsWith('0x') ? r : `0x${r}`));
             // Attempt 0 is never mined; the escalation's confirm window (45 s) runs out and it retries.
             await stepUntilTrue(() => relayed().length >= 2, { what: 'the escalation sending its second attempt', stepMs: 50, maxSteps: 4_000 });
-            const [a0, a1] = relayed()
+            const attempts = relayed()
                 .slice(0, 2)
                 .map((r) => Transaction.from(r));
+            const a0 = must(attempts[0], 'attempt 0');
+            const a1 = must(attempts[1], 'attempt 1');
             // Setup facts: both are the bot's buy, at one nonce, on the legacy fee field.
             expect(a0.from).toBe(sc.wallet.address);
             expect(a1.from).toBe(sc.wallet.address);
@@ -87,7 +90,8 @@ describe('AUD-TX-018: an escalation retry is not a valid replacement bid', () =>
             // D-16) each attempt is rebuilt with its own fresh swap deadline, so only the deadline differs.
             expect(a1.to).toBe(a0.to);
             expect(a1.value).toBe(a0.value);
-            const [b0, b1] = [a0, a1].map((t) => V2_BUY.decodeFunctionData('swapExactETHForTokens', t.data));
+            const b0 = V2_BUY.decodeFunctionData('swapExactETHForTokens', a0.data);
+            const b1 = V2_BUY.decodeFunctionData('swapExactETHForTokens', a1.data);
             expect([b1[0], b1[1], b1[2]]).toEqual([b0[0], b0[1], b0[2]]);
             expect(b1[3] as bigint).toBeGreaterThanOrEqual(b0[3] as bigint);
             expect([a0.type, a1.type]).toEqual([0, 0]);
@@ -97,13 +101,14 @@ describe('AUD-TX-018: an escalation retry is not a valid replacement bid', () =>
             fixedBug(ctx, 'AUD-TX-018', {
                 claim: 'retry-bid-not-valid-replacement',
                 correct: { retryRaisesFeeByReplacementBump: true },
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 actual: { retryRaisesFeeByReplacementBump: a1.gasPrice! * 100n >= a0.gasPrice! * 110n },
             });
             // Counterpart (old -> new, plan 24-12 Task 7): "the two bids one step apart on top of the market
             // price (10.1 then 10.2 gwei)" -> attempt 0 bids the market plus BSC's floor, and the retry at the
             // same nonce bids exactly 12.5% above it, rounded up (the replacementBid rule).
             expect(a0.gasPrice).toBe(MARKET_GAS_PRICE + GWEI / 10n);
-            expect(a1.gasPrice).toBe((a0.gasPrice! * 9n + 7n) / 8n);
+            expect(a1.gasPrice).toBe((must(a0.gasPrice, 'a0.gasPrice') * 9n + 7n) / 8n);
             // Let the escalation end, so nothing is in flight at teardown: since AUD-BUY-018's fix (plan 24-12
             // Task 9) every attempt carries a fresh deadline, so the attempt budget ends it
             // (mev.escalation.budget-exhausted); before it, later attempts passed the swap's 60 s deadline and
@@ -149,7 +154,7 @@ describe('AUD-TX-018: an escalation retry is not a valid replacement bid', () =>
             expect(refused[0]).toEqual(expect.objectContaining({ field: 'gasPrice', knob: 'BSC_MAX_GAS_PRICE_GWEI', capWei: (20n * GWEI).toString() }));
             const a0 = Transaction.from(relayed()[0]);
             expect(a0.gasPrice).toBe(NEAR_CEILING + GWEI / 10n);
-            expect(refused[0].neededWei).toBe(((a0.gasPrice! * 9n + 7n) / 8n).toString());
+            expect(must(refused[0], 'refused[0]').neededWei).toBe(((must(a0.gasPrice, 'a0.gasPrice') * 9n + 7n) / 8n).toString());
             expect(relayed()).toHaveLength(1);
             // One alert names the refusal and the ceiling key; the escalation ended (5 s later nothing more
             // was relayed and no second alert came).
@@ -157,8 +162,8 @@ describe('AUD-TX-018: an escalation retry is not a valid replacement bid', () =>
             expect(relayed()).toHaveLength(1);
             const belowBump = recordedAlerts().filter((a) => typeof a.message === 'string' && a.message.startsWith('MEV retry NOT SENT'));
             expect(belowBump).toHaveLength(1);
-            expect(String(belowBump[0].message)).toContain('BSC_MAX_GAS_PRICE_GWEI');
-            expect(String(belowBump[0].message)).toContain('may still land');
+            expect(must(belowBump[0], 'belowBump[0]').message).toContain('BSC_MAX_GAS_PRICE_GWEI');
+            expect(must(belowBump[0], 'belowBump[0]').message).toContain('may still land');
         },
     );
 });

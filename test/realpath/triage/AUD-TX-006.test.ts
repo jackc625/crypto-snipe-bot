@@ -40,6 +40,7 @@ import { describe, it, expect } from 'vitest';
 import { harnessState, type FakeNode } from '../harness/chain.ts';
 import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, expectStillPending, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 
@@ -56,7 +57,7 @@ function recordedRelayResponse(): RecordedRelayResponse {
     ) as RecordedRelayResponse;
     // The record must be what this test claims to replay: an answered, untruncated 403 to this method.
     expect(rec.state).toBe('answered');
-    expect(JSON.parse(rec.request.body).method).toBe('flashbots_getBundleStatsV2');
+    expect((JSON.parse(rec.request.body) as { method?: unknown }).method).toBe('flashbots_getBundleStatsV2');
     expect(rec.response.status).toBe(403);
     expect(rec.response.body_truncated).toBe(false);
     expect(typeof rec.response.body_text).toBe('string');
@@ -164,7 +165,7 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         releaseTestLock();
         expect(await stepUntil(testOp)).toBe('test-op-done');
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle after the test released the wallet lock' });
-        const buy = node.submitted[0];
+        const buy = must(node.submitted[0], 'buy');
         expect(buy.route).toBe('bundle');
         await stepFor(12_000);
         expect(node.mine({ include: [buy.hash] })).toBe(launch.block + 1);
@@ -183,7 +184,7 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         await listen(sc);
         const launch = await sc.fireNewPair();
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });
-        const buy = node.submitted[0];
+        const buy = must(node.submitted[0], 'buy');
         expect(buy.route).toBe('bundle');
         const target = launch.block + 1;
         expect(buy.targetBlocks).toContain(target);
@@ -202,8 +203,8 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
             // The held call is the bot's own, for the bundle it just sent and the target block.
             const call = node.relay.filter((r) => r.method === 'flashbots_getBundleStatsV2');
             expect(call).toHaveLength(1);
-            expect(call[0].url).toBe(sc.ctx.chain.mevConfig.relayUrl);
-            const p0 = (call[0].params as Array<{ bundleHash?: string; blockNumber?: string }>)[0];
+            expect(must(call[0], 'call[0]').url).toBe(sc.ctx.chain.mevConfig.relayUrl);
+            const p0 = must((must(call[0], 'call[0]').params as Array<{ bundleHash?: string; blockNumber?: string }>)[0], 'p0');
             expect(p0.blockNumber).toBe(`0x${target.toString(16)}`);
             expect(p0.bundleHash).toMatch(/^0x[0-9a-f]{64}$/);
         }
@@ -244,7 +245,7 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         stats.release();
         expect(await stepUntil(second)).toBe('second-op-done');
         expect(secondStartedAt).not.toBeNull();
-        expect(secondStartedAt!).toBeGreaterThanOrEqual(releasedAt);
+        expect(must(secondStartedAt, 'secondStartedAt')).toBeGreaterThanOrEqual(releasedAt);
         expect(statsStillHeldAtSecondStart).toBe(false);
         expect(stats.heldCount).toBe(1);
 
@@ -252,20 +253,20 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         // the strategy logged flashbots.bundle.stats.error once, as a warning naming this bundle and
         // target block and carrying the status and the relay's body; no stats were logged.
         const held = node.relay.filter((r) => r.method === 'flashbots_getBundleStatsV2');
-        const heldParams = (held[0].params as Array<{ bundleHash: string }>)[0];
+        const heldParams = must((must(held[0], 'held[0]').params as Array<{ bundleHash: string }>)[0], 'heldParams');
         const statsErrors = harnessState().logs.filter((l) => l.obj?.op === 'flashbots.bundle.stats.error');
         expect(statsErrors).toHaveLength(1);
-        expect(statsErrors[0].level).toBe('warn');
-        expect(statsErrors[0].obj!.bundleHash).toBe(heldParams.bundleHash);
-        expect(statsErrors[0].obj!.targetBlock).toBe(target);
-        expect(statsErrors[0].obj!.err).toBeInstanceOf(Error);
-        expect((statsErrors[0].obj!.err as Error).message).toBe(
+        expect(must(statsErrors[0], 'statsErrors[0]').level).toBe('warn');
+        expect(must(must(statsErrors[0], 'statsErrors[0]').obj, 'statsErrors[0].obj').bundleHash).toBe(heldParams.bundleHash);
+        expect(must(must(statsErrors[0], 'statsErrors[0]').obj, 'statsErrors[0].obj').targetBlock).toBe(target);
+        expect(must(must(statsErrors[0], 'statsErrors[0]').obj, 'statsErrors[0].obj').err).toBeInstanceOf(Error);
+        expect((must(must(statsErrors[0], 'statsErrors[0]').obj, 'statsErrors[0].obj').err as Error).message).toBe(
             `Request failed with status ${rec.response.status} (URL: ${sc.ctx.chain.mevConfig.relayUrl}): ${rec.response.body_text}`,
         );
         expect(opLogged('flashbots.bundle.stats')).toBe(false);
 
         await stepUntilTrue(() => tradeRow(sc) !== undefined, { what: 'the trades row for the buy' });
-        expect(tradeRow(sc)!.tx_hash).toBe(buy.hash);
+        expect(must(tradeRow(sc), 'tradeRow(sc)').tx_hash).toBe(buy.hash);
         await untilArmed(sc);
     });
 });

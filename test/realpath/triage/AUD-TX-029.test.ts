@@ -55,6 +55,7 @@ import { createScenario, v2AmountOut, type Scenario } from '../harness/world.ts'
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const CEILING_REACHED = /ceiling[^.]*reached/i;
 // Plan 24-16 (AUD-EXIT-006, D-34): the private V2 sell is the fee-on-transfer-safe call; both are decoded by name.
@@ -70,7 +71,7 @@ function installSellDeadline(sc: Scenario<'v2'>): void {
         const signature = `swapExactTokensForETH${supporting ? 'SupportingFeeOnTransferTokens' : ''}(uint256,uint256,address[],address,uint256)`;
         node.setRead(sc.dex.routerAddress, signature, ({ args }) => {
             const [amountIn, minOut, path, , deadline] = args as unknown as [bigint, bigint, string[], string, bigint];
-            if (path.length !== 2 || getAddress(path[0]) !== getAddress(token) || getAddress(path[1]) !== getAddress(weth))
+            if (path.length !== 2 || getAddress(must(path[0], 'path[0]')) !== getAddress(token) || getAddress(must(path[1], 'path[1]')) !== getAddress(weth))
                 return revertReason('UniswapV2Router: INVALID_PATH');
             if (deadline < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
             const out = v2AmountOut(amountIn, reserves.token, reserves.weth);
@@ -107,7 +108,7 @@ async function missBundlesEarly(sc: Scenario, opts: { until: () => boolean; bloc
         if (publicTxs.length > 0) sc.node.mine({ include: publicTxs });
         const bundled = sc.node.submitted.filter((s) => s.route === 'bundle' && s.status === 'accepted' && from(s) === wallet);
         for (const s of bundled) if (!seen.has(s.hash)) seen.set(s.hash, Date.now());
-        const due = bundled.filter((s) => Date.now() - seen.get(s.hash)! >= opts.blockAfterMs);
+        const due = bundled.filter((s) => Date.now() - must(seen.get(s.hash), 'seen.get(s.hash)') >= opts.blockAfterMs);
         if (due.length === 0) continue;
         sc.node.mine({ include: [] });
         // The next block for each of them comes one slot later.
@@ -120,7 +121,7 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
         'sell-attempt-budget-reported-as-ceiling-hit: a stop-loss whose two private sell attempts both miss inside the sell deadline, at 1 and 2 gwei, is reported as having reached the 25 gwei ceiling',
         { timeout: 30_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
             await heldPosition(sc);
             installSellDeadline(sc);
@@ -136,13 +137,14 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
 
             const router = sellRouterOf(sc);
             const sells = node.submitted.slice(fromSubmit).filter((s) => s.route === 'bundle' && decodeSellRaw(s.raw, router, sc.token) !== null);
-            const fees = sells.map((s) => Transaction.from(s.raw).maxPriorityFeePerGas!);
+            const fees = sells.map((s) => must(Transaction.from(s.raw).maxPriorityFeePerGas, 'Transaction.from(s.raw).maxPriorityFeePerGas'));
             const highestFee = fees.reduce((m, f) => (f > m ? f : m), 0n);
             // The ceiling from the bot's own reconcile config (the graph's module instance).
             const { buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
             const ceilingWei = buildReconcileConfig(process.env, sc.ctx.chain.gas.maxGasLimit, 3, 'buy', sc.ctx.chain).maxPriorityFeeCeilingWei;
             const lines = recordedLogs().slice(fromLog);
             const claimsReached = lines.some(
+                // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
                 (l) => (l.level === 'error' || l.level === 'warn') && (CEILING_REACHED.test(l.msg ?? '') || CEILING_REACHED.test(String(l.obj?.reason ?? ''))),
             );
 
@@ -151,7 +153,7 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
             const endedOp =
                 lines
                     .filter((l) => l.obj?.op === 'mev.escalation.ceiling-hit' || l.obj?.op === 'mev.escalation.budget-exhausted')
-                    .map((l) => l.obj!.op as string)[0] ?? null;
+                    .map((l) => must(l.obj, 'l.obj').op as string)[0] ?? null;
             // closes-finding: AUD-TX-029
             fixedBug(ctx, 'AUD-TX-029', {
                 claim: 'sell-attempt-budget-reported-as-ceiling-hit',
@@ -167,10 +169,15 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
             // simulated and accepted the second one, so it was the budget, not the deadline, that ended the leg.
             // Plan 24-27 (AUD-EXIT-035): each later attempt is rebuilt when signed, so the second carries its own,
             // later deadline (was: both attempts the one build's deadline).
-            const deadlines = sells.map((s) => V2_SELL.parseTransaction({ data: s.tx.data })!.args[4] as bigint);
-            expect(deadlines[1] > deadlines[0]).toBe(true);
-            const secondSent = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === sells[1].hash)!;
-            expect(BigInt(Math.floor(secondSent.at / 1000))).toBeLessThanOrEqual(deadlines[1]);
+            const deadlines = sells.map(
+                (s) => must(V2_SELL.parseTransaction({ data: s.tx.data }), 'V2_SELL.parseTransaction({ data: s.tx.data })').args[4] as bigint,
+            );
+            expect(must(deadlines[1], 'deadlines[1]') > must(deadlines[0], 'deadlines[0]')).toBe(true);
+            const secondSent = must(
+                sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === must(sells[1], 'sells[1]').hash),
+                "sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === sells[1].hash)",
+            );
+            expect(BigInt(Math.floor(secondSent.at / 1000))).toBeLessThanOrEqual(must(deadlines[1], 'deadlines[1]'));
             expect(opEntries('flashbots.simulate.revert', fromLog)).toEqual([]);
             // The report (each replaces a pin of the buggy shape): no ceiling-hit line; one
             // budget-exhausted line on the last attempt naming the attempts used, the highest bid and the
@@ -178,10 +185,10 @@ describe('AUD-TX-029: an escalation that ends on its attempt budget is reported 
             expect(opEntries('mev.escalation.ceiling-hit', fromLog)).toHaveLength(0);
             const budgetLines = opEntries('mev.escalation.budget-exhausted', fromLog);
             expect(budgetLines).toHaveLength(1);
-            expect(budgetLines[0].attempt).toBe(1);
-            expect(budgetLines[0].attemptsUsed).toBe(2);
-            expect(budgetLines[0].highestPriorityFeeWei).toBe(highestFee.toString());
-            expect(budgetLines[0].ceilingWei).toBe(ceilingWei.toString());
+            expect(must(budgetLines[0], 'budgetLines[0]').attempt).toBe(1);
+            expect(must(budgetLines[0], 'budgetLines[0]').attemptsUsed).toBe(2);
+            expect(must(budgetLines[0], 'budgetLines[0]').highestPriorityFeeWei).toBe(highestFee.toString());
+            expect(must(budgetLines[0], 'budgetLines[0]').ceilingWei).toBe(ceilingWei.toString());
             expect(lines.find((l) => l.obj?.op === 'mev.escalation.budget-exhausted')?.msg).toBe(
                 'MEV bundle not included after 2 attempt(s): attempt budget exhausted at a 2000000000 wei priority fee, below the 25000000000 wei ceiling. Raise the attempt budget (MEV_SELL_FALLBACK_ATTEMPTS for routine sells) or the per-retry tip step (ETH_PRIORITY_FEE_STEP_GWEI), or resubmit manually.',
             );

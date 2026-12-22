@@ -24,6 +24,7 @@ import { labelAddress } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 1_000_000_000n;
 const TARGET = labelAddress('aud-tx-042.target');
@@ -53,7 +54,7 @@ async function sendAndSettle(sc: Scenario): Promise<{ sent: TransactionResponse;
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -75,12 +76,12 @@ describe('AUD-TX-042: the consumed-nonce scan counts failed block reads as empty
                 type: 2,
                 chainId: o.chainId,
                 nonce: o.nonce,
-                to: o.to!,
+                to: must(o.to, 'o.to'),
                 data: o.data,
                 value: o.value,
                 gasLimit: o.gasLimit,
-                maxFeePerGas: (o.maxFeePerGas! * 12n) / 10n,
-                maxPriorityFeePerGas: (o.maxPriorityFeePerGas! * 12n) / 10n,
+                maxFeePerGas: (must(o.maxFeePerGas, 'o.maxFeePerGas') * 12n) / 10n,
+                maxPriorityFeePerGas: (must(o.maxPriorityFeePerGas, 'o.maxPriorityFeePerGas') * 12n) / 10n,
             });
             const copy = sc.node.addForeignTransaction(raw);
             let copyMined = false;

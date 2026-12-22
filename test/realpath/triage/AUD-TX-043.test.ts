@@ -49,7 +49,7 @@ async function sendAndSettle(sc: Scenario, alert: (msg: string) => Promise<void>
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },

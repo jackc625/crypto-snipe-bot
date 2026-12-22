@@ -41,6 +41,7 @@ import { stepFor, type Scenario } from '../harness/world.ts';
 import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { ETH_BLOCK_MS, GWEI, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic, senderOf } from './fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The router's fee-on-transfer sell, the V2 public fallback's call (src/exitEngine.ts). */
 const FOT_SELL_SIG = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
@@ -80,7 +81,7 @@ describe("AUD-TX-040: a dead Flashbots takeover hash turns off the lender's repl
             expect(node.minedCount(sc.wallet.address)).toBe(w.stuckNonce);
             const lastTarget = Math.max(...takers().flatMap((s) => s.targetBlocks));
             // The base fee rises above the lender's maxFee; an empty block every 12 s for 90 s.
-            const lenderMaxFee = w.publicSend.tx.maxFeePerGas!;
+            const lenderMaxFee = must(w.publicSend.tx.maxFeePerGas, 'w.publicSend.tx.maxFeePerGas');
             const baseFee = lenderMaxFee + 5n * GWEI;
             const end = Date.now() + 90_000;
             let next = Date.now();

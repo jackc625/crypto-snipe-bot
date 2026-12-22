@@ -77,13 +77,13 @@ describe("AUD-TX-053: a taker hash that never reached the network keeps the lend
             const before = new Set(lenderSends().map((s) => s.hash));
             const alertFrom = recordedAlerts().length;
             // Gas rises to 1.5x the lender's bid; blocks keep coming for three settle bounds.
-            const lenderBid = BigInt(r.fallback.tx.gasPrice ?? 0n);
+            const lenderBid = r.fallback.tx.gasPrice ?? 0n;
             node.setFees({ gasPrice: (lenderBid * 3n) / 2n });
             await driveWallet(sc, { forMs: 3 * SETTLE_WAIT_MS, held: r.held, holdIf });
             const replaced = lenderSends().filter((s) => !before.has(s.hash)).length > 0;
             const stuckAlerted = recordedAlerts()
                 .slice(alertFrom)
-                .some((a) => String(a.message).includes('WALLET STUCK'));
+                .some((a) => a.message.includes('WALLET STUCK'));
 
             // closes-finding: AUD-TX-053
             fixedBug(ctx, 'AUD-TX-053', {
