@@ -186,14 +186,13 @@ jobs:
         # a glob that matches no file (Prettier reports it and exits 2), so it never passes with nothing
         # checked. Blocking.
         run: npm run format:check
-      - name: Lint report (R2, reports violations)
-        # R2 / AC-08 to AC-13: ESLint 10 with typescript-eslint's strictTypeChecked and the recorded
-        # exceptions (eslint.config.mjs) over src/, test/, scripts/ and dashboard/src, on the TypeScript
-        # 6 alias; dashboard/src needs the dashboard install above. It prints the file count per folder
-        # and the totals by rule. Violations do not fail this step (lint reports only until Phase 31;
-        # the Phase 26 counts are .planning/phases/26-toolchain-esm/26-LINT-BASELINE.json). A lint run
-        # that did not happen properly does: an ESLint crash or config error (exit 2), a fatal parse
-        # error, a file the TypeScript project service does not know, or a folder with no file linted.
+      - name: Lint (QUAL-01, CI-01 part moved from Phase 31)
+        # QUAL-01 / AC-1, AC-38 (plan 28-43): ESLint 10 with typescript-eslint's strictTypeChecked and the
+        # recorded exceptions (eslint.config.mjs) over src/, test/, scripts/ and dashboard/src, on the
+        # TypeScript 6 alias; dashboard/src needs the dashboard install above. It prints the file count per
+        # folder and the totals by rule. Blocking: the step fails on any lint error or warning (exit 1,
+        # naming each file and rule), on an ESLint crash or config error, a fatal parse error or a file the
+        # TypeScript project service does not know (exit 2), and on a folder with no file linted (exit 2).
         run: npm run lint
       - name: Install the contracts package
         # 25-REVIEW WR-34: the root tsconfig no longer includes hardhat.config.ts (25-10), and the
