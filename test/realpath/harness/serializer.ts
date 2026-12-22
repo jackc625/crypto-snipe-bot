@@ -137,11 +137,18 @@ function isErrorLike(v: object): v is Error {
     return v instanceof Error || Object.prototype.toString.call(v) === '[object Error]';
 }
 
+/** String(v) for a value of any type (an error-like object may carry anything in name or message). */
+function textOf(v: unknown): string {
+    return String(v);
+}
+
 function normalizeError(e: Error, stack: object[]): unknown {
-    const out: Record<string, unknown> = { name: normalizeString(String(e.name ?? 'Error')) };
+    // name and message are read as unknown: an error-like object (isErrorLike) may carry any value there at run time.
+    const { name, message }: { name?: unknown; message?: unknown } = e;
+    const out: Record<string, unknown> = { name: normalizeString(textOf(name ?? 'Error')) };
     const code = (e as { code?: unknown }).code;
     if (code !== undefined) out.code = normalizeInner(code, stack);
-    out.message = normalizeString(String(e.message ?? ''));
+    out.message = normalizeString(textOf(message ?? ''));
     return { $error: out };
 }
 

@@ -112,7 +112,7 @@ Files the gate holds in `PENDING` only for the D-10 cast rule (a hand-built obje
 | test/realpath/env/envMatrix.test.ts | 1 | 28-39 | pending | – |
 | test/realpath/fixtures/buyKillChild.ts | 2 | 28-39 | pending | – |
 | test/realpath/fixtures/globalRejectionChild.ts | 1 | 28-39 | pending | – |
-| test/realpath/harness/world.ts | 1 | 28-39 | pending | also edited by 28-15, 28-19, 28-23; the plan that clears its casts removes the entry |
+| test/realpath/harness/world.ts | 1 | 28-39 | cast removed | the fake-timer list cast to never is typed as vitest's own `FakeTimersConfig['toFake']`, so `useFakeTimers` takes it with no cast (the same eight names); the PENDING entry removed |
 | test/realpath/harnessAlertFail.test.ts | 1 | 28-39 | pending | – |
 | test/realpath/harnessAlertHold.test.ts | 1 | 28-39 | pending | – |
 | test/realpath/operator/seededDashboard.serve.ts | 3 | 28-39 | pending | – |

@@ -38,7 +38,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { vi } from 'vitest';
+import { vi, type FakeTimersConfig } from 'vitest';
 import { ethers, AbiCoder, Interface, Wallet, formatUnits, getAddress, getCreate2Address, solidityPackedKeccak256, parseEther } from 'ethers';
 import {
     FakeNode,
@@ -69,11 +69,20 @@ import { must } from '../../helpers/must.ts';
 /** 2026-01-01T00:00:00.000Z. */
 export const FIXED_EPOCH_MS = Date.UTC(2026, 0, 1, 0, 0, 0, 0);
 
-const TO_FAKE = ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'performance'];
+const TO_FAKE: FakeTimersConfig['toFake'] = [
+    'Date',
+    'setTimeout',
+    'clearTimeout',
+    'setInterval',
+    'clearInterval',
+    'setImmediate',
+    'clearImmediate',
+    'performance',
+];
 
 export function useFixedClock(): void {
     if (vi.isFakeTimers()) return;
-    vi.useFakeTimers({ now: FIXED_EPOCH_MS, toFake: TO_FAKE as never });
+    vi.useFakeTimers({ now: FIXED_EPOCH_MS, toFake: TO_FAKE });
 }
 
 export interface StepOptions {

@@ -47,6 +47,7 @@ function checkBuilder(entry: TelegramHandlerEntry, index: number): void {
     const b = entry.builder as { constructor?: { name?: string }; params?: unknown } | undefined;
     if (!b || b.constructor?.name !== 'NewMessage') {
         throw new Error(
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- prints whatever was registered; an object with no constructor name prints as [object Object]
             `deliverTelegramMessage: handler ${index} was registered with ${b?.constructor?.name ?? String(b)}, not a NewMessage builder; this fake delivers only NewMessage events`,
         );
     }

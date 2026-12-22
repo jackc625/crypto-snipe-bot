@@ -57,7 +57,9 @@ export function holdDbWriteLock(file: string): DbWriteLock {
             }
         },
     };
-    harnessState().disposers.push(async () => lock.release());
+    harnessState().disposers.push(async () => {
+        lock.release();
+    });
     return lock;
 }
 

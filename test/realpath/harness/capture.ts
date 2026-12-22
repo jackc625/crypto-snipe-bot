@@ -42,6 +42,7 @@
 
 import type Database from 'better-sqlite3';
 import { harnessState, type AlertEntry, type LogSinkEntry, type Violation } from './chain.ts';
+import { must } from '../../helpers/must.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Timeline
@@ -146,7 +147,7 @@ function stampEntry(entry: TimelineInput): TimelineEntry {
     if (!TIMELINE_KINDS.has((entry as { kind?: unknown }).kind as string)) {
         throw new Error(`timeline: unknown entry kind ${JSON.stringify((entry as { kind?: unknown }).kind)}`);
     }
-    return { ...entry, at: Date.now() } as TimelineEntry;
+    return { ...entry, at: Date.now() };
 }
 
 export function createTimeline(): Timeline {
@@ -160,7 +161,7 @@ export function createTimeline(): Timeline {
         if (held.length === 0) return;
         for (const s of settlers) s();
         for (let i = 0; i < held.length;) {
-            const slot = held[i];
+            const slot = must(held[i], 'held[i]');
             if (slot.state === 'pending') {
                 i += 1;
                 continue;
@@ -168,7 +169,7 @@ export function createTimeline(): Timeline {
             held.splice(i, 1);
             if (slot.state === 'dropped') continue;
             let at = ords.length;
-            while (at > 0 && ords[at - 1] > slot.ord) at -= 1;
+            while (at > 0 && must(ords[at - 1], 'ords[at - 1]') > slot.ord) at -= 1;
             list.splice(at, 0, slot.entry);
             ords.splice(at, 0, slot.ord);
         }
@@ -224,7 +225,7 @@ interface ConnectionHolds {
     nextKey: number;
     slots: Array<{ key: number; slot: HeldSlot }>;
     /** Decide every slot whose transaction has ended; a no-op while one is open. */
-    settle(): void;
+    settle: () => void;
 }
 
 const CONNECTION_HOLDS = Symbol.for('csb.realpath.capture.connectionHolds');
@@ -246,7 +247,7 @@ function connectionHolds(db: Db): ConnectionHolds {
         pendingKey: null,
         nextKey: 1,
         slots: [],
-        settle(): void {
+        settle: (): void => {
             if (conn.slots.length === 0 || !db.open || db.inTransaction) return;
             let kept: Set<number>;
             try {
@@ -262,14 +263,14 @@ function connectionHolds(db: Db): ConnectionHolds {
             conn.slots = [];
         },
     };
-    const close = db.close;
+    const close = db.close.bind(db);
     Object.defineProperty(db, 'close', {
         configurable: true,
         writable: true,
         value: function closeSettlingHeldRows(this: Db): Db {
             conn.settle();
             const stillOpen = db.open && db.inTransaction;
-            const result = close.call(this);
+            const result = close();
             // Closing rolls an open transaction back: its rows never landed.
             for (const { slot } of conn.slots) {
                 slot.state = 'dropped';
@@ -349,7 +350,7 @@ export function installDbCapture(db: Db, timeline: Timeline): string[] {
     });
 
     for (const name of tables) {
-        const cols = columns.get(name)!;
+        const cols = must(columns.get(name), 'columns.get(name)');
         const args = (prefix: 'NEW' | 'OLD'): string => cols.map((c) => `${prefix}.${sqlIdent(c)}`).join(', ');
         const ops: Array<[suffix: string, event: string, op: DbEntry['op'], prefix: 'NEW' | 'OLD']> = [
             ['i', 'INSERT', 'insert', 'NEW'],
@@ -392,7 +393,7 @@ export function assertNoViolations(): void {
     const list = harnessState().violations;
     if (list.length === 0) return;
     const more = list.length > 1 ? ` (and ${list.length - 1} more: ${list.slice(1, 6).map(describeViolation).join('; ')})` : '';
-    throw new Error(`realpath harness: capture violation: ${describeViolation(list[0])}${more}`);
+    throw new Error(`realpath harness: capture violation: ${describeViolation(must(list[0], 'list[0]'))}${more}`);
 }
 
 /** Return the violations recorded so far and clear them (for a test that provokes one on purpose). */

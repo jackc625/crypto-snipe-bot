@@ -56,6 +56,7 @@ import { stepFor, stepUntilTrue, v2AmountOut, v3AmountOut } from '../harness/wor
 import { ERC20, V2_ROUTER, V3_ROUTER, buyRow, exitStateRow, listen, opEntries, opLogged, subscribedTo } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 import { foreignTrade, installSellPath, sellsSubmitted, type DecodedSell } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { runScenario } from './driver.ts';
+import { must } from '../../helpers/must.ts';
 
 type RouteChain = 'bsc' | 'base';
 type Route = 'bloxroute' | 'public';
@@ -70,9 +71,11 @@ const CHECKER = new Interface([
     'function checkV3(address router, address quoter, address token, uint256 amountIn, uint24 fee)',
 ]);
 const ERC20_EVENTS = new Interface(['event Transfer(address indexed from, address indexed to, uint256 value)']);
-const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
+const APPROVE_SELECTOR = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 // Plan 24-16 (AUD-EXIT-006, D-34): the private V2 sell is the fee-on-transfer-safe call, like the public fallback.
-const V2_SELL_SELECTORS = ['swapExactTokensForETH', 'swapExactTokensForETHSupportingFeeOnTransferTokens'].map((n) => V2_ROUTER.getFunction(n)!.selector);
+const V2_SELL_SELECTORS = ['swapExactTokensForETH', 'swapExactTokensForETHSupportingFeeOnTransferTokens'].map(
+    (n) => must(V2_ROUTER.getFunction(n), 'V2_ROUTER.getFunction(n)').selector,
+);
 const WETH_EVENTS = new Interface([
     'event Withdrawal(address indexed src, uint256 wad)',
     'event Transfer(address indexed from, address indexed to, uint256 value)',
@@ -141,10 +144,10 @@ async function driveBlocks(sc: Scenario, clock: BlockClock, opts: { until: () =>
 
 /** The checker reads the safety path made (the honeypot gate actually ran on this chain). */
 function checkerReads(sc: Scenario, fn: 'checkV2' | 'checkV3'): Result[] {
-    const selector = CHECKER.getFunction(fn)!.selector;
+    const selector = must(CHECKER.getFunction(fn), 'CHECKER.getFunction(fn)').selector;
     return sc.node.callLog
         .filter((c) => c.method === 'eth_call' && c.to === sc.checker.toLowerCase() && c.selector === selector)
-        .map((c) => CHECKER.decodeFunctionData(fn, c.data!));
+        .map((c) => CHECKER.decodeFunctionData(fn, must(c.data, 'c.data')));
 }
 
 /** The checker ran for this scenario's token, through this scenario's router (and fee tier on V3). */
@@ -173,7 +176,7 @@ function cursor(sc: Scenario): number | undefined {
 }
 
 function opCount(pred: (op: string) => boolean): number {
-    return recordedLogs().filter((l) => typeof l.obj?.op === 'string' && pred(l.obj.op as string)).length;
+    return recordedLogs().filter((l) => typeof l.obj?.op === 'string' && pred(l.obj.op)).length;
 }
 
 /** The first log line with this message (lines with no op are not in the recording). */
@@ -223,9 +226,7 @@ function rowsOf(sc: Scenario, action: 'buy' | 'sell'): TradeRowFull[] {
 
 /** The `at` of the first DB timeline entry inserting into `table` a row whose tx_hash is `hash`. */
 function insertAt(sc: Scenario, table: string, hash: string): number | undefined {
-    const e = sc.timeline.entries.find(
-        (x: TimelineEntry) => x.kind === 'db' && x.table === table && x.op === 'insert' && String((x.row as Record<string, unknown>).tx_hash) === hash,
-    );
+    const e = sc.timeline.entries.find((x: TimelineEntry) => x.kind === 'db' && x.table === table && x.op === 'insert' && String(x.row.tx_hash) === hash);
     return e?.at;
 }
 
@@ -241,30 +242,42 @@ function insertAt(sc: Scenario, table: string, hash: string): number | undefined
 function installBuyReceipt(sc: Scenario): void {
     const { node, token, pair, weth, reserves, wallet } = sc;
     if (sc.dex.dexType === 'v2') {
-        node.setReceiptLogs({ to: sc.dex.routerAddress, selector: V2_ROUTER.getFunction('swapExactETHForTokens')!.selector }, (tx) => {
-            const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
-            const path = (call!.args[1] as string[]).map((a) => getAddress(a));
-            if (path[0] !== getAddress(weth) || path[1] !== getAddress(token) || getAddress(tx.from!) !== getAddress(wallet.address)) return [];
-            const e = ERC20_EVENTS.encodeEventLog('Transfer', [pair, wallet.address, v2AmountOut(tx.value, reserves.weth, reserves.token)]);
-            return [{ address: token, topics: e.topics, data: e.data }];
-        });
+        node.setReceiptLogs(
+            {
+                to: sc.dex.routerAddress,
+                selector: must(V2_ROUTER.getFunction('swapExactETHForTokens'), "V2_ROUTER.getFunction('swapExactETHForTokens')").selector,
+            },
+            (tx) => {
+                const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
+                const path = (must(call, 'call').args[1] as string[]).map((a) => getAddress(a));
+                if (path[0] !== getAddress(weth) || path[1] !== getAddress(token) || getAddress(must(tx.from, 'tx.from')) !== getAddress(wallet.address))
+                    return [];
+                const e = ERC20_EVENTS.encodeEventLog('Transfer', [pair, wallet.address, v2AmountOut(tx.value, reserves.weth, reserves.token)]);
+                return [{ address: token, topics: e.topics, data: e.data }];
+            },
+        );
     } else {
-        const fee = sc.feeTier!;
-        node.setReceiptLogs({ to: sc.dex.swapRouterAddress, selector: V3_ROUTER.getFunction('multicall')!.selector }, (tx) => {
-            // A sell is a multicall to the same router: only the wallet's WETH-in call is a buy.
-            const outer = V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
-            const inner = V3_ROUTER.parseTransaction({ data: (outer!.args[1] as string[])[0] });
-            if (inner?.name !== 'exactInputSingle') return [];
-            const p = inner.args[0] as unknown as { tokenIn: string; tokenOut: string; amountIn: bigint };
-            if (
-                getAddress(p.tokenIn) !== getAddress(weth) ||
-                getAddress(p.tokenOut) !== getAddress(token) ||
-                getAddress(tx.from!) !== getAddress(wallet.address)
-            )
-                return [];
-            const e = ERC20_EVENTS.encodeEventLog('Transfer', [pair, wallet.address, v3AmountOut(p.amountIn, reserves.weth, reserves.token, fee)]);
-            return [{ address: token, topics: e.topics, data: e.data }];
-        });
+        const fee = must(sc.feeTier, 'sc.feeTier');
+        node.setReceiptLogs(
+            { to: sc.dex.swapRouterAddress, selector: must(V3_ROUTER.getFunction('multicall'), "V3_ROUTER.getFunction('multicall')").selector },
+            (tx) => {
+                // A sell is a multicall to the same router: only the wallet's WETH-in call is a buy.
+                const outer = V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
+                const inner = V3_ROUTER.parseTransaction({
+                    data: must((must(outer, 'outer').args[1] as string[])[0], "(must(outer, 'outer').args[1] as string[])[0]"),
+                });
+                if (inner?.name !== 'exactInputSingle') return [];
+                const p = inner.args[0] as unknown as { tokenIn: string; tokenOut: string; amountIn: bigint };
+                if (
+                    getAddress(p.tokenIn) !== getAddress(weth) ||
+                    getAddress(p.tokenOut) !== getAddress(token) ||
+                    getAddress(must(tx.from, 'tx.from')) !== getAddress(wallet.address)
+                )
+                    return [];
+                const e = ERC20_EVENTS.encodeEventLog('Transfer', [pair, wallet.address, v3AmountOut(p.amountIn, reserves.weth, reserves.token, fee)]);
+                return [{ address: token, topics: e.topics, data: e.data }];
+            },
+        );
     }
 }
 
@@ -300,13 +313,21 @@ async function buyOnRoute(sc: Scenario, clock: BlockClock, afterLaunch?: () => P
     // A scenario's own check between the launch and the buy (public-v2-buy's labelled assertion).
     if (afterLaunch) await afterLaunch();
     await stepUntilTrue(() => sc.node.submitted.length === 1, { what: `the bot sending its ${sc.chain} buy on route ${ROUTE_OF[sc.chain as RouteChain]}` });
-    const buy = sc.node.submitted[0];
+    const buy = must(sc.node.submitted[0], 'sc.node.submitted[0]');
     const settled = trafficSettled(sc);
     await driveBlocks(sc, clock, {
         what: `the ${sc.chain} buy landing and the position being armed`,
         until: () => {
             const row = buyRow(sc);
-            const block = sc.node.isMined(buy.hash) ? sc.node.submitted.find((s) => s.hash === buy.hash)!.block! : Infinity;
+            const block = sc.node.isMined(buy.hash)
+                ? must(
+                      must(
+                          sc.node.submitted.find((s) => s.hash === buy.hash),
+                          'sc.node.submitted.find((s) => s.hash === buy.hash)',
+                      ).block,
+                      'sc.node.submitted.find((s) => s.hash === buy.hash).block',
+                  )
+                : Infinity;
             const c = cursor(sc);
             return (
                 row !== undefined &&
@@ -323,8 +344,8 @@ async function buyOnRoute(sc: Scenario, clock: BlockClock, afterLaunch?: () => P
     const bought =
         sc.dex.dexType === 'v2'
             ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token)
-            : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
-    return { buy, tradeId: buyRow(sc)!.id, bought };
+            : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier'));
+    return { buy: must(buy, 'buy'), tradeId: must(buyRow(sc), 'buyRow(sc)').id, bought };
 }
 
 /** The raw signed transaction the route carried for `hash`, and the hash the route answered. */
@@ -340,8 +361,8 @@ function routeSent(sc: Scenario, hash: string): { raw: string; answered: string 
         expect(raw, `a bsc_private_tx body carried ${hash}`).toBeDefined();
         const accepted = opEntries('bloxroute.relay.accepted').filter((e) => e.signedTxHash === hash);
         expect(accepted).toHaveLength(1);
-        const relayHash = accepted[0].relayHash as { txHash?: string };
-        return { raw: raw!, answered: `0x${String(relayHash.txHash)}` };
+        const relayHash = must(accepted[0], 'accepted[0]').relayHash as { txHash?: string };
+        return { raw: must(raw, 'raw'), answered: `0x${String(relayHash.txHash)}` };
     }
     // The public route: the eth_sendRawTransaction the node received, and the hash the bot's
     // wallet.sendTransaction returned (its 'TX sent (passthrough)' line).
@@ -350,7 +371,7 @@ function routeSent(sc: Scenario, hash: string): { raw: string; answered: string 
     expect(raw, `an eth_sendRawTransaction carried ${hash}`).toBeDefined();
     const sent = recordedLogs().filter((l) => l.msg === 'TX sent (passthrough)' && l.obj?.txHash === hash);
     expect(sent).toHaveLength(1);
-    return { raw: raw!, answered: String(sent[0].obj!.txHash) };
+    return { raw: must(raw, 'raw'), answered: String(must(must(sent[0], 'sent[0]').obj, 'sent[0].obj').txHash) };
 }
 
 /** The node's receipt for `hash`, as JSON-RPC answers it. */
@@ -362,7 +383,7 @@ async function nodeReceipt(
         result?: { status: string; blockNumber: string; logs: Array<{ address: string; topics: string[]; data: string }> } | null;
     };
     expect(reply.result, `the node has a receipt for ${hash}`).toBeTruthy();
-    return reply.result!;
+    return must(reply.result, 'reply.result');
 }
 
 /**
@@ -384,11 +405,11 @@ async function assertRouteLanded(
     expect(tx.hash).toBe(hash);
     expect(answered).toBe(hash);
     expect(tx.chainId).toBe(BigInt(sc.node.chainId));
-    expect(getAddress(tx.from!)).toBe(getAddress(sc.wallet.address));
+    expect(getAddress(must(tx.from, 'tx.from'))).toBe(getAddress(sc.wallet.address));
     // Mined, in the node's ordered history.
     const mined = sc.node.history.filter((h) => h.event === 'mined' && h.hash === hash);
     expect(mined).toHaveLength(1);
-    const block = mined[0].block;
+    const block = must(mined[0], 'mined[0]').block;
     // The real receipt, and the bot read it.
     const receipt = await nodeReceipt(sc, hash);
     expect(receipt.status).toBe('0x1');
@@ -402,13 +423,13 @@ async function assertRouteLanded(
         expect(
             recordedLogs()
                 .filter((l) => l.msg === 'TX confirmed' && l.obj?.txHash === hash)
-                .map((l) => l.obj!.block),
+                .map((l) => must(l.obj, 'l.obj').block),
         ).toEqual([block]);
         const depthAt = clock.minedAt.get(block);
         expect(depthAt, `block ${block} was mined`).toBeDefined();
         const rowAt = insertAt(sc, rowTable, hash);
         expect(rowAt).toBeDefined();
-        expect(rowAt!).toBeGreaterThanOrEqual(depthAt!);
+        expect(must(rowAt, 'rowAt')).toBeGreaterThanOrEqual(must(depthAt, 'depthAt'));
     } else {
         // bloXroute: relay acceptance is not inclusion; the bot reconciled the receipt.
         expect(opEntries('mev.reconcile.included').map((e) => e.minedTxHash)).toContain(hash);
@@ -421,25 +442,25 @@ async function assertBuyComplete(sc: Scenario, clock: BlockClock, held: Bought, 
     const receipt = await assertRouteLanded(sc, clock, held.buy.hash, 'trades');
     const transfers = receipt.logs
         .filter((l) => getAddress(l.address) === getAddress(sc.token))
-        .map((l) => ERC20_EVENTS.parseLog(l)!)
+        .map((l) => must(ERC20_EVENTS.parseLog(l), 'ERC20_EVENTS.parseLog(l)'))
         .filter((p) => p.name === 'Transfer' && getAddress(p.args.to as string) === getAddress(sc.wallet.address));
     expect(transfers.map((p) => p.args.value as bigint)).toEqual([held.bought]);
     // What the bot sent: the snipe amount, through the scenario's router.
     const tx = Transaction.from(held.buy.raw);
     expect(tx.value).toBe(parseEther(sc.ctx.chain.snipeAmount));
     if (sc.dex.dexType === 'v2') {
-        expect(getAddress(tx.to!)).toBe(getAddress(sc.dex.routerAddress));
-        const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
+        expect(getAddress(must(tx.to, 'tx.to'))).toBe(getAddress(sc.dex.routerAddress));
+        const call = must(V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value }), 'V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })');
         expect(call.name).toBe('swapExactETHForTokens');
         expect((call.args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(sc.weth), getAddress(sc.token)]);
     } else {
-        expect(getAddress(tx.to!)).toBe(getAddress(sc.dex.swapRouterAddress));
-        const outer = V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
+        expect(getAddress(must(tx.to, 'tx.to'))).toBe(getAddress(sc.dex.swapRouterAddress));
+        const outer = must(V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value }), 'V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value })');
         expect(outer.name).toBe('multicall');
-        const inner = (outer.args[1] as string[]).map((d) => V3_ROUTER.parseTransaction({ data: d })!);
+        const inner = (outer.args[1] as string[]).map((d) => must(V3_ROUTER.parseTransaction({ data: d }), 'V3_ROUTER.parseTransaction({ data: d })'));
         // Plan 24-11 Task 5 (AUD-BUY-033): old ['exactInputSingle'] -> the swap, then refundETH() last.
         expect(inner.map((c) => c.name)).toEqual(['exactInputSingle', 'refundETH']);
-        const p = inner[0].args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
+        const p = must(inner[0], 'inner[0]').args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
         expect([getAddress(p.tokenIn), getAddress(p.tokenOut), Number(p.fee), getAddress(p.recipient), p.amountIn]).toEqual([
             getAddress(sc.weth),
             getAddress(sc.token),
@@ -470,7 +491,7 @@ async function assertBuyComplete(sc: Scenario, clock: BlockClock, held: Bought, 
 function onlySell(sc: Scenario, fromSubmit: number): DecodedSell {
     const sells = sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit);
     expect(sells).toHaveLength(1);
-    return sells[0];
+    return must(sells[0], 'sells[0]');
 }
 
 /** The position is closed: the buy row sold and its exit_state row gone. */
@@ -502,7 +523,11 @@ function installV2SellSimulation(sc: Scenario<'v2'>, bought: bigint): void {
             `swapExactTokensForETH${supporting ? 'SupportingFeeOnTransferTokens' : ''}(uint256,uint256,address[],address,uint256)`,
             ({ args, from }) => {
                 const [amountIn, minOut, path, , deadline] = args as unknown as [bigint, bigint, string[], string, bigint];
-                if (path.length !== 2 || getAddress(path[0]) !== getAddress(token) || getAddress(path[1]) !== getAddress(weth))
+                if (
+                    path.length !== 2 ||
+                    getAddress(must(path[0], 'path[0]')) !== getAddress(token) ||
+                    getAddress(must(path[1], 'path[1]')) !== getAddress(weth)
+                )
                     return revertReason('UniswapV2Router: INVALID_PATH');
                 if (deadline < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
                 let allowance = 0n;
@@ -514,7 +539,8 @@ function installV2SellSimulation(sc: Scenario<'v2'>, bought: bigint): void {
                         const a = ERC20.decodeFunctionData('approve', s.tx.data);
                         if (getAddress(a[0] as string) === router) allowance = a[1] as bigint;
                     } else if (s.tx.to && getAddress(s.tx.to) === router && V2_SELL_SELECTORS.some((sel) => s.tx.data.startsWith(sel))) {
-                        const spent = V2_ROUTER.parseTransaction({ data: s.tx.data })!.args[0] as bigint;
+                        const spent = must(V2_ROUTER.parseTransaction({ data: s.tx.data }), 'V2_ROUTER.parseTransaction({ data: s.tx.data })')
+                            .args[0] as bigint;
                         allowance = allowance > spent ? allowance - spent : 0n;
                         held = held > spent ? held - spent : 0n;
                     }
@@ -538,7 +564,7 @@ function installV2SellSimulation(sc: Scenario<'v2'>, bought: bigint): void {
 async function buyThenStopLoss(sc: Scenario, clock: BlockClock): Promise<{ held: Bought; sell: DecodedSell }> {
     const held = await buyOnRoute(sc, clock);
     installSellPath(sc, { bought: held.bought });
-    if (sc.dex.dexType === 'v2') installV2SellSimulation(sc as Scenario<'v2'>, held.bought);
+    if (sc.dex.dexType === 'v2') installV2SellSimulation(sc, held.bought);
     const fromSubmit = sc.node.submitted.length;
     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
     const settled = trafficSettled(sc);
@@ -550,13 +576,13 @@ async function buyThenStopLoss(sc: Scenario, clock: BlockClock): Promise<{ held:
 function receiptWethOut(sc: Scenario, receipt: { logs: Array<{ address: string; topics: string[]; data: string }> }): bigint {
     const outs = receipt.logs
         .filter((l) => getAddress(l.address) === getAddress(sc.weth))
-        .map((l) => WETH_EVENTS.parseLog(l)!)
+        .map((l) => must(WETH_EVENTS.parseLog(l), 'WETH_EVENTS.parseLog(l)'))
         .filter((p) =>
             sc.dex.dexType === 'v2' ? p.name === 'Withdrawal' : p.name === 'Transfer' && getAddress(p.args.to as string) === getAddress(sc.wallet.address),
         )
         .map((p) => (sc.dex.dexType === 'v2' ? (p.args.wad as bigint) : (p.args.value as bigint)));
     expect(outs).toHaveLength(1);
-    return outs[0];
+    return must(outs[0], 'outs[0]');
 }
 
 /** The sell half of assertComplete: route landed, receipt decoded by the bot, rows closed. */
@@ -584,7 +610,7 @@ async function assertSellComplete(sc: Scenario, clock: BlockClock, held: Bought,
             fee_tier: sc.feeTier,
         }),
     ]);
-    expect(rowsOf(sc, 'buy')[0].status).toBe('sold');
+    expect(must(rowsOf(sc, 'buy')[0], "rowsOf(sc, 'buy')[0]").status).toBe('sold');
     expect(exitStateRow(sc, held.tradeId)).toBeUndefined();
 }
 

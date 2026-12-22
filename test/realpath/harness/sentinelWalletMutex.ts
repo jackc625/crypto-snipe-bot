@@ -26,6 +26,7 @@ import * as path from 'node:path';
 import Database from 'better-sqlite3';
 import { Wallet } from 'ethers';
 import { readSentinels } from '../../rails/spawnRailedChild.ts';
+import { must } from '../../helpers/must.ts';
 
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
 const REAL_DATE_NOW: () => number = Date.now;
@@ -70,7 +71,7 @@ function tryTake(file: string): Database.Database | null {
 
 /** The sentinel wallet's address (the one every railed child signs with). */
 export function sentinelWalletAddress(): string {
-    return new Wallet(readSentinels().PRIVATE_KEY).address.toLowerCase();
+    return new Wallet(must(readSentinels().PRIVATE_KEY, 'readSentinels().PRIVATE_KEY')).address.toLowerCase();
 }
 
 /** The mutex lock file for the sentinel wallet. */

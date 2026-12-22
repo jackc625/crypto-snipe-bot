@@ -67,8 +67,12 @@ import { stepFor, stepUntil, stepUntilTrue } from '../harness/world.ts';
 import { V2_ROUTER, buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock.ts';
 import { driveSlots, runScenario } from './driver.ts';
+import { must } from '../../helpers/must.ts';
 
-const APPROVE_SELECTOR = new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve')!.selector;
+const APPROVE_SELECTOR = must(
+    new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve'),
+    "new Interface(['function approve(address spender, uint256 amount) r...",
+).selector;
 
 const GWEI = 1_000_000_000n;
 /** The block base fee of every EIP-1559 scenario here. */
@@ -96,7 +100,7 @@ function msgEntry(msg: string): Record<string, unknown> | undefined {
 
 /** The HoneypotChecker reads of this scenario (the safety bank's on-chain gate). */
 function checkerReads(sc: Scenario): number {
-    const selector = CHECKER.getFunction('checkV2')!.selector;
+    const selector = must(CHECKER.getFunction('checkV2'), "CHECKER.getFunction('checkV2')").selector;
     return sc.node.callLog.filter((c) => c.method === 'eth_call' && c.to === sc.checker.toLowerCase() && c.selector === selector).length;
 }
 
@@ -139,7 +143,11 @@ async function setEip1559Fees(sc: Scenario): Promise<FeeFacts> {
     expect(fee.maxFeePerGas).toBe(2n * BASE_FEE + PRIORITY_FEE);
     // The strategy's base fee (AUD-TX-007 fixed): the block's real base fee, not maxFee - priority.
     expect(block?.baseFeePerGas).toBe(BASE_FEE);
-    return { maxFeePerGas: fee.maxFeePerGas!, maxPriorityFeePerGas: fee.maxPriorityFeePerGas!, strategyBaseFeeWei: block!.baseFeePerGas! };
+    return {
+        maxFeePerGas: must(fee.maxFeePerGas, 'fee.maxFeePerGas'),
+        maxPriorityFeePerGas: must(fee.maxPriorityFeePerGas, 'fee.maxPriorityFeePerGas'),
+        strategyBaseFeeWei: must(must(block, 'block').baseFeePerGas, 'block.baseFeePerGas'),
+    };
 }
 
 interface Bought {
@@ -195,7 +203,7 @@ async function buyArmed(sc: Scenario<'v2'>, launch?: (sc: Scenario<'v2'>) => Pro
     } else {
         await launch(sc);
         await stepUntilTrue(() => sc.node.submitted.length === 1, { what: 'the bot submitting its buy' });
-        buy = sc.node.submitted[0];
+        buy = must(sc.node.submitted[0], 'sc.node.submitted[0]');
         await stepFor(12_000);
         sc.node.mine({ include: [buy.hash] });
     }
@@ -204,7 +212,7 @@ async function buyArmed(sc: Scenario<'v2'>, launch?: (sc: Scenario<'v2'>) => Pro
     expect(opLogged('exit.monitor.started')).toBe(true);
     const entry = botSubmits(sc).find((e) => (e as { hash?: string }).hash === buy.hash) as (TimelineEntry & { kind: 'submit' }) | undefined;
     expect(entry, 'the buy is a submit entry of the timeline').toBeDefined();
-    return { buy: entry!, tx: Transaction.from(buy.raw), tradeId: buyRow(sc)!.id };
+    return { buy: must(entry, 'entry'), tx: Transaction.from(buy.raw), tradeId: must(buyRow(sc), 'buyRow(sc)').id };
 }
 
 /** The bot's buy is the scenario's V2 swap, mined, with its row; returns the node's receipt fields. */
@@ -215,10 +223,10 @@ async function assertBuyLanded(sc: Scenario<'v2'>, held: Bought): Promise<{ effe
     // (was: the buy alone, before approve-at-buy).
     const isApprove = (s: Submitted): boolean => s.tx.data.slice(0, 10) === APPROVE_SELECTOR;
     expect(sc.node.submitted.filter((s) => !isApprove(s)).map((s) => s.route)).toEqual(['bundle']);
-    expect(sc.node.submitted.filter(isApprove).map((s) => [s.route, getAddress(s.tx.to!)])).toEqual([['bundle', getAddress(sc.token)]]);
-    expect(getAddress(tx.to!)).toBe(getAddress(sc.dex.routerAddress));
+    expect(sc.node.submitted.filter(isApprove).map((s) => [s.route, getAddress(must(s.tx.to, 's.tx.to'))])).toEqual([['bundle', getAddress(sc.token)]]);
+    expect(getAddress(must(tx.to, 'tx.to'))).toBe(getAddress(sc.dex.routerAddress));
     expect(tx.value).toBe(parseEther(sc.ctx.chain.snipeAmount));
-    const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
+    const call = must(V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value }), 'V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })');
     expect(call.name).toBe('swapExactETHForTokens');
     expect(sc.node.history.filter((h) => h.event === 'mined' && h.hash === tx.hash)).toHaveLength(1);
     // The relay body carried this same signed transaction.
@@ -232,7 +240,7 @@ async function assertBuyLanded(sc: Scenario<'v2'>, held: Bought): Promise<{ effe
     expect(reply.result?.status).toBe('0x1');
     expect(opEntries('flashbots.bundle.included').map((e) => e.minedTxHash)).toContain(tx.hash);
     expect(buyRow(sc)).toEqual(expect.objectContaining({ id: held.tradeId, status: 'pending', pool_type: 'v2', dex_name: sc.dex.name }));
-    return { effectiveGasPrice: BigInt(reply.result!.effectiveGasPrice), gasUsed: BigInt(reply.result!.gasUsed) };
+    return { effectiveGasPrice: BigInt(must(reply.result, 'reply.result').effectiveGasPrice), gasUsed: BigInt(must(reply.result, 'reply.result').gasUsed) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -384,14 +392,14 @@ async function reserveScenario(side: Side, tag: string): Promise<void> {
                 // (refused before any submission), pinned below.
                 const failClean = recordedLogs().filter((l) => l.obj?.op === 'buy.snipe.fail-clean');
                 expect(failClean).toHaveLength(1);
-                const fc = failClean[0];
-                expect(fc.obj!.attempts).toBe(0);
+                const fc = must(failClean[0], 'failClean[0]');
+                expect(must(fc.obj, 'fc.obj').attempts).toBe(0);
                 const stillFixedText =
                     fc.msg === 'Snipe FAILED CLEAN: hardened private inclusion exhausted — zero ETH spent, no trades row; snipes never auto-go-public' &&
-                    fc.obj!.statsRef === 'op:flashbots.bundle.stats';
+                    must(fc.obj, 'fc.obj').statsRef === 'op:flashbots.bundle.stats';
                 if (!stillFixedText) {
                     throw new Error(
-                        `AUD-BUY-037 looks fixed: the fail-clean line of an affordability refusal now reads ${JSON.stringify({ msg: fc.msg, attempts: fc.obj!.attempts, statsRef: fc.obj!.statsRef })}. ` +
+                        `AUD-BUY-037 looks fixed: the fail-clean line of an affordability refusal now reads ${JSON.stringify({ msg: fc.msg, attempts: must(fc.obj, 'fc.obj').attempts, statsRef: must(fc.obj, 'fc.obj').statsRef })}. ` +
                             'Re-record fee-gas-eth-v2-reserve-below and -at in a behavior: commit citing AUD-BUY-037.',
                     );
                 }
@@ -404,8 +412,8 @@ async function reserveScenario(side: Side, tag: string): Promise<void> {
                 return;
             }
             // Above: submitted with the fee the clamp leaves (0), at the strategy's own fee terms.
-            const landed = await assertBuyLanded(sc as Scenario<'v2'>, held!);
-            const { tx } = held!;
+            const landed = await assertBuyLanded(sc, must(held, 'held'));
+            const { tx } = must(held, 'held');
             expect(tx.type).toBe(2);
             // One wei of headroom leaves a 0 priority fee today; any other fee means the boundary moved.
             if (tx.maxPriorityFeePerGas !== 0n) {
@@ -469,8 +477,7 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 expect(refusal.details).toBe(`Open positions (${MAX_OPEN}) at limit (${MAX_OPEN})`);
                 expect(
                     recordedAlerts().some(
-                        (a) =>
-                            a.via === 'ctx' && a.chain === 'eth' && String(a.message).startsWith(`*Risk: Open positions (${MAX_OPEN}) at limit (${MAX_OPEN})*`),
+                        (a) => a.via === 'ctx' && a.chain === 'eth' && a.message.startsWith(`*Risk: Open positions (${MAX_OPEN}) at limit (${MAX_OPEN})*`),
                     ),
                 ).toBe(true);
                 // Refused before the safety bank: no checker read, no quote, nothing sent.
@@ -509,16 +516,14 @@ describe('golden master: the risk gate and the fee and gas computation (CHAR-02)
                 const landed = await assertBuyLanded(sc, held);
                 const { tx } = held;
                 const estimate = BigInt(
-                    String(
-                        (
-                            (await sc.node.handle({
-                                jsonrpc: '2.0',
-                                id: 1,
-                                method: 'eth_estimateGas',
-                                params: [{ from: sc.wallet.address, to: tx.to, data: tx.data, value: ethers.toQuantity(tx.value) }],
-                            })) as { result: string }
-                        ).result,
-                    ),
+                    (
+                        (await sc.node.handle({
+                            jsonrpc: '2.0',
+                            id: 1,
+                            method: 'eth_estimateGas',
+                            params: [{ from: sc.wallet.address, to: tx.to, data: tx.data, value: ethers.toQuantity(tx.value) }],
+                        })) as { result: string }
+                    ).result,
                 );
                 // The strategy's fee: the chain priority fee over the 1 gwei step, through the real
                 // clamp with the inputs the strategy reads (10 ETH wallet: the clamp does not bind).
