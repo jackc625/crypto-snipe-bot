@@ -89,7 +89,7 @@ Columns: cases (static `it`/`test` count, Table B) · banned modules (what the f
 | test/unit/safetyBank/isLiquiditySufficientForChain.test.ts | 3 | ethers; cast: 2 | – | test/realpath/modules/<domain>/ (D-07); RP | 28-27 | rewritten (2 cases on the pair reads the fake node answers: a reverting getReserves() refused with its check liquidity warn log, a reverting token0() refused; 1 merged, 28-PRUNE-LIST.md) | test/realpath/modules/safety/isLiquiditySufficientForChain.test.ts |
 | test/unit/safetyBank/simulateSwapForChain.test.ts | 3 | ethers; cast: 2 | – | test/realpath/modules/<domain>/ (D-07); RP | 28-27 | rewritten (3 cases on the router's swapExactETHForTokens eth_call: a TRANSFER_FROM_FAILED revert refused, a gateway HTTP 502 refused, the one staticCall with the snipe amount, the WETH-to-token path and the wallet, nothing sent, passing) | test/realpath/modules/safety/simulateSwapForChain.test.ts |
 | test/unit/telegramListener.test.ts | 8 | detection/alphaDrop.ts | AUD-TESTU-021 | stay (fakes `detection/alphaDrop`; telegram client allowed) | 28-27 | pending | – |
-| test/unit/v3Abis.test.ts | 22 | infra/providers/index.ts | AUD-TESTU-015 | stay (provider fake removable) | 28-27 | pending | – |
+| test/unit/v3Abis.test.ts | 22 | infra/providers/index.ts | AUD-TESTU-015 | stay (provider fake removable) | 28-27 | rewritten in place (22 cases: the provider fake removed, the env through vi.stubEnv restored after each case, non-null assertions through must) | test/unit/v3Abis.test.ts |
 | test/unit/viMockGate.test.ts | – | – | – | – | 28-14 | not a fake (gate self-test strings) | – |
 
 Totals: 81 files to rewrite (661 static cases, Table B), 2 not a fake.
