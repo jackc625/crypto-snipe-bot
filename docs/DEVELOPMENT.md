@@ -1,5 +1,4 @@
 <!-- generated-by: gsd-doc-writer -->
-
 # Development
 
 This guide covers setting up `crypto-snipe-bot` for local development, the available build and test scripts, and the project's code style and contribution conventions. For first-time setup and a quick start, see `README.md`. For system design, see `docs/ARCHITECTURE.md`. For environment variables and configuration, see `docs/CONFIGURATION.md`.
@@ -9,36 +8,36 @@ This guide covers setting up `crypto-snipe-bot` for local development, the avail
 This is a private repository (`"private": true` in `package.json`), so contributors typically clone directly rather than fork.
 
 1. Clone the repository and enter the project directory:
-    ```bash
-    git clone <repo-url>
-    cd crypto-snipe-bot
-    ```
+   ```bash
+   git clone <repo-url>
+   cd crypto-snipe-bot
+   ```
 2. Install dependencies on the Node version in `.nvmrc`. CI runs plain `npm ci` (peer-dependency checks on, no extra flag), so do the same locally to install exactly the committed lockfile:
-    ```bash
-    npm ci
-    ```
-    `npm ci` also installs the lefthook pre-commit hook (`lefthook.yml`: it refuses a staged empty file and a staged file Prettier would reformat). In a clone where the hook did not install, run this once:
-    ```bash
-    npx lefthook install
-    ```
+   ```bash
+   npm ci
+   ```
+   `npm ci` also installs the lefthook pre-commit hook (`lefthook.yml`: it refuses a staged empty file and a staged file Prettier would reformat). In a clone where the hook did not install, run this once:
+   ```bash
+   npx lefthook install
+   ```
 3. Copy the environment template and populate secrets and per-chain RPC endpoints:
-    ```bash
-    cp .env.example .env
-    ```
-    At minimum `PRIVATE_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION`, and `DASHBOARD_API_KEY` must be set before the bot will start. See `docs/CONFIGURATION.md` for the full variable reference.
+   ```bash
+   cp .env.example .env
+   ```
+   At minimum `PRIVATE_KEY`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION`, and `DASHBOARD_API_KEY` must be set before the bot will start. See `docs/CONFIGURATION.md` for the full variable reference.
 4. Check the types (the dashboard is checked too, so install its packages first):
-    ```bash
-    npm ci --prefix dashboard && npm run typecheck
-    ```
+   ```bash
+   npm ci --prefix dashboard && npm run typecheck
+   ```
 5. Run the bot with Node 26's `node.exe` by full path. Node runs the TypeScript files directly, so there is no compile step. In Git Bash:
-    ```bash
-    cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/app/main.ts
-    ```
-    In PowerShell:
-    ```powershell
-    cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/app/main.ts
-    ```
-    To stop it, press `Ctrl+C` once and wait for the prompt; a returned prompt means the bot has exited.
+   ```bash
+   cd /c/Users/jackc/WebstormProjects/crypto-snipe-bot && C:/Users/jackc/AppData/Local/nvm/v26.15.0/node.exe src/app/main.ts
+   ```
+   In PowerShell:
+   ```powershell
+   cd C:\Users\jackc\WebstormProjects\crypto-snipe-bot; & "C:\Users\jackc\AppData\Local\nvm\v26.15.0\node.exe" src/app/main.ts
+   ```
+   To stop it, press `Ctrl+C` once and wait for the prompt; a returned prompt means the bot has exited.
 
 Use the Node version in `.nvmrc` (26.15.0; `engines.node` is `>=26.15.0`). CI runs that version: every job in `.github/workflows/test.yml` reads `.nvmrc` through `node-version-file`. The TypeScript target is ES2022 (`tsconfig.json`). The project is ES modules (`"type": "module"` in `package.json`): a relative import names its file, `.ts` included, and only syntax Node can strip is allowed (no enums, no parameter properties).
 
@@ -48,21 +47,20 @@ Smart-contract work uses the standalone `contracts/` package: Hardhat 2.26.0 wit
 
 All commands are defined in `package.json` `scripts` and run via `npm run <name>` (or `npm test` for the default test script).
 
-| Command                    | Description                                                                                                                                                                                           |
-| -------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run typecheck`        | Type-checks the root project and the dashboard with TypeScript 7, then the root project with TypeScript 6. Writes no files.                                                                           |
-| `npm test`                 | Runs the default Vitest suite (unit + integration + realpath; the fork project is not included) with the verbose reporter.                                                                            |
-| `npm run test:unit`        | Runs only the `unit` Vitest project (`test/unit/**/*.test.ts`, 5s timeout).                                                                                                                           |
-| `npm run test:integration` | Runs only the `integration` Vitest project (`test/integration/**/*.test.ts`, 15s timeout).                                                                                                            |
-| `npm run test:realpath`    | Runs only the `realpath` Vitest project (`test/realpath/**/*.test.ts`, 15s timeout): the real bot modules on a fake chain.                                                                            |
-| `npm run test:fork`        | Runs the `fork` Vitest project through `scripts/run-fork-suite.ts` (`test/fork/**/*.test.ts`, 120s timeout, requires `ETH_FORK_RPC_URL` in the shell); fails when no node-talking fork test executed. |
-| `npm run test:all`         | Runs every Vitest project, fork included (not the same as `npm test`).                                                                                                                                |
-| `npm run test:coverage`    | Runs the `unit` and `integration` projects with the v8 coverage provider; writes reports to `./coverage`.                                                                                             |
+| Command | Description |
+| --- | --- |
+| `npm run typecheck` | Type-checks the root project and the dashboard with TypeScript 7, then the root project with TypeScript 6. Writes no files. |
+| `npm test` | Runs the default Vitest suite (unit + integration + realpath; the fork project is not included) with the verbose reporter. |
+| `npm run test:unit` | Runs only the `unit` Vitest project (`test/unit/**/*.test.ts`, 5s timeout). |
+| `npm run test:integration` | Runs only the `integration` Vitest project (`test/integration/**/*.test.ts`, 15s timeout). |
+| `npm run test:realpath` | Runs only the `realpath` Vitest project (`test/realpath/**/*.test.ts`, 15s timeout): the real bot modules on a fake chain. |
+| `npm run test:fork` | Runs the `fork` Vitest project through `scripts/run-fork-suite.ts` (`test/fork/**/*.test.ts`, 120s timeout, requires `ETH_FORK_RPC_URL` in the shell); fails when no node-talking fork test executed. |
+| `npm run test:all` | Runs every Vitest project, fork included (not the same as `npm test`). |
+| `npm run test:coverage` | Runs the `unit` and `integration` projects with the v8 coverage provider; writes reports to `./coverage`. |
 
 `src/app/main.ts` takes the single-instance process lock and then starts the bot (see `README.md`); it is the only file that starts anything. `npm start` runs the same `node src/app/main.ts`, but do not use it for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown. A script runs the same way, as `node scripts/<name>.ts`. `npm run lint` runs the lint report (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
 
 Other project directories referenced by build tooling:
-
 - `contracts/artifacts/`, `contracts/cache/`, `contracts/typechain-types/` — Hardhat/TypeChain generated output (git-ignored).
 - `coverage/` — Vitest coverage reports (git-ignored).
 
@@ -74,9 +72,9 @@ ESLint (flat config) is the single source of truth for lint rules. Prettier 3 ow
 - **Scope**: `src/`, `test/`, `scripts/` and `dashboard/src`.
 - **Config extends**: `tseslint.configs.strictTypeChecked` (type-aware rules; uses `projectService: true`, on the TypeScript 6 alias).
 - **Exceptions**, each with its reason beside it in the config. These are the only differences from the preset (NAC-05):
-    - OD-4: inline config is off in `src/`, so a disable comment there has no effect and is reported; a rule is turned off only in the config, with a written reason. In `test/`, `scripts/` and `dashboard/src` an inline disable needs a reason: `// eslint-disable-next-line <rule> -- <reason>` (`@eslint-community/eslint-comments/require-description`, D-09). Unused disable directives are reported as errors everywhere.
-    - OD-5: `@typescript-eslint/require-await` is off: an `async` function with no `await` marks a rejection channel.
-    - D-10: the plain-JS files (`.cjs`, `.mjs`, `.js`) get only the untyped rules (`disableTypeChecked`), because typed rules for JavaScript need `allowJs`.
+  - OD-4: inline config is off in `src/`, so a disable comment there has no effect and is reported; a rule is turned off only in the config, with a written reason. In `test/`, `scripts/` and `dashboard/src` an inline disable needs a reason: `// eslint-disable-next-line <rule> -- <reason>` (`@eslint-community/eslint-comments/require-description`, D-09). Unused disable directives are reported as errors everywhere.
+  - OD-5: `@typescript-eslint/require-await` is off: an `async` function with no `await` marks a rejection channel.
+  - D-10: the plain-JS files (`.cjs`, `.mjs`, `.js`) get only the untyped rules (`disableTypeChecked`), because typed rules for JavaScript need `allowJs`.
 - **D-07**: `@typescript-eslint/restrict-plus-operands` writes out all of the preset's options (no `any`, boolean, nullish, RegExp or number-and-string operands), because a rule entry replaces the preset's options instead of merging with them. It is not an exception.
 - **Ignored paths**: `node_modules/`, `dist/`, `artifacts/`, `cache/`, `typechain-types/`, `contracts/` (its own package), `coverage/`, `data/`, `dashboard/dist/`, `.planning/`.
 

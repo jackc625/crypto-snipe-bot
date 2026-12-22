@@ -1,14 +1,14 @@
 name: Tests
 on:
-    push:
-        branches: [main, master]
-    pull_request:
-        branches: [main, master]
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
 
 # CI-04 / AC-53: the token every job gets reads the repository and nothing else. A job that needs
 # more names its own permissions block, which replaces this one (detect-contract-changes below).
 permissions:
-    contents: read
+  contents: read
 
 # CI-04 / AC-52: every uses: line names a full 40-character commit SHA with a # vX.Y.Z comment
 # naming the tag that pointed to it when it was pinned, so a moved tag cannot run new code here.
@@ -16,354 +16,354 @@ permissions:
 # pin, read the tag's commit with `gh api repos/<owner>/<repo>/git/ref/tags/<tag>`, and if the tag
 # is annotated, follow it to its commit.
 jobs:
-    test:
-        runs-on: ubuntu-latest
-        # WR-31: a hung self-test child or a git prompt must not hold the runner for GitHub's 6-hour
-        # default. Measured on the operator's machine (2026-11-12, before the Node 26 switch): npm run test:unit
-        # 71 s; the four railed self-test children allow 240 s each. 45 minutes covers the install,
-        # the three suites, the gates, the dashboard and contracts installs, the type checks, the
-        # import smoke and the lint report with headroom.
-        # AC-54: Node comes from .nvmrc (26.15.0), with no version matrix (OD-13: Node 26 only).
-        timeout-minutes: 45
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-              with:
-                  # Full history: the signing census floor check (CHAR-04 / AC-34) walks every commit
-                  # that touches scripts/signing-census-exceptions.json and refuses a shallow clone.
-                  fetch-depth: 0
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: '.nvmrc'
-                  cache: 'npm'
-            - run: npm ci
-            - name: Action pin gate (CI-04)
-              # CI-04 / AC-52: every uses: line in .github/workflows/ must be owner/repo@<40-hex SHA>
-              # # vX.Y.Z. Offline: it reads the workflow files only. It fails on any other form, and on a
-              # scan that finds no uses: line at all. It does not ask GitHub where a tag points; that is
-              # checked when a pin is written.
-              run: npm run check:pins
-            - run: npm run test:unit
-            - run: npm run test:integration
-            - run: npm run test:realpath
-            - name: Recordings compared gate (AUDIT-06)
-              # AUDIT-06: the commit taxonomy gate below protects each recording file, but a commit can
-              # point a scenario test at a brand-new recording name and add that file while the old
-              # recording stays, unread. compareRecording records every recording it compares in a run,
-              # and this step fails when a recording git tracks under test/realpath/recordings/ (a
-              # scenario .jsonl or an env/*.json snapshot file) was not compared, or a compared path is
-              # not tracked. It judges the run the step above just made: this job runs on a new machine
-              # and only that step runs the realpath project, so --sole-run (CI only) finds exactly one
-              # run and exits 2 on zero or several. No record for the run is exit 2, never a pass.
-              run: npm run check:recordings-compared -- --sole-run
-            - name: vi.mock specifier gate (SAFE-06)
-              # SAFE-06: a moved file must not turn a mock into a silent no-op. AST check of
-              # vi.mock / vi.doMock / vi.unmock / vi.doUnmock: each specifier must be a literal that
-              # resolves to a real module from the file that contains the call. The deliberately
-              # broken fixtures under test/fixtures/viMockGate are excluded from the suite scan.
-              run: npm run check:vi-mock
-            - name: Fake-ban gate (TEST-06, CHAR-01)
-              # TEST-06 / AC-20, AC-21 (plan 28-14, grown from CHAR-01 / AC-02): no test in the four suites,
-              # test/unit, test/integration, test/realpath and test/fork, nor any helper, rail, fixture or
-              # setup file they or the four projects' setupFiles reach, may replace a module outside the
-              # allowed list: the logger, notifier, dashboard broadcaster, relay HTTP (axios) and the
-              # Telegram client library; the clock is vi.useFakeTimers. Resolved-path rule: each vi.mock /
-              # vi.doMock is judged by the file it resolves to, so another spelling of the same path is the
-              # same module. vi.stubGlobal, vi.importMock, vi.mockObject and an alias of vi fail anywhere;
-              # vi.spyOn on code from src/, ethers or @flashbots/* fails (only vi.spyOn(process, 'exit') in
-              # the real-path tree). Cast rule (D-10): a hand-built object, array, function or vi.fn() cast
-              # to a type from src/, ethers or @flashbots/* (as never included) fails. PENDING rule: files
-              # still waiting for their rewrite are listed in the gate's PENDING map; an entry whose file is
-              # clean or gone fails, so the list only shrinks. It also reads vitest.config.ts and its
-              # companion test/realpath/operator/vitest.seeded-dashboard.config.ts: no project may carry a
-              # resolve key, an alias or a plugin. A suite folder or the whole scan with nothing to check
-              # exits 2. AST and binding-aware; blocking, no continue-on-error.
-              run: npm run check:realpath-mocks
-            - name: Signing census gate (CHAR-04)
-              # CHAR-04 / D-NONCE-AUTHORITY-ALL: every transaction-signing site in src/ and scripts/ must
-              # run inside withNonceLock, because a nonce race on a signing wallet costs money directly.
-              # The type-aware census fails on a new unlocked signing site, on a listed exception that
-              # was fixed or removed, on an unknown lock status, below the floor of signing sites, or
-              # on an empty scan; each listed exception must name its finding and an operator decision
-              # record that covers it (scripts/signing-census-exceptions.json). The second command
-              # refuses a commit that lowered the floor without naming the finding that removed the
-              # site, and refuses a shallow clone (hence fetch-depth: 0 above). It reads type information
-              # only (every .ts .tsx .mts .cts .js .jsx .mjs .cjs file under src/ and scripts/, WR-25);
-              # it does not load better-sqlite3 or any bot module.
-              run: |
-                  npm run check:census
-                  npm run check:census -- --check-floor-history
-            - name: Dependency rules gate (STRUCT-05)
-              # STRUCT-05 / AC-44: the import graph of src/ and scripts/ follows the dependency-direction
-              # matrix the operator approved at D-10 (27-PLACEMENT.md section 6): each domain imports only
-              # the domains and modules its row allows, a "(t)" cell crosses with `import type` only, a
-              # split file's pieces are imported only through its surface, a <name>.steps module only by
-              # <name>.ts (D-03 fence), the signer set's private pieces only by the signer set (R-SIGN, the
-              # list the signing census also reads), the snipe code reaches no deliberate-buy module and
-              # imports no passthrough strategy (R-PRIVATE-SNIPE), only src/app/ imports src/api/, nothing
-              # imports src/app/main.ts, and there is no import cycle. Type-only and dynamic imports count.
-              # Every rule in .dependency-cruiser.cjs is at severity error, and scripts/check-deps.ts fails
-              # (AC-45) on any violation of any severity, on a known-violations baseline, and on a cruise
-              # that checks zero modules or fewer than its floor of 100, so a broken path filter cannot pass.
-              run: npm run check:deps
-            - name: File size gate (STRUCT-02)
-              # STRUCT-02 / AC-11, AC-12: no .ts, .mts or .cts file under src/ holds more than 400 code
-              # lines. scripts/check-sizes.ts counts on the TypeScript AST: a line counts when any
-              # non-comment token covers it, so comment-only, JSDoc and blank lines never count, a code
-              # line with a trailing comment counts, and every line inside a multi-line string or
-              # template counts (whitespace-only ones included). There is no exemption list, no
-              # exemption file and no inline-disable comment (NAC-4); format:check below stops line
-              # packing. A scan that finds no source file fails (exit 2), so a broken root cannot pass.
-              run: npm run check:sizes -- --files
-            - name: Function size gate (STRUCT-06)
-              # STRUCT-06 / AC-13, AC-14: no function in src/ holds more than 120 code lines, counted
-              # with the same rule as the file size gate over the span from the function's first token
-              # to its end. Every function form counts (declarations, methods, constructors, get/set
-              # accessors, arrow functions, function expressions and IIFEs), and a nested function
-              # counts inside its parent as well as on its own. There is no exemption list, no
-              # exemption file and no inline-disable comment (NAC-4). A scan that finds no source file
-              # or no function fails (exit 2), so a broken root cannot pass.
-              run: npm run check:sizes -- --functions
-            - name: Commit taxonomy gate (AUDIT-06)
-              # AUDIT-06 / D-17 / D-18: protects the golden-master recording, so a re-record cannot
-              # launder a behavior change. Every non-merge commit after the first recording commit is
-              # judged: a commit that changes, removes or re-adds anything under
-              # test/realpath/recordings/ (the scenario recordings and the env snapshot) fails unless
-              # its subject is behavior: or behavior(<scope>): and every OD-<n> / AUD-<AREA>-<NNN> it
-              # cites exists in that commit's own tree; adding a brand-new scenario or env variable
-              # passes. A clean merge is not judged (its inner commits are); a merge whose own result
-              # changes the folder (a conflict resolution, an edit during the merge) is judged like any
-              # commit for those paths (WR-27). Needs the full history (fetch-depth: 0 above): a
-              # shallow clone exits 2.
-              run: npm run check:commits
-            - name: Ban .todo test stubs
-              run: |
-                  # D-09: Strict ban (NOT allowlist-with-reason). Use it.skip('reason: ...') instead.
-                  # WR-05: Removed `find test/ -name '*.todo*'` — Vitest's .todo test-stub form is
-                  # invoked via it.todo/test.todo/describe.todo method calls, NOT via filenames.
-                  # The find pattern would have flagged any documentation-style filename containing
-                  # `.todo` (e.g., `test/ROADMAP.todo.md`) which is not the intent of this guard.
-                  # WR-04: Bare `\.todo\s*\(` removed — it would match any property named `todo`
-                  # invoked as a function (e.g., `myObject.todo()` on unrelated code). The three
-                  # specific Vitest patterns below are sufficient and precise.
-                  if grep -rEn 'it\.todo\s*\(|test\.todo\s*\(|describe\.todo\s*\(' test/; then
-                    echo "ERROR: .todo() test-stub invocation found in test/. Use it.skip('reason: ...') instead."
-                    exit 1
-                  fi
-            - name: Ban root-level operator-facing docs
-              run: |
-                  # Phase 20 D-RUNBOOK-MOVE + D-BRIEFING-DELETE evergreen guard.
-                  # GOING-LIVE.md was moved to docs/operations/going-live.md in Phase 20.
-                  # HONEYPOT-SIM-BRIEFING.md was deleted in Phase 20 (Phase 18 D-BRIEFING-DISPOSITION
-                  # preserved its content in .planning/phases/18-honeypot-detection-rebuild/18-CONTEXT.md).
-                  # Re-introduction at the repo root would break the docs/operations/
-                  # canonical location and bypass operator handoff discoverability.
-                  # Uses 'test ! -e' (existence check; file or directory) per Plan 20-07
-                  # Task 3 vitest self-test contract; -e is strictly broader than -f.
-                  test ! -e GOING-LIVE.md || { echo "ERROR: GOING-LIVE.md reappeared at repo root. Move to docs/operations/going-live.md."; exit 1; }
-                  test ! -e HONEYPOT-SIM-BRIEFING.md || { echo "ERROR: HONEYPOT-SIM-BRIEFING.md reappeared at repo root. The Phase 18 honeypot rebuild superseded this briefing; the file is deleted permanently."; exit 1; }
-            - name: Install dashboard dependencies
-              # dashboard/ has its own package.json and lockfile. The root install above does not
-              # cover them, and without them the type check below cannot find React.
-              run: npm ci --prefix dashboard
-            - name: TypeScript check (npm run typecheck)
-              # R4 / AC-55: one command, three blocking checks, each failing the step on any error:
-              # TypeScript 7 (the typescript7 package, by path) over the root tsconfig.json (src/, test/
-              # and scripts/), TypeScript 7 over dashboard/tsconfig.json, and the TypeScript 6 alias
-              # (tsc6) over the root tsconfig.json, the compiler that ESLint and the compiler-API gates
-              # load (TOOL-F1). It replaces the root, tsconfig.bot.json and dashboard tsc steps;
-              # tsconfig.bot.json is gone (the one root tsconfig covers the bot).
-              run: npm run typecheck
-            - name: Import smoke (R6)
-              # R6 / AC-31 to AC-35: imports every entry point (src/app/main.ts, src/app/orchestrator.ts, every node <file>.ts
-              # target of a package.json script and every top-level scripts/*.ts) under plain Node, each in
-              # its own railed child with the inert test env. Fails on an import error, any listen or
-              # connect call, a database opened outside the child's temp folder, a process-lock change, a
-              # child that does not end by itself within 30 s, or an empty entry list.
-              run: npm run check:smoke
-            - name: Format check (QUAL-01, CI-01 part moved from Phase 31)
-              # QUAL-01 / AC-38: Prettier --check over the format:check globs in package.json (src/, scripts/,
-              # test/, root *.ts/mjs/cjs, dashboard/src). It fails on any file Prettier would reformat, and on
-              # a glob that matches no file (Prettier reports it and exits 2), so it never passes with nothing
-              # checked. Blocking.
-              run: npm run format:check
-            - name: Lint report (R2, reports violations)
-              # R2 / AC-08 to AC-13: ESLint 10 with typescript-eslint's strictTypeChecked and the recorded
-              # exceptions (eslint.config.mjs) over src/, test/, scripts/ and dashboard/src, on the TypeScript
-              # 6 alias; dashboard/src needs the dashboard install above. It prints the file count per folder
-              # and the totals by rule. Violations do not fail this step (lint reports only until Phase 31;
-              # the Phase 26 counts are .planning/phases/26-toolchain-esm/26-LINT-BASELINE.json). A lint run
-              # that did not happen properly does: an ESLint crash or config error (exit 2), a fatal parse
-              # error, a file the TypeScript project service does not know, or a folder with no file linted.
-              run: npm run lint
-            - name: Install the contracts package
-              # 25-REVIEW WR-34: the root tsconfig no longer includes hardhat.config.ts (25-10), and the
-              # hardhat-compile job loads the config transpile-only, so nothing else type-checks the
-              # contracts package. It runs here, after the root install, because the deploy CLI imports
-              # pino, which is not a contracts dependency and resolves from the root install (D-14: the
-              # CLI has its own pino logger and no longer imports src/).
-              working-directory: contracts
-              run: npm ci
-            - name: TypeScript check (contracts/tsconfig.json)
-              working-directory: contracts
-              run: npx tsc --noEmit
+  test:
+    runs-on: ubuntu-latest
+    # WR-31: a hung self-test child or a git prompt must not hold the runner for GitHub's 6-hour
+    # default. Measured on the operator's machine (2026-11-12, before the Node 26 switch): npm run test:unit
+    # 71 s; the four railed self-test children allow 240 s each. 45 minutes covers the install,
+    # the three suites, the gates, the dashboard and contracts installs, the type checks, the
+    # import smoke and the lint report with headroom.
+    # AC-54: Node comes from .nvmrc (26.15.0), with no version matrix (OD-13: Node 26 only).
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history: the signing census floor check (CHAR-04 / AC-34) walks every commit
+          # that touches scripts/signing-census-exceptions.json and refuses a shallow clone.
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - run: npm ci
+      - name: Action pin gate (CI-04)
+        # CI-04 / AC-52: every uses: line in .github/workflows/ must be owner/repo@<40-hex SHA>
+        # # vX.Y.Z. Offline: it reads the workflow files only. It fails on any other form, and on a
+        # scan that finds no uses: line at all. It does not ask GitHub where a tag points; that is
+        # checked when a pin is written.
+        run: npm run check:pins
+      - run: npm run test:unit
+      - run: npm run test:integration
+      - run: npm run test:realpath
+      - name: Recordings compared gate (AUDIT-06)
+        # AUDIT-06: the commit taxonomy gate below protects each recording file, but a commit can
+        # point a scenario test at a brand-new recording name and add that file while the old
+        # recording stays, unread. compareRecording records every recording it compares in a run,
+        # and this step fails when a recording git tracks under test/realpath/recordings/ (a
+        # scenario .jsonl or an env/*.json snapshot file) was not compared, or a compared path is
+        # not tracked. It judges the run the step above just made: this job runs on a new machine
+        # and only that step runs the realpath project, so --sole-run (CI only) finds exactly one
+        # run and exits 2 on zero or several. No record for the run is exit 2, never a pass.
+        run: npm run check:recordings-compared -- --sole-run
+      - name: vi.mock specifier gate (SAFE-06)
+        # SAFE-06: a moved file must not turn a mock into a silent no-op. AST check of
+        # vi.mock / vi.doMock / vi.unmock / vi.doUnmock: each specifier must be a literal that
+        # resolves to a real module from the file that contains the call. The deliberately
+        # broken fixtures under test/fixtures/viMockGate are excluded from the suite scan.
+        run: npm run check:vi-mock
+      - name: Fake-ban gate (TEST-06, CHAR-01)
+        # TEST-06 / AC-20, AC-21 (plan 28-14, grown from CHAR-01 / AC-02): no test in the four suites,
+        # test/unit, test/integration, test/realpath and test/fork, nor any helper, rail, fixture or
+        # setup file they or the four projects' setupFiles reach, may replace a module outside the
+        # allowed list: the logger, notifier, dashboard broadcaster, relay HTTP (axios) and the
+        # Telegram client library; the clock is vi.useFakeTimers. Resolved-path rule: each vi.mock /
+        # vi.doMock is judged by the file it resolves to, so another spelling of the same path is the
+        # same module. vi.stubGlobal, vi.importMock, vi.mockObject and an alias of vi fail anywhere;
+        # vi.spyOn on code from src/, ethers or @flashbots/* fails (only vi.spyOn(process, 'exit') in
+        # the real-path tree). Cast rule (D-10): a hand-built object, array, function or vi.fn() cast
+        # to a type from src/, ethers or @flashbots/* (as never included) fails. PENDING rule: files
+        # still waiting for their rewrite are listed in the gate's PENDING map; an entry whose file is
+        # clean or gone fails, so the list only shrinks. It also reads vitest.config.ts and its
+        # companion test/realpath/operator/vitest.seeded-dashboard.config.ts: no project may carry a
+        # resolve key, an alias or a plugin. A suite folder or the whole scan with nothing to check
+        # exits 2. AST and binding-aware; blocking, no continue-on-error.
+        run: npm run check:realpath-mocks
+      - name: Signing census gate (CHAR-04)
+        # CHAR-04 / D-NONCE-AUTHORITY-ALL: every transaction-signing site in src/ and scripts/ must
+        # run inside withNonceLock, because a nonce race on a signing wallet costs money directly.
+        # The type-aware census fails on a new unlocked signing site, on a listed exception that
+        # was fixed or removed, on an unknown lock status, below the floor of signing sites, or
+        # on an empty scan; each listed exception must name its finding and an operator decision
+        # record that covers it (scripts/signing-census-exceptions.json). The second command
+        # refuses a commit that lowered the floor without naming the finding that removed the
+        # site, and refuses a shallow clone (hence fetch-depth: 0 above). It reads type information
+        # only (every .ts .tsx .mts .cts .js .jsx .mjs .cjs file under src/ and scripts/, WR-25);
+        # it does not load better-sqlite3 or any bot module.
+        run: |
+          npm run check:census
+          npm run check:census -- --check-floor-history
+      - name: Dependency rules gate (STRUCT-05)
+        # STRUCT-05 / AC-44: the import graph of src/ and scripts/ follows the dependency-direction
+        # matrix the operator approved at D-10 (27-PLACEMENT.md section 6): each domain imports only
+        # the domains and modules its row allows, a "(t)" cell crosses with `import type` only, a
+        # split file's pieces are imported only through its surface, a <name>.steps module only by
+        # <name>.ts (D-03 fence), the signer set's private pieces only by the signer set (R-SIGN, the
+        # list the signing census also reads), the snipe code reaches no deliberate-buy module and
+        # imports no passthrough strategy (R-PRIVATE-SNIPE), only src/app/ imports src/api/, nothing
+        # imports src/app/main.ts, and there is no import cycle. Type-only and dynamic imports count.
+        # Every rule in .dependency-cruiser.cjs is at severity error, and scripts/check-deps.ts fails
+        # (AC-45) on any violation of any severity, on a known-violations baseline, and on a cruise
+        # that checks zero modules or fewer than its floor of 100, so a broken path filter cannot pass.
+        run: npm run check:deps
+      - name: File size gate (STRUCT-02)
+        # STRUCT-02 / AC-11, AC-12: no .ts, .mts or .cts file under src/ holds more than 400 code
+        # lines. scripts/check-sizes.ts counts on the TypeScript AST: a line counts when any
+        # non-comment token covers it, so comment-only, JSDoc and blank lines never count, a code
+        # line with a trailing comment counts, and every line inside a multi-line string or
+        # template counts (whitespace-only ones included). There is no exemption list, no
+        # exemption file and no inline-disable comment (NAC-4); format:check below stops line
+        # packing. A scan that finds no source file fails (exit 2), so a broken root cannot pass.
+        run: npm run check:sizes -- --files
+      - name: Function size gate (STRUCT-06)
+        # STRUCT-06 / AC-13, AC-14: no function in src/ holds more than 120 code lines, counted
+        # with the same rule as the file size gate over the span from the function's first token
+        # to its end. Every function form counts (declarations, methods, constructors, get/set
+        # accessors, arrow functions, function expressions and IIFEs), and a nested function
+        # counts inside its parent as well as on its own. There is no exemption list, no
+        # exemption file and no inline-disable comment (NAC-4). A scan that finds no source file
+        # or no function fails (exit 2), so a broken root cannot pass.
+        run: npm run check:sizes -- --functions
+      - name: Commit taxonomy gate (AUDIT-06)
+        # AUDIT-06 / D-17 / D-18: protects the golden-master recording, so a re-record cannot
+        # launder a behavior change. Every non-merge commit after the first recording commit is
+        # judged: a commit that changes, removes or re-adds anything under
+        # test/realpath/recordings/ (the scenario recordings and the env snapshot) fails unless
+        # its subject is behavior: or behavior(<scope>): and every OD-<n> / AUD-<AREA>-<NNN> it
+        # cites exists in that commit's own tree; adding a brand-new scenario or env variable
+        # passes. A clean merge is not judged (its inner commits are); a merge whose own result
+        # changes the folder (a conflict resolution, an edit during the merge) is judged like any
+        # commit for those paths (WR-27). Needs the full history (fetch-depth: 0 above): a
+        # shallow clone exits 2.
+        run: npm run check:commits
+      - name: Ban .todo test stubs
+        run: |
+          # D-09: Strict ban (NOT allowlist-with-reason). Use it.skip('reason: ...') instead.
+          # WR-05: Removed `find test/ -name '*.todo*'` — Vitest's .todo test-stub form is
+          # invoked via it.todo/test.todo/describe.todo method calls, NOT via filenames.
+          # The find pattern would have flagged any documentation-style filename containing
+          # `.todo` (e.g., `test/ROADMAP.todo.md`) which is not the intent of this guard.
+          # WR-04: Bare `\.todo\s*\(` removed — it would match any property named `todo`
+          # invoked as a function (e.g., `myObject.todo()` on unrelated code). The three
+          # specific Vitest patterns below are sufficient and precise.
+          if grep -rEn 'it\.todo\s*\(|test\.todo\s*\(|describe\.todo\s*\(' test/; then
+            echo "ERROR: .todo() test-stub invocation found in test/. Use it.skip('reason: ...') instead."
+            exit 1
+          fi
+      - name: Ban root-level operator-facing docs
+        run: |
+          # Phase 20 D-RUNBOOK-MOVE + D-BRIEFING-DELETE evergreen guard.
+          # GOING-LIVE.md was moved to docs/operations/going-live.md in Phase 20.
+          # HONEYPOT-SIM-BRIEFING.md was deleted in Phase 20 (Phase 18 D-BRIEFING-DISPOSITION
+          # preserved its content in .planning/phases/18-honeypot-detection-rebuild/18-CONTEXT.md).
+          # Re-introduction at the repo root would break the docs/operations/
+          # canonical location and bypass operator handoff discoverability.
+          # Uses 'test ! -e' (existence check; file or directory) per Plan 20-07
+          # Task 3 vitest self-test contract; -e is strictly broader than -f.
+          test ! -e GOING-LIVE.md || { echo "ERROR: GOING-LIVE.md reappeared at repo root. Move to docs/operations/going-live.md."; exit 1; }
+          test ! -e HONEYPOT-SIM-BRIEFING.md || { echo "ERROR: HONEYPOT-SIM-BRIEFING.md reappeared at repo root. The Phase 18 honeypot rebuild superseded this briefing; the file is deleted permanently."; exit 1; }
+      - name: Install dashboard dependencies
+        # dashboard/ has its own package.json and lockfile. The root install above does not
+        # cover them, and without them the type check below cannot find React.
+        run: npm ci --prefix dashboard
+      - name: TypeScript check (npm run typecheck)
+        # R4 / AC-55: one command, three blocking checks, each failing the step on any error:
+        # TypeScript 7 (the typescript7 package, by path) over the root tsconfig.json (src/, test/
+        # and scripts/), TypeScript 7 over dashboard/tsconfig.json, and the TypeScript 6 alias
+        # (tsc6) over the root tsconfig.json, the compiler that ESLint and the compiler-API gates
+        # load (TOOL-F1). It replaces the root, tsconfig.bot.json and dashboard tsc steps;
+        # tsconfig.bot.json is gone (the one root tsconfig covers the bot).
+        run: npm run typecheck
+      - name: Import smoke (R6)
+        # R6 / AC-31 to AC-35: imports every entry point (src/app/main.ts, src/app/orchestrator.ts, every node <file>.ts
+        # target of a package.json script and every top-level scripts/*.ts) under plain Node, each in
+        # its own railed child with the inert test env. Fails on an import error, any listen or
+        # connect call, a database opened outside the child's temp folder, a process-lock change, a
+        # child that does not end by itself within 30 s, or an empty entry list.
+        run: npm run check:smoke
+      - name: Format check (QUAL-01, CI-01 part moved from Phase 31)
+        # QUAL-01 / AC-38: Prettier --check over the format:check globs in package.json (src/, scripts/,
+        # test/, root *.ts/mjs/cjs, dashboard/src). It fails on any file Prettier would reformat, and on
+        # a glob that matches no file (Prettier reports it and exits 2), so it never passes with nothing
+        # checked. Blocking.
+        run: npm run format:check
+      - name: Lint report (R2, reports violations)
+        # R2 / AC-08 to AC-13: ESLint 10 with typescript-eslint's strictTypeChecked and the recorded
+        # exceptions (eslint.config.mjs) over src/, test/, scripts/ and dashboard/src, on the TypeScript
+        # 6 alias; dashboard/src needs the dashboard install above. It prints the file count per folder
+        # and the totals by rule. Violations do not fail this step (lint reports only until Phase 31;
+        # the Phase 26 counts are .planning/phases/26-toolchain-esm/26-LINT-BASELINE.json). A lint run
+        # that did not happen properly does: an ESLint crash or config error (exit 2), a fatal parse
+        # error, a file the TypeScript project service does not know, or a folder with no file linted.
+        run: npm run lint
+      - name: Install the contracts package
+        # 25-REVIEW WR-34: the root tsconfig no longer includes hardhat.config.ts (25-10), and the
+        # hardhat-compile job loads the config transpile-only, so nothing else type-checks the
+        # contracts package. It runs here, after the root install, because the deploy CLI imports
+        # pino, which is not a contracts dependency and resolves from the root install (D-14: the
+        # CLI has its own pino logger and no longer imports src/).
+        working-directory: contracts
+        run: npm ci
+      - name: TypeScript check (contracts/tsconfig.json)
+        working-directory: contracts
+        run: npx tsc --noEmit
 
-    # ---------------------------------------------------------------------------
-    # Plan 18-05 (HONEY-02) — contracts/** evergreen audit gate.
-    #
-    # The next three jobs (hardhat-compile / slither / mythril) only run when a
-    # PR or push touches `contracts/**`. The `detect-contract-changes` job uses
-    # the upstream `dorny/paths-filter` action (industry-standard for this
-    # pattern) to set a single `contracts` output; the gated jobs depend on it
-    # via `needs:` + an `if: needs.detect-contract-changes.outputs.contracts ==
-    # 'true'` guard. This pattern keeps the test job above unchanged for non-
-    # contract changes while locking the audit-bar evergreen for every future
-    # contract edit (regression to a medium+ finding fails the build).
-    #
-    # PRESERVED: the `test` job above retains all Phase 17 evergreen guards
-    # (`.todo` ban + the type checks: npm run typecheck since Phase 26, which replaced the
-    # tsc --noEmit steps, and contracts/tsconfig.json since 25-REVIEW WR-34) per CONTEXT canonical refs line 303-304.
-    #
-    # Phase 25 plan 25-10 (R11, HH-01): Hardhat and the Solidity sources live in the
-    # contracts/ package (contracts/contracts/honeypot/HoneypotChecker.sol from the
-    # repo root). Each job installs that package with npm ci in working-directory
-    # contracts (its own lock, AC-32) and analyses from there;
-    # reports still land in the root reports/ folder (../reports from contracts/).
-    # No contract job installs the root package: mythril's severity gate runs with plain node
-    # (node scripts/check-mythril-report.ts imports only Node built-ins, Phase 26).
-    # ---------------------------------------------------------------------------
+  # ---------------------------------------------------------------------------
+  # Plan 18-05 (HONEY-02) — contracts/** evergreen audit gate.
+  #
+  # The next three jobs (hardhat-compile / slither / mythril) only run when a
+  # PR or push touches `contracts/**`. The `detect-contract-changes` job uses
+  # the upstream `dorny/paths-filter` action (industry-standard for this
+  # pattern) to set a single `contracts` output; the gated jobs depend on it
+  # via `needs:` + an `if: needs.detect-contract-changes.outputs.contracts ==
+  # 'true'` guard. This pattern keeps the test job above unchanged for non-
+  # contract changes while locking the audit-bar evergreen for every future
+  # contract edit (regression to a medium+ finding fails the build).
+  #
+  # PRESERVED: the `test` job above retains all Phase 17 evergreen guards
+  # (`.todo` ban + the type checks: npm run typecheck since Phase 26, which replaced the
+  # tsc --noEmit steps, and contracts/tsconfig.json since 25-REVIEW WR-34) per CONTEXT canonical refs line 303-304.
+  #
+  # Phase 25 plan 25-10 (R11, HH-01): Hardhat and the Solidity sources live in the
+  # contracts/ package (contracts/contracts/honeypot/HoneypotChecker.sol from the
+  # repo root). Each job installs that package with npm ci in working-directory
+  # contracts (its own lock, AC-32) and analyses from there;
+  # reports still land in the root reports/ folder (../reports from contracts/).
+  # No contract job installs the root package: mythril's severity gate runs with plain node
+  # (node scripts/check-mythril-report.ts imports only Node built-ins, Phase 26).
+  # ---------------------------------------------------------------------------
 
-    detect-contract-changes:
-        runs-on: ubuntu-latest
-        timeout-minutes: 5
-        # This block replaces the top-level permissions for this job, so it names both scopes.
-        permissions:
-            contents: read # actions/checkout
-            pull-requests: read # dorny/paths-filter lists the pull request's changed files through the GitHub API
-        outputs:
-            contracts: ${{ steps.filter.outputs.contracts }}
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-              id: filter
-              with:
-                  filters: |
-                      contracts:
-                        - 'contracts/**'
+  detect-contract-changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # This block replaces the top-level permissions for this job, so it names both scopes.
+    permissions:
+      contents: read # actions/checkout
+      pull-requests: read # dorny/paths-filter lists the pull request's changed files through the GitHub API
+    outputs:
+      contracts: ${{ steps.filter.outputs.contracts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        with:
+          filters: |
+            contracts:
+              - 'contracts/**'
 
-    hardhat-compile:
-        runs-on: ubuntu-latest
-        needs: detect-contract-changes
-        if: needs.detect-contract-changes.outputs.contracts == 'true'
-        timeout-minutes: 5
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: '.nvmrc'
-                  cache: 'npm'
-                  cache-dependency-path: contracts/package-lock.json
-            - name: Install the contracts package
-              working-directory: contracts
-              run: npm ci
-            - name: Hardhat compile (contracts/**)
-              working-directory: contracts
-              run: npx hardhat compile
+  hardhat-compile:
+    runs-on: ubuntu-latest
+    needs: detect-contract-changes
+    if: needs.detect-contract-changes.outputs.contracts == 'true'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+          cache-dependency-path: contracts/package-lock.json
+      - name: Install the contracts package
+        working-directory: contracts
+        run: npm ci
+      - name: Hardhat compile (contracts/**)
+        working-directory: contracts
+        run: npx hardhat compile
 
-    slither:
-        runs-on: ubuntu-latest
-        needs: [detect-contract-changes, hardhat-compile]
-        if: needs.detect-contract-changes.outputs.contracts == 'true'
-        timeout-minutes: 5
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: '.nvmrc'
-                  cache: 'npm'
-                  cache-dependency-path: contracts/package-lock.json
-            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-              with:
-                  python-version: '3.11'
-            - name: Install the contracts package
-              working-directory: contracts
-              run: npm ci
-            - name: Install slither-analyzer + solc-select
-              # WR-31: exact versions (confirmed on PyPI 2026-11-12), so a re-run cannot pick up a newer
-              # analyzer that changes the --fail-medium result for the same commit. slither-analyzer
-              # 0.11.6 needs Python >= 3.10 (3.11 above); its crytic-compile needs solc-select >= 1.0.4.
-              run: |
-                  pip install --upgrade pip
-                  pip install slither-analyzer==0.11.6 solc-select==1.2.0
-                  solc-select install 0.8.28
-                  solc-select use 0.8.28
-            - name: Prepare reports directory
-              run: mkdir -p reports
-            - name: Slither --fail-medium on contracts/contracts/honeypot/HoneypotChecker.sol
-              # Paths are relative to the package: contracts/honeypot/HoneypotChecker.sol here is
-              # contracts/contracts/honeypot/HoneypotChecker.sol from the repo root.
-              # contracts/slither.db.json hides only the 11 findings the Phase 18 audit dispositioned as
-              # false positives (v6.17-honeypot-checker-audit.md, one row cited per entry). Slither matches
-              # each by its id (a hash of the flagged function, variable and statements, most with their
-              # line numbers), so any new finding still fails this job. After any edit to the contract,
-              # re-check every entry against the audit and regenerate the file (Linux, slither-analyzer
-              # 0.11.6, --triage-mode), since a stale entry could hide a changed finding.
-              working-directory: contracts
-              run: |
-                  slither contracts/honeypot/HoneypotChecker.sol \
-                    --solc-remaps "@openzeppelin/=node_modules/@openzeppelin/" \
-                    --exclude-informational \
-                    --exclude-low \
-                    --filter-paths "node_modules" \
-                    --triage-database slither.db.json \
-                    --json ../reports/slither-honeypot.json \
-                    --fail-medium
+  slither:
+    runs-on: ubuntu-latest
+    needs: [detect-contract-changes, hardhat-compile]
+    if: needs.detect-contract-changes.outputs.contracts == 'true'
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+          cache-dependency-path: contracts/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - name: Install the contracts package
+        working-directory: contracts
+        run: npm ci
+      - name: Install slither-analyzer + solc-select
+        # WR-31: exact versions (confirmed on PyPI 2026-11-12), so a re-run cannot pick up a newer
+        # analyzer that changes the --fail-medium result for the same commit. slither-analyzer
+        # 0.11.6 needs Python >= 3.10 (3.11 above); its crytic-compile needs solc-select >= 1.0.4.
+        run: |
+          pip install --upgrade pip
+          pip install slither-analyzer==0.11.6 solc-select==1.2.0
+          solc-select install 0.8.28
+          solc-select use 0.8.28
+      - name: Prepare reports directory
+        run: mkdir -p reports
+      - name: Slither --fail-medium on contracts/contracts/honeypot/HoneypotChecker.sol
+        # Paths are relative to the package: contracts/honeypot/HoneypotChecker.sol here is
+        # contracts/contracts/honeypot/HoneypotChecker.sol from the repo root.
+        # contracts/slither.db.json hides only the 11 findings the Phase 18 audit dispositioned as
+        # false positives (v6.17-honeypot-checker-audit.md, one row cited per entry). Slither matches
+        # each by its id (a hash of the flagged function, variable and statements, most with their
+        # line numbers), so any new finding still fails this job. After any edit to the contract,
+        # re-check every entry against the audit and regenerate the file (Linux, slither-analyzer
+        # 0.11.6, --triage-mode), since a stale entry could hide a changed finding.
+        working-directory: contracts
+        run: |
+          slither contracts/honeypot/HoneypotChecker.sol \
+            --solc-remaps "@openzeppelin/=node_modules/@openzeppelin/" \
+            --exclude-informational \
+            --exclude-low \
+            --filter-paths "node_modules" \
+            --triage-database slither.db.json \
+            --json ../reports/slither-honeypot.json \
+            --fail-medium
 
-    mythril:
-        runs-on: ubuntu-latest
-        needs: [detect-contract-changes, hardhat-compile]
-        if: needs.detect-contract-changes.outputs.contracts == 'true'
-        timeout-minutes: 10
-        steps:
-            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-            - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-              with:
-                  node-version-file: '.nvmrc'
-                  cache: 'npm'
-                  cache-dependency-path: contracts/package-lock.json
-            - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-              with:
-                  python-version: '3.11'
-            # One install: the contracts package (OpenZeppelin for the analysis). The severity gate
-            # below runs with plain node and needs nothing from the root package.
-            - name: Install the contracts package
-              working-directory: contracts
-              run: npm ci
-            - name: Install mythril
-              # WR-31: an exact version (confirmed on PyPI 2026-11-12; the latest release, which the
-              # unpinned install resolved to).
-              run: |
-                  pip install --upgrade pip
-                  pip install mythril==0.24.8
-            - name: Prepare reports directory + solc-settings
-              # Writes the root reports/ folder; the remapping is relative to the package.
-              working-directory: contracts
-              run: |
-                  mkdir -p ../reports
-                  cat > ../reports/solc-settings.json <<'JSON'
-                  {
-                    "remappings": ["@openzeppelin/=node_modules/@openzeppelin/"],
-                    "optimizer": { "enabled": false }
-                  }
-                  JSON
-            - name: Mythril symbolic analysis on contracts/contracts/honeypot/HoneypotChecker.sol
-              working-directory: contracts
-              run: |
-                  myth analyze contracts/honeypot/HoneypotChecker.sol \
-                    --solc-json ../reports/solc-settings.json \
-                    --solc-args "--allow-paths node_modules" \
-                    --execution-timeout 300 \
-                    --max-depth 30 \
-                    -o json > ../reports/mythril-honeypot.json
-            - name: Severity gate (scripts/check-mythril-report.ts — plan 18-03)
-              # Node 26 strips the types; the script imports only Node built-ins (fs).
-              run: node scripts/check-mythril-report.ts reports/mythril-honeypot.json
+  mythril:
+    runs-on: ubuntu-latest
+    needs: [detect-contract-changes, hardhat-compile]
+    if: needs.detect-contract-changes.outputs.contracts == 'true'
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+          cache-dependency-path: contracts/package-lock.json
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      # One install: the contracts package (OpenZeppelin for the analysis). The severity gate
+      # below runs with plain node and needs nothing from the root package.
+      - name: Install the contracts package
+        working-directory: contracts
+        run: npm ci
+      - name: Install mythril
+        # WR-31: an exact version (confirmed on PyPI 2026-11-12; the latest release, which the
+        # unpinned install resolved to).
+        run: |
+          pip install --upgrade pip
+          pip install mythril==0.24.8
+      - name: Prepare reports directory + solc-settings
+        # Writes the root reports/ folder; the remapping is relative to the package.
+        working-directory: contracts
+        run: |
+          mkdir -p ../reports
+          cat > ../reports/solc-settings.json <<'JSON'
+          {
+            "remappings": ["@openzeppelin/=node_modules/@openzeppelin/"],
+            "optimizer": { "enabled": false }
+          }
+          JSON
+      - name: Mythril symbolic analysis on contracts/contracts/honeypot/HoneypotChecker.sol
+        working-directory: contracts
+        run: |
+          myth analyze contracts/honeypot/HoneypotChecker.sol \
+            --solc-json ../reports/solc-settings.json \
+            --solc-args "--allow-paths node_modules" \
+            --execution-timeout 300 \
+            --max-depth 30 \
+            -o json > ../reports/mythril-honeypot.json
+      - name: Severity gate (scripts/check-mythril-report.ts — plan 18-03)
+        # Node 26 strips the types; the script imports only Node built-ins (fs).
+        run: node scripts/check-mythril-report.ts reports/mythril-honeypot.json
