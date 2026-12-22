@@ -14,6 +14,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ENV_SCHEMA, SCHEMA_ENTRIES, settingField } from '../../../src/config/schema.ts';
 import { numberField } from '../../../src/config/schema/fields.ts';
+import { must } from '../../helpers/must.ts';
 import {
     CHAIN_ENV_NUMBER_SPECS,
     CHAIN_PREFIXES,
@@ -128,7 +129,7 @@ function stepped(x: number, spec: EnvNumberSpec, dir: 1 | -1): string {
     const d = spec.maxDecimals ?? 3;
     const scale = 10n ** BigInt(d);
     const [whole, frac = ''] = String(x).split('.');
-    const v = BigInt(whole) * scale + BigInt(frac.padEnd(d, '0')) + BigInt(dir);
+    const v = BigInt(must(whole, 'the whole part')) * scale + BigInt(frac.padEnd(d, '0')) + BigInt(dir);
     const abs = v < 0n ? -v : v;
     return `${v < 0n ? '-' : ''}${abs / scale}.${(abs % scale).toString().padStart(d, '0')}`;
 }
@@ -326,7 +327,7 @@ describe('the required-key list as schema parts: the env list, the boot presence
             const meta = entries.get(e.name);
             expect(meta, e.name).toEqual({
                 kind: 'string',
-                spec: expect.objectContaining({ required: e.required, description: e.description }),
+                spec: expect.objectContaining({ required: e.required, description: e.description }) as unknown,
                 secret: isSecretSettingName(e.name),
             });
         }
@@ -344,7 +345,7 @@ describe('the required-key list as schema parts: the env list, the boot presence
         const listed = new Set<string>();
         for (const line of fs.readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8').split(/\r?\n/)) {
             const m = /^#?\s*([A-Z][A-Z0-9_]*)=/.exec(line);
-            if (m) listed.add(m[1]);
+            if (m) listed.add(must(m[1], 'the key'));
         }
         expect(listed.size).toBeGreaterThan(100);
         const schema = new Set(SCHEMA_ENTRIES.map((e) => e.key));
@@ -365,13 +366,13 @@ describe('the required-key list as schema parts: the env list, the boot presence
         };
         const r = ENV_SCHEMA.safeParse(secrets);
         expect(r.success).toBe(false);
-        const issues = r.error!.issues;
+        const issues = must(r.error, 'the parse error').issues;
         expect(issues.map((i) => i.path[0]).sort()).toEqual(Object.keys(secrets).sort());
         for (const i of issues) {
             expect('input' in i, String(i.path[0])).toBe(false);
             expect(i.message, String(i.path[0])).toContain(String(i.path[0]));
         }
-        const shown = JSON.stringify(issues) + r.error!.message;
+        const shown = JSON.stringify(issues) + must(r.error, 'the parse error').message;
         for (const fragment of ['74198352610457', '90210334871', 'k3y-7Q2', '0xDEADBEEF']) expect(shown).not.toContain(fragment);
     });
 });
@@ -383,10 +384,12 @@ describe('no refusal of a secret-named key carries its value (NAC-8, T-27-29)', 
     it('the zod issues of a refused value name the key and never hold the value (reportInput stays off)', () => {
         const r = numberField('FIXTURE_API_KEY', spec, 5).safeParse(SECRET);
         expect(r.success).toBe(false);
-        expect(r.error!.issues).toHaveLength(1);
-        expect(r.error!.issues[0].message).toContain('FIXTURE_API_KEY');
-        expect('input' in r.error!.issues[0]).toBe(false);
-        expect(JSON.stringify(r.error!.issues)).not.toContain(SECRET);
+        const error = must(r.error, 'the parse error');
+        expect(error.issues).toHaveLength(1);
+        const issue = must(error.issues[0], 'the first issue');
+        expect(issue.message).toContain('FIXTURE_API_KEY');
+        expect('input' in issue).toBe(false);
+        expect(JSON.stringify(error.issues)).not.toContain(SECRET);
     });
 
     it('the EnvNumberError readEnvNumber throws names the key and holds the value nowhere', () => {

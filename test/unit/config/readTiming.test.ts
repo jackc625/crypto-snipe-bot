@@ -21,6 +21,7 @@ import * as path from 'node:path';
 import { ENV_NUMBER_SPECS, isVitest, readEnvNumber, readEnvText, readTextAssumedSet, settingsEnv } from '../../../src/config/envNumber.ts';
 import { REPO_ROOT } from '../../helpers/sourceGraph.ts';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { must } from '../../helpers/must.ts';
 
 const CHILD = path.join(REPO_ROOT, 'test', 'unit', 'config', 'fixtures', 'readTimingChild.ts');
 /** The fake .env the child's temp cwd holds (fixtures/readTimingChild.ts reads these four keys). */
@@ -32,7 +33,7 @@ const saved = new Map<string, string | undefined>(TOUCHED.map((k) => [k, process
 
 afterEach(() => {
     for (const [k, v] of saved) {
-        if (v === undefined) delete process.env[k];
+        if (v === undefined) Reflect.deleteProperty(process.env, k);
         else process.env[k] = v;
     }
 });
@@ -62,7 +63,7 @@ describe('the config readers read process.env on every call (AC-30)', () => {
         process.env.DASHBOARD_PORT = '9002';
         expect(readEnvNumber('DASHBOARD_PORT')).toBe(9002);
         process.env.DASHBOARD_PORT = '   ';
-        expect(readEnvNumber('DASHBOARD_PORT')).toBe(ENV_NUMBER_SPECS.DASHBOARD_PORT.default);
+        expect(readEnvNumber('DASHBOARD_PORT')).toBe(must(ENV_NUMBER_SPECS.DASHBOARD_PORT, 'the DASHBOARD_PORT spec').default);
     });
 
     it('the test-runner flag is read on every call, with the truthiness the env loader uses', () => {
@@ -98,7 +99,7 @@ describe('precedence shell, then .env, then default, and .env loads once (AC-30)
             });
             expect(r.status, `child status ${String(r.status)}\nstderr:\n${r.stderr.slice(-2000)}`).toBe(0);
             const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim() !== '');
-            return JSON.parse(lines[lines.length - 1]);
+            return JSON.parse(must(lines[lines.length - 1], 'the result line'));
         } finally {
             fs.rmSync(tmp, { recursive: true, force: true });
         }
@@ -108,7 +109,7 @@ describe('precedence shell, then .env, then default, and .env loads once (AC-30)
         expect(runChild('plain')).toEqual({
             shellBeatsFile: 'from-shell',
             fileFillsUnset: 9191,
-            blankShellIsDefault: ENV_NUMBER_SPECS.SNIPE_COOLDOWN_MS.default,
+            blankShellIsDefault: must(ENV_NUMBER_SPECS.SNIPE_COOLDOWN_MS, 'the SNIPE_COOLDOWN_MS spec').default,
             blankShellText: '',
             logLevel: 'debug',
             secondInit: 'AlreadyInitializedError',
@@ -121,7 +122,7 @@ describe('precedence shell, then .env, then default, and .env loads once (AC-30)
         expect(runChild('hold-back')).toEqual({
             shellBeatsFile: 'from-shell',
             fileFillsUnset: 9191,
-            blankShellIsDefault: ENV_NUMBER_SPECS.SNIPE_COOLDOWN_MS.default,
+            blankShellIsDefault: must(ENV_NUMBER_SPECS.SNIPE_COOLDOWN_MS, 'the SNIPE_COOLDOWN_MS spec').default,
             blankShellText: '',
             logLevel: null,
             secondInit: 'AlreadyInitializedError',

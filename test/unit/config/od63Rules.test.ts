@@ -23,6 +23,7 @@ import * as config from '../../../src/config/envNumber.ts';
 import { SCHEMA_ENTRIES, settingField } from '../../../src/config/schema.ts';
 import { validateCrossEnvRules } from '../../../src/ops/preflight/index.ts';
 import { loadRepoModules, moduleGroupExporting } from '../../helpers/sourceGraph.ts';
+import { must } from '../../helpers/must.ts';
 
 // Distinctive, inert values (never dialed): a refusal or a warning that printed one would show it.
 const ETH_URL = 'https://eth-primary.example.invalid/v2/SENTINEL-ETH-KEY-0123';
@@ -47,7 +48,7 @@ const { collectEnvProblems } = config;
 function envWith(over: Record<string, string | undefined>): NodeJS.ProcessEnv {
     const e: NodeJS.ProcessEnv = { ...process.env };
     for (const [k, v] of Object.entries(over)) {
-        if (v === undefined) delete e[k];
+        if (v === undefined) Reflect.deleteProperty(e, k);
         else e[k] = v;
     }
     return e;
@@ -103,9 +104,10 @@ describe('AC-28: ETH_RPC_URL is required when eth is enabled, with ALCHEMY_URL a
         expect(ethRpcMissing(env)).toEqual([]);
         const warnings = ethRpcWarnings(env);
         expect(warnings).toHaveLength(1);
-        expect(warnings[0].key).toBe('ETH_RPC_URL');
-        expect(warnings[0].message).toContain('ETH_RPC_URL');
-        expect(warnings[0].message).toContain('ALCHEMY_URL');
+        const warning = must(warnings[0], 'the warning');
+        expect(warning.key).toBe('ETH_RPC_URL');
+        expect(warning.message).toContain('ETH_RPC_URL');
+        expect(warning.message).toContain('ALCHEMY_URL');
         // NAC-8: no part of either value, anywhere in the settings stage's output.
         const all = JSON.stringify(collectEnvProblems(env));
         for (const secret of [ETH_URL, ALIAS_URL, 'SENTINEL-ETH-KEY', 'SENTINEL-ALIAS-KEY', 'example.invalid']) expect(all).not.toContain(secret);
@@ -124,11 +126,12 @@ describe('AC-28: ETH_RPC_URL is required when eth is enabled, with ALCHEMY_URL a
             delete process.env.ALCHEMY_URL;
             const refused = rpcRule();
             expect(refused).toHaveLength(1);
-            expect(refused[0].reason).toContain('ETH_RPC_URL');
-            expect(refused[0].reason).toContain('ALCHEMY_URL');
+            const refusal = must(refused[0], 'the refusal');
+            expect(refusal.reason).toContain('ETH_RPC_URL');
+            expect(refusal.reason).toContain('ALCHEMY_URL');
         } finally {
             for (const [k, v] of Object.entries(saved)) {
-                if (v === undefined) delete process.env[k];
+                if (v === undefined) Reflect.deleteProperty(process.env, k);
                 else process.env[k] = v;
             }
         }
@@ -153,7 +156,10 @@ describe('AC-28: ETH_RPC_URL is required when eth is enabled, with ALCHEMY_URL a
                 const readsEthUrl = (node: ts.Node): boolean => {
                     const isKey = (n: ts.Node | undefined): boolean =>
                         n !== undefined && (ts.isStringLiteralLike(n) || ts.isIdentifier(n)) && n.text === 'ETH_RPC_URL';
-                    if (ts.isCallExpression(node)) return node.arguments.length > 0 && ts.isStringLiteralLike(node.arguments[0]) && isKey(node.arguments[0]);
+                    if (ts.isCallExpression(node)) {
+                        const first = node.arguments[0];
+                        return first !== undefined && ts.isStringLiteralLike(first) && isKey(first);
+                    }
                     if (ts.isPropertyAccessExpression(node)) return isKey(node.name) && isEnvObject(node.expression.getText(m.sf));
                     if (ts.isElementAccessExpression(node)) return isKey(node.argumentExpression) && isEnvObject(node.expression.getText(m.sf));
                     if (ts.isVariableDeclaration(node) && ts.isObjectBindingPattern(node.name) && node.initializer)
@@ -216,7 +222,10 @@ const namesKey = (key: string) => (message: string) => new RegExp(`(^|[^A-Z0-9_]
 
 /** The value a blank numeric key reads as: its default (a per-chain key: its chain's default). */
 function defaultOf(key: string): number | null | undefined {
-    const e = SCHEMA_ENTRIES.find((x) => x.key === key)!;
+    const e = must(
+        SCHEMA_ENTRIES.find((x) => x.key === key),
+        `the schema entry of ${key}`,
+    );
     if (e.meta.kind === 'number') return e.meta.spec.default;
     if (e.meta.kind === 'chainNumber') {
         const chain = e.meta.prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb';
@@ -227,7 +236,10 @@ function defaultOf(key: string): number | null | undefined {
 
 /** Whether a rule key is required in `env` (its requiredWhen holds there). */
 function ruleRequired(key: string, env: NodeJS.ProcessEnv): boolean {
-    const e = SCHEMA_ENTRIES.find((x) => x.key === key)!;
+    const e = must(
+        SCHEMA_ENTRIES.find((x) => x.key === key),
+        `the schema entry of ${key}`,
+    );
     return e.meta.kind === 'rule' && e.meta.rule.requiredWhen?.(env) === true;
 }
 
@@ -244,7 +256,7 @@ describe('AC-29: every setting is validated against its schema entry (OD-63, AUD
                 const messages = invalidSettings(env).filter(namesKey(key));
                 const expected = ruleRequired(key, env) ? 1 : 0;
                 if (messages.length !== expected) problems.push(`${key}=${JSON.stringify(blank)}: ${JSON.stringify(messages)}`);
-                const field = settingField(key)!.safeParse(blank);
+                const field = must(settingField(key), `the schema field of ${key}`).safeParse(blank);
                 const def = defaultOf(key);
                 if (!field.success || (def !== undefined && field.data !== def))
                     problems.push(`${key}=${JSON.stringify(blank)} does not read as the default ${String(def)}`);
@@ -288,13 +300,14 @@ describe('AC-29: every setting is validated against its schema entry (OD-63, AUD
             const digits = spec.integer ? 0 : Math.min(spec.maxDecimals ?? 3, 6);
             const step = 10 ** -digits;
             const text = (n: number): string => n.toFixed(digits);
-            const field = settingField(e.key)!;
+            const field = must(settingField(e.key), `the schema field of ${e.key}`);
             const low = spec.min === 0 && !spec.allowZero ? step : spec.min;
             for (const ok of [low, spec.max]) if (!field.safeParse(text(ok)).success) problems.push(`${e.key}: ${text(ok)} refused`);
             for (const bad of [spec.min - step, spec.max + step]) {
                 const r = field.safeParse(text(bad));
                 if (r.success) problems.push(`${e.key}: ${text(bad)} accepted`);
-                else if (!namesKey(e.key)(r.error.issues[0].message)) problems.push(`${e.key}: ${text(bad)} refused without naming the key`);
+                else if (!namesKey(e.key)(must(r.error.issues[0], 'the first issue').message))
+                    problems.push(`${e.key}: ${text(bad)} refused without naming the key`);
             }
             if (!spec.allowZero && spec.min <= 0 && field.safeParse('0').success) problems.push(`${e.key}: 0 accepted`);
         }
@@ -336,6 +349,6 @@ describe('F-27-17-01: a whitespace-only ENABLED_CHAINS is the default eth to the
     it('the registry parse and the schema field both read the default', () => {
         expect(config.enabledChainNames({ ENABLED_CHAINS: '   ' })).toEqual(['eth']);
         expect(config.enabledChainNames({ ENABLED_CHAINS: '' })).toEqual(['eth']);
-        expect(settingField('ENABLED_CHAINS')!.safeParse('   ')).toEqual({ success: true, data: undefined });
+        expect(must(settingField('ENABLED_CHAINS'), 'the ENABLED_CHAINS schema field').safeParse('   ')).toEqual({ success: true, data: undefined });
     });
 });
