@@ -141,10 +141,10 @@ async function main(): Promise<void> {
     }
 
     if (probe.exists && (probe.userVersion ?? 0) > 0) {
-        fail(`${target} already holds a database at schema version ${probe.userVersion}`);
+        fail(`${target} already holds a database at schema version ${String(probe.userVersion)}`);
     }
     if (probe.exists && (probe.schemaObjectCount ?? 0) > 0) {
-        fail(`${target} is at version 0 but holds ${probe.schemaObjectCount} schema objects; it is never replaced, even with --replace-empty`);
+        fail(`${target} is at version 0 but holds ${String(probe.schemaObjectCount)} schema objects; it is never replaced, even with --replace-empty`);
     }
     refuseSidecars(target);
 
@@ -166,7 +166,7 @@ export function runCli(): void {
     // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
     // the logger read from LOG_LEVEL when it loaded before.
     initLogger({ level: readEnvText('LOG_LEVEL') });
-    main().catch((err) => {
+    main().catch((err: unknown) => {
         process.stderr.write(`db-init: uncaught error: ${(err as Error).message}\n`);
         process.exit(2);
     });
