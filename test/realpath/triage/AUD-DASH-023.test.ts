@@ -26,6 +26,7 @@ import { dashboardSource, functionNamed, nodesUnder } from './fixtures/AUD-DASH-
 import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
 import { copyText } from '../../../dashboard/src/lib/copyText.ts';
 import * as ts from 'typescript';
+import { must } from '../../helpers/must.ts';
 
 /** A clipboard whose write is refused, as a browser refuses it. The rejection is handled here so it is never unhandled. */
 function refusingClipboard(): { writeText: (t: string) => Promise<void>; writes: string[] } {
@@ -46,12 +47,12 @@ async function copyWithRefusal(scope: Record<string, unknown> = {}): Promise<{ w
     const panel = dashboardSource('components/anti-rug/FrontrunDistributionPanel.tsx');
     const comp = functionNamed(panel, 'CopyAddress');
     expect(comp, 'CopyAddress').toBeDefined();
-    const copyDecl = nodesUnder(comp!).find((n): n is ts.VariableDeclaration => ts.isVariableDeclaration(n) && n.name.getText() === 'copy');
+    const copyDecl = nodesUnder(must(comp, 'comp')).find((n): n is ts.VariableDeclaration => ts.isVariableDeclaration(n) && n.name.getText() === 'copy');
     expect(copyDecl?.initializer, "CopyAddress's copy handler").toBeDefined();
     const clipboard = refusingClipboard();
     const set: unknown[] = [];
     const record = (v: unknown) => set.push(v);
-    const copy = evalNode(copyDecl!.initializer!, {
+    const copy = evalNode(must(must(copyDecl, 'copyDecl').initializer, 'copyDecl.initializer'), {
         navigator: { clipboard },
         address: '0x2222222222222222222222222222222222222222',
         setCopied: record,

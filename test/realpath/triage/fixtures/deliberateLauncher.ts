@@ -136,7 +136,9 @@ export function buyPhrase(w: LauncherWorld, amount: string): string {
 /** The temp module the bot process loads after the rails: the forwarding seam, pointed at `url`. */
 function writeForwardPreload(url: string): string {
     const dir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'csb-launcher-forward-'));
-    harnessState().disposers.push(async () => fs.rmSync(dir, { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
     const file = path.join(dir, 'forward.cjs');
     fs.writeFileSync(file, `'use strict';\nrequire(${JSON.stringify(FORWARD_SEAM)}).install(${JSON.stringify(url)});\n`, 'utf8');
     return file;
@@ -144,7 +146,7 @@ function writeForwardPreload(url: string): string {
 
 export async function launcherWorld(): Promise<LauncherWorld> {
     const file = createTempDbFile();
-    const sc = (await createScenario({ chain: LAUNCHER_CHAIN, dexType: 'v2', db: { file } })) as Scenario<'v2'>;
+    const sc = await createScenario({ chain: LAUNCHER_CHAIN, dexType: 'v2', db: { file } });
     const { node, ctx } = sc;
     node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
     node.setRead(sc.token, 'allowance(address,address)', REVERT_EMPTY);
@@ -189,7 +191,9 @@ let caseCounter = 0;
 function newCaseId(label: string): string {
     caseCounter += 1;
     const id = `case-realpath-aud-scripts-004-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`;
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true });
+    });
     return id;
 }
 
@@ -388,7 +392,9 @@ function request(
             (res) => {
                 let text = '';
                 res.on('data', (c: Buffer) => (text += c.toString('utf8')));
-                res.on('end', () => resolve({ status: res.statusCode ?? 0, body: text, setCookie: ([] as string[]).concat(res.headers['set-cookie'] ?? []) }));
+                res.on('end', () => {
+                    resolve({ status: res.statusCode ?? 0, body: text, setCookie: ([] as string[]).concat(res.headers['set-cookie'] ?? []) });
+                });
             },
         );
         req.on('error', reject);

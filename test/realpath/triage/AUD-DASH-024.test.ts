@@ -30,6 +30,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { ancestorsOf, callsOf, dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 import { jsxText } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
 import { antiRugTileChains, breakerBody } from '../../../dashboard/src/lib/antiRugSurfaces.ts';
+import { must } from '../../helpers/must.ts';
 
 const TRIP = (chain: string) => ({ chain, triggers: [], windowHours: 1, triggerCount: 3, trippedAt: Date.now() });
 
@@ -42,7 +43,13 @@ function bannerBody(chains: string[]): string {
     );
     expect(body, 'the banner body paragraph').toBeDefined();
     const trips = Object.fromEntries(chains.map((c) => [c, TRIP(c)]));
-    return jsxText(body!, { trips, trippedChains: chains, isSingle: chains.length === 1, single: chains.length === 1 ? trips[chains[0]] : null, breakerBody })
+    return jsxText(must(body, 'body'), {
+        trips,
+        trippedChains: chains,
+        isSingle: chains.length === 1,
+        single: chains.length === 1 ? trips[must(chains[0], 'the one tripped chain')] : null,
+        breakerBody,
+    })
         .replace(/\s+/g, ' ')
         .trim();
 }
@@ -54,7 +61,7 @@ function tilesForTwoChains(): number {
         (n) => (ts.isJsxSelfClosingElement(n) || ts.isJsxOpeningElement(n)) && n.tagName.getText() === 'AntiRugMonitorTile',
     );
     expect(tiles, "the Overview's Anti-Rug Monitor tile element").toHaveLength(1);
-    const map = ancestorsOf(tiles[0]).find(
+    const map = ancestorsOf(must(tiles[0], 'tiles[0]')).find(
         (a): a is ts.CallExpression => ts.isCallExpression(a) && ts.isPropertyAccessExpression(a.expression) && a.expression.name.text === 'map',
     );
     if (!map) return 1;

@@ -50,6 +50,7 @@ import { recordedLogs } from '../../harness/capture.ts';
 import { stepUntil, stepUntilTrue, type Scenario } from '../../harness/world.ts';
 import type { Dashboard, DashboardReply } from './AUD-BUY-011-dashboard.ts';
 import { subscribedTo } from './AUD-EXIT-002-position.ts';
+import { must } from '../../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -147,7 +148,7 @@ function loopbackDashboard(port: number): Dashboard {
         async login(): Promise<string> {
             const r = await request('POST', '/api/auth/login', { json: { apiKey: process.env.DASHBOARD_API_KEY } });
             if (r.status !== 200) throw new Error(`login: HTTP ${r.status} ${JSON.stringify(r.body)}`);
-            const session = r.setCookie.map((c) => c.split(';')[0]).find((c) => c.startsWith('session='));
+            const session = r.setCookie.map((c) => must(c.split(';')[0], 'the cookie name=value pair')).find((c) => c.startsWith('session='));
             if (!session) throw new Error(`login: no session cookie in ${JSON.stringify(r.setCookie)}`);
             return session;
         },
@@ -163,7 +164,9 @@ function connectOutcome(port: number): Promise<string> {
                 s.destroy();
                 resolve('connected');
             });
-            s.once('error', (e: NodeJS.ErrnoException) => resolve(e.code ?? e.message));
+            s.once('error', (e: NodeJS.ErrnoException) => {
+                resolve(e.code ?? e.message);
+            });
         }),
         `connect 127.0.0.1:${port}`,
     );
@@ -237,9 +240,9 @@ async function endThroughSigint(sc: Scenario, run: BootRun, armedToken: string |
 
     const lines = recordedLogs().slice(from);
     expect(lines.map(label), 'the whole real cleanup').toEqual(CLEANUP_LINES);
-    expect(lines[0].obj).toEqual({ signal: 'SIGINT', graceMs: 8000 });
+    expect(must(lines[0], 'lines[0]').obj).toEqual({ signal: 'SIGINT', graceMs: 8000 });
     // The cleanup completed: it closed the boot's database and called exit(0), once.
-    expect(lines[6].obj).toEqual({ op: 'shutdown.complete', exitCode: 0 });
+    expect(must(lines[6], 'lines[6]').obj).toEqual({ op: 'shutdown.complete', exitCode: 0 });
     expect(run.exitCalls, 'process.exit calls on the signal').toEqual([0]);
     expect(sc.graph.db.open, 'the database after the cleanup').toBe(false);
     // The API server stopped: not listening, and a new connection to its port is refused.
@@ -290,7 +293,10 @@ export async function withRealBoot(
     dc.subscribe(LISTEN_START, onStart);
     dc.subscribe(LISTEN_END, onEnd);
     const exitCalls: unknown[] = [];
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => void exitCalls.push(code)) as never);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((code?: unknown) => {
+        exitCalls.push(code);
+        return undefined as never;
+    });
     const fromLog = recordedLogs().length;
     const fromCall = sc.node.callLog.length;
     try {
@@ -315,7 +321,7 @@ export async function withRealBoot(
         expect(added.sigint, 'SIGINT listeners the boot added').toHaveLength(1);
         expect(added.sigterm, 'SIGTERM listeners the boot added').toHaveLength(1);
         expect(bound, 'servers that started listening during the boot').toHaveLength(1);
-        const server = bound[0];
+        const server = must(bound[0], 'server');
         expect(listenOptions.get(server)).toEqual({ port: 0, host: '127.0.0.1' });
         const addr = server.address() as net.AddressInfo;
         expect(addr.address).toBe('127.0.0.1');

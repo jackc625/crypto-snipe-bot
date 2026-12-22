@@ -63,6 +63,7 @@ import {
 } from './loopbackChain.ts';
 import { loadBotModules } from '../../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { must } from '../../../helpers/must.ts';
 
 const SITES = ['detector', 'dex-v3', 'dex-v2', 'boot'] as const;
 type Site = (typeof SITES)[number];
@@ -140,7 +141,9 @@ async function main(): Promise<void> {
         setTimeout(() => {
             chain
                 .reopenWs()
-                .then(() => mark('WS_REOPENED'))
+                .then(() => {
+                    mark('WS_REOPENED');
+                })
                 .catch((e: unknown) => setupError(`reopening the WebSocket port failed: ${String(e)}`));
         }, REOPEN_AFTER_MS);
     }
@@ -162,7 +165,7 @@ async function main(): Promise<void> {
     const settled = chain.wsConnectedAfter(markAt, { subscribed: site === 'dex-v3' || site === 'dex-v2' });
     // The independent heartbeat call goes through the bot's own HTTP provider for this chain.
     const { getProvider } = await import('../../../../src/infra/providers/index.ts');
-    await finishAlive(ticker.current!, () => getProvider(cfg.name, cfg.httpRpcUrl).getBlockNumber(), settled);
+    await finishAlive(must(ticker.current, 'ticker.current'), () => getProvider(cfg.name, cfg.httpRpcUrl).getBlockNumber(), settled);
 }
 
 runFixture(main);

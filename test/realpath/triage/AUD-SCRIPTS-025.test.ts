@@ -64,7 +64,9 @@ describe('AUD-SCRIPTS-025: R9 and the owner claim db:upgrade makes', () => {
             () => undefined,
         );
         expect(dbMeta, 'the hook read db_meta from the migrated copy').not.toBeNull();
-        const rows = dbMeta as unknown as Array<{ id: number; owner_wallet: string | null }>;
+        type MetaRow = { id: number; owner_wallet: string | null };
+        // Typed by length (none, one, or more rows), so the proof's rows[0] after its length check needs no unchecked index.
+        const rows = dbMeta as unknown as [] | [MetaRow] | [MetaRow, MetaRow, ...MetaRow[]];
         // closes-finding: AUD-SCRIPTS-025
         fixedBug(ctx, 'AUD-SCRIPTS-025', {
             claim: 'r9-db-meta-differs-from-db-upgrade',

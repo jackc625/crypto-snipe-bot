@@ -31,6 +31,7 @@ import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-
 import { dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
 import { comparePositionsByPnl, pnlCellText } from '../../../dashboard/src/lib/positionRows.ts';
+import { must } from '../../helpers/must.ts';
 
 const GET_AMOUNTS_OUT = 'getAmountsOut(uint256,address[])';
 
@@ -59,7 +60,7 @@ function pnlCell(pos: Record<string, unknown>, scope: Record<string, unknown> = 
             /formatPnL|pnlCell/.test(n.getText()),
     );
     expect(cell, "the table's P&L cell").toBeDefined();
-    return jsxText(cell!.expression!, { pos, formatPnL, ...scope }).trim();
+    return jsxText(must(must(cell, 'cell').expression, 'cell.expression'), { pos, formatPnL, ...scope }).trim();
 }
 
 /** The table's sort comparator, run on these positions; the trade ids in the order it gives. */
@@ -73,7 +74,7 @@ function sortedIds(list: Array<Record<string, unknown>>, scope: Record<string, u
             n.expression.expression.getText() === '[...positions]',
     );
     expect(sort, "the table's sort").toBeDefined();
-    const compare = evalNode(sort!.arguments[0], scope) as (a: unknown, b: unknown) => number;
+    const compare = evalNode(must(must(sort, 'sort').arguments[0], 'sort.arguments[0]'), scope) as (a: unknown, b: unknown) => number;
     return [...list].sort(compare).map((p) => (p as { tradeId: unknown }).tradeId);
 }
 
@@ -82,9 +83,9 @@ describe('AUD-DASH-015: a position with no live value shows its whole cost as a 
         'null-pnl-shows-cost-loss: with the quote failing, the P&L cell shows the realized P&L and the position sorts first',
         { timeout: 60_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } });
             await heldPosition(sc);
-            const [p] = await positionsWithQuoteFailing(sc);
+            const p = must((await positionsWithQuoteFailing(sc))[0], 'the held position');
             // Setup facts: no live value, no unrealized P&L, and the realized P&L is the whole cost as a loss.
             expect(p).toMatchObject({ currentPrice: null, valueReason: 'quote-failed', unrealizedPnl: null });
             expect(typeof p.pnl === 'number' && p.pnl < 0).toBe(true);

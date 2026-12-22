@@ -25,6 +25,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { dashboardSource, importsOf, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
 import { haltedBadgeTooltip } from '../../../dashboard/src/lib/antiRugSurfaces.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The position table's halted badge tooltip for this chain, run from the component's own tooltip table. */
 function haltedTooltip(chain: string): string {
@@ -33,9 +34,9 @@ function haltedTooltip(chain: string): string {
     expect(init && ts.isObjectLiteralExpression(init), 'the antiRugTooltips object literal').toBe(true);
     // The lib helper is bound only when the component imports it from the lib; an unbound name throws (a real failure).
     const scope = importsOf(table, 'haltedBadgeTooltip').includes('../lib/antiRugSurfaces') ? { haltedBadgeTooltip } : {};
-    const tooltips = evalNode(init!, scope) as Record<string, (c: string) => string>;
+    const tooltips = evalNode(must(init, 'init'), scope) as Record<string, (c: string) => string>;
     expect(typeof tooltips.halted, "the tooltip table's 'halted' entry").toBe('function');
-    return tooltips.halted(chain);
+    return must(tooltips.halted, 'tooltips.halted')(chain);
 }
 
 describe("AUD-DASH-028: the position table's halted anti-rug badge tooltip", () => {

@@ -29,6 +29,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 import { evalNode } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
 import { FORCE_SELL_IDLE, forceSellAnswered, forceSellFailureText, forceSellPressed } from '../../../dashboard/src/lib/forceSellDialog.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A fetch whose answers wait until released; it counts the requests. */
 function heldFetch(): { fetch: (url: string, init?: unknown) => Promise<unknown>; urls: string[]; release: () => void } {
@@ -38,9 +39,15 @@ function heldFetch(): { fetch: (url: string, init?: unknown) => Promise<unknown>
         urls,
         fetch: (url: string) => {
             urls.push(url);
-            return new Promise((resolve) => waiting.push(() => resolve({ ok: true, status: 200, json: async () => ({ ok: true }) })));
+            return new Promise((resolve) =>
+                waiting.push(() => {
+                    resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
+                }),
+            );
         },
-        release: () => waiting.splice(0).forEach((r) => r()),
+        release: () => {
+            for (const r of waiting.splice(0)) r();
+        },
     };
 }
 
@@ -51,7 +58,7 @@ async function twoPresses(scope: Record<string, unknown> = {}): Promise<string[]
     expect(handler, "the page's handleForceSell").not.toBeNull();
     const f = heldFetch();
     const noop = () => undefined;
-    const press = evalNode(handler!, {
+    const press = evalNode(must(handler, 'handler'), {
         forceSellTarget: { tradeId: 7, token: '0x3333333333333333333333333333333333333333', chain: 'eth' },
         setForceSellError: noop,
         setForceSellTarget: noop,
@@ -74,7 +81,7 @@ function errorInDialog(): boolean {
             ts.isJsxSelfClosingElement(n) && n.tagName.getText() === 'ConfirmDialog' && n.attributes.getText().includes('handleForceSell'),
     );
     expect(dialog, 'the force-sell ConfirmDialog').toBeDefined();
-    return dialog!.attributes.properties.some(
+    return must(dialog, 'dialog').attributes.properties.some(
         (p) => ts.isJsxAttribute(p) && p.name.getText() === 'error' && (p.initializer?.getText() ?? '').includes('forceSell'),
     );
 }
@@ -83,7 +90,10 @@ describe('AUD-DASH-027: the Overview Force Sell can be sent twice and its error 
     it('force-sell-double-submit: two presses while the first force sell runs send two requests, and the error is not in the dialog', async (ctx) => {
         const page = dashboardSource('pages/Overview.tsx');
         const forceSellRef = { current: FORCE_SELL_IDLE };
-        const setForceSellState = evalNode(variableInit(page, 'setForceSellState')!, { forceSellRef, setForceSell: () => undefined });
+        const setForceSellState = evalNode(must(variableInit(page, 'setForceSellState'), "variableInit(page, 'setForceSellState')"), {
+            forceSellRef,
+            setForceSell: () => undefined,
+        });
         const urls = await twoPresses({ forceSellRef, setForceSellState, forceSellPressed, forceSellAnswered, forceSellFailureText });
         // Setup fact: each request is the force sell of the confirmed trade.
         expect(new Set(urls)).toEqual(new Set(['/api/controls/force-sell/7']));

@@ -47,6 +47,7 @@ import * as http from 'node:http';
 import type { AddressInfo, Socket } from 'node:net';
 import { AbiCoder, Transaction, concat, keccak256, toBeHex, toQuantity, toUtf8Bytes, zeroPadValue } from 'ethers';
 import { WebSocketServer, type WebSocket } from 'ws';
+import { must } from '../../../helpers/must.ts';
 
 export const CHAIN_ID = 1n;
 export const START_HEAD = 100;
@@ -186,7 +187,9 @@ function readBody(req: http.IncomingMessage): Promise<string> {
     return new Promise((resolve, reject) => {
         const parts: Buffer[] = [];
         req.on('data', (c: Buffer) => parts.push(c));
-        req.on('end', () => resolve(Buffer.concat(parts).toString('utf8')));
+        req.on('end', () => {
+            resolve(Buffer.concat(parts).toString('utf8'));
+        });
         req.on('error', reject);
     });
 }
@@ -205,7 +208,11 @@ function listen(server: http.Server, port: number): Promise<number> {
 export async function freePort(): Promise<number> {
     const s = http.createServer();
     const port = await listen(s, 0);
-    await new Promise<void>((r) => s.close(() => r()));
+    await new Promise<void>((r) =>
+        s.close(() => {
+            r();
+        }),
+    );
     return port;
 }
 
@@ -251,6 +258,7 @@ export async function startLoopbackChain(opts: LoopbackChainOptions = {}): Promi
     const blockNumberOf = (tag: unknown): number => {
         if (tag === 'latest' || tag === 'pending' || tag === 'safe' || tag === 'finalized' || tag === undefined) return head;
         if (tag === 'earliest') return 0;
+        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a JSON-RPC block tag of any type: String() then BigInt() reads it as the node does
         return Number(BigInt(String(tag)));
     };
 
@@ -357,10 +365,12 @@ export async function startLoopbackChain(opts: LoopbackChainOptions = {}): Promi
                 const data = lc(call.data ?? call.input ?? '0x');
                 const reply = opts.ethCall ? opts.ethCall({ to, data }) : undefined;
                 if (!reply) return setupError(`the loopback chain has no answer for eth_call to ${to} selector ${data.slice(0, 10)}`);
+                // eslint-disable-next-line @typescript-eslint/only-throw-error -- the node's JSON-RPC error object (code and message), thrown as the transport answers it, not an Error
                 if (reply.error) throw reply.error;
                 return reply.result;
             }
             case 'eth_subscribe': {
+                // eslint-disable-next-line @typescript-eslint/only-throw-error -- the node's JSON-RPC error object (code and message), thrown as the transport answers it, not an Error
                 if (r.via !== 'ws' || r.conn === undefined) throw { code: -32601, message: 'notifications not supported' };
                 const kind = String(p[0]);
                 if (kind !== 'logs' && kind !== 'newHeads') setupError(`the loopback chain has no "${kind}" subscription`);
@@ -460,12 +470,13 @@ export async function startLoopbackChain(opts: LoopbackChainOptions = {}): Promi
                 const conn = connSeq;
                 live.set(conn, ws);
                 ws.on('message', (data) => {
+                    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a WebSocket frame: String() reads a Buffer as its UTF-8 text
                     const out = dispatch(String(data), 'ws', conn);
                     ws.send(out);
                 });
                 ws.on('close', () => {
                     live.delete(conn);
-                    for (let i = subs.length - 1; i >= 0; i--) if (subs[i].conn === conn) subs.splice(i, 1);
+                    for (let i = subs.length - 1; i >= 0; i--) if (must(subs[i], 'subs[i]').conn === conn) subs.splice(i, 1);
                 });
                 ws.on('error', () => {
                     /* a client that dies mid-frame; the close handler cleans up */
@@ -488,8 +499,13 @@ export async function startLoopbackChain(opts: LoopbackChainOptions = {}): Promi
         new Promise((resolve) => {
             const s = wsServer;
             wsServer = null;
-            if (!s) return resolve();
-            s.close(() => resolve());
+            if (!s) {
+                resolve();
+                return;
+            }
+            s.close(() => {
+                resolve();
+            });
         });
 
     const chain: LoopbackChain = {
@@ -554,7 +570,11 @@ export async function startLoopbackChain(opts: LoopbackChainOptions = {}): Promi
             for (const ws of [...live.values()]) ws.terminate();
             await closeWsListener();
             for (const s of [...httpSockets]) s.destroy();
-            await new Promise<void>((r) => httpServer.close(() => r()));
+            await new Promise<void>((r) =>
+                httpServer.close(() => {
+                    r();
+                }),
+            );
         },
     };
     return chain;
@@ -587,7 +607,7 @@ export async function until(cond: () => boolean, ms: number, what: string): Prom
 
 function firstLine(e: unknown): string {
     const text = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-    return text.split('\n')[0].slice(0, 300);
+    return must(text.split('\n')[0], "text.split('\\n')[0]").slice(0, 300);
 }
 
 /**
@@ -596,8 +616,12 @@ function firstLine(e: unknown): string {
  * can see the same fault happened and the process kept running.
  */
 export function installContainment(): void {
-    process.on('uncaughtException', (e) => mark(`CONTAINED uncaughtException ${firstLine(e)}`));
-    process.on('unhandledRejection', (e) => mark(`CONTAINED unhandledRejection ${firstLine(e)}`));
+    process.on('uncaughtException', (e) => {
+        mark(`CONTAINED uncaughtException ${firstLine(e)}`);
+    });
+    process.on('unhandledRejection', (e) => {
+        mark(`CONTAINED unhandledRejection ${firstLine(e)}`);
+    });
 }
 
 /** A recurring real timer, started when the fault is triggered. */

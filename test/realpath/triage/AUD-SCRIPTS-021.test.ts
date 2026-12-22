@@ -27,6 +27,7 @@ import * as fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { baseGateFiles, gateOnRoot, writeFixture } from '../../../scripts/check-signing-census.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
+import { must } from '../../helpers/must.ts';
 
 const WRONG_CHAIN_SRC = `import { Wallet } from 'ethers';
 import { withNonceLock } from './infra/concurrency/nonceAuthority';
@@ -75,7 +76,7 @@ describe('AUD-SCRIPTS-021: the signing census checks only the wallet half of the
             }
             // Setup facts: the census ran, and it found exactly the two signing sites of the new file.
             expect(res.run).not.toBeNull();
-            const sites = res.run!.result.sites.filter((s) => s.file === 'src/wrongchain.ts' && s.kind === 'tx-signing');
+            const sites = must(res.run, 'res.run').result.sites.filter((s) => s.file === 'src/wrongchain.ts' && s.kind === 'tx-signing');
             expect(sites.map((s) => s.line).sort((a, b) => a - b)).toEqual([lineOf('wrongChainLiteral'), lineOf('wrongChainCtx')]);
             const statusOf = (fn: string): string | null => sites.find((s) => s.line === lineOf(fn))?.lock_status ?? null;
 

@@ -12,6 +12,7 @@ import { stepFor, type Scenario } from '../../harness/world.ts';
 import { driveChain, openDashboard, type BundleMode } from './AUD-API-001-dashboard-sell.ts';
 import type { Dashboard } from './AUD-BUY-011-dashboard.ts';
 import { graphWithNonceLock } from './AUD-TX-002-lock.ts';
+import { must } from '../../../helpers/must.ts';
 
 export const GWEI = 1_000_000_000n;
 const APPROVE_SELECTOR = '0x095ea7b3';
@@ -90,7 +91,7 @@ export async function openEmergencyDash(sc: Scenario): Promise<Dash> {
                 await new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
             }
             if (!p.done()) throw new Error(`GET ${urlPath}: no answer`);
-            return p.reply()!;
+            return must(p.reply(), 'p.reply()');
         },
     };
 }
@@ -151,7 +152,7 @@ export function bumped(prev: bigint | null | undefined, next: bigint | null | un
 
 export function gweiWei(text: string): bigint {
     const [i, f = ''] = text.split('.');
-    return BigInt(i) * GWEI + BigInt((f + '000000000').slice(0, 9));
+    return BigInt(must(i, 'the integer part')) * GWEI + BigInt((f + '000000000').slice(0, 9));
 }
 
 export interface LockHolder {
@@ -179,7 +180,12 @@ export async function holdWalletLock(sc: Scenario, opName = 'test.holder', lane:
         },
         { lane, op: opName },
     ).catch(() => undefined);
-    return { holding: () => granted, release: () => free() };
+    return {
+        holding: () => granted,
+        release: () => {
+            free();
+        },
+    };
 }
 
 /** A plain public transaction a test op sends from the bot wallet and settles inside the wallet lock. */
@@ -309,7 +315,7 @@ export async function emergencyJobDriven(
                 await new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
             }
             if (!p.done()) throw new Error(`GET ${urlPath}: no answer`);
-            return p.reply()!;
+            return must(p.reply(), 'p.reply()');
         },
     };
     const p = d.press();
@@ -319,6 +325,8 @@ export async function emergencyJobDriven(
     // One continuous drive (driveChain tracks each bundle's 12 s slot within one call): the job is read every
     // virtual second by a plain request answered as real I/O while the drive runs.
     let finished: JobRecord | null = null;
+    /** finished as set by the poll (a read through a call, so tsc does not narrow it to null). */
+    const finishedNow = (): JobRecord | null => finished;
     let last: Reply | null = null;
     let inflight = false;
     let lastPoll = -Infinity;
@@ -347,5 +355,5 @@ export async function emergencyJobDriven(
         what: `job ${id} finishing (last read: ${JSON.stringify(last)})`,
         maxVirtualMs,
     });
-    return { post: p.reply()!, job: finished! };
+    return { post: must(p.reply(), 'p.reply()'), job: must(finishedNow(), 'the finished job record') };
 }

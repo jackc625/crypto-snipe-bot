@@ -37,6 +37,7 @@ import * as net from 'node:net';
 import { finishAlive, freePort, installContainment, mark, parseMode, runFixture, setupError, sleep, startLoopbackChain, startTicker } from './loopbackChain.ts';
 import { loadBotModules } from '../../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { must } from '../../../helpers/must.ts';
 
 const WINDOW_MS = 3_000;
 const LEAK_REQUESTS = 5;
@@ -56,19 +57,26 @@ async function oneMalformed(port: number, host: string): Promise<{ status: strin
     s.on('error', () => {
         /* a reset is seen as the close that follows */
     });
-    const closedP = new Promise<void>((resolve) => s.on('close', () => ((closed = true), resolve())));
+    const closedP = new Promise<void>((resolve) =>
+        s.on('close', () => {
+            closed = true;
+            resolve();
+        }),
+    );
     s.write(
         `GET /ws HTTP/1.1\r\nHost: ${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`,
     );
     await Promise.race([closedP, sleep(LEAK_REQUEST_MS)]);
     if (!closed) s.destroy();
-    return { status: buffered.includes('\r\n') ? buffered.split('\r\n')[0] : '', closed };
+    return { status: buffered.includes('\r\n') ? must(buffered.split('\r\n')[0], 'the status line') : '', closed };
 }
 
 function connect(port: number): Promise<net.Socket> {
     return new Promise((resolve, reject) => {
         const s = net.connect({ host: '127.0.0.1', port });
-        s.once('connect', () => resolve(s));
+        s.once('connect', () => {
+            resolve(s);
+        });
         s.once('error', reject);
     });
 }
@@ -147,7 +155,7 @@ async function main(): Promise<void> {
         let answered400 = 0;
         let closedByServer = 0;
         for (let i = 0; i < LEAK_REQUESTS; i++) {
-            const r = await oneMalformed(port, LEAK_HOSTS[i % LEAK_HOSTS.length]);
+            const r = await oneMalformed(port, must(LEAK_HOSTS[i % LEAK_HOSTS.length], 'LEAK_HOSTS[i % LEAK_HOSTS.length]'));
             if (r.status === 'HTTP/1.1 400 Bad Request') answered400 += 1;
             if (r.closed) closedByServer += 1;
         }

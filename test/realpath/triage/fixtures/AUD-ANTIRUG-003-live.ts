@@ -35,6 +35,7 @@ import { expect, vi } from 'vitest';
 import { harnessState, type Submitted } from '../../harness/chain.ts';
 import { stepUntilTrue, type Scenario } from '../../harness/world.ts';
 import { exitQuotes } from './AUD-EXIT-002-position.ts';
+import { must } from '../../../helpers/must.ts';
 
 // The real setImmediate, captured when this module loads (before any scenario installs the fake
 // clock, which also patches the timers module): an HTTP answer is real I/O.
@@ -116,7 +117,7 @@ export async function driveFor(sc: Scenario, until: () => boolean, windowMs: num
         // block it targets (the newest transaction per nonce that targets the next block).
         const bundled = waiting.filter((s) => s.route === 'bundle');
         for (const s of bundled) if (!slotStart.has(s.hash)) slotStart.set(s.hash, Date.now());
-        const due = bundled.filter((s) => Date.now() - slotStart.get(s.hash)! >= 12_000);
+        const due = bundled.filter((s) => Date.now() - must(slotStart.get(s.hash), 'slotStart.get(s.hash)') >= 12_000);
         if (due.length > 0) {
             const next = node.head + 1;
             const byNonce = new Map<number, Submitted>();

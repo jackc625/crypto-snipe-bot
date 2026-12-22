@@ -9,6 +9,7 @@ import { Interface, getAddress } from 'ethers';
 import type { Submitted } from '../../harness/chain.ts';
 import { recordedLogs } from '../../harness/capture.ts';
 import { stepFor, stepUntilTrue, type Scenario } from '../../harness/world.ts';
+import { must } from '../../../helpers/must.ts';
 
 export const V2_ROUTER = new Interface([
     'function getAmountsOut(uint256 amountIn, address[] path) view returns (uint256[] amounts)',
@@ -31,8 +32,8 @@ export const ERC20 = new Interface([
     'function approve(address spender, uint256 amount) returns (bool)',
 ]);
 
-export const GET_AMOUNTS_OUT = V2_ROUTER.getFunction('getAmountsOut')!.selector;
-const QUOTE_EXACT_INPUT_SINGLE = V3_QUOTER.getFunction('quoteExactInputSingle')!.selector;
+export const GET_AMOUNTS_OUT = must(V2_ROUTER.getFunction('getAmountsOut'), "V2_ROUTER.getFunction('getAmountsOut')").selector;
+const QUOTE_EXACT_INPUT_SINGLE = must(V3_QUOTER.getFunction('quoteExactInputSingle'), "V3_QUOTER.getFunction('quoteExactInputSingle')").selector;
 
 export function opLogged(op: string, from = 0): boolean {
     return recordedLogs()
@@ -44,7 +45,7 @@ export function opEntries(op: string, from = 0): Array<Record<string, unknown>> 
     return recordedLogs()
         .slice(from)
         .filter((l) => l.obj?.op === op)
-        .map((l) => l.obj!);
+        .map((l) => must(l.obj, 'l.obj'));
 }
 
 export function msgLogged(msg: string, from = 0): boolean {
@@ -72,7 +73,7 @@ export async function buyAndMine(sc: Scenario, opts: { beforeMine?: (buy: Submit
     const { node } = sc;
     const launch = sc.dex.dexType === 'v2' ? await sc.fireNewPair() : await sc.fireNewPool();
     await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy' });
-    const buy = node.submitted[0];
+    const buy = must(node.submitted[0], 'buy');
     opts.beforeMine?.(buy);
     // The first poll of ethers' bundle wait records the head; one slot later the bundle is mined.
     await stepFor(12_000);
@@ -145,7 +146,7 @@ export function refuseApproveAtBuy(sc: Scenario): void {
 
 /** The approve-at-buy ends a test can wait for (src/bot.ts approveAtBuy and its containment). */
 const APPROVE_AT_BUY_ENDS = ['approval.at-buy.settled', 'approval.preempted-by-antirug', 'approval.at-buy.failed'];
-const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
+const APPROVE_SELECTOR = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 
 /**
  * Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): land every approve-at-buy the bot started since log
@@ -188,7 +189,10 @@ export async function settleApproveAtBuy(sc: Scenario, opts: { fromLog?: number;
             for (const s of privateTxs) if (!firstSeen.has(s.hash)) firstSeen.set(s.hash, Date.now());
             const next = sc.node.head + 1;
             const due = privateTxs
-                .filter((s) => Date.now() - firstSeen.get(s.hash)! >= 12_000 && (s.route !== 'bundle' || s.targetBlocks.includes(next)))
+                .filter(
+                    (s) =>
+                        Date.now() - must(firstSeen.get(s.hash), 'firstSeen.get(s.hash)') >= 12_000 && (s.route !== 'bundle' || s.targetBlocks.includes(next)),
+                )
                 .sort((a, b) => a.tx.nonce - b.tx.nonce)
                 .map((s) => s.hash);
             if (due.length > 0) sc.node.mine({ include: due });
@@ -256,7 +260,7 @@ export function exitQuotes(sc: Scenario, fromCall = 0): QuoteCall[] {
             const args = V2_ROUTER.decodeFunctionData('getAmountsOut', c.data);
             const path = (args[1] as string[]).map((a) => getAddress(a));
             if (path.length !== 2 || path[0] !== getAddress(sc.token)) continue;
-            out.push({ seq: c.seq, to: getAddress(c.to), amountIn: args[0] as bigint, tokenIn: path[0], tokenOut: path[1] });
+            out.push({ seq: c.seq, to: getAddress(c.to), amountIn: args[0] as bigint, tokenIn: path[0], tokenOut: must(path[1], 'the path output token') });
         } else if (c.selector === QUOTE_EXACT_INPUT_SINGLE) {
             const p = V3_QUOTER.decodeFunctionData('quoteExactInputSingle', c.data)[0] as unknown as { tokenIn: string; tokenOut: string; amountIn: bigint };
             if (getAddress(p.tokenIn) !== getAddress(sc.token)) continue;

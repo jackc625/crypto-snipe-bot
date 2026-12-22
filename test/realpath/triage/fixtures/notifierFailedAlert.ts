@@ -32,6 +32,8 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import axios from 'axios';
 import { initChildLogger } from '../../../rails/initChild.ts';
+import { childChainContext } from './childChainContext.ts';
+import { must } from '../../../helpers/must.ts';
 
 function setupError(why: string): never {
     process.stdout.write(`FIXTURE_SETUP_ERROR ${why}\n`);
@@ -49,12 +51,12 @@ function unparsableLegacyMarkdown(text: string): boolean {
     const counts: Record<string, number> = { '*': 0, _: 0, '`': 0 };
     let openBracket = false;
     for (let i = 0; i < text.length; i++) {
-        const c = text[i];
+        const c = must(text[i], 'c');
         if (c === '\\') {
             i += 1;
             continue;
         }
-        if (c in counts) counts[c] += 1;
+        if (c in counts) counts[c] = must(counts[c], `the ${c} count`) + 1;
         else if (c === '[') openBracket = true;
         else if (c === ']') openBracket = false;
     }
@@ -116,20 +118,24 @@ async function main(): Promise<void> {
         notifier = await import('../../../../src/infra/notifier.ts');
         await initChildLogger();
     } catch (err) {
-        setupError(`import of src/utils/notifier failed: ${String((err as Error)?.message ?? err)}`);
+        setupError(`import of src/utils/notifier failed: ${(err as Error)?.message ?? err}`);
     }
 
     if (mode === '') {
         await notifier.sendTelegramAlert('AUD-DB-009 probe alert');
-        await notifier.sendCtxAlert({ chain: { displayName: '[ETH]', name: 'eth' } } as never, 'AUD-DB-009 probe ctx alert');
+        await notifier.sendCtxAlert(await childChainContext('eth'), 'AUD-DB-009 probe ctx alert');
     } else {
         await notifier.sendTelegramAlert(MARKDOWN_PROBE_ALERT);
-        await notifier.sendCtxAlert({ chain: { displayName: '[ETH]', name: 'eth' } } as never, MARKDOWN_PROBE_CTX_ALERT);
+        await notifier.sendCtxAlert(await childChainContext('eth'), MARKDOWN_PROBE_CTX_ALERT);
     }
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) =>
+        server.close(() => {
+            resolve();
+        }),
+    );
     const sent = [MARKDOWN_PROBE_ALERT, `[ETH] ${MARKDOWN_PROBE_CTX_ALERT}`];
     process.stdout.write(`ALERTS_DONE ${JSON.stringify(mode === '' ? { requests } : { requests, refused, sent, delivered })}\n`);
     process.exit(0);
 }
 
-main().catch((err) => setupError(`unexpected: ${String((err as Error)?.message ?? err)}`));
+main().catch((err: unknown) => setupError(`unexpected: ${(err as Error)?.message ?? err}`));

@@ -30,6 +30,7 @@ import { vi } from 'vitest';
 import type { Submitted } from '../../harness/chain.ts';
 import { recordedLogs } from '../../harness/capture.ts';
 import { expectStillPending, stepUntilTrue, type Scenario } from '../../harness/world.ts';
+import { must } from '../../../helpers/must.ts';
 
 type NonceAuthorityModule = typeof import('../../../../src/infra/concurrency/nonceAuthority.ts');
 
@@ -89,7 +90,7 @@ export async function pendingWindow(sc: Scenario, probe: LockProbe, opts: { wind
         } catch (e) {
             // expectStillPending throws only when the watched promise settled inside the slot.
             if (!probe.started()) throw e;
-            return { settledAfterMs: probe.startedAt()! - start, blocksMined, windowMs: opts.windowMs };
+            return { settledAfterMs: must(probe.startedAt(), 'probe.startedAt()') - start, blocksMined, windowMs: opts.windowMs };
         }
     }
     return { settledAfterMs: null, blocksMined, windowMs: opts.windowMs };
@@ -120,7 +121,7 @@ export async function missBundlesUntil(sc: Scenario, opts: { until: () => boolea
         await vi.advanceTimersByTimeAsync(50);
         const bundled = node.submitted.filter((s) => s.route === 'bundle' && s.status === 'accepted' && isWallet(s));
         for (const s of bundled) if (!slotStart.has(s.hash)) slotStart.set(s.hash, Date.now());
-        const due = bundled.filter((s) => Date.now() - slotStart.get(s.hash)! >= 12_000);
+        const due = bundled.filter((s) => Date.now() - must(slotStart.get(s.hash), 'slotStart.get(s.hash)') >= 12_000);
         if (due.length === 0) continue;
         node.mine({ include: [] });
         for (const s of due) slotStart.set(s.hash, Date.now());
@@ -129,7 +130,7 @@ export async function missBundlesUntil(sc: Scenario, opts: { until: () => boolea
 
 /** See the file header. */
 export async function settleAntiRugArming(sc: Scenario, registrations: number): Promise<void> {
-    const opCount = (pred: (op: string) => boolean): number => recordedLogs().filter((l) => typeof l.obj?.op === 'string' && pred(l.obj.op as string)).length;
+    const opCount = (pred: (op: string) => boolean): number => recordedLogs().filter((l) => typeof l.obj?.op === 'string' && pred(l.obj.op)).length;
     await stepUntilTrue(
         () => opCount((op) => op === 'antirug.register') >= registrations && opCount((op) => op.startsWith('antirug.backfill.')) >= registrations,
         {

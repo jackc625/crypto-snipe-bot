@@ -71,6 +71,7 @@ import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex.ts';
 import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, outputLines } from './fixtures/childCase.ts';
+import { must } from '../../helpers/must.ts';
 
 // Real timers, captured when this module loads (no scenario runs here, so they are the real ones).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
@@ -106,7 +107,9 @@ afterAll(() => {
 /** A fresh folder under the OS temp folder (real path), removed after the test. */
 function tempDir(label: string): string {
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `csb-24-31-s020-${label}-`)));
-    harnessState().disposers.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    });
     return dir;
 }
 
@@ -184,7 +187,9 @@ async function upgrade(c: Case, home: string, label: string): Promise<UpgradeRun
             timeoutMs: CHILD_TIMEOUT_MS,
         }),
     );
-    onTestFailed(() => console.error(`[AUD-SCRIPTS-020 upgrade ${label}] ${describeRun(r)}`));
+    onTestFailed(() => {
+        console.error(`[AUD-SCRIPTS-020 upgrade ${label}] ${describeRun(r)}`);
+    });
     expect(`${r.stdout}\n${r.stderr}`).not.toContain('FIXTURE_SETUP_ERROR');
     expectRailedLoopbackOnly(ledgerRunId);
     return upgradeResult(r);
@@ -204,7 +209,9 @@ function boot(home: string, legacyDirs: [string, string], dbPath: string, label:
         homeOverride: home,
         timeoutMs: CHILD_TIMEOUT_MS,
     });
-    onTestFailed(() => console.error(`[AUD-SCRIPTS-020 boot ${label}] ${describeRun(r)}`));
+    onTestFailed(() => {
+        console.error(`[AUD-SCRIPTS-020 boot ${label}] ${describeRun(r)}`);
+    });
     const lines = outputLines(r);
     expect(
         lines.filter((l) => l.startsWith('ERROR ')),
@@ -214,7 +221,7 @@ function boot(home: string, legacyDirs: [string, string], dbPath: string, label:
     let refusal: BootRun['refusal'] = null;
     if (refused) {
         const m = /^REFUSED (\S+) (.*)$/.exec(refused);
-        refusal = { code: m ? m[1] : refused, message: m ? (JSON.parse(m[2]) as string) : '' };
+        refusal = { code: m ? must(m[1], 'the refusal code') : refused, message: m ? (JSON.parse(must(m[2], 'm[2]')) as string) : '' };
     }
     return { r, started: lines.includes('STARTED'), refusal };
 }
@@ -233,7 +240,11 @@ async function startHolder(args: string[], home: string, label: string, until: R
     let running = true;
     child.stdout?.on('data', (d: Buffer) => (stdout += d.toString('utf8')));
     child.stderr?.on('data', (d: Buffer) => (stderr += d.toString('utf8')));
-    const ended = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    const ended = new Promise<void>((resolve) =>
+        child.once('close', () => {
+            resolve();
+        }),
+    );
     void ended.then(() => {
         running = false;
     });
@@ -242,13 +253,15 @@ async function startHolder(args: string[], home: string, label: string, until: R
         await ended;
     };
     harnessState().disposers.push(kill);
-    onTestFailed(() => console.error(`[AUD-SCRIPTS-020 holder ${label}] stdout:\n${stdout}\nstderr:\n${stderr.slice(-4000)}`));
+    onTestFailed(() => {
+        console.error(`[AUD-SCRIPTS-020 holder ${label}] stdout:\n${stdout}\nstderr:\n${stderr.slice(-4000)}`);
+    });
     const lines = (): string[] => stdout.split(/\r?\n/).filter((l) => l !== '');
     const deadline = REAL_DATE_NOW() + HOLDER_START_MS;
     while (!lines().some((l) => until.test(l))) {
         if (!running) break;
         if (REAL_DATE_NOW() > deadline)
-            throw new Error(`holder ${label} printed nothing matching ${until} within ${HOLDER_START_MS} ms:\n${stdout}\n${stderr}`);
+            throw new Error(`holder ${label} printed nothing matching ${String(until)} within ${HOLDER_START_MS} ms:\n${stdout}\n${stderr}`);
         await realSleep(20);
     }
     return { lines, alive: () => running, kill };
@@ -267,7 +280,11 @@ async function startLockHolder(lockDir: string, home: string, label: string): Pr
     return h;
 }
 
-const holderState = (h: Holder): string => (h.lines().find((l) => /^(READY|BUSY|ERROR) /.test(l)) ?? 'NONE').split(' ')[0];
+const holderState = (h: Holder): string =>
+    must(
+        (h.lines().find((l) => /^(READY|BUSY|ERROR) /.test(l)) ?? 'NONE').split(' ')[0],
+        "(h.lines().find((l) => /^(READY|BUSY|ERROR) /.test(l)) ?? 'NONE').split(' ')[0]",
+    );
 const sameDir = (a: string, b: string): boolean =>
     IS_WIN ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b);
 
@@ -364,7 +381,9 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
                 homeOverride: dirsHome,
                 timeoutMs: CHILD_TIMEOUT_MS,
             });
-            onTestFailed(() => console.error(`[AUD-SCRIPTS-020 dirs] ${describeRun(r)}`));
+            onTestFailed(() => {
+                console.error(`[AUD-SCRIPTS-020 dirs] ${describeRun(r)}`);
+            });
             const line = outputLines(r).find((l) => l.startsWith('LEGACY_DIRS '));
             const dirs = line === undefined ? null : (JSON.parse(line.slice('LEGACY_DIRS '.length)) as string[]);
             // closes-finding: AUD-SCRIPTS-020
@@ -454,10 +473,12 @@ describe('AUD-SCRIPTS-020: db:upgrade and the boot against a bot of an older bui
                 fs.writeFileSync(resumeFile, 'resume\n');
             }
             await exited;
-            return { paused, r: { status: status ?? null, stdout, stderr } as CliResult };
+            return { paused, r: { status: status ?? null, stdout, stderr } };
         });
         const u = upgradeResult(run.r);
-        onTestFailed(() => console.error(`[AUD-SCRIPTS-020 midbackup] ${describeRun(run.r)}`));
+        onTestFailed(() => {
+            console.error(`[AUD-SCRIPTS-020 midbackup] ${describeRun(run.r)}`);
+        });
         expect(u.out).not.toContain('FIXTURE_SETUP_ERROR');
         expectRailedLoopbackOnly(ledgerRunId);
         const holderLine = holder === undefined ? 'NONE' : holderState(holder);

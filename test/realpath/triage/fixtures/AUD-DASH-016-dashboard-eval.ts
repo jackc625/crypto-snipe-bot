@@ -15,6 +15,7 @@ import * as ts from 'typescript';
 function textOf(value: unknown): string {
     if (value === null || value === undefined || typeof value === 'boolean') return '';
     if (Array.isArray(value)) return value.map(textOf).join('');
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- React prints a primitive child as its text, as String() does
     return String(value);
 }
 
@@ -37,6 +38,7 @@ export function evalNode(node: ts.Node, scope: Record<string, unknown>): unknown
         fileName: 'expression.tsx',
         compilerOptions: {
             target: ts.ScriptTarget.ES2022,
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- the expression is transpiled as a plain script for new Function, with no module system
             module: ts.ModuleKind.None,
             jsx: ts.JsxEmit.React,
             jsxFactory: 'React.createElement',
@@ -44,7 +46,7 @@ export function evalNode(node: ts.Node, scope: Record<string, unknown>): unknown
         },
     }).outputText;
     const names = Object.keys(scope);
-    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval -- the transpiled dashboard expression is evaluated as the browser would run it (see the header)
     const run = new Function('React', ...names, `let __result; ${out}; return __result;`) as (...args: unknown[]) => unknown;
     return run(TEXT_REACT, ...names.map((n) => scope[n]));
 }

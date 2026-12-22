@@ -25,11 +25,12 @@ import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, type Scenario } from '../harness/world.ts';
+import { createScenario } from '../harness/world.ts';
 import { startOrReuse } from '../../../dashboard/src/lib/emergencyJob.ts';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { callsOf, dashboardSource, functionNamed, nodesUnder, stringTextsUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The message the database gives for the refused pause write. */
 const PAUSE_FAULT = 'test: the pause write is refused';
@@ -39,7 +40,7 @@ describe('AUD-DASH-012: a failed Emergency pause is never shown to the operator'
         'emergency-pause-failure-not-shown: a 200 answer with paused false and a pauseError gives a decision with no pause failure, and the page shows none',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const { dash, cookie } = await openDashboard(sc);
             sc.graph.db.exec(`CREATE TRIGGER csb_fault_pause BEFORE UPDATE ON pause_state BEGIN SELECT RAISE(ABORT, '${PAUSE_FAULT}'); END;`);
             const fromBroadcast = harnessState().broadcasts.length;
@@ -59,9 +60,9 @@ describe('AUD-DASH-012: a failed Emergency pause is never shown to the operator'
             const handler = variableInit(page, 'handleEmergencySell') ?? functionNamed(page, 'handleEmergencySell');
             expect(handler, 'ChainControls handleEmergencySell').not.toBeNull();
             // The handler reads the decision's pause failure and its message names it.
-            const readsPauseFailed = nodesUnder(handler!).some((n) => ts.isPropertyAccessExpression(n) && n.name.text === 'pauseFailed');
-            const namesIt = stringTextsUnder(handler!).some((t) => t.includes('Buying was NOT paused'));
-            const shows = readsPauseFailed && namesIt && callsOf(handler!, 'setEmergencyError').length > 0;
+            const readsPauseFailed = nodesUnder(must(handler, 'handler')).some((n) => ts.isPropertyAccessExpression(n) && n.name.text === 'pauseFailed');
+            const namesIt = stringTextsUnder(must(handler, 'handler')).some((t) => t.includes('Buying was NOT paused'));
+            const shows = readsPauseFailed && namesIt && callsOf(must(handler, 'handler'), 'setEmergencyError').length > 0;
 
             // closes-finding: AUD-DASH-012
             fixedBug(ctx, 'AUD-DASH-012', {

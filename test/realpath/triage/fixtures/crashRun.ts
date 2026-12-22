@@ -43,7 +43,7 @@ export interface CrashActual {
     stderrSignal: string;
 }
 
-export const CORRECT: CrashActual = Object.freeze({ outcome: 'survived', exited: false, code: 0, stderrSignal: '' }) as CrashActual;
+export const CORRECT: CrashActual = Object.freeze({ outcome: 'survived', exited: false, code: 0, stderrSignal: '' });
 
 /** The fixture's per-run limit (spawnSync timeout) and each test's own limit (Vitest). */
 export const CHILD_TIMEOUT_MS = 110_000;
@@ -88,7 +88,7 @@ export function actualOf(r: CliResult, signalText: string): CrashActual {
 }
 
 export function describeRun(r: CliResult): string {
-    return `status ${r.status}\nstdout (tail):\n${r.stdout.slice(-3000)}\nstderr (tail):\n${r.stderr.slice(-3000)}`;
+    return `status ${String(r.status)}\nstdout (tail):\n${r.stdout.slice(-3000)}\nstderr (tail):\n${r.stderr.slice(-3000)}`;
 }
 
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
@@ -100,7 +100,9 @@ export function newCaseId(finding: string, label: string): string {
     const id = `case-realpath-${finding}-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`
         .toLowerCase()
         .replace(/[^a-z0-9-]/g, '-');
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true });
+    });
     return id;
 }
 

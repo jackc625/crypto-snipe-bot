@@ -23,10 +23,12 @@
 //   ABI fragment's mutability read from an in-program ABI literal (human-readable strings or JSON
 //   fragments; an unresolvable ABI counts as state-changing, never as a read); Flashbots bundle
 //   sends; and, on an any-typed receiver, a signing API name or a state-changing ABI name. View/pure
-//   fragments and .staticCall / .estimateGas / .populateTransaction are not sites. Two census
-//   features are not mirrored because no script needs them: the getFunction('m')(...) call form and
-//   the manual-inventory auditor exclusions (so a script call on an ABI that cannot be resolved,
-//   such as addLiquidity's factory.getPair, counts as a site here; it changes no script's row).
+//   fragments and .staticCall / .estimateGas / .populateTransaction are not sites. The census's
+//   getFunction('m')(...) and getFunction('m').send(...) call forms are mirrored (plan 28-38: plan 28-36
+//   moved recover-sell-ladys's contract calls to them; a name that is not a literal is not in the ABI, so
+//   it counts as state-changing). One census feature is not mirrored because no script needs it: the
+//   manual-inventory auditor exclusions (so a script call on an ABI that cannot be resolved, such as
+//   addLiquidity's factory.getPair, counts as a site here; it changes no script's row).
 //   A script's signing points are its own sites, plus each call into a function declared in another
 //   program file that may reach a site (followed through in-program calls, cycle-safe): that is how
 //   deliberate-buy signed, through executeDeliberateBuy in src/bot.ts in its own process, until plan
@@ -57,6 +59,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
+import { must } from '../../../helpers/must.ts';
 
 const IS_WIN = process.platform === 'win32';
 
@@ -93,6 +96,7 @@ function scriptName(file: string): string {
 const PROGRAM_OPTIONS: ts.CompilerOptions = Object.freeze({
     target: ts.ScriptTarget.ES2022,
     module: ts.ModuleKind.CommonJS,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- the pre-Phase-26 compiler options this program reproduces
     moduleResolution: ts.ModuleResolutionKind.Node10,
     esModuleInterop: true,
     strict: true,
@@ -193,9 +197,9 @@ function parseHr(s: string): { name: string; mut: string } | null {
         if (s[i] === '(') depth++;
         else if (s[i] === ')' && --depth === 0) break;
     }
-    const tail = s.slice(i + 1).split(/\breturns\b/)[0];
+    const tail = must(s.slice(i + 1).split(/\breturns\b/)[0], 'tail');
     const mut = /\b(view|pure|constant)\b/.test(tail) ? 'view' : /\bpayable\b/.test(tail) ? 'payable' : 'nonpayable';
-    return { name: m[1], mut };
+    return { name: must(m[1], 'the function name'), mut };
 }
 
 export class SigningAnalysis {
@@ -324,7 +328,7 @@ export class SigningAnalysis {
         if (ts.isArrayLiteralExpression(x)) {
             const out: { name: string; mut: string }[] = [];
             for (const el of x.elements) {
-                const v = this.strip(el as ts.Expression);
+                const v = this.strip(el);
                 if (ts.isStringLiteralLike(v)) {
                     const f = parseHr(v.text);
                     if (f) out.push(f);
@@ -339,7 +343,10 @@ export class SigningAnalysis {
                               : undefined;
                     };
                     if (get('type') === 'function' && get('name'))
-                        out.push({ name: get('name')!, mut: get('stateMutability') ?? (get('constant') === 'true' ? 'view' : 'unresolved') });
+                        out.push({
+                            name: must(get('name'), "get('name')"),
+                            mut: get('stateMutability') ?? (get('constant') === 'true' ? 'view' : 'unresolved'),
+                        });
                 } else return null;
             }
             return out;
@@ -435,6 +442,15 @@ export class SigningAnalysis {
         return `contract.${method}${op === 'call' ? '' : '.' + op}`;
     }
 
+    /** For `contract.getFunction(<name>)` on a Contract-typed receiver: the receiver and the method name (a name that is not a literal reads as one not in the ABI). */
+    private getFunctionOf(e: ts.Expression): { recv: ts.Expression; method: string } | null {
+        if (!ts.isCallExpression(e) || !ts.isPropertyAccessExpression(e.expression) || e.expression.name.text !== 'getFunction') return null;
+        const recv = e.expression.expression;
+        if (!this.isContract(this.typeAt(recv))) return null;
+        const a0 = e.arguments[0];
+        return { recv, method: a0 !== undefined && ts.isStringLiteralLike(a0) ? a0.text : '<computed>' };
+    }
+
     /** The census api text when `call` is a transaction-signing site, else null. */
     siteOf(call: ts.CallExpression): string | null {
         const callee = call.expression;
@@ -446,6 +462,9 @@ export class SigningAnalysis {
                 ? callee.text
                 : null;
         }
+        // contract.getFunction('m')(...), as the census reads it.
+        const viaGetFunction = this.getFunctionOf(callee);
+        if (viaGetFunction) return this.contractSite(viaGetFunction.recv, viaGetFunction.method, 'call');
         let recv: ts.Expression;
         let name: string;
         if (ts.isPropertyAccessExpression(callee)) {
@@ -459,6 +478,9 @@ export class SigningAnalysis {
         const anyRecv = this.isAnyish(rt);
         if (!anyRecv && this.isMethod(rt) && (name === 'send' || METHOD_OPS_EXCLUDED.includes(name))) {
             const inner = this.strip(recv);
+            // contract.getFunction('m').send(...) / .staticCall(...), as the census reads it.
+            const viaGetFunction = this.getFunctionOf(inner);
+            if (viaGetFunction) return this.contractSite(viaGetFunction.recv, viaGetFunction.method, name);
             if (!ts.isPropertyAccessExpression(inner) || !this.isContract(this.typeAt(inner.expression))) return null;
             return this.contractSite(inner.expression, inner.name.text, name);
         }
@@ -528,7 +550,7 @@ export class SigningAnalysis {
     private enclosingFn(n: ts.Node): FnNode | ts.SourceFile {
         let c = n.parent;
         while (c && !isFnLike(c) && !ts.isSourceFile(c)) c = c.parent;
-        return c as FnNode | ts.SourceFile;
+        return c;
     }
 
     /**

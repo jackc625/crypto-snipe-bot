@@ -49,13 +49,14 @@ async function resolve(): Promise<void> {
 }
 
 async function run(): Promise<void> {
-    const mode = process.argv[2];
+    // .at() reads an argument as string | undefined, as it is (an index read would narrow it to string).
+    const mode = process.argv.at(2);
     if (mode === 'open') await open();
     else if (mode === 'resolve') await resolve();
     else throw new Error(`unknown mode ${String(mode)} (open or resolve)`);
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });

@@ -58,6 +58,7 @@ import {
 } from './loopbackChain.ts';
 import { loadBotModules } from '../../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { must } from '../../../helpers/must.ts';
 
 const WINDOW_MS = 8_000;
 const SECOND_PUSH_AFTER_MS = 3_000;
@@ -67,8 +68,8 @@ const V3 = new Interface([
     'event PoolCreated(address indexed token0, address indexed token1, uint24 indexed fee, int24 tickSpacing, address pool)',
     'event Mint(address sender, address indexed owner, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount, uint256 amount0, uint256 amount1)',
 ]);
-const POOL_CREATED = V3.getEvent('PoolCreated')!.topicHash;
-const MINT = V3.getEvent('Mint')!.topicHash;
+const POOL_CREATED = must(V3.getEvent('PoolCreated'), "V3.getEvent('PoolCreated')").topicHash;
+const MINT = must(V3.getEvent('Mint'), "V3.getEvent('Mint')").topicHash;
 const NPM = '0xc36442b4a4522e871399cd717abdd847ab11fe88'; // the Uniswap V3 position manager mints for LPs
 
 function addr(label: string): string {
@@ -98,13 +99,14 @@ async function main(): Promise<void> {
 
     const chain = await startLoopbackChain({
         logs: (filter) => {
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a JSON-RPC filter field of any type, compared as text
             const address = String(filter.address ?? '').toLowerCase();
             const topics = (filter.topics ?? []) as unknown[];
             const log = mintLogs.get(address);
             if (!log || String(topics[0]).toLowerCase() !== MINT.toLowerCase()) return [];
             if (Number(BigInt(String(filter.fromBlock))) > block || Number(BigInt(String(filter.toBlock))) < block) return [];
             mintQueried.add(address);
-            mark(`MINT_QUERIED ${address === launches[0].pool.toLowerCase() ? 'pool-a' : 'pool-b'}`);
+            mark(`MINT_QUERIED ${address === must(launches[0], 'launches[0]').pool.toLowerCase() ? 'pool-a' : 'pool-b'}`);
             return [log];
         },
         ethCall: ({ to }) => {
@@ -168,21 +170,25 @@ async function main(): Promise<void> {
 
     const ticker = startTicker();
     mark(`UNHANDLED_LISTENERS ${process.listenerCount('unhandledRejection')}`);
-    const delivered = chain.pushLog(poolCreated(launches[0], 1));
+    const delivered = chain.pushLog(poolCreated(must(launches[0], 'launches[0]'), 1));
     if (delivered !== 1) return setupError(`the first PoolCreated reached ${delivered} subscriptions, not 1`);
     mark('POOL_PUSHED pool-a');
     const start = Date.now();
     await sleep(SECOND_PUSH_AFTER_MS);
-    const second = chain.pushLog(poolCreated(launches[1], 2));
+    const second = chain.pushLog(poolCreated(must(launches[1], 'launches[1]'), 2));
     if (second !== 1) return setupError(`the second PoolCreated reached ${second} subscriptions, not 1`);
     mark('POOL_PUSHED pool-b');
     await sleep(Math.max(0, WINDOW_MS - (Date.now() - start)));
-    await finishAlive(ticker, () => ctx.httpProvider.getBlockNumber(), mode === 'healthy' ? mintQueried.has(launches[1].pool.toLowerCase()) : second === 1);
+    await finishAlive(
+        ticker,
+        () => ctx.httpProvider.getBlockNumber(),
+        mode === 'healthy' ? mintQueried.has(must(launches[1], 'launches[1]').pool.toLowerCase()) : second === 1,
+    );
 }
 
 // Uniswap V2's own event signature (written here, not taken from the bot's ABI file).
 const V2 = new Interface(['event PairCreated(address indexed token0, address indexed token1, address pair, uint256)']);
-const PAIR_CREATED = V2.getEvent('PairCreated')!.topicHash;
+const PAIR_CREATED = must(V2.getEvent('PairCreated'), "V2.getEvent('PairCreated')").topicHash;
 
 /**
  * The V2 WebSocket listener (review WR-21): src/bot.ts startDexListener's V2 listener calls
@@ -269,12 +275,12 @@ async function mainV2(mode: Mode): Promise<void> {
         );
     const ticker = startTicker();
     mark(`UNHANDLED_LISTENERS ${process.listenerCount('unhandledRejection')}`);
-    const delivered = chain.pushLog(pairCreated(launches[0], 1));
+    const delivered = chain.pushLog(pairCreated(must(launches[0], 'launches[0]'), 1));
     if (delivered !== 1) return setupError(`the first PairCreated reached ${delivered} subscriptions, not 1`);
     mark('PAIR_PUSHED pair-a');
     const start = Date.now();
     await sleep(SECOND_PUSH_AFTER_MS);
-    const second = chain.pushLog(pairCreated(launches[1], 2));
+    const second = chain.pushLog(pairCreated(must(launches[1], 'launches[1]'), 2));
     if (second !== 1) return setupError(`the second PairCreated reached ${second} subscriptions, not 1`);
     mark('PAIR_PUSHED pair-b');
     await sleep(Math.max(0, WINDOW_MS - (Date.now() - start)));

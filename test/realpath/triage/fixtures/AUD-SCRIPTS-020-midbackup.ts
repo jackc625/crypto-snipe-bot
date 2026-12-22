@@ -30,11 +30,14 @@ if (process.env.VITEST) {
     process.exit(3);
 }
 
-const [pauseFile, resumeFile] = process.argv.slice(2, 4);
-if (!pauseFile || !resumeFile) {
+const [pauseArg, resumeArg] = process.argv.slice(2, 4);
+if (!pauseArg || !resumeArg) {
     realWriteSync(1, 'FIXTURE_SETUP_ERROR usage: AUD-SCRIPTS-020-midbackup.ts <pauseFile> <resumeFile> <script arguments...>\n');
     process.exit(3);
 }
+// Both set (the check above exits otherwise); typed here for pauseUntilResumed below.
+const pauseFile: string = pauseArg;
+const resumeFile: string = resumeArg;
 process.argv.splice(2, 2);
 
 const BACKUP_LINE = /^backup: .+ \(verified\)\r?\n?$/;
@@ -68,7 +71,7 @@ async function run(): Promise<void> {
     runCli();
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });

@@ -52,6 +52,7 @@ import { connectDashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { driveFor } from './fixtures/AUD-ANTIRUG-003-live.ts';
 import { buyAndMine, buyRow, listen, opEntries, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -101,7 +102,7 @@ function deployContracts(sc: Scenario): void {
 
 /** A real ETH V2 snipe on a temp-file database, bought and anti-rug armed, dry run. */
 async function heldPosition(): Promise<Scenario<'v2'>> {
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_ENV, db: { file: createTempDbFile() } })) as Scenario<'v2'>;
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_ENV, db: { file: createTempDbFile() } });
     deployContracts(sc);
     await listen(sc);
     await buyAndMine(sc);
@@ -154,14 +155,23 @@ async function restartAndBoot(
     const onEnd = (m: unknown): void => void bound.push((m as { server: net.Server }).server);
     dc.subscribe(LISTEN_END, onEnd);
     const exitCalls: unknown[] = [];
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => void exitCalls.push(code)) as never);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((code?: unknown) => {
+        exitCalls.push(code);
+        return undefined as never;
+    });
     harnessState().disposers.push(async () => {
         for (const [event, was] of Object.entries(before)) {
             for (const l of process.listeners(event as 'SIGINT').filter((x) => !(was as unknown[]).includes(x))) process.removeListener(event, l as never);
         }
         dc.unsubscribe(LISTEN_END, onEnd);
         exitSpy.mockRestore();
-        for (const s of bound) if (s.listening) await new Promise<void>((resolve) => s.close(() => resolve()));
+        for (const s of bound)
+            if (s.listening)
+                await new Promise<void>((resolve) =>
+                    s.close(() => {
+                        resolve();
+                    }),
+                );
     });
     const fromLog = recordedLogs().length;
     await stepUntil(sc.graph.bot.startMultiChainBot(), { maxSteps: 20_000 });
@@ -174,7 +184,7 @@ async function restartAndBoot(
     );
     expect(exitCalls, 'process.exit calls during the boot').toEqual([]);
     expect(bound, 'servers that started listening during the boot').toHaveLength(1);
-    const dash = await connectDashboard((bound[0].address() as net.AddressInfo).port);
+    const dash = await connectDashboard((must(bound[0], 'bound[0]').address() as net.AddressInfo).port);
     const cookie = await dash.login();
     return { get: async (path: string) => dash.request('GET', path, { cookie }) };
 }
@@ -217,22 +227,24 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
         });
         // Details: newest first, each with its pool, its rug block, its trades row, the probe price at
         // detection and its measured signals; no outcome before the hour.
-        const tradeId = buyRow(sc)!.id;
+        const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
         expect(events.map((e) => e.block)).toEqual([second.block, first.block]);
         for (const e of events) {
             expect(e).toMatchObject({ pool: sc.pair.toLowerCase(), tradeId, outcome: null });
             expect(Number(e.priceAtDetection)).toBeGreaterThan(0);
-            expect(e.signals![1]).toEqual({ name: 'destination-not-allowlisted', value: sc.dex.routerAddress.toLowerCase() });
+            expect(must(e.signals, 'e.signals')[1]).toEqual({ name: 'destination-not-allowlisted', value: sc.dex.routerAddress.toLowerCase() });
         }
         // Signal 1 is measured against the baseline: 95 percent after the first pull, 99.75 after the second.
-        expect(events.map((e) => e.signals![0])).toEqual([
+        expect(events.map((e) => must(e.signals, 'e.signals')[0])).toEqual([
             { name: 'lp-removed-pct', value: 99.75 },
             { name: 'lp-removed-pct', value: 95 },
         ]);
-        expect(events[0].detectedAt!).toBeGreaterThan(events[1].detectedAt!);
+        expect(must(must(events[0], 'events[0]').detectedAt, 'events[0].detectedAt')).toBeGreaterThan(
+            must(must(events[1], 'events[1]').detectedAt, 'events[1].detectedAt'),
+        );
         // The route's limit: 1 gives the newest only; above 1000 is capped; 0 or text is refused; an
         // unknown chain is 404.
-        expect((await dryRunEvents(get, '?limit=1')).map((e) => e.id)).toEqual([events[0].id]);
+        expect((await dryRunEvents(get, '?limit=1')).map((e) => e.id)).toEqual([must(events[0], 'events[0]').id]);
         expect(await dryRunEvents(get, '?limit=5000')).toHaveLength(2);
         expect((await get('/api/anti-rug/dry-run-events/eth?limit=0')).status).toBe(400);
         expect((await get('/api/anti-rug/dry-run-events/eth?limit=ten')).status).toBe(400);
@@ -269,9 +281,11 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
             });
             // Details: no trade moved the pool since the detection, so the price is unchanged; late_ms is
             // measured_at minus the detection's hour.
-            expect(outcome!.change_pct).toBeCloseTo(0, 9);
-            expect(outcome!.price_1h_wei).toBe(String(Number(event!.priceAtDetection)));
-            expect(outcome!.late_ms).toBe((outcome!.measured_at as number) - (event!.detectedAt! + HOUR_MS));
+            expect(must(outcome, 'outcome').change_pct).toBeCloseTo(0, 9);
+            expect(must(outcome, 'outcome').price_1h_wei).toBe(String(Number(must(event, 'event').priceAtDetection)));
+            expect(must(outcome, 'outcome').late_ms).toBe(
+                (must(outcome, 'outcome').measured_at as number) - (must(must(event, 'event').detectedAt, 'event.detectedAt') + HOUR_MS),
+            );
             expect(opEntries('antirug.dry-run.outcome')).toHaveLength(1);
         },
     );
@@ -318,15 +332,21 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
         const { get } = await restartAndBoot(sc);
         await stepUntilTrue(() => subscribedTo(sc, sc.pair), { what: 'the booted anti-rug subscription on the pair' });
         expect((await rug(sc)).dryRuns).toBe(1);
-        const detectedAt = (await dryRunEvents(get))[0].detectedAt!;
+        const detectedAt = must(
+            must((await dryRunEvents(get))[0], '(await dryRunEvents(get))[0]').detectedAt,
+            "must((await dryRunEvents(get))[0], '(await dryRunEvents(get))[0]').detectedAt",
+        );
 
         // Past the 30-minute urgency deadline the exit monitor sells; the chain lands the sale.
         vi.setSystemTime(Date.now() + 31 * 60_000);
-        expect(await driveFor(sc, () => buyRow(sc)!.status === 'sold', 10 * 60_000), 'the urgency sale landed').toBe(true);
+        expect(await driveFor(sc, () => must(buyRow(sc), 'buyRow(sc)').status === 'sold', 10 * 60_000), 'the urgency sale landed').toBe(true);
         expect(Date.now()).toBeLessThan(detectedAt + HOUR_MS);
         vi.setSystemTime(detectedAt + HOUR_MS);
         await stepFor(JOB_INTERVAL_MS + 30_000, 100);
-        const outcome = (await dryRunEvents(get))[0].outcome!;
+        const outcome = must(
+            must((await dryRunEvents(get))[0], '(await dryRunEvents(get))[0]').outcome,
+            "must((await dryRunEvents(get))[0], '(await dryRunEvents(get))[0]').outcome",
+        );
         expect(outcome).toMatchObject({ position: 'sold' });
         expect(outcome.sold_at as number).toBeGreaterThan(detectedAt);
         expect(outcome.sold_at as number).toBeLessThan(detectedAt + HOUR_MS);
@@ -338,7 +358,7 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
         "an unknown price at detection gives the later price with change_pct null ('no-price-at-detection'), never 0",
         { timeout: CASE_TIMEOUT_MS },
         async () => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
             await sc.fireNewPair();
             const { insertDryRunEvent, selectDryRunEvents } = sc.graph.dbModule;
             const detectedAt = Date.now();
@@ -361,7 +381,12 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
             const { recordDryRunOutcomes } = await dryRunModule();
             expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + HOUR_MS - 1))).toBe(0);
             expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + HOUR_MS))).toBe(1);
-            const outcome = JSON.parse(selectDryRunEvents('eth', 10)[0].outcome_json!) as Record<string, unknown>;
+            const outcome = JSON.parse(
+                must(
+                    must(selectDryRunEvents('eth', 10)[0], "selectDryRunEvents('eth', 10)[0]").outcome_json,
+                    "must(selectDryRunEvents('eth', 10)[0], 'selectDryRunEvents(\\'eth\\', 10)[0]').outcome_json",
+                ),
+            ) as Record<string, unknown>;
             expect(outcome).toMatchObject({ position: 'unknown', change_pct: null, change_reason: 'no-price-at-detection' });
             expect(Number(outcome.price_1h_wei)).toBeGreaterThan(0);
             // Written once: a later run changes nothing.
@@ -370,7 +395,7 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
     );
 
     it("a failing quote leaves the outcome pending, and after 24 hours writes 'price-unavailable' with its reason", { timeout: CASE_TIMEOUT_MS }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
         await sc.fireNewPair();
         sc.node.setRead(sc.dex.routerAddress, 'getAmountsOut(uint256,address[])', REVERT_EMPTY);
         const { insertDryRunEvent, selectDryRunEvents } = sc.graph.dbModule;
@@ -393,10 +418,15 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
         });
         const { recordDryRunOutcomes } = await dryRunModule();
         expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + HOUR_MS))).toBe(0);
-        expect(selectDryRunEvents('eth', 10)[0].outcome_json).toBeNull();
+        expect(must(selectDryRunEvents('eth', 10)[0], "selectDryRunEvents('eth', 10)[0]").outcome_json).toBeNull();
         expect(opEntries('antirug.dry-run.outcome.quote-failed')).toHaveLength(1);
         expect(await stepUntil(recordDryRunOutcomes([sc.ctx], detectedAt + 24 * HOUR_MS + 1))).toBe(1);
-        const outcome = JSON.parse(selectDryRunEvents('eth', 10)[0].outcome_json!) as Record<string, unknown>;
+        const outcome = JSON.parse(
+            must(
+                must(selectDryRunEvents('eth', 10)[0], "selectDryRunEvents('eth', 10)[0]").outcome_json,
+                "must(selectDryRunEvents('eth', 10)[0], 'selectDryRunEvents(\\'eth\\', 10)[0]').outcome_json",
+            ),
+        ) as Record<string, unknown>;
         expect(outcome).toMatchObject({ position: 'unknown', status: 'price-unavailable', reason: 'the probe quote failed for 24 hours after the detection' });
     });
 });

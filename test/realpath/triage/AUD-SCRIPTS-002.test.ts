@@ -134,9 +134,10 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
             // Detail: what was identified as signing in the live scripts (enclosing function and call).
             const summary = (s: string): string[] => (points.get(s) ?? []).map((p) => `${p.fn}:${p.kind}:${p.api}`);
             expect(summary('deliberate-buy')).toEqual([]);
+            // Plan 28-36 moved both calls to getFunction(name).send(...), the same transactions; the census names that form .send.
             expect(summary('recover-sell-ladys')).toEqual([
-                'main:site:contract.approve',
-                'main:site:contract.swapExactTokensForETHSupportingFeeOnTransferTokens',
+                'main:site:contract.approve.send',
+                'main:site:contract.swapExactTokensForETHSupportingFeeOnTransferTokens.send',
             ]);
             for (const r of LEGACY_OBSERVED.filter((x) => walked.has(x.script))) expect(summary(r.script).length, r.script).toBeGreaterThan(0);
         },
@@ -147,7 +148,9 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
         { timeout: PROGRAM_TIMEOUT_MS },
         () => {
             const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'csb-aud-scripts-002-')));
-            harnessState().disposers.push(async () => fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+            harnessState().disposers.push(async () => {
+                fs.rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+            });
             const put = (rel: string, lines: string[]): void => {
                 const p = path.join(root, ...rel.split('/'));
                 fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -178,8 +181,9 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
             const SEND = '    await wallet.sendTransaction({ to: wallet.address, value: 0n });';
             const ACQUIRE = '    acquireProcessLock(defaultLockDir(), wallet.address);';
             const PAUSE = '    if (getPauseState.get().paused) return;';
-            const script = (name: string, body: string[], tail: string[] = ['main(true).catch(() => undefined);']): void =>
+            const script = (name: string, body: string[], tail: string[] = ['main(true).catch(() => undefined);']): void => {
                 put(`scripts/${name}.ts`, [...head, 'async function main(flag: boolean): Promise<void> {', '    void flag;', ...body, '}', ...tail]);
+            };
 
             script('holds', [ACQUIRE, PAUSE, SEND]);
             script('holds-no-pause', [ACQUIRE, SEND]);
@@ -210,6 +214,7 @@ describe('AUD-SCRIPTS-002: the operator scripts that sign with the bot wallet ho
                 '    await provider.getBalance(wallet.address);',
             ]);
 
+            // eslint-disable-next-line @typescript-eslint/no-deprecated -- the stub program resolves its ethers paths entry from the throwaway root, as the scripts' old options did
             const run = buildScriptsProgram(root, { baseUrl: root, paths: { ethers: [path.join(REPO_ROOT, 'node_modules', 'ethers')] }, types: [] });
             // The stub program type-loads the real ethers: the Signer and Contract predicates see real types.
             expect(

@@ -10,6 +10,7 @@ import { expect } from 'vitest';
 import type { Scenario } from '../../harness/world.ts';
 import { driveChain } from './AUD-API-001-dashboard-sell.ts';
 import { jobIdOf, readJob, type Dash, type JobRecord, type Reply } from './AUD-API-004-emergency.ts';
+import { must } from '../../../helpers/must.ts';
 
 /** The graph's own nonce authority (the graph loaded its own module instances). */
 async function nonceAuthority() {
@@ -68,7 +69,7 @@ export function secondPendingRow(sc: Scenario, tradeId: number): number {
 export async function pressed(sc: Scenario, d: Dash): Promise<Reply> {
     const p = d.press();
     await driveChain(sc, { mode: 'land', until: () => p.done(), what: 'the Emergency Sell All answer' });
-    return p.reply()!;
+    return must(p.reply(), 'p.reply()');
 }
 
 /** Drive the chain (public and bundles land) for `ms` virtual ms. */
@@ -81,5 +82,5 @@ export async function driveFor(sc: Scenario, ms: number, what: string): Promise<
 export async function jobOf(d: Dash, reply: Reply): Promise<JobRecord> {
     const r = await readJob(d, jobIdOf(reply));
     expect(r.status).toBe(200);
-    return r.job!;
+    return must(r.job, 'r.job');
 }

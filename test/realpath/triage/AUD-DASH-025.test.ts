@@ -31,6 +31,7 @@ import { dashboardSource, nodesUnder, variableInit } from './fixtures/AUD-DASH-0
 import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
 import { failedHeldBadge, positionRowKey } from '../../../dashboard/src/lib/positionRows.ts';
 import type { LivePosition } from '../../../src/api/helpers/positions.ts';
+import { must } from '../../helpers/must.ts';
 
 const TOKEN = '0x1111111111111111111111111111111111111111';
 
@@ -52,7 +53,7 @@ const SERVER_TRADE_ID_ALLOWS_NULL: null extends LivePosition['tradeId'] ? true :
 /** The keys the table gives two positions in one token (trade ids 1 and 2). */
 function keysOfTwoInOneToken(scope: Record<string, unknown> = {}): unknown[] {
     const table = dashboardSource('components/PositionTable.tsx');
-    const rowKey = evalNode(variableInit(table, 'rowKey')!, scope) as (p: unknown, i: number) => unknown;
+    const rowKey = evalNode(must(variableInit(table, 'rowKey'), "variableInit(table, 'rowKey')"), scope) as (p: unknown, i: number) => unknown;
     return [1, 2].map((tradeId, i) => rowKey({ tradeId, token: TOKEN, chain: 'eth' }, i));
 }
 
@@ -64,7 +65,7 @@ function badgeAtZero(scope: Record<string, unknown> = {}): string {
             ts.isJsxElement(n) && n.openingElement.tagName.getText() === 'span' && n.openingElement.attributes.getText().includes('The last sell failed'),
     );
     expect(span, 'the failed-held badge').toBeDefined();
-    return jsxText(span!, { pos: { exitStatus: 'exit_failed_held', exitFailureCount: 0 }, ...scope }).trim();
+    return jsxText(must(span, 'span'), { pos: { exitStatus: 'exit_failed_held', exitFailureCount: 0 }, ...scope }).trim();
 }
 
 describe('AUD-DASH-025: the position table keys rows by token and counts zero attempts', () => {

@@ -68,8 +68,7 @@ describe('AUD-SCRIPTS-014: R9 and the db:upgrade sequence', () => {
                 migrate: (db) => {
                     calls += 1;
                     if (calls === 1) firstInTransaction = db.inTransaction;
-                    if (calls === 2)
-                        mainnetAtSecondPass = Number((db.prepare("SELECT COUNT(*) AS c FROM trades WHERE chain = 'mainnet'").get() as { c: number }).c);
+                    if (calls === 2) mainnetAtSecondPass = (db.prepare("SELECT COUNT(*) AS c FROM trades WHERE chain = 'mainnet'").get() as { c: number }).c;
                     migrateSchema(db);
                 },
             },

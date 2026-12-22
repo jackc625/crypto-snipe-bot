@@ -53,15 +53,27 @@ async function hold8080(): Promise<Holder> {
         });
     });
     const bound = await new Promise<boolean>((resolve, reject) => {
-        srv.once('error', (e: NodeJS.ErrnoException) => (e.code === 'EADDRINUSE' ? resolve(false) : reject(e)));
-        srv.listen(8080, '127.0.0.1', () => resolve(true));
+        srv.once('error', (e: NodeJS.ErrnoException) => {
+            if (e.code === 'EADDRINUSE') resolve(false);
+            else reject(e);
+        });
+        srv.listen(8080, '127.0.0.1', () => {
+            resolve(true);
+        });
     });
     return {
         ownStandIn: bound,
         get requests() {
             return requests;
         },
-        close: () => (bound ? new Promise<void>((resolve) => srv.close(() => resolve())) : Promise.resolve()),
+        close: () =>
+            bound
+                ? new Promise<void>((resolve) =>
+                      srv.close(() => {
+                          resolve();
+                      }),
+                  )
+                : Promise.resolve(),
     };
 }
 

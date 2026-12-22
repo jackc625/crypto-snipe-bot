@@ -39,7 +39,7 @@ async function main(): Promise<void> {
         mod = await import('../../../../src/ops/preflight/index.ts');
         await initChildLogger();
     } catch (err) {
-        setupError(`import of src/preflight failed: ${String((err as Error)?.message ?? err)}`);
+        setupError(`import of src/preflight failed: ${(err as Error)?.message ?? err}`);
     }
     // The CLI's call (scripts/preflight.ts stage 2) on an empty registry: only the database step and
     // the chain-agnostic env rules run.
@@ -51,4 +51,4 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err) => setupError(`unexpected: ${String((err as Error)?.message ?? err)}`));
+main().catch((err: unknown) => setupError(`unexpected: ${(err as Error)?.message ?? err}`));

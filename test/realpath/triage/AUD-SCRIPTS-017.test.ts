@@ -31,6 +31,7 @@ import { deflateSync } from 'node:zlib';
 import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase.ts';
+import { must } from '../../helpers/must.ts';
 
 // Node start-up of the gate and its taxonomy import, plus one git call: a few seconds alone,
 // more under the full parallel run.
@@ -121,8 +122,8 @@ describe('AUD-SCRIPTS-017: the flip gate HEAD-only path and a caller GIT_DIR', (
         // Correct-behavior detail: the verdict names neither the throwaway repository's ID nor a pass.
         const verdict = lines.find((l) => l.startsWith('FLIPS '));
         const m = /^FLIPS FAIL unnamed=1 failed=0 named=(\S*) flipped=(\S*)$/.exec(verdict ?? '');
-        expect(m, `the verdict line: ${verdict}`).not.toBeNull();
-        expect(m?.[1].split(',').includes(FLIP_ID), 'the named set is this repository HEAD, not the throwaway one').toBe(false);
+        expect(m, `the verdict line: ${String(verdict)}`).not.toBeNull();
+        expect(must(m?.[1], 'm?.[1]').split(',').includes(FLIP_ID), 'the named set is this repository HEAD, not the throwaway one').toBe(false);
         expect(m?.[2]).toBe(FLIP_ID);
     });
 });

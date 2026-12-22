@@ -12,7 +12,7 @@
 // The child then runs the real src/utils/safetyProviders/goplus.ts goplusLocks, the GoPlus member of
 // the V2 lock gate's Promise.all (src/utils/tokenSafety.ts isLiquidityLockedForChain, itself a member
 // of the V2 safety bank's Promise.all), so the bank cannot finish before it settles. The context is
-// the two fields goplusLocks reads: chain.chainId (1, Ethereum) and log (the real logger).
+// the real ETH chain context (fixtures/childChainContext.ts): goplusLocks reads its chain.chainId (1) and log.
 //
 // It waits at most 2 x RPC_TIMEOUT_MS of wall-clock time for goplusLocks to settle, then prints
 // GOPLUS_DONE {"boundMs":n,"settled":bool,"elapsedMs":n|null,"records":[...]|null,"requests":n} and exits 0
@@ -24,6 +24,7 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import axios from 'axios';
 import { initChildLogger } from '../../../rails/initChild.ts';
+import { childChainContext } from './childChainContext.ts';
 
 function setupError(why: string): never {
     fs.writeSync(1, `FIXTURE_SETUP_ERROR ${why}\n`);
@@ -55,16 +56,14 @@ async function main(): Promise<void> {
     });
 
     let goplus: typeof import('../../../../src/safety/providers/goplus.ts');
-    let logger: typeof import('../../../../src/infra/logger.ts').logger;
     try {
         goplus = await import('../../../../src/safety/providers/goplus.ts');
-        ({ logger } = await import('../../../../src/infra/logger.ts'));
         await initChildLogger();
     } catch (err) {
-        setupError(`import failed: ${String((err as Error)?.message ?? err)}`);
+        setupError(`import failed: ${(err as Error)?.message ?? err}`);
     }
 
-    const ctx = { chain: { chainId: 1 }, log: logger.child({ chain: 'eth' }) } as never;
+    const ctx = await childChainContext('eth');
     const started = Date.now();
     let elapsedMs: number | null = null;
     let records: unknown = null;
@@ -80,4 +79,4 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err) => setupError(`unexpected: ${String((err as Error)?.message ?? err)}`));
+main().catch((err: unknown) => setupError(`unexpected: ${(err as Error)?.message ?? err}`));

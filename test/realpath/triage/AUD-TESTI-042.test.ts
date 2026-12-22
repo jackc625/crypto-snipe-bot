@@ -26,6 +26,7 @@ import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
+import { must } from '../../helpers/must.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 /** The largest time recorded for the three API cases when they timed out (24-28 slice 3, the pinned set's first run). */
@@ -38,7 +39,7 @@ function projectDefaultMs(): number {
     const text = fs.readFileSync(path.join(REPO_ROOT, 'vitest.config.ts'), 'utf8');
     const m = /name: 'realpath',\s*include: \['test\/realpath\/\*\*\/\*\.test\.ts'\],\s*testTimeout: (\d[\d_]*)/.exec(text);
     expect(m, "the realpath project's testTimeout in vitest.config.ts").not.toBeNull();
-    return Number(m![1].replace(/_/g, ''));
+    return Number(must(must(m, 'm')[1], 'm[1]').replace(/_/g, ''));
 }
 
 /** The limit one case declares itself (an options object's timeout, or a numeric last argument), or null. */
@@ -48,7 +49,7 @@ function declaredLimitMs(relFile: string, titlePrefix: string): number | null {
     const found: ts.CallExpression[] = [];
     const visit = (n: ts.Node): void => {
         if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'it' && n.arguments.length >= 2) {
-            const title = n.arguments[0];
+            const title = must(n.arguments[0], 'title');
             if (ts.isStringLiteralLike(title) && title.text.startsWith(titlePrefix)) found.push(n);
         }
         ts.forEachChild(n, visit);
@@ -56,7 +57,7 @@ function declaredLimitMs(relFile: string, titlePrefix: string): number | null {
     visit(sf);
     expect(found, `one case "${titlePrefix}..." in ${relFile}`).toHaveLength(1);
     let limit: number | null = null;
-    for (const a of found[0].arguments.slice(1)) {
+    for (const a of must(found[0], 'found[0]').arguments.slice(1)) {
         if (ts.isObjectLiteralExpression(a)) {
             for (const p of a.properties) {
                 if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'timeout' && ts.isNumericLiteral(p.initializer))

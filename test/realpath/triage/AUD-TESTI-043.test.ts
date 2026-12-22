@@ -25,6 +25,7 @@ import * as path from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
+import { must } from '../../helpers/must.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const SUBJECT = path.join(REPO_ROOT, 'test', 'realpath', 'exitAttemptKillPoints.test.ts');
@@ -40,7 +41,7 @@ function helperStatements(): string[] {
     };
     visit(sf);
     expect(found, `one fullMinedThenKilled in ${SUBJECT}`).toHaveLength(1);
-    return found[0].body!.statements.map((s) => s.getText(sf));
+    return must(must(found[0], 'found[0]').body, 'found[0].body').statements.map((s) => s.getText(sf));
 }
 
 describe("AUD-TESTI-043: KP-E3 reads the child's log before its exit.receipt.decoded line can arrive", () => {

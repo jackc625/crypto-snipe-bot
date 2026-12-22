@@ -37,6 +37,7 @@ import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, revertReason, r
 import { stepUntilTrue, v2AmountOut, type Scenario } from '../../harness/world.ts';
 import { decodeSellRaw } from './AUD-EXIT-001-sell-path.ts';
 import { subscribedTo } from './AUD-EXIT-002-position.ts';
+import { must } from '../../../helpers/must.ts';
 
 const V2_ROUTER = new Interface([
     'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',
@@ -95,7 +96,7 @@ export interface SecondV2Launch {
 export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
     if (sc.chain !== 'base' && sc.chain !== 'bsc') throw new Error('secondV2Launch: needs a base or bsc scenario');
     if (sc.dex.dexType !== 'v3') throw new Error('secondV2Launch: needs a V3 scenario (U is launched on the chain V2 DEX)');
-    const dex = sc.ctx.chain.dexes.find((d) => d.dexType === 'v2') as SecondV2Launch['dex'] | undefined;
+    const dex = sc.ctx.chain.dexes.find((d) => d.dexType === 'v2');
     if (!dex) throw new Error(`secondV2Launch: the ${sc.chain} chain has no V2 DEX`);
     const initHash = V2_INIT_CODE_HASH[`${sc.chain}/${dex.name}`];
     if (!initHash) throw new Error(`secondV2Launch: no init code hash for ${sc.chain}/${dex.name}`);
@@ -157,13 +158,13 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
     node.setRead(router, 'getAmountsOut(uint256,address[])', ({ args }) => {
         const p = (args[1] as string[]).map(String);
         if (p.length !== 2) return revertReason('UniswapV2Library: INVALID_PATH');
-        const out = quote(args[0] as bigint, p[0], p[1]);
+        const out = quote(args[0] as bigint, must(p[0], 'p[0]'), must(p[1], 'p[1]'));
         return out === undefined ? REVERT_EMPTY : encodeResult(['uint256[]'], [[args[0] as bigint, out]]);
     });
     node.setRead(router, 'swapExactETHForTokens(uint256,address[],address,uint256)', ({ args, value }) => {
         const p = (args[1] as string[]).map(String);
-        if (p[0].toLowerCase() !== weth.toLowerCase()) return revertReason('UniswapV2Router: INVALID_PATH');
-        const out = quote(value, p[0], p[1]);
+        if (must(p[0], 'p[0]').toLowerCase() !== weth.toLowerCase()) return revertReason('UniswapV2Router: INVALID_PATH');
+        const out = quote(value, must(p[0], 'p[0]'), must(p[1], 'p[1]'));
         if (out === undefined) return REVERT_EMPTY;
         if ((args[3] as bigint) < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
         if (out < (args[0] as bigint)) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
@@ -194,7 +195,7 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
         'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)',
     ]);
     for (const name of ['swapExactTokensForETH', 'swapExactTokensForETHSupportingFeeOnTransferTokens']) {
-        node.setReceiptLogs({ to: router, selector: sellIface.getFunction(name)!.selector }, (tx) => {
+        node.setReceiptLogs({ to: router, selector: must(sellIface.getFunction(name), 'sellIface.getFunction(name)').selector }, (tx) => {
             const d = decodeSellRaw(tx.serialized, router, token);
             if (!d) return [];
             const e = weth9.encodeEventLog('Withdrawal', [router, quote(d.amountIn, token, weth) ?? 0n]);
@@ -228,7 +229,7 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
     const goplus = `https://api.gopluslabs.io/api/v1/token_security/${node.chainId}`;
     wrapRoute(goplus, (url, req) => {
         if (url !== goplus) return undefined;
-        const asked = String((req.config as { params?: Record<string, string> } | undefined)?.params?.contract_addresses ?? '').toLowerCase();
+        const asked = ((req.config as { params?: Record<string, string> } | undefined)?.params?.contract_addresses ?? '').toLowerCase();
         const base = {
             is_honeypot: '0',
             buy_tax: '0',
@@ -322,7 +323,10 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
             const hash = node.addForeignTransaction(raw);
             const e = V2_FACTORY.encodeEventLog('PairCreated', [token0, token1, pair, 2n]);
             const block = node.mine({ include: [hash], logs: [{ address: dex.factoryAddress, topics: e.topics, data: e.data, transactionHash: hash }] });
-            const log = node.logs.find((l) => l.transactionHash === hash && l.address === dex.factoryAddress.toLowerCase())!;
+            const log = must(
+                node.logs.find((l) => l.transactionHash === hash && l.address === dex.factoryAddress.toLowerCase()),
+                'node.logs.find((l) => l.transactionHash === hash && l.address === dex.factoryAddress.toLowerCase())',
+            );
             return { block, log };
         },
     };

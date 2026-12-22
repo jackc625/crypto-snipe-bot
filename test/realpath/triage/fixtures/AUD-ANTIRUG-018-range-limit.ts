@@ -27,6 +27,7 @@
 // caller that chunks its ranges (the fix) is answered, as a real provider would answer it.
 
 import type { FakeNode, FaultHandle } from '../../harness/chain.ts';
+import { must } from '../../../helpers/must.ts';
 
 export const FREE_TIER_LOG_RANGE = 10;
 
@@ -35,6 +36,7 @@ export function limitLogRange(node: FakeNode, maxBlocks = FREE_TIER_LOG_RANGE): 
     const blockOf = (tag: unknown): number => {
         if (tag === undefined || tag === null || tag === 'latest' || tag === 'pending' || tag === 'safe' || tag === 'finalized') return node.head;
         if (tag === 'earliest') return 0;
+        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a JSON-RPC block tag of any type: String() then BigInt() reads it as the node does
         return Number(BigInt(String(tag)));
     };
     return node.failNext('eth_getLogs', {
@@ -62,7 +64,7 @@ export function logQueriesFor(node: FakeNode, address: string, fromCall: number)
         .slice(fromCall)
         .filter((c) => c.method === 'eth_getLogs' && JSON.stringify(c.params).toLowerCase().includes(address.toLowerCase()))
         .map((c) => {
-            const f = (c.params as Array<{ fromBlock?: string; toBlock?: string }>)[0];
+            const f = must((c.params as Array<{ fromBlock?: string; toBlock?: string }>)[0], 'f');
             const from = Number(BigInt(String(f.fromBlock)));
             const to = Number(BigInt(String(f.toBlock)));
             return { seq: c.seq, from, to, span: to - from + 1 };

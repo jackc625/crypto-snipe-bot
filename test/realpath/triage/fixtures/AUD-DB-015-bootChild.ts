@@ -46,8 +46,7 @@ async function main(): Promise<void> {
     const rel = path.relative(fs.realpathSync.native(os.tmpdir()), path.resolve(dbPath));
     if (!path.isAbsolute(dbPath) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel))
         fail(2, `DB_PATH is not a file inside the temp folder: ${JSON.stringify(dbPath)}`);
-    const bound = setTimeout(() => fail(9, `no boot outcome within ${OUTCOME_BOUND_MS} ms`), OUTCOME_BOUND_MS);
-    void bound;
+    setTimeout(() => fail(9, `no boot outcome within ${OUTCOME_BOUND_MS} ms`), OUTCOME_BOUND_MS);
 
     const dbm = await import('../../../../src/infra/db/index.ts');
     await initChildLogger();
@@ -79,6 +78,7 @@ async function main(): Promise<void> {
         await bot.startMultiChainBot();
         say('BOOT_RESOLVED');
     } catch (e) {
+        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- an error code of any type: String() prints it on the child's protocol line
         say(`BOOT_REJECTED ${String((e as { code?: unknown }).code ?? 'no-code')} ${JSON.stringify(e instanceof Error ? e.message : String(e))}`);
     }
     say(`ROWS ${JSON.stringify(dbm.requireDb().prepare('SELECT id, token, action, status FROM trades ORDER BY id').all())}`);

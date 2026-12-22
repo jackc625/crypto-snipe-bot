@@ -45,6 +45,7 @@ import { makeTempRepo } from '../../integration/fixtures/tempRepo.ts';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase.ts';
+import { must } from '../../helpers/must.ts';
 
 // The script (one node child) plus backup-state.ts twice (build and verify, each a node child
 // running git and tar): the times dbUpgrade.test.ts measured, with headroom.
@@ -58,10 +59,14 @@ const IS_WIN = process.platform === 'win32';
 function blockRename(dir: string, bak: string): () => void {
     if (IS_WIN) {
         fs.chmodSync(bak, 0o444);
-        return () => fs.chmodSync(bak, 0o644);
+        return () => {
+            fs.chmodSync(bak, 0o644);
+        };
     }
     fs.chmodSync(dir, 0o555);
-    return () => fs.chmodSync(dir, 0o755);
+    return () => {
+        fs.chmodSync(dir, 0o755);
+    };
 }
 
 /** True when blockRename really makes a rename fail on this machine (the condition this case needs), shown on a probe folder. */
@@ -132,7 +137,7 @@ describe('AUD-SCRIPTS-016: db:upgrade and a legacy JSON rename that fails after 
             } finally {
                 unblock();
             }
-            const r = run!;
+            const r = must(run, 'run');
             onTestFailed(() => {
                 console.error(`[AUD-SCRIPTS-016] ${describeRun(r)}`);
             });
