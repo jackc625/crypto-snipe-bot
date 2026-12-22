@@ -21,7 +21,15 @@
 //     access, calls, new and local initialisers) a module in src/, ethers or @flashbots/*; a module
 //     on the allowed list (the logger among them) and src/infra/botLog.ts (nothing but a logger
 //     child) stay spy-able, and so do Node, axios, console, Date and other globals.
-//   - PENDING (below): the files that still fake, waiting for their rewrite plan (28-15 to 28-41).
+//   - stand-in-cast (D-10, amends AC-22): in test code (files under test/), `as T` or `<T>x` where T,
+//     read by the type checker (so local type aliases and Parameters<typeof fn>[n] are followed),
+//     names a type from src/, ethers or @flashbots/* (also inside a union, Partial<T>-style utility
+//     or array), or is `never`; and the operand, after parentheses and an `as unknown` step, is an
+//     object, array or function literal, a vi.fn() call, a call to a test-side function that returns
+//     one of those, or a variable initialised with any of them. undefined, null and literals stay
+//     allowed (a plainly wrong value proving a guard refuses it). One ts.createProgram over
+//     tsconfig.json per run.
+//   - PENDING (below): the files that still fake or cast, waiting for their rewrite plan (28-15 to 28-41).
 //     Their violations are counted, not printed. An entry whose file no longer violates, or no
 //     longer exists, fails the gate (stale-pending), so a converted file must leave the list and the
 //     list can only shrink. Code review checks that no entry is added; 28-54 requires it empty.
@@ -143,7 +151,8 @@ export type RealpathViolationKind =
     | 'vitest-reexport'
     | 'config-alias'
     | 'config-plugin'
-    | 'config-unreadable';
+    | 'config-unreadable'
+    | 'stand-in-cast';
 
 export interface RealpathViolation {
     file: string;
@@ -966,6 +975,154 @@ function repoRel(file: string): string {
     return path.relative(REPO_ROOT, file).split(path.sep).join('/');
 }
 
+export interface CastScan {
+    violations: RealpathViolation[];
+    /** `as T` and `<T>x` expressions examined (the `as unknown` step of a double cast included). */
+    assertions: number;
+    /** Files of the scan under test/ that the program holds (TypeScript files; .js / .cjs rails carry no type assertion). */
+    files: number;
+}
+
+/** Is `file` (a declaration's source file) in src/, ethers or @flashbots/*? */
+function isBannedDeclarationFile(file: string): boolean {
+    const c = canonical(file);
+    const srcDir = canonical(path.join(REPO_ROOT, 'src')) + (process.platform === 'win32' ? '\\' : path.sep);
+    return c.startsWith(srcDir) || /[\\/]node_modules[\\/](ethers|@flashbots)[\\/]/i.test(c);
+}
+
+/**
+ * Does `t` name a type from src/, ethers or @flashbots/*? Unions and intersections by constituent; a lib utility
+ * alias (Partial<T>, Pick<T, K>, ...) and an array or tuple by their type arguments.
+ */
+function isBannedType(t: ts.Type, checker: ts.TypeChecker, depth = 0): boolean {
+    if (depth > 6) return false;
+    if (t.isUnionOrIntersection()) return t.types.some((x) => isBannedType(x, checker, depth + 1));
+    for (const sym of [t.aliasSymbol, t.getSymbol()]) {
+        if (sym?.declarations?.some((d) => isBannedDeclarationFile(d.getSourceFile().fileName))) return true;
+    }
+    const aliasDecl = t.aliasSymbol?.declarations?.[0];
+    if (aliasDecl && /[\\/]typescript[\\/]lib[\\/]/.test(aliasDecl.getSourceFile().fileName))
+        return (t.aliasTypeArguments ?? []).some((x) => isBannedType(x, checker, depth + 1));
+    if (checker.isArrayType(t) || checker.isTupleType(t))
+        return checker.getTypeArguments(t as ts.TypeReference).some((x) => isBannedType(x, checker, depth + 1));
+    return false;
+}
+
+/** Remove parentheses, `satisfies` and the `as unknown` (or `as any`) step of a double cast. */
+function castOperand(e: ts.Expression): ts.Expression {
+    let x = e;
+    for (;;) {
+        if (ts.isParenthesizedExpression(x) || ts.isSatisfiesExpression(x)) x = x.expression;
+        else if (ts.isAsExpression(x) && (x.type.kind === ts.SyntaxKind.UnknownKeyword || x.type.kind === ts.SyntaxKind.AnyKeyword)) x = x.expression;
+        else return x;
+    }
+}
+
+/** What a hand-built stand-in operand is (object, array or function literal, or a vi.fn() call or chain), or undefined. */
+function handBuiltKind(e: ts.Expression, isVi: (n: ts.Expression) => boolean): string | undefined {
+    if (ts.isObjectLiteralExpression(e)) return 'an object literal';
+    if (ts.isArrayLiteralExpression(e)) return 'an array literal';
+    if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) return 'a function literal';
+    let c: ts.Expression = e;
+    while (ts.isCallExpression(c)) {
+        const callee = c.expression;
+        if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'fn' && isVi(callee.expression)) return 'a vi.fn() call';
+        if (!ts.isPropertyAccessExpression(callee)) return undefined;
+        c = callee.expression;
+    }
+    return undefined;
+}
+
+/**
+ * D-10 (amends AC-22): a test may not cast a hand-built object, array, function or vi.fn() to a type from src/,
+ * ethers or @flashbots/*, nor to `never` (which a type-name rule alone would miss). The target type is read by the
+ * type checker, so local type aliases and Parameters<typeof fn>[n] are followed. The operand is judged after
+ * removing parentheses and an `as unknown` (or `as any`) step; a variable is judged by its initialiser, and a call
+ * to a test-side function by what it returns. undefined, null and literals (a plainly wrong value proving a guard
+ * refuses it) are not hand-built, so they pass. Only files under test/ are judged.
+ */
+export function checkStandInCasts(files: string[]): CastScan {
+    const configPath = path.join(REPO_ROOT, 'tsconfig.json');
+    const read = ts.readConfigFile(configPath, (f) => ts.sys.readFile(f));
+    if (read.error !== undefined) throw new Error(`cannot read ${configPath}`);
+    const cfg = ts.parseJsonConfigFileContent(read.config, ts.sys, REPO_ROOT);
+    const program = ts.createProgram(cfg.fileNames, cfg.options);
+    const checker = program.getTypeChecker();
+    const byPath = new Map(program.getSourceFiles().map((sf) => [canonical(sf.fileName), sf] as const));
+    const testDir = canonical(path.join(REPO_ROOT, 'test')) + (process.platform === 'win32' ? '\\' : path.sep);
+    const violations: RealpathViolation[] = [];
+    let assertions = 0;
+    let held = 0;
+    for (const file of files) {
+        // Test code only: a script a test imports (scripts/revert-proof.ts) is code under test, like src/.
+        const sf = canonical(file).startsWith(testDir) ? byPath.get(canonical(file)) : undefined;
+        if (!sf) continue;
+        held += 1;
+        const bindings = collectViBindings(sf);
+        const viNames = new Set([...bindings.direct, ...FREE_VI_NAMES]);
+        const isVi = (n: ts.Expression): boolean =>
+            (ts.isIdentifier(n) && viNames.has(n.text)) ||
+            (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && bindings.namespaces.has(n.expression.text) && VI_EXPORTS.has(n.name.text));
+        // A call to a test-side function (not src/, not a package) that returns a hand-built value builds a stand-in
+        // too: function provider() { return { getBlock: vi.fn() }; } ... provider() as never.
+        const builtByCall = (call: ts.CallExpression): string | undefined => {
+            const sym = checker.getSymbolAtLocation(call.expression);
+            const target = sym && sym.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(sym) : sym;
+            const decl = target?.declarations?.[0];
+            if (!decl || isBannedDeclarationFile(decl.getSourceFile().fileName) || /[\\/]node_modules[\\/]/.test(decl.getSourceFile().fileName))
+                return undefined;
+            const fn = ts.isVariableDeclaration(decl) && decl.initializer ? castOperand(decl.initializer) : decl;
+            if (!ts.isFunctionDeclaration(fn) && !ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return undefined;
+            if (!fn.body) return undefined;
+            if (!ts.isBlock(fn.body)) return handBuiltKind(castOperand(fn.body), isVi);
+            let found: string | undefined;
+            const walk = (n: ts.Node): void => {
+                if (found !== undefined || ts.isFunctionLike(n)) return;
+                if (ts.isReturnStatement(n) && n.expression) found = handBuiltKind(castOperand(n.expression), isVi);
+                else ts.forEachChild(n, walk);
+            };
+            ts.forEachChild(fn.body, walk);
+            return found;
+        };
+        const kindOf = (operand: ts.Expression, depth = 0): string | undefined => {
+            const direct = handBuiltKind(operand, isVi);
+            if (direct !== undefined || depth > 2) return direct;
+            if (ts.isCallExpression(operand)) {
+                const returned = builtByCall(operand);
+                return returned === undefined ? undefined : `${operand.expression.getText(sf)}() (returns ${returned})`;
+            }
+            if (!ts.isIdentifier(operand)) return undefined;
+            const decl = checker.getSymbolAtLocation(operand)?.declarations?.[0];
+            if (!decl || !ts.isVariableDeclaration(decl) || !decl.initializer) return undefined;
+            const viaVar = kindOf(castOperand(decl.initializer), depth + 1);
+            return viaVar === undefined ? undefined : `${operand.text} (${viaVar})`;
+        };
+        const visit = (node: ts.Node): void => {
+            if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
+                assertions += 1;
+                const t = node.type;
+                const isConst = ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName) && t.typeName.text === 'const';
+                if (!isConst && t.kind !== ts.SyntaxKind.UnknownKeyword && t.kind !== ts.SyntaxKind.AnyKeyword) {
+                    const what = kindOf(castOperand(node.expression));
+                    const toNever = t.kind === ts.SyntaxKind.NeverKeyword;
+                    if (what !== undefined && (toNever || isBannedType(checker.getTypeFromTypeNode(t), checker))) {
+                        violations.push({
+                            file: path.resolve(sf.fileName),
+                            line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+                            kind: 'stand-in-cast',
+                            code: node.getText(sf).replace(/\s+/g, ' ').slice(0, 160),
+                            detail: `${what} cast to ${toNever ? 'never' : t.getText(sf).replace(/\s+/g, ' ')}, ${toNever ? 'which passes it anywhere' : 'a type from src/, ethers or @flashbots/*'}: a hand-built stand-in for the real thing (D-10)`,
+                        });
+                    }
+                }
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(sf);
+    }
+    return { violations, assertions, files: held };
+}
+
 /** One scan of the four suites: their files, the four projects' and the companion's setup files, and every module they reach. */
 export interface SuiteScan {
     roots: string[];
@@ -979,6 +1136,8 @@ export interface SuiteScan {
     /** Files under the real-path rule (c): test/realpath and everything its files and setup files reach. */
     strictFiles: number;
     result: RealpathScan;
+    /** D-10 stand-in casts checked by the type checker (checkStandInCasts). */
+    casts: CastScan;
     /** The configs' problems, then the files' violations. */
     violations: RealpathViolation[];
 }
@@ -1011,8 +1170,9 @@ export function scanSuites(configFile: string = DEFAULT_CONFIG): SuiteScan {
     const files = collectReachedFiles([...rootFiles, ...setupFiles], allow.options, parsed);
     const result = checkRealpathMocks(files, allow, parsed, (f) => strict.has(canonical(f)));
     if (result.viUses === 0) throw new Error('no use of vi found in the four suites; the scan checked nothing');
-    const violations = [...configs.flatMap((c) => c.cfg.problems), ...result.violations];
-    return { roots, rootFiles, testFiles, configs, files, strictFiles: strict.size, result, violations };
+    const casts = checkStandInCasts(files);
+    const violations = [...configs.flatMap((c) => c.cfg.problems), ...result.violations, ...casts.violations];
+    return { roots, rootFiles, testFiles, configs, files, strictFiles: strict.size, result, casts, violations };
 }
 
 export interface PendingJudgement {
@@ -1049,7 +1209,7 @@ export function reportSuiteScan(scan: SuiteScan, io: Io, pending: Readonly<Recor
     const held = [...j.waiting.values()].reduce((a, b) => a + b, 0);
     const reached = scan.files.length - scan.rootFiles.length;
     io.out(
-        `check-realpath-mocks: fake-ban gate over test/${SUITES.join(', test/')}: ${scan.result.viUses} vi uses (${scan.result.mockCalls} mock calls) checked in ${scan.files.length} files (${scan.testFiles} test files, ${reached} reached from outside the suites, ${scan.strictFiles} under the real-path spy rule), ${scan.configs.length} project configs checked; ${j.open.length} violations, ${held} more in ${j.waiting.size} PENDING files, ${j.stale.length} stale PENDING entries`,
+        `check-realpath-mocks: fake-ban gate over test/${SUITES.join(', test/')}: ${scan.result.viUses} vi uses (${scan.result.mockCalls} mock calls) checked in ${scan.files.length} files (${scan.testFiles} test files, ${reached} reached from outside the suites, ${scan.strictFiles} under the real-path spy rule), ${scan.casts.assertions} type assertions in ${scan.casts.files} TypeScript files checked for stand-in casts, ${scan.configs.length} project configs checked; ${j.open.length} violations, ${held} more in ${j.waiting.size} PENDING files, ${j.stale.length} stale PENDING entries`,
     );
     return j.open.length === 0 && j.stale.length === 0 ? 0 : 1;
 }
@@ -1060,13 +1220,17 @@ export function reportSuiteScan(scan: SuiteScan, io: Io, pending: Readonly<Recor
  * entry in the commit that converts its file; never add one (code review checks it; 28-54 requires the map empty).
  */
 export const PENDING: Readonly<Record<string, string>> = Object.freeze({
+    'test/fixtures/api.fixtures.ts': 'cast: 3',
     'test/fork/antiRugDetector.fork.test.ts':
-        'fake: anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts',
+        'fake: anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts; cast: 14',
+    'test/fork/rails/forkRails.fork.test.ts': 'cast: 1',
+    'test/fork/realMainnetGate.fork.test.ts': 'cast: 1',
+    'test/helpers/botModules.ts': 'cast: 1',
     'test/integration/anti-rug/botWiring.test.ts':
-        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, chain/index.ts, config/requiredEnv.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, chain/index.ts, config/requiredEnv.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 7',
     'test/integration/anti-rug/multiSignalEnd2End.test.ts':
-        'fake: anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts',
-    'test/integration/anti-rug/wsReconnectBackfill.test.ts': 'fake: anti-rug/exitTrigger.ts, anti-rug/lpBaseline.ts, ethers, infra/db/index.ts',
+        'fake: anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts; cast: 39',
+    'test/integration/anti-rug/wsReconnectBackfill.test.ts': 'fake: anti-rug/exitTrigger.ts, anti-rug/lpBaseline.ts, ethers, infra/db/index.ts; cast: 10',
     'test/integration/api/auth.test.ts': 'fake: infra/db/index.ts, risk/riskManager.ts',
     'test/integration/api/chains.test.ts': 'fake: exit/exitEngine.ts, risk/riskManager.ts',
     'test/integration/api/controls.test.ts': 'fake: exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts',
@@ -1078,102 +1242,149 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
         'fake: api/helpers/positions.ts, api/middleware/auth.ts, api/routes/auth.ts, api/routes/controls.ts, api/routes/risk.ts, api/routes/trades.ts, api/ws/handler.ts, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts',
     'test/integration/exitMonitor.test.ts':
         'fake: config/requiredEnv.ts, exit/config.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/txManager.ts',
+    'test/integration/fixtures/startupFailureChild.ts': 'cast: 1',
     'test/integration/killswitchCheckpoints.test.ts':
         'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
     'test/integration/mevStrategies.test.ts': 'fake: @flashbots/ethers-provider-bundle, config/requiredEnv.ts, ethers, infra/db/index.ts',
     'test/integration/midRunWalletCheck.test.ts':
-        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts',
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts; cast: 1',
     'test/integration/pauseCli.test.ts': 'fake: exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts',
     'test/integration/pauseFlow.test.ts':
         'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
     'test/integration/preflightInvocation.test.ts':
-        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts',
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts; cast: 1',
+    'test/integration/rails/notifierRefusalIntegration.test.ts': 'cast: 1',
     'test/integration/txManager.test.ts':
         'fake: @flashbots/ethers-provider-bundle, config/requiredEnv.ts, ethers, infra/db/index.ts, submission/mev/bloxroute.ts, submission/mev/flashbots.ts, submission/mev/passthrough.ts',
     'test/integration/v2HoneypotIntegration.test.ts':
-        'fake: ethers, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/tokenSafety.ts, submission/txManager.ts',
+        'fake: ethers, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 3',
     'test/integration/v3HoneypotIntegration.test.ts':
-        'fake: ethers, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/tokenSafety.ts, submission/txManager.ts',
-    'test/integration/v3LiquidityWait.test.ts': 'fake: ethers, infra/db/index.ts',
+        'fake: ethers, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 3',
+    'test/integration/v3LiquidityWait.test.ts': 'fake: ethers, infra/db/index.ts; cast: 1',
     'test/integration/wsReconnect.test.ts': 'fake: config/requiredEnv.ts, ethers',
-    'test/unit/anti-rug/detectorEvaluator.test.ts': 'fake: anti-rug/exitTrigger.ts, anti-rug/lpBaseline.ts, ethers, infra/db/index.ts',
-    'test/unit/anti-rug/detectorRegistry.test.ts': 'fake: anti-rug/lpBaseline.ts, infra/db/index.ts',
-    'test/unit/anti-rug/dryRunTimestamp.test.ts': 'fake: anti-rug/lpBaseline.ts, infra/db/index.ts, infra/providers/index.ts',
-    'test/unit/anti-rug/exitTrigger.test.ts': 'fake: anti-rug/circuitBreaker.ts, exit/exitEngine.ts, infra/concurrency/exitManager.ts',
-    'test/unit/anti-rug/lpBaseline.test.ts': 'fake: ethers, infra/db/index.ts',
+    'test/realpath/buyClaim.test.ts': 'cast: 1',
+    'test/realpath/buyIntentKillPoints.test.ts': 'cast: 1',
+    'test/realpath/characterization/deliberateBuyBody.test.ts': 'cast: 1',
+    'test/realpath/env/envMatrix.test.ts': 'cast: 1',
+    'test/realpath/fixtures/buyKillChild.ts': 'cast: 2',
+    'test/realpath/fixtures/globalRejectionChild.ts': 'cast: 1',
+    'test/realpath/harness/world.ts': 'cast: 1',
+    'test/realpath/harnessAlertFail.test.ts': 'cast: 1',
+    'test/realpath/harnessAlertHold.test.ts': 'cast: 1',
+    'test/realpath/operator/seededDashboard.serve.ts': 'cast: 3',
+    'test/realpath/ordering/boot.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-ANTIRUG-037.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-API-004.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-BUY-030.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-BUY-043.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-BUY-045.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-BUY-050.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-BUY-054.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-DASH-003.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-DB-001.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-DB-033.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-DB-042.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-DB-051.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-EXIT-045.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-SCRIPTS-004.test.ts': 'cast: 2',
+    'test/realpath/triage/AUD-SCRIPTS-018.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-TX-002.test.ts': 'cast: 1',
+    'test/realpath/triage/AUD-TX-028.test.ts': 'cast: 1',
+    'test/realpath/triage/fixtures/AUD-ANTIRUG-017-boot.ts': 'cast: 1',
+    'test/realpath/triage/fixtures/AUD-API-002-restart.ts': 'cast: 1',
+    'test/realpath/triage/fixtures/AUD-DB-001-limits.ts': 'cast: 1',
+    'test/realpath/triage/fixtures/AUD-SCRIPTS-020-boot.ts': 'cast: 1',
+    'test/realpath/triage/fixtures/goplusHeldAnswer.ts': 'cast: 1',
+    'test/realpath/triage/fixtures/mudraHeldAnswer.ts': 'cast: 1',
+    'test/realpath/triage/fixtures/notifierFailedAlert.ts': 'cast: 2',
+    'test/unit/anti-rug/allowlist.test.ts': 'cast: 6',
+    'test/unit/anti-rug/circuitBreaker.test.ts': 'cast: 24',
+    'test/unit/anti-rug/detectorEvaluator.test.ts': 'fake: anti-rug/exitTrigger.ts, anti-rug/lpBaseline.ts, ethers, infra/db/index.ts; cast: 84',
+    'test/unit/anti-rug/detectorRegistry.test.ts': 'fake: anti-rug/lpBaseline.ts, infra/db/index.ts; cast: 35',
+    'test/unit/anti-rug/dryRunTimestamp.test.ts': 'fake: anti-rug/lpBaseline.ts, infra/db/index.ts, infra/providers/index.ts; cast: 7',
+    'test/unit/anti-rug/exitTrigger.test.ts': 'fake: anti-rug/circuitBreaker.ts, exit/exitEngine.ts, infra/concurrency/exitManager.ts; cast: 14',
+    'test/unit/anti-rug/lpBaseline.test.ts': 'fake: ethers, infra/db/index.ts; cast: 12',
     'test/unit/api/antiRug.test.ts':
         'fake: anti-rug/circuitBreaker.ts, api/helpers/positions.ts, api/routes/controls.ts, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts',
-    'test/unit/api/broadcastQuotes.test.ts': 'fake: exit/pricing.ts, infra/db/index.ts',
-    'test/unit/app/periodicChecks.test.ts': 'fake: infra/db/index.ts, ops/preflight/index.ts, submission/txManager.ts',
-    'test/unit/bot/buyNonceLock.test.ts': 'fake: submission/txManager.ts',
+    'test/unit/api/broadcastQuotes.test.ts': 'fake: exit/pricing.ts, infra/db/index.ts; cast: 4',
+    'test/unit/app/periodicChecks.test.ts': 'fake: infra/db/index.ts, ops/preflight/index.ts, submission/txManager.ts; cast: 1',
+    'test/unit/bot/buyNonceLock.test.ts': 'fake: submission/txManager.ts; cast: 2',
     'test/unit/bot/deliberateBuyAffordability.test.ts':
-        'fake: anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, ops/preflight/index.ts, risk/riskManager.ts, submission/mev/reconciliation.ts, submission/txManager.ts, submission/txSettle.ts',
+        'fake: anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, ops/preflight/index.ts, risk/riskManager.ts, submission/mev/reconciliation.ts, submission/txManager.ts, submission/txSettle.ts; cast: 10',
     'test/unit/bot/deliberateBuyArmMonitoring.test.ts':
-        'fake: anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, submission/mev/reconciliation.ts, submission/txSettle.ts',
+        'fake: anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, submission/mev/reconciliation.ts, submission/txSettle.ts; cast: 12',
     'test/unit/bot/exitFailedHeldResume.test.ts':
-        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, app/exitWatchdog.ts, chain/index.ts, config/requiredEnv.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, app/exitWatchdog.ts, chain/index.ts, config/requiredEnv.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 6',
     'test/unit/bot/noDoubleBuyReconcile.test.ts':
-        'fake: anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, submission/mev/reconciliation.ts, submission/txSettle.ts',
+        'fake: anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, submission/mev/reconciliation.ts, submission/txSettle.ts; cast: 26',
     'test/unit/bot/snipeFailClean.test.ts':
         'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/mev/reconciliation.ts, submission/txManager.ts',
     'test/unit/bot/twoStageSigint.test.ts':
-        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts',
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts; cast: 4',
     'test/unit/bot/watchdog.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
-    'test/unit/chainRegistry.test.ts': 'fake: infra/providers/index.ts',
-    'test/unit/chainRegistry/antiRugConfig.test.ts': 'fake: infra/providers/index.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts; cast: 2',
+    'test/unit/botNodeFloor.test.ts': 'cast: 2',
+    'test/unit/chainRegistry.test.ts': 'fake: infra/providers/index.ts; cast: 1',
+    'test/unit/chainRegistry/antiRugConfig.test.ts': 'fake: infra/providers/index.ts; cast: 2',
     'test/unit/chainRestart.test.ts': 'fake: ethers, submission/txManager.ts',
-    'test/unit/configEnvVar.test.ts': 'fake: infra/concurrency/exitManager.ts, infra/db/index.ts',
+    'test/unit/configEnvVar.test.ts': 'fake: infra/concurrency/exitManager.ts, infra/db/index.ts; cast: 2',
     'test/unit/exitEngine.test.ts': 'fake: config/requiredEnv.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/txManager.ts',
     'test/unit/exitEngine/antiRugBounded.test.ts':
-        'fake: anti-rug/circuitBreaker.ts, anti-rug/dryRunOutcomes.ts, exit/exitEngine.ts, infra/concurrency/exitManager.ts',
+        'fake: anti-rug/circuitBreaker.ts, anti-rug/dryRunOutcomes.ts, exit/exitEngine.ts, infra/concurrency/exitManager.ts; cast: 6',
     'test/unit/exitEngine/antiRugReason.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
-    'test/unit/exitEngine/attemptBudget.test.ts': 'fake: submission/txSettle.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 9',
+    'test/unit/exitEngine/attemptBudget.test.ts': 'fake: submission/txSettle.ts; cast: 3',
     'test/unit/exitEngine/exitInclusionLadder.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 11',
     'test/unit/exitEngine/exitWorker.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts; cast: 3',
     'test/unit/exitEngine/exitWorkerRealPath.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 3',
     'test/unit/exitEngine/failedExitBalanceTruth.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 10',
     'test/unit/exitEngine/noDoubleSellReconcile.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txSettle.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txSettle.ts; cast: 5',
     'test/unit/exitEngine/opEnrichment.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 12',
     'test/unit/exitEngine/partialSellDecoupled.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 2',
     'test/unit/exitEngine/pollTelemetry.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts; cast: 5',
     'test/unit/exitEngine/sellNonceLock.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts; cast: 2',
     'test/unit/exitEngineSell.test.ts':
         'fake: config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts',
     'test/unit/exitEngineZeroBalance.test.ts':
         'fake: config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
     'test/unit/honeypotDispatch.test.ts': 'fake: safety/honeypot/checkerContract.ts, safety/honeypot/simulator.ts',
-    'test/unit/mevStrategies/flashbotsBundleHash.test.ts': 'fake: @flashbots/ethers-provider-bundle, ethers',
-    'test/unit/mevStrategies/flashbotsMultiBuilder.test.ts': 'fake: @flashbots/ethers-provider-bundle, ethers',
+    'test/unit/logRange.test.ts': 'cast: 1',
+    'test/unit/mevStrategies/flashbotsBundleHash.test.ts': 'fake: @flashbots/ethers-provider-bundle, ethers; cast: 2',
+    'test/unit/mevStrategies/flashbotsMultiBuilder.test.ts': 'fake: @flashbots/ethers-provider-bundle, ethers; cast: 2',
+    'test/unit/mevStrategies/gasMultiplier.test.ts': 'cast: 4',
+    'test/unit/mevStrategies/gasPriceCeiling.test.ts': 'cast: 14',
     'test/unit/mevStrategies/inclusionReconciliation.test.ts':
-        'fake: @flashbots/ethers-provider-bundle, anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
+        'fake: @flashbots/ethers-provider-bundle, anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 3',
+    'test/unit/mevStrategies/inclusionReconciliationConfig.test.ts': 'cast: 3',
+    'test/unit/nodeFloor.test.ts': 'cast: 1',
     'test/unit/positionsHelper.test.ts': 'fake: exit/exitEngine.ts, infra/db/index.ts',
-    'test/unit/preflight/antiRugLiveGate.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/preflight/antiRugLiveGate.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 5',
     'test/unit/preflight/crossEnvRules.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
-    'test/unit/preflight/exitAffordability.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
-    'test/unit/preflight/honeypotCheckerCode.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
-    'test/unit/preflight/mevHealth.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
-    'test/unit/preflight/rpcHealth.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/preflight/exitAffordability.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 22',
+    'test/unit/preflight/honeypotCheckerCode.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 3',
+    'test/unit/preflight/mevHealth.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 4',
+    'test/unit/preflight/rpcHealth.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 6',
     'test/unit/preflight/staleData.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
-    'test/unit/preflight/walletBalance.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/preflight/walletBalance.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 9',
     'test/unit/provider.test.ts': 'fake: config/requiredEnv.ts, ethers',
+    'test/unit/rails/notifierRefusal.test.ts': 'cast: 1',
     'test/unit/riskManager.test.ts': 'fake: infra/db/index.ts',
-    'test/unit/safetyBank/checkTokenMetadataForChain.test.ts': 'fake: ethers',
-    'test/unit/safetyBank/hasMaxWalletOrTxLimitsForChain.test.ts': 'fake: ethers',
-    'test/unit/safetyBank/isLiquidityLockedForChain.test.ts': 'fake: ethers',
-    'test/unit/safetyBank/isLiquiditySufficientForChain.test.ts': 'fake: ethers',
-    'test/unit/safetyBank/simulateSwapForChain.test.ts': 'fake: ethers',
+    'test/unit/safetyBank/checkTokenMetadataForChain.test.ts': 'fake: ethers; cast: 2',
+    'test/unit/safetyBank/hasMaxWalletOrTxLimitsForChain.test.ts': 'fake: ethers; cast: 2',
+    'test/unit/safetyBank/isLiquidityLockedForChain.test.ts': 'fake: ethers; cast: 2',
+    'test/unit/safetyBank/isLiquiditySufficientForChain.test.ts': 'fake: ethers; cast: 2',
+    'test/unit/safetyBank/simulateSwapForChain.test.ts': 'fake: ethers; cast: 2',
     'test/unit/telegramListener.test.ts': 'fake: detection/alphaDrop.ts',
+    'test/unit/thirdPartyHttpFence.test.ts': 'cast: 1',
     'test/unit/v3Abis.test.ts': 'fake: infra/providers/index.ts',
 });
 
