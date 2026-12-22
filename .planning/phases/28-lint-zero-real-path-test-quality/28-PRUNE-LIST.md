@@ -112,14 +112,19 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | integration | test/integration/txManager.test.ts › FlashbotsMevStrategy nonce and retry behavior › healthCheck returns true when auth key is valid | test/realpath/modules/submission/mevStrategies.test.ts › createMevStrategy builds flashbots, healthy with the auth key; a send signs at the wallet nonce, sends the bundle for head+1 and returns the hash of the signed transaction once mined (merged) | 28-20 |
 | integration | test/integration/txManager.test.ts › FlashbotsMevStrategy nonce and retry behavior › healthCheck returns false when auth key is missing | test/realpath/modules/submission/mevStrategies.test.ts › with no auth key (none in the chain config, FLASHBOTS_AUTH_KEY unset) the strategy reports itself unhealthy | 28-20 |
 | unit | test/unit/anti-rug/dryRunTimestamp.test.ts › Test 4: with fake timers — first call records T0; after advancing 1 day, re-call leaves stored ts at T0 | test/unit/anti-rug/dryRunTimestamp.test.ts › a later stamp for the same chain (a restart a second and a day later) keeps the first one (merged: the day-later stamp on the real statement; the listener's own stamp on a fresh chain is test/realpath/triage/AUD-ANTIRUG-024.test.ts › first-start-false-gap-alert) | 28-21 |
+| unit | test/unit/anti-rug/lpBaseline.test.ts › Test 3: snapshot reads block from ctx.httpProvider.getBlockNumber() and writes unix ts | test/realpath/modules/anti-rug/lpBaseline.test.ts › a V2 snapshot reads the pair reserves and LP supply and stores them with the head block, the time and the lower-cased pair, and logs it (merged: the stored snapshot_block is the node's head and snapshot_ts the clock's second) | 28-21 |
+| unit | test/unit/anti-rug/lpBaseline.test.ts › Test 4: pair_or_pool_address is lowercased before persisting (matches lp_baseline COLLATE NOCASE) | test/realpath/modules/anti-rug/lpBaseline.test.ts › a V2 snapshot reads the pair reserves and LP supply ... (merged: the snapshot is given the checksummed pair and stores it lower-cased) | 28-21 |
+| unit | test/unit/anti-rug/lpBaseline.test.ts › Test 5: structured pino log emitted with op:'antirug.lp-baseline.snapshot' | test/realpath/modules/anti-rug/lpBaseline.test.ts › a V2 snapshot reads the pair reserves and LP supply ... (merged: one antirug.lp-baseline.snapshot line with the trade, the pool and the block) | 28-21 |
+| unit | test/unit/anti-rug/lpBaseline.test.ts › Test 8: returns camelCase LpBaselineRow when row exists | test/realpath/modules/anti-rug/lpBaseline.test.ts › a V2 snapshot reads the pair reserves and LP supply ... (merged: loadLpBaseline reads the stored snake_case row back as the camelCase row) | 28-21 |
+| unit | test/unit/anti-rug/lpBaseline.test.ts › Test 7: returns null when no row exists | test/realpath/modules/anti-rug/lpBaseline.test.ts › clearing the held position baseline removes its row (1), a second clear removes nothing (0), and a load then finds none (merged: the load after the clear) | 28-21 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 177 | 1158 |
+| unit | 1335 | 0 | 186 | 1149 |
 | integration | 280 | 0 | 26 | 254 |
-| realpath | 1263 | 134 | 0 | 1397 |
+| realpath | 1263 | 138 | 0 | 1401 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
