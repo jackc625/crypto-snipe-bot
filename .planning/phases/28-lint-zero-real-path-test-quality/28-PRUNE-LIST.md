@@ -63,14 +63,15 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/bot/noDoubleBuyReconcile.test.ts › not-landed + nonce consumed -> ABORT (stricter than the sell guard: a same-nonce tx landed) | test/realpath/characterization/deliberateBuyBody.test.ts › pins 253:4 (true arm), 256:8 and 288:8 (false arms), 338:4 (true arm, second operand), 346:32 and 355:95: the private attempt missed and reconciled not landed; another transaction of the wallet then used its nonce: the chain-truth guard aborts the public buy | 28-18 |
 | unit | test/unit/bot/noDoubleBuyReconcile.test.ts › the deliberate path requests mode=deliberate on the affordability gate (D-BUY-AFFORDABILITY-EXTEND) | test/realpath/modules/buy/deliberateBuyAffordability.test.ts › CR-01: a 0.05 deliberate buy (above the 0.01 snipe amount) on a wallet 1 wei short of its own floor is refused at the entry gate (the refusal's details carry mode 'deliberate') | 28-18 |
 | unit | test/unit/bot/noDoubleBuyReconcile.test.ts › a public getAmountsOut that returns a SHORT array (length < 2) fails closed (no swap, returns null) | test/realpath/characterization/deliberateBuyBody.test.ts › pins 407:8 (true arm) and 408:114: the public quote answers a one-element array: aborted, nothing broadcast | 28-18 |
+| unit | test/unit/bot/snipeFailClean.test.ts › emits a structured op:buy.snipe.fail-clean alert (token, chain, attempts, statsRef, reason, remediation) on the throw — no secret leak | test/realpath/modules/buy/snipeFailClean.test.ts › never broadcast: the relay refuses every simulation, so nothing leaves the bot; the snipe fails clean (structured buy.snipe.fail-clean, no secret), no position row, the intent resolved never-sent and the claim released (merged: the same fail-clean line, its fields and the no-secret checks) | 28-18 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 111 | 1224 |
+| unit | 1335 | 0 | 113 | 1222 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 86 | 0 | 1349 |
+| realpath | 1263 | 88 | 0 | 1351 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -81,3 +82,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-16: the inclusion ladder's old reason-aware attempts and slippage cases are rewritten per reason (a routine exit and an anti-rug exit, each with its private attempt count and its fallback floor). test/realpath/triage/AUD-EXIT-054.test.ts (1 case) is new: the knownBug test of the finding the ladder rewrite found (section 8).
 - 28-17: test/realpath/modules/exit/failedExitBalanceTruth.test.ts has one case per false-returning branch of executeFullSell (AUD-TESTU-016): 15 branch cases are new, beside the 6 cases rewritten from the old file's 5 (its dust boundary is two cases, one per side).
 - 28-17: test/unit/exitEngine/opEnrichment.test.ts is renamed to test/realpath/modules/exit/exitLogOps.test.ts (AUD-TESTU-007): its positive exit.monitor.started case and its AUD-EXIT-002 case are new; the AUD-EXIT-002 claims are also pinned by test/realpath/triage/AUD-EXIT-002.test.ts, kept here because the finding names them.
+- 28-18: test/realpath/modules/buy/deliberateBuyArmMonitoring.test.ts drives the deliberate buy through the bot's own startup step (runDeliberateBuy), where it runs since Phase 24 (AUD-TESTU-006). In test/realpath/modules/buy/snipeFailClean.test.ts the AUD-BUY-002 case is new (AUD-TESTU-014 recommendation); the old fail-clean log case is merged into the never-broadcast case.
