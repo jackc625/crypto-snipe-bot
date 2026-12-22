@@ -44,14 +44,16 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/exitEngine/attemptBudget.test.ts › budget 0 → ZERO private submissions (straight to public; NOT promoted to 3+1 via the `\|\| 3` bug) | test/realpath/characterization/submitWithReconciliation.test.ts › pins 715:4: a private budget of 0 signs nothing and ends the escalation with no alert (escalatePrivateSell budget 0: no bundle sent) | 28-17 |
 | unit | test/unit/exitEngine/attemptBudget.test.ts › explicit retries=0 → exactly 1 submission (0 retries honored, NOT promoted to 3 → 4) | test/realpath/modules/exit/attemptBudget.test.ts › submitWithReconciliation runs maxRetries+1 attempts: an explicit retries=0 (the anti-rug budget 1 after the budget-1 mapping) signs exactly 1 attempt, not 3+1 (merged: the old layer-1 maxRetries=0 case and this one are the same sendTxWithRetry call on the real path) | 28-17 |
 | unit | test/unit/exitEngine/failedExitBalanceTruth.test.ts › Test 5: a failed ANTI-RUG exit on a still-held position re-arms the poll timer AND keeps anti-rug (BOTH present) | test/realpath/modules/exit/failedExitBalanceTruth.test.ts › a thrown anti-rug exit with the position still held: false, exit_failed_held counted, the poll re-armed and anti-rug kept (merged: the same failed anti-rug exit, its poll re-armed after the caller cleared it and its anti-rug registration kept; the old Test 1 rewritten there) | 28-17 |
+| unit | test/unit/exitEngine/noDoubleSellReconcile.test.ts › the hash passed to reconcileInclusion EQUALS the strategy-broadcast hash H (not a throwaway pre-sign) | test/realpath/modules/exit/noDoubleSellReconcile.test.ts › two concurrent exits and a private sell the guard finds landed late: one signed sell (the broadcast one the guard reconciled), no public fallback, the second exit refused, and › an anti-rug exit whose private inclusion is inconclusive (its nonce used, no receipt) sends no public fallback and keeps the held position monitored, failed-held and registered (merged: each checks the hash, and the second the nonce, the guard reconciled against the one sell the relay received) | 28-17 |
+| unit | test/unit/exitEngine/noDoubleSellReconcile.test.ts › an INCONCLUSIVE / landed-not-ours reconcile FAILS SAFE — does NOT blindly run the public fallback | test/realpath/modules/exit/failedExitBalanceTruth.test.ts › private inclusion inconclusive (its nonce used, no receipt) with the position held: false, no fallback, a counted failed exit (a routine exit: no public sell, false, exit_failed_held counted) | 28-17 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 70 | 1265 |
+| unit | 1335 | 0 | 74 | 1261 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 62 | 0 | 1325 |
+| realpath | 1263 | 64 | 0 | 1327 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
