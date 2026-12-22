@@ -1,0 +1,13 @@
+{
+    "testRunner": "vitest",
+    "plugins": ["@stryker-mutator/vitest-runner"],
+    "vitest": { "configFile": "stryker/vitest.config.ts", "related": false },
+    "mutate": ["src/submission/minOut.ts"],
+    "coverageAnalysis": "perTest",
+    "inPlace": true,
+    "concurrency": 6,
+    "allowConsoleColors": false,
+    "reporters": ["clear-text", "json"],
+    "clearTextReporter": { "allowColor": false, "logTests": false },
+    "jsonReporter": { "fileName": "stryker/minOut.report.json" }
+}
