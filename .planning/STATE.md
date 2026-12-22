@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-48-PLAN.md
-last_updated: "2026-12-22T17:57:46.694Z"
+stopped_at: Completed 28-49-PLAN.md
+last_updated: "2026-12-22T18:37:14.597Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 28 execution started
-state_head: 8be3c56a1fa4a7e926af0ab9c8026ca0a46124d7
+state_head: 87c28df9f0a26883a2f6726d531cc6224bf2fcfb
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 218
+  completed_plans: 219
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 49 of 56
+Plan: 50 of 56
 Status: Ready to execute
 Last activity: 2026-12-22 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -358,11 +358,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P46 | 6 min | 3 tasks | 10 files |
 | Phase 28 P47 | 47 min | 3 tasks | 21 files |
 | Phase 28 P48 | 3 min | 3 tasks | 6 files |
+| Phase 28 P49 | 40 min | 3 tasks | 9 files |
 
 ## Session
 
-**Last session:** 2026-12-22T17:57:45.313Z
-**Stopped at:** Completed 28-48-PLAN.md
+**Last session:** 2026-12-22T18:37:13.225Z
+**Stopped at:** Completed 28-49-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -598,6 +599,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-47: the Stryker runs set CI=1, so the property tests use their fixed seed and the results can be repeated
 - [Phase 28]: 28-47: alert wording and log ops count as 'needs a test'; wording of thrown errors, log messages and timeout labels is 'cannot matter'
 - [Phase 28]: 28-48: a listed case can catch a change that Stryker reports as survived when an earlier case already loaded the module; a static import of the module in a listed unit file makes Stryker run every listed case for it
+- [Phase 28]: 28-49: final mutation scores minOut 88.33, amounts 90.08, affordability 98.48, gasMath 92.70, strategyMath 98.33, sellFloor 92.82; every remaining survivor has a written reason in 28-MUTATION.md
+- [Phase 28]: 28-49: fee-market reads the real-path fake node cannot answer (negative or non-numeric gas price, no head block) are unit cases on a real JsonRpcProvider over the loopback node
 
 ### Blockers
 None
