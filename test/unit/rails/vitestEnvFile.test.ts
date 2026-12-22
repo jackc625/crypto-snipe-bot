@@ -17,6 +17,7 @@ import * as path from 'node:path';
 import mainConfig from '../../../vitest.config.ts';
 import rehearsalConfig from '../../rails/vitest.fork-rehearsal.config.ts';
 import { REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { must } from '../../helpers/must.ts';
 
 interface ProjectLike {
     extends?: unknown;
@@ -66,7 +67,7 @@ function exposedByProject(config: ConfigLike): Record<string, string> {
         if (typeof p.test?.name !== 'string') throw new Error('every real project must be named');
         return p.test.name;
     });
-    const projects = [...realProjects.map((p, i) => decoyProject(names[i], p)), decoyProject(CONTROL, { extends: false })];
+    const projects = [...realProjects.map((p, i) => decoyProject(must(names[i], 'the project name'), p)), decoyProject(CONTROL, { extends: false })];
     const configPath = path.join(dir, 'vitest.config.mjs');
     fs.writeFileSync(configPath, `export default ${JSON.stringify({ envDir: config.envDir, test: { globals: true, projects } })};\n`, 'utf8');
 

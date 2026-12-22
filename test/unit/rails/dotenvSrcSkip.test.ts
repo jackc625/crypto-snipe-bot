@@ -29,6 +29,7 @@ import * as path from 'node:path';
 import * as ts from 'typescript';
 import { loadRepoModules, moduleExporting, resolveSpecifier } from '../../helpers/sourceGraph.ts';
 import { checkSpawnLimits, REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
+import { must } from '../../helpers/must.ts';
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
@@ -36,7 +37,7 @@ const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 function lastLine(s: string): string {
     const lines = s.split(/\r?\n/).filter((l) => l.trim() !== '');
-    return lines.length === 0 ? '' : lines[lines.length - 1].trim();
+    return lines.length === 0 ? '' : must(lines[lines.length - 1], 'the last line').trim();
 }
 
 // The same text is RESULT_MARKER in test/rails/probes/notifierProdPathProbe.ts. Case (f) finds the
@@ -47,7 +48,7 @@ const PROD_PATH_RESULT_MARKER = 'NOTIFIER_PROD_PATH_RESULT ';
 function prodPathResult(stdout: string): unknown {
     const lines = stdout.split(/\r?\n/).filter((l) => l.startsWith(PROD_PATH_RESULT_MARKER));
     expect(lines, 'the probe printed exactly one result line').toHaveLength(1);
-    return JSON.parse(lines[0].slice(PROD_PATH_RESULT_MARKER.length));
+    return JSON.parse(must(lines[0], 'the result line').slice(PROD_PATH_RESULT_MARKER.length));
 }
 
 function runProbe(target: 'loader' | 'config' | 'notifier', withVitestEnv: boolean): CliResult {
@@ -211,11 +212,12 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
             for (const script of ['scripts/pause.ts', 'scripts/resume.ts', 'scripts/preflight.ts']) {
                 const m = mods.get(script);
                 expect(m, `${script} exists`).toBeDefined();
+                const mod = must(m, `module ${script}`);
                 expect(
-                    m!.specifiers.filter((sp) => sp === 'dotenv' || sp.startsWith('dotenv/')),
+                    mod.specifiers.filter((sp) => sp === 'dotenv' || sp.startsWith('dotenv/')),
                     `${script} names no dotenv`,
                 ).toEqual([]);
-                const initImport = m!.sf.statements.find(
+                const initImport = mod.sf.statements.find(
                     (st): st is ts.ImportDeclaration =>
                         ts.isImportDeclaration(st) &&
                         resolveSpecifier(script, (st.moduleSpecifier as ts.StringLiteral).text) === loader.file &&
@@ -224,7 +226,7 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
                         st.importClause.namedBindings.elements.some((e) => e.name.text === 'initConfig' && e.propertyName === undefined),
                 );
                 expect(initImport, `${script}: imports initConfig from the loader module`).toBeDefined();
-                const runCli = m!.sf.statements.find((st): st is ts.FunctionDeclaration => ts.isFunctionDeclaration(st) && st.name?.text === 'runCli');
+                const runCli = mod.sf.statements.find((st): st is ts.FunctionDeclaration => ts.isFunctionDeclaration(st) && st.name?.text === 'runCli');
                 const first = runCli?.body?.statements[0];
                 const firstCallsInit =
                     first !== undefined &&
@@ -284,8 +286,12 @@ describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
 
     it('ledgerRunId accepts only case-<lowercase> ids and never affects enforcement', () => {
         for (const bad of ['', 'vpu-1', 'case-UPPER', 'case-a_b', 'case-../x', 'CASE-a']) {
-            expect(() => checkSpawnLimits(process.execPath, ['-v'], { ledgerRunId: bad })).toThrow(/\[limit: ledgerRunId\]/);
+            expect(() => {
+                checkSpawnLimits(process.execPath, ['-v'], { ledgerRunId: bad });
+            }).toThrow(/\[limit: ledgerRunId\]/);
         }
-        expect(() => checkSpawnLimits(process.execPath, ['-v'], { ledgerRunId: 'case-ok-1' })).not.toThrow();
+        expect(() => {
+            checkSpawnLimits(process.execPath, ['-v'], { ledgerRunId: 'case-ok-1' });
+        }).not.toThrow();
     });
 });

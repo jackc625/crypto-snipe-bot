@@ -17,7 +17,6 @@ import Database from 'better-sqlite3';
 import { initForTest } from '../../rails/initSetup.ts';
 
 const req = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = req('../../rails/core.cjs') as {
     railsStatus(): { installed: boolean; repoRoot: string; dbWrapperInstalled: boolean };
     addProtectedRoot(dir: string): string;
@@ -39,7 +38,8 @@ function codeOf(fn: () => unknown): string {
     try {
         fn();
     } catch (e) {
-        return String((e as { code?: unknown }).code ?? (e as Error).message);
+        const code = (e as { code?: unknown }).code;
+        return typeof code === 'string' || typeof code === 'number' ? String(code) : (e as Error).message;
     }
     return 'NO-THROW';
 }
@@ -62,8 +62,16 @@ beforeAll(async () => {
     // Src-layer liveness on the fake root (needs no protected-root registration).
     const { assertNotProdDbUnderVitest } = await import('../../../src/infra/db/dbPath.ts');
     await initForTest();
-    expect(codeOf(() => assertNotProdDbUnderVitest(path.join(fakeData, 'bot.db'), fake))).toBe('RAIL_DB_TRIPWIRE_SRC');
-    expect(codeOf(() => assertNotProdDbUnderVitest(path.join(fake, 'elsewhere', 'bot.db'), fake))).toBe('NO-THROW');
+    expect(
+        codeOf(() => {
+            assertNotProdDbUnderVitest(path.join(fakeData, 'bot.db'), fake);
+        }),
+    ).toBe('RAIL_DB_TRIPWIRE_SRC');
+    expect(
+        codeOf(() => {
+            assertNotProdDbUnderVitest(path.join(fake, 'elsewhere', 'bot.db'), fake);
+        }),
+    ).toBe('NO-THROW');
 
     // Setup-layer liveness on the fake root: if the src layer ever fails, this one still stops
     // the open, so the real-root cases below can never reach the live DB.
@@ -156,9 +164,21 @@ describe('a data folder that is a link', () => {
         const link = path.join(repo, 'data');
         fs.symlinkSync(linked, link, IS_WIN ? 'junction' : 'dir');
         try {
-            expect(codeOf(() => assertNotProdDbUnderVitest(path.join(linked, 'bot.db'), repo))).toBe('RAIL_DB_TRIPWIRE_SRC');
-            expect(codeOf(() => assertNotProdDbUnderVitest(path.join(link, 'bot.db'), repo))).toBe('RAIL_DB_TRIPWIRE_SRC');
-            expect(codeOf(() => assertNotProdDbUnderVitest(path.join(root, 'unrelated.db'), repo))).toBe('NO-THROW');
+            expect(
+                codeOf(() => {
+                    assertNotProdDbUnderVitest(path.join(linked, 'bot.db'), repo);
+                }),
+            ).toBe('RAIL_DB_TRIPWIRE_SRC');
+            expect(
+                codeOf(() => {
+                    assertNotProdDbUnderVitest(path.join(link, 'bot.db'), repo);
+                }),
+            ).toBe('RAIL_DB_TRIPWIRE_SRC');
+            expect(
+                codeOf(() => {
+                    assertNotProdDbUnderVitest(path.join(root, 'unrelated.db'), repo);
+                }),
+            ).toBe('NO-THROW');
         } finally {
             fs.unlinkSync(link);
             fs.rmSync(root, { recursive: true, force: true });

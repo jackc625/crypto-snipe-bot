@@ -15,7 +15,6 @@ import vitestConfig from '../../../vitest.config.ts';
 import { spawnRailedChild, spawnRailedChildAsync, checkSpawnLimits, readSentinels, type SpawnRailedOptions } from '../../rails/spawnRailedChild.ts';
 
 const req = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = req('../../rails/core.cjs') as {
     railsStatus(): { installed: boolean; runId: string };
     FORK_SHELL_KEYS: readonly string[];
@@ -47,7 +46,7 @@ function probe(opts: SpawnRailedOptions = {}, flags: string[] = []): ProbeOut {
         .split(/\r?\n/)
         .filter((l) => l.startsWith('{'))
         .pop();
-    if (r.status !== 0 || !line) throw new Error(`childProbe failed (status ${r.status}): ${r.stderr.slice(0, 2000)}`);
+    if (r.status !== 0 || !line) throw new Error(`childProbe failed (status ${String(r.status)}): ${r.stderr.slice(0, 2000)}`);
     return JSON.parse(line) as ProbeOut;
 }
 
@@ -141,34 +140,152 @@ describe('vitest.config.ts rails wiring', () => {
 describe('spawn limits', () => {
     const noEnvFile = path.join(os.tmpdir(), 'csb-no-such-file.env');
     const cases: Array<[string, string, () => void]> = [
-        ['inheritedEnv NODE_OPTIONS', 'inheritedEnv', () => checkSpawnLimits(process.execPath, ['-e', '0'], { inheritedEnv: { NODE_OPTIONS: '' } })],
-        ['inheritedEnv VITEST', 'inheritedEnv', () => checkSpawnLimits(process.execPath, ['-e', '0'], { inheritedEnv: { VITEST: '' } })],
-        ['envOverrides NODE_OPTIONS', 'envOverrides', () => checkSpawnLimits(process.execPath, ['-e', '0'], { envOverrides: { NODE_OPTIONS: 'x' } })],
-        ['nodeOptions --require', 'nodeOptions', () => checkSpawnLimits(process.execPath, ['-e', '0'], { nodeOptions: ['--require', 'x'] })],
-        ['--env-file argument', 'env-file', () => checkSpawnLimits(process.execPath, ['--env-file=' + noEnvFile, '-e', '0'])],
-        ['data/ path argument', 'path', () => checkSpawnLimits(process.execPath, ['data/bot.db'])],
-        ['non-Node command', 'command', () => checkSpawnLimits('cmd.exe', ['/c', 'echo'])],
-        ['home outside tmpdir', 'homeOverride', () => checkSpawnLimits(process.execPath, ['-e', '0'], { homeOverride: 'C:/' })],
-        ['npx', 'command', () => checkSpawnLimits('npx', ['ts-node', 'test/rails/probes/tsProbe.ts'])],
-        ['-r of a module', 'require', () => checkSpawnLimits(process.execPath, ['-r', './x.cjs', '-e', '0'])],
-        ['-r ts-node/register', 'require', () => checkSpawnLimits(process.execPath, ['-r', 'ts-node/register', '-e', '0'])],
+        [
+            'inheritedEnv NODE_OPTIONS',
+            'inheritedEnv',
+            () => {
+                checkSpawnLimits(process.execPath, ['-e', '0'], { inheritedEnv: { NODE_OPTIONS: '' } });
+            },
+        ],
+        [
+            'inheritedEnv VITEST',
+            'inheritedEnv',
+            () => {
+                checkSpawnLimits(process.execPath, ['-e', '0'], { inheritedEnv: { VITEST: '' } });
+            },
+        ],
+        [
+            'envOverrides NODE_OPTIONS',
+            'envOverrides',
+            () => {
+                checkSpawnLimits(process.execPath, ['-e', '0'], { envOverrides: { NODE_OPTIONS: 'x' } });
+            },
+        ],
+        [
+            'nodeOptions --require',
+            'nodeOptions',
+            () => {
+                checkSpawnLimits(process.execPath, ['-e', '0'], { nodeOptions: ['--require', 'x'] });
+            },
+        ],
+        [
+            '--env-file argument',
+            'env-file',
+            () => {
+                checkSpawnLimits(process.execPath, ['--env-file=' + noEnvFile, '-e', '0']);
+            },
+        ],
+        [
+            'data/ path argument',
+            'path',
+            () => {
+                checkSpawnLimits(process.execPath, ['data/bot.db']);
+            },
+        ],
+        [
+            'non-Node command',
+            'command',
+            () => {
+                checkSpawnLimits('cmd.exe', ['/c', 'echo']);
+            },
+        ],
+        [
+            'home outside tmpdir',
+            'homeOverride',
+            () => {
+                checkSpawnLimits(process.execPath, ['-e', '0'], { homeOverride: 'C:/' });
+            },
+        ],
+        [
+            'npx',
+            'command',
+            () => {
+                checkSpawnLimits('npx', ['ts-node', 'test/rails/probes/tsProbe.ts']);
+            },
+        ],
+        [
+            '-r of a module',
+            'require',
+            () => {
+                checkSpawnLimits(process.execPath, ['-r', './x.cjs', '-e', '0']);
+            },
+        ],
+        [
+            '-r ts-node/register',
+            'require',
+            () => {
+                checkSpawnLimits(process.execPath, ['-r', 'ts-node/register', '-e', '0']);
+            },
+        ],
         [
             '--require=ts-node/register/transpile-only',
             'require',
-            () => checkSpawnLimits(process.execPath, ['--require=ts-node/register/transpile-only', '-e', '0']),
+            () => {
+                checkSpawnLimits(process.execPath, ['--require=ts-node/register/transpile-only', '-e', '0']);
+            },
         ],
-        ['--import of a module', 'require', () => checkSpawnLimits(process.execPath, ['--import=./x.mjs', '-e', '0'])],
-        ['--import as two arguments', 'require', () => checkSpawnLimits(process.execPath, ['--import', './x.mjs', '-e', '0'])],
-        ['--loader', 'require', () => checkSpawnLimits(process.execPath, ['--loader', './x.mjs', '-e', '0'])],
-        ['--experimental_loader', 'require', () => checkSpawnLimits(process.execPath, ['--experimental_loader=./x.mjs', '-e', '0'])],
-        ['--experimental-config-file', 'require', () => checkSpawnLimits(process.execPath, ['--experimental-config-file=x.json', '-e', '0'])],
-        ['repo .env path argument', 'path', () => checkSpawnLimits(process.execPath, ['./.env'])],
-        ['inheritedEnv CSB_RAIL_RUN_ID', 'inheritedEnv', () => checkSpawnLimits(process.execPath, ['-e', '0'], { inheritedEnv: { CSB_RAIL_RUN_ID: 'x' } })],
-        ['inheritedEnv PATH', 'inheritedEnv', () => checkSpawnLimits(process.execPath, ['-e', '0'], { inheritedEnv: { PATH: 'x' } })],
+        [
+            '--import of a module',
+            'require',
+            () => {
+                checkSpawnLimits(process.execPath, ['--import=./x.mjs', '-e', '0']);
+            },
+        ],
+        [
+            '--import as two arguments',
+            'require',
+            () => {
+                checkSpawnLimits(process.execPath, ['--import', './x.mjs', '-e', '0']);
+            },
+        ],
+        [
+            '--loader',
+            'require',
+            () => {
+                checkSpawnLimits(process.execPath, ['--loader', './x.mjs', '-e', '0']);
+            },
+        ],
+        [
+            '--experimental_loader',
+            'require',
+            () => {
+                checkSpawnLimits(process.execPath, ['--experimental_loader=./x.mjs', '-e', '0']);
+            },
+        ],
+        [
+            '--experimental-config-file',
+            'require',
+            () => {
+                checkSpawnLimits(process.execPath, ['--experimental-config-file=x.json', '-e', '0']);
+            },
+        ],
+        [
+            'repo .env path argument',
+            'path',
+            () => {
+                checkSpawnLimits(process.execPath, ['./.env']);
+            },
+        ],
+        [
+            'inheritedEnv CSB_RAIL_RUN_ID',
+            'inheritedEnv',
+            () => {
+                checkSpawnLimits(process.execPath, ['-e', '0'], { inheritedEnv: { CSB_RAIL_RUN_ID: 'x' } });
+            },
+        ],
+        [
+            'inheritedEnv PATH',
+            'inheritedEnv',
+            () => {
+                checkSpawnLimits(process.execPath, ['-e', '0'], { inheritedEnv: { PATH: 'x' } });
+            },
+        ],
         [
             'envOverrides of a non-sentinel key',
             'envOverrides',
-            () => checkSpawnLimits(process.execPath, ['-e', '0'], { envOverrides: { NOT_A_SENTINEL_KEY: 'x' } }),
+            () => {
+                checkSpawnLimits(process.execPath, ['-e', '0'], { envOverrides: { NOT_A_SENTINEL_KEY: 'x' } });
+            },
         ],
     ];
     for (const [label, limit, fn] of cases) {
@@ -178,12 +295,14 @@ describe('spawn limits', () => {
     }
 
     it('allows a TypeScript file and the enumerated harmless Node flags', () => {
-        expect(() =>
+        expect(() => {
             checkSpawnLimits(process.execPath, ['-e', '0'], {
                 nodeOptions: ['--expose-gc', '--max-old-space-size=256', '--no-warnings'],
-            }),
-        ).not.toThrow();
-        expect(() => checkSpawnLimits(process.execPath, ['test/rails/probes/tsProbe.ts'], { homeOverride: path.join(os.tmpdir(), 'csb-home') })).not.toThrow();
+            });
+        }).not.toThrow();
+        expect(() => {
+            checkSpawnLimits(process.execPath, ['test/rails/probes/tsProbe.ts'], { homeOverride: path.join(os.tmpdir(), 'csb-home') });
+        }).not.toThrow();
     });
 });
 

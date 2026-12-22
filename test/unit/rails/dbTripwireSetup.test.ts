@@ -19,9 +19,9 @@ import { createRequire } from 'node:module';
 import Database from 'better-sqlite3';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 import { createTestDb } from '../../helpers/testDb.ts';
+import { must } from '../../helpers/must.ts';
 
 const req = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = req('../../rails/core.cjs') as {
     railsStatus(): { installed: boolean; repoRoot: string; dbWrapperInstalled: boolean; dataBlockInstalled: boolean };
     isProtectedDbPath(p: string): boolean;
@@ -35,7 +35,8 @@ function codeOf(fn: () => unknown): string {
     try {
         fn();
     } catch (e) {
-        return String((e as { code?: unknown }).code ?? (e as Error).message);
+        const code = (e as { code?: unknown }).code;
+        return typeof code === 'string' || typeof code === 'number' ? String(code) : (e as Error).message;
     }
     return 'NO-THROW';
 }
@@ -139,16 +140,44 @@ beforeAll(() => {
     // fs.promises.readFile must reject; its outcome is awaited at the end of this hook.
     const p = fs.promises.readFile(fixture).then(
         () => 'NO-THROW',
-        (e: { code?: string }) => String(e.code),
+        (e: unknown) => String((e as { code?: string }).code),
     );
     // --- writes (fake root only) ---
-    expect(codeOf(() => fs.writeFileSync(path.join(fakeData, 'new.txt'), 'x'))).toBe('RAIL_DATA_TRIPWIRE');
-    expect(codeOf(() => fs.appendFileSync(fixture, 'x'))).toBe('RAIL_DATA_TRIPWIRE');
-    expect(codeOf(() => fs.copyFileSync(outside, path.join(fakeData, 'copy.txt')))).toBe('RAIL_DATA_TRIPWIRE');
-    expect(codeOf(() => fs.renameSync(fixture, path.join(fakeData, 'renamed.bin')))).toBe('RAIL_DATA_TRIPWIRE');
-    expect(codeOf(() => fs.unlinkSync(fixture))).toBe('RAIL_DATA_TRIPWIRE');
-    expect(codeOf(() => fs.rmSync(path.join(fakeData, 'keep'), { recursive: true, force: true }))).toBe('RAIL_DATA_TRIPWIRE');
-    expect(codeOf(() => fs.mkdirSync(path.join(fakeData, 'newdir')))).toBe('RAIL_DATA_TRIPWIRE');
+    expect(
+        codeOf(() => {
+            fs.writeFileSync(path.join(fakeData, 'new.txt'), 'x');
+        }),
+    ).toBe('RAIL_DATA_TRIPWIRE');
+    expect(
+        codeOf(() => {
+            fs.appendFileSync(fixture, 'x');
+        }),
+    ).toBe('RAIL_DATA_TRIPWIRE');
+    expect(
+        codeOf(() => {
+            fs.copyFileSync(outside, path.join(fakeData, 'copy.txt'));
+        }),
+    ).toBe('RAIL_DATA_TRIPWIRE');
+    expect(
+        codeOf(() => {
+            fs.renameSync(fixture, path.join(fakeData, 'renamed.bin'));
+        }),
+    ).toBe('RAIL_DATA_TRIPWIRE');
+    expect(
+        codeOf(() => {
+            fs.unlinkSync(fixture);
+        }),
+    ).toBe('RAIL_DATA_TRIPWIRE');
+    expect(
+        codeOf(() => {
+            fs.rmSync(path.join(fakeData, 'keep'), { recursive: true, force: true });
+        }),
+    ).toBe('RAIL_DATA_TRIPWIRE');
+    expect(
+        codeOf(() => {
+            fs.mkdirSync(path.join(fakeData, 'newdir'));
+        }),
+    ).toBe('RAIL_DATA_TRIPWIRE');
     return p.then((promiseCode) => {
         expect(promiseCode).toBe('RAIL_DATA_TRIPWIRE');
         // Fixture unchanged: same listing / sizes / mtimes, and the same bytes (read by a child).
@@ -253,14 +282,15 @@ describe('25-REVIEW PRE-C2: an addon copy under another name is wrapped too (nat
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-addoncopy-'));
         const byPath = path.join(dir, 'copy-a.node');
         const byDlopen = path.join(dir, 'copy-b.node');
-        fs.copyFileSync(addonPath!, byPath);
-        fs.copyFileSync(addonPath!, byDlopen);
+        const addon = must(addonPath, 'the better-sqlite3 addon path');
+        fs.copyFileSync(addon, byPath);
+        fs.copyFileSync(addon, byDlopen);
         const target = path.join(fakeData, 'bot.db');
         // An open that is not refused is closed at once (it must not stay open on the fake data/).
         const openCode = (opts: unknown): string => codeOf(() => new Database(target, opts as Database.Options).close());
         expect(openCode({ nativeBinding: byPath })).toBe('RAIL_DB_TRIPWIRE');
         const m = { exports: {} as unknown };
-        process.dlopen(m as unknown as NodeJS.Module, byDlopen);
+        process.dlopen(m, byDlopen);
         expect(openCode({ nativeBinding: m.exports })).toBe('RAIL_DB_TRIPWIRE');
         expect(fs.existsSync(target)).toBe(false);
         // The loaded copies stay mapped for the life of the worker, so the folder is left for the OS

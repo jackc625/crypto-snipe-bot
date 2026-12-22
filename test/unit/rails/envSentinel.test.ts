@@ -23,6 +23,7 @@ import { createRequire } from 'node:module';
 import * as dotenv from 'dotenv';
 import * as ts from 'typescript';
 import { loadRepoModules, moduleGroupExporting } from '../../helpers/sourceGraph.ts';
+import { must } from '../../helpers/must.ts';
 
 const tokenAtImport = process.env.TELEGRAM_BOT_TOKEN;
 
@@ -31,7 +32,6 @@ const CORE_PATH = req.resolve('../../rails/core.cjs');
 // The setupFiles entry loaded core.cjs through Node's native require: it is already in the
 // native require cache, so this file talks to the SAME module instance (22-05 open risk a).
 const coreLoadedBySetup = Boolean(req.cache[CORE_PATH]);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = req('../../rails/core.cjs') as {
     railsStatus(): Record<string, unknown> & { installed: boolean; mode: string; repoRoot: string; protectedRoots: string[]; installCount: number };
     addProtectedRoot(dir: string): string;
@@ -178,8 +178,8 @@ function literalEnvKeys(files: string[]): Set<string> {
     const bracketRe = /process\.env\[\s*['"`]([A-Za-z_][A-Za-z0-9_]*)['"`]\s*\]/g;
     for (const f of files) {
         const text = fs.readFileSync(f, 'utf8');
-        for (const m of text.matchAll(dotRe)) keys.add(m[1]);
-        for (const m of text.matchAll(bracketRe)) keys.add(m[1]);
+        for (const m of text.matchAll(dotRe)) keys.add(must(m[1], 'the env key'));
+        for (const m of text.matchAll(bracketRe)) keys.add(must(m[1], 'the env key'));
     }
     return keys;
 }
@@ -193,7 +193,7 @@ function constInitializer(sf: ts.SourceFile, name: string): ts.Expression {
             let init: ts.Expression = d.initializer;
             for (;;) {
                 if (ts.isAsExpression(init) || ts.isSatisfiesExpression(init) || ts.isParenthesizedExpression(init)) init = init.expression;
-                else if (ts.isCallExpression(init) && init.arguments.length === 1) init = init.arguments[0];
+                else if (ts.isCallExpression(init) && init.arguments.length === 1) init = must(init.arguments[0], 'the single argument');
                 else break;
             }
             return init;
@@ -226,7 +226,7 @@ function schemaPartKeys(sources: ts.SourceFile[], name: string, builder: string)
     const out: string[] = [];
     const visit = (n: ts.Node): void => {
         if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === builder && n.arguments.length === 1) {
-            const arg = n.arguments[0];
+            const arg = must(n.arguments[0], 'the builder argument');
             if (ts.isObjectLiteralExpression(arg))
                 for (const p of arg.properties)
                     if (ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) out.push(p.name.text);
@@ -258,11 +258,11 @@ function parserTableKeys(files: string[], group: string[] = []): { file: string;
     const parsers = files.filter((f) => /export\s+const\s+ENV_NUMBER_SPECS\b/.test(fs.readFileSync(f, 'utf8')));
     if (parsers.length !== 1)
         throw new Error(`scrub coverage: expected one module exporting ENV_NUMBER_SPECS, found ${parsers.length}: ${JSON.stringify(parsers)}`);
-    const file = parsers[0];
+    const file = must(parsers[0], 'the ENV_NUMBER_SPECS module');
     const members = group.length > 0 ? group : [file];
     if (!members.includes(file)) throw new Error(`scrub coverage: the parser group ${JSON.stringify(members)} does not hold ${file}`);
     const sources = members.map((m) => ts.createSourceFile(m, fs.readFileSync(m, 'utf8'), ts.ScriptTarget.Latest, true));
-    const own = sources[members.indexOf(file)];
+    const own = must(sources[members.indexOf(file)], 'the ENV_NUMBER_SPECS module source');
     // The one member declaring the table; none falls back to the ENV_NUMBER_SPECS module, whose read then names the missing table.
     const declaring = (name: string): ts.SourceFile => {
         const found = sources.filter((x) => declaresConst(x, name));
@@ -333,7 +333,7 @@ describe('scrub coverage (D-02)', () => {
             }
         } finally {
             for (const [k, v] of saved) {
-                if (v === undefined) delete process.env[k];
+                if (v === undefined) Reflect.deleteProperty(process.env, k);
                 else process.env[k] = v;
             }
             core.installRails({ mode: 'full' });
@@ -363,7 +363,7 @@ describe('scrub coverage (D-02)', () => {
             for (const k of planted) if (process.env[k] !== undefined && process.env[k] !== sentinels[k]) survived.push(k);
         } finally {
             for (const [k, v] of saved) {
-                if (v === undefined) delete process.env[k];
+                if (v === undefined) Reflect.deleteProperty(process.env, k);
                 else process.env[k] = v;
             }
             core.installRails({ mode: 'full' });

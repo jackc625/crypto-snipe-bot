@@ -24,6 +24,7 @@ import * as ts from 'typescript';
 import vitestConfig from '../../../vitest.config.ts';
 import forkRehearsalConfig from '../../rails/vitest.fork-rehearsal.config.ts';
 import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
+import { must } from '../../helpers/must.ts';
 
 const req = createRequire(import.meta.url);
 const FORK_SHELL_KEYS = (req('../../rails/core.cjs') as { FORK_SHELL_KEYS: readonly string[] }).FORK_SHELL_KEYS;
@@ -92,14 +93,12 @@ function deleteOnlyDropList(sf: ts.SourceFile): ts.ArrayLiteralExpression | null
         for (const decl of stmt.declarationList.declarations) {
             if (!ts.isIdentifier(decl.name) || decl.name.text !== DROP_LIST_NAME || !decl.initializer) continue;
             const init = decl.initializer;
-            if (
-                ts.isCallExpression(init) &&
-                init.expression.getText(sf) === 'Object.freeze' &&
-                init.arguments.length === 1 &&
-                ts.isArrayLiteralExpression(init.arguments[0])
-            ) {
-                list = init.arguments[0];
-                declName = decl.name;
+            if (ts.isCallExpression(init) && init.expression.getText(sf) === 'Object.freeze' && init.arguments.length === 1) {
+                const arg = must(init.arguments[0], 'the Object.freeze argument');
+                if (ts.isArrayLiteralExpression(arg)) {
+                    list = arg;
+                    declName = decl.name;
+                }
             }
         }
     }
@@ -108,13 +107,16 @@ function deleteOnlyDropList(sf: ts.SourceFile): ts.ArrayLiteralExpression | null
     walk(sf, (node) => {
         if (!ts.isIdentifier(node) || node.text !== DROP_LIST_NAME || node === declName) return;
         const loop = node.parent;
+        const loopVar =
+            ts.isForOfStatement(loop) && ts.isVariableDeclarationList(loop.initializer) && loop.initializer.declarations.length === 1
+                ? loop.initializer.declarations[0]
+                : undefined;
         const ok =
             ts.isForOfStatement(loop) &&
             loop.expression === node &&
-            ts.isVariableDeclarationList(loop.initializer) &&
-            loop.initializer.declarations.length === 1 &&
-            ts.isIdentifier(loop.initializer.declarations[0].name) &&
-            isDeleteOf(loop.statement, loop.initializer.declarations[0].name.text);
+            loopVar !== undefined &&
+            ts.isIdentifier(loopVar.name) &&
+            isDeleteOf(loop.statement, loopVar.name.text);
         if (!ok) deleteOnly = false;
     });
     return deleteOnly ? list : null;
@@ -221,7 +223,7 @@ const BARE_ALLOWED = new Set(['vitest', 'vitest/config', 'ethers', 'better-sqlit
 const RESOLVE_SUFFIXES = ['', '.ts', '.cts', '.mts', '.js', '.cjs', '.mjs', '.json', '/index.ts', '/index.js'];
 
 function isBuiltin(spec: string): boolean {
-    return spec.startsWith('node:') || builtinModules.includes(spec) || builtinModules.includes(spec.split('/')[0]);
+    return spec.startsWith('node:') || builtinModules.includes(spec) || builtinModules.includes(must(spec.split('/')[0], 'the package name'));
 }
 
 function resolveRelative(fromFile: string, spec: string): string | null {
@@ -241,7 +243,7 @@ interface Dependency {
 function isErasedImport(node: ts.ImportDeclaration): boolean {
     const clause = node.importClause;
     if (clause === undefined) return false;
-    if (clause.isTypeOnly) return true;
+    if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) return true;
     const named = clause.namedBindings;
     return (
         clause.name === undefined && named !== undefined && ts.isNamedImports(named) && named.elements.length > 0 && named.elements.every((e) => e.isTypeOnly)
@@ -385,7 +387,7 @@ interface ProjectLike {
 }
 
 function globalSetupsOf(config: unknown): string[] {
-    const projects = ((config as { test?: { projects?: ProjectLike[] } }).test?.projects ?? []) as ProjectLike[];
+    const projects = (config as { test?: { projects?: ProjectLike[] } }).test?.projects ?? [];
     return projects.flatMap((p) => {
         const entry = p.test?.globalSetup;
         if (entry === undefined) return [];

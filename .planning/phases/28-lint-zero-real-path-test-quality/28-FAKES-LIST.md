@@ -149,7 +149,7 @@ Files the gate holds in `PENDING` only for the D-10 cast rule (a hand-built obje
 | test/unit/mevStrategies/gasPriceCeiling.test.ts | 14 | 28-40 | pending | – |
 | test/unit/mevStrategies/inclusionReconciliationConfig.test.ts | 3 | 28-40 | pending | edited by 28-20 (header corrected, AUD-TESTU-013; env through vi.stubEnv; the two process.exit-mock casts gone; the sell ceiling a private sell signs is asserted in test/realpath/modules/submission/inclusionReconciliationConfig.test.ts, AUD-TESTU-011); the one stand-in cast left (a chain with no tip schedule) is 28-40's, which removes the entry |
 | test/unit/nodeFloor.test.ts | 1 | 28-40 | pending | – |
-| test/unit/rails/notifierRefusal.test.ts | 1 | 28-40 | pending | – |
+| test/unit/rails/notifierRefusal.test.ts | 1 | 28-40 | cast removed | the hand-built `{ chain: { displayName, name } } as unknown as ChainContext` replaced by the real eth chain context, built as boot builds it (buildChainRegistry, createChainContext; HTTP side only, nothing sent on it); the PENDING entry removed |
 | test/unit/thirdPartyHttpFence.test.ts | 1 | 28-40 | pending | – |
 
 Totals: 51 cast-only files. With the 81 above, `PENDING` holds 132 entries at 28-14; 28-41 empties it.

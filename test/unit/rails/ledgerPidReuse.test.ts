@@ -47,7 +47,7 @@ beforeAll(() => {
         .split(/\r?\n/)
         .filter((l) => l.startsWith('{'))
         .pop();
-    if (r.status !== 0 || !line) throw new Error(`ledgerPidReuseProbe failed (status ${r.status}): ${r.stderr.slice(0, 2000)}`);
+    if (r.status !== 0 || !line) throw new Error(`ledgerPidReuseProbe failed (status ${String(r.status)}): ${r.stderr.slice(0, 2000)}`);
     out = JSON.parse(line) as ReuseProbeOut;
 }, CHILD_MS);
 
