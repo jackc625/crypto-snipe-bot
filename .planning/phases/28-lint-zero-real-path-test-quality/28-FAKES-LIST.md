@@ -80,7 +80,7 @@ Columns: cases (static `it`/`test` count, Table B) · banned modules (what the f
 | test/unit/preflight/rpcHealth.test.ts | 6 | infra/db/index.ts, submission/txManager.ts; cast: 6 | – | test/realpath/modules/<domain>/ (D-07); RP | 28-28 | pending | – |
 | test/unit/preflight/staleData.test.ts | 4 | infra/db/index.ts, submission/txManager.ts | – | stay | 28-28 | pending | – |
 | test/unit/preflight/walletBalance.test.ts | 6 | infra/db/index.ts, submission/txManager.ts; cast: 9 | – | test/realpath/modules/<domain>/ (D-07); RP | 28-28 | pending | – |
-| test/unit/provider.test.ts | 8 | config/requiredEnv.ts, ethers | – | test/realpath/modules/<domain>/ (D-07); RP | 28-22 | pending | – |
+| test/unit/provider.test.ts | 8 | config/requiredEnv.ts, ethers | – | test/realpath/modules/<domain>/ (D-07); RP | 28-22 | rewritten (8 cases: the real getProvider on real ethers providers whose requests reach the fake node; identity with the chain context's provider, the legacy key, the static network as no eth_chainId sent, the refusals) | test/realpath/modules/infra/provider.test.ts |
 | test/unit/realpathMockGate.test.ts | – | – | – | – | 28-14 | not a fake (gate self-test strings) | – |
 | test/unit/riskManager.test.ts | 8 | infra/db/index.ts | AUD-TESTU-015 AUD-TESTU-017 | stay (real statements, temp DB) | 28-29 | pending | – |
 | test/unit/safetyBank/checkTokenMetadataForChain.test.ts | 3 | ethers; cast: 2 | – | test/realpath/modules/<domain>/ (D-07); RP (reads; AC-10 neighbours) | 28-27 | pending | – |

@@ -139,9 +139,9 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 223 | 1112 |
+| unit | 1335 | 0 | 231 | 1104 |
 | integration | 280 | 0 | 26 | 254 |
-| realpath | 1263 | 158 | 0 | 1421 |
+| realpath | 1263 | 166 | 0 | 1429 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
