@@ -29,13 +29,6 @@ function boundedKeySet(cap: number): { has(key: string): boolean; add(key: strin
     };
 }
 
-/**
- * Plan 24-11 Task 8 (AUD-BUY-019, OD-33, D-16): the factory logs of the rescan range behind the head,
- * [head - <PREFIX>_FACTORY_RESCAN_BLOCKS, lastBlock], read with the shared chunked eth_getLogs helper
- * (C11, chunk = the chain's anti-rug backfill cap). Factory events are still acted on at the head
- * (the poll's own lastBlock+1..head read); this re-reads the blocks already behind it, so a log the
- * head read never returned (a replaced block, a skipped poll, a start one block late) is still seen.
- */
 /** Plan 28-11 (QUAL-01): an event's topic; an ABI without the event throws by name (was getEvent(name)!.topicHash). */
 export function eventTopic(iface: ethers.Interface, eventName: string): string {
     const fragment = iface.getEvent(eventName);
@@ -43,6 +36,13 @@ export function eventTopic(iface: ethers.Interface, eventName: string): string {
     return fragment.topicHash;
 }
 
+/**
+ * Plan 24-11 Task 8 (AUD-BUY-019, OD-33, D-16): the factory logs of the rescan range behind the head,
+ * [head - <PREFIX>_FACTORY_RESCAN_BLOCKS, lastBlock], read with the shared chunked eth_getLogs helper
+ * (C11, chunk = the chain's anti-rug backfill cap). Factory events are still acted on at the head
+ * (the poll's own lastBlock+1..head read); this re-reads the blocks already behind it, so a log the
+ * head read never returned (a replaced block, a skipped poll, a start one block late) is still seen.
+ */
 async function rescanFactoryLogs(
     ctx: ChainContext,
     factoryAddress: string,

@@ -44,6 +44,12 @@ export function goplusFlagSet(v: unknown): boolean {
     return String(v) === '1';
 }
 
+/** GoPlus's token_security answer: code 1 is success; result maps the lower-case token address. */
+interface GoPlusReply {
+    code?: number;
+    result?: Record<string, GoPlusTokenResult> | null;
+}
+
 /**
  * GoPlus token_security for one token, or null (logged) when the request fails, times out or GoPlus
  * returns no data.
@@ -55,12 +61,6 @@ export function goplusFlagSet(v: unknown): boolean {
  * every V2 snipe for about 47 s when GoPlus did not answer. A failed read counts no GoPlus lock (fail
  * closed for the gate).
  */
-/** GoPlus's token_security answer: code 1 is success; result maps the lower-case token address. */
-interface GoPlusReply {
-    code?: number;
-    result?: Record<string, GoPlusTokenResult> | null;
-}
-
 async function fetchGoPlusTokenSecurity(chainId: number, tokenAddress: string): Promise<GoPlusTokenResult | null> {
     try {
         const timeoutMs = rpcTimeoutMs();

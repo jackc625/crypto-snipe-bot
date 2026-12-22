@@ -96,6 +96,20 @@ function jumpDestinations(hex: string): Set<number> {
     return out;
 }
 
+/** Plan 28-11 (QUAL-01): the top stack word; every caller checked the depth first, so an empty stack is a bug. */
+function popWord(stack: AbstractWord[]): AbstractWord {
+    const word = stack.pop();
+    if (word === undefined) throw new Error('proxy proof: a pop from an empty stack');
+    return word;
+}
+
+/** Plan 28-12 (QUAL-07): the stack word at `index`; every caller checked the depth first, so a missing word is a bug. */
+function wordAt(stack: AbstractWord[], index: number): AbstractWord {
+    const word = stack[index];
+    if (word === undefined) throw new Error(`proxy proof: no stack word at ${index}`);
+    return word;
+}
+
 /**
  * Whether every DELEGATECALL `code` can execute targets the address stored in its own EIP-1967
  * implementation slot, and no CALLCODE can execute (plan 24-31, AUD-BUY-059; 24-REVIEW.md CR-19). This
@@ -118,20 +132,6 @@ function jumpDestinations(hex: string): Set<number> {
  * implementation slot by any function name. A write at the slot, or at a key the proof cannot place (a
  * computed word), is not proven. Without it, SSTORE is a plain effect, as before.
  */
-/** Plan 28-11 (QUAL-01): the top stack word; every caller checked the depth first, so an empty stack is a bug. */
-function popWord(stack: AbstractWord[]): AbstractWord {
-    const word = stack.pop();
-    if (word === undefined) throw new Error('proxy proof: a pop from an empty stack');
-    return word;
-}
-
-/** Plan 28-12 (QUAL-07): the stack word at `index`; every caller checked the depth first, so a missing word is a bug. */
-function wordAt(stack: AbstractWord[], index: number): AbstractWord {
-    const word = stack[index];
-    if (word === undefined) throw new Error(`proxy proof: no stack word at ${index}`);
-    return word;
-}
-
 export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSlotWrites?: boolean } = {}): boolean {
     const hex = bareHex(code);
     const size = hex.length / 2;

@@ -53,12 +53,12 @@ const log = logger.child({ module: 'api:antirug' });
 const DRY_RUN_EVENTS_DEFAULT_LIMIT = 200;
 const DRY_RUN_EVENTS_MAX_LIMIT = 1000;
 
-/** A stored JSON column, parsed; a value that does not parse is returned as its text, flagged. */
 /** Plan 28-11 (QUAL-01): a query value as String() gives it (Express parses a repeated or nested key to a list or object). */
 function queryText(value: unknown): string {
     return String(value);
 }
 
+/** A stored JSON column, parsed; a value that does not parse is returned as its text, flagged. */
 function parseStored(text: string | null): unknown {
     if (text === null) return null;
     try {

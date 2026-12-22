@@ -148,7 +148,6 @@ export async function openFlashbotsRun(
     };
 }
 
-/** D-57: the takeover bid over the settling transaction, or nothing signed (tx.takeover.below-bump). */
 /**
  * Plan 28-12 (QUAL-07): the one signed transaction of a one-transaction bundle. A bundle without it throws at the same
  * point hashing the missing element threw (keccak256 refused it), so nothing is reported, simulated or sent from it.
@@ -159,6 +158,7 @@ function signedTxOf(signedBundle: readonly string[]): string {
     return tx;
 }
 
+/** D-57: the takeover bid over the settling transaction, or nothing signed (tx.takeover.below-bump). */
 const takeoverBid = (tk: TakeoverInput, market: FeeBid, feeMarket: 'eip1559' | 'legacy'): FeeBid => takeoverBidOrThrow(log, tk, market, feeMarket);
 
 export async function attemptBundleTx(run: FlashbotsRun, a: AttemptContext, tk: TakeoverInput | null): Promise<TransactionRequest> {

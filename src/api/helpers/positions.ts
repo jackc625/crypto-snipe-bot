@@ -75,7 +75,6 @@ export interface LivePriceOptions {
     reuseExitQuotes?: boolean;
 }
 
-/** The value in wei of `held` raw token units at the exit monitor's probe price, as an integer, or null when not finite. */
 /**
  * Plan 28-11 (QUAL-01): a stored JSON list of numbers (exit_state's partial_tiers_completed index list and
  * volatility_samples, NOT NULL DEFAULT '[]', written by the bot from number arrays). Anything else throws, so
@@ -87,6 +86,7 @@ function numberList(text: string): number[] {
     return parsed;
 }
 
+/** The value in wei of `held` raw token units at the exit monitor's probe price, as an integer, or null when not finite. */
 function probeValueWei(q: ExitLastQuote, held: bigint): bigint | null {
     const wei = (q.pricePerToken * Number(held)) / 10 ** q.decimals;
     return Number.isFinite(wei) && wei >= 0 ? BigInt(Math.round(wei)) : null;

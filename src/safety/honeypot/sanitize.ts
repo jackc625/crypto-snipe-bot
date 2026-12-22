@@ -32,6 +32,14 @@ const MARKDOWN_SPECIALS = /[`*_\[\]()\\~|<>{}#+=!]/g;
 const MAX_REASON_LEN = 120;
 
 /**
+ * Plan 28-11 (QUAL-01, NAC-2): the reason as text. The String() conversion stays: a caller's decoded
+ * revert data reaches this sanitizer at run time, so a value that is not a string still becomes text.
+ */
+function textOf(value: unknown): string {
+    return String(value);
+}
+
+/**
  * Sanitize a reason / revert string from any untrusted source before
  * interpolating into Telegram markdown or logging at warn+ levels.
  *
@@ -44,14 +52,6 @@ const MAX_REASON_LEN = 120;
  * - Returns the literal string 'unknown' for null / undefined input so
  *   callers do not have to null-check at every site.
  */
-/**
- * Plan 28-11 (QUAL-01, NAC-2): the reason as text. The String() conversion stays: a caller's decoded
- * revert data reaches this sanitizer at run time, so a value that is not a string still becomes text.
- */
-function textOf(value: unknown): string {
-    return String(value);
-}
-
 export function sanitizeReason(reason: string | null | undefined): string {
     if (reason === null || reason === undefined) {
         return 'unknown';
