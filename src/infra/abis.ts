@@ -64,7 +64,9 @@ export const V3_FACTORY_ABI = [
 // -- V3 Pool --
 export const V3_POOL_ABI = [
     'event Mint(address sender, address indexed owner, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount, uint256 amount0, uint256 amount1)',
-    'function slot0() external view returns (uint160 sqrtPriceX96, int24 tick, uint16 observationIndex, uint16 observationCardinality, uint16 observationCardinalityNext, uint8 feeProtocol, bool unlocked)',
+    // feeProtocol is a uint8 in Uniswap V3 and a uint32 in PancakeSwap V3 (pools there hold values above 255), so it is
+    // declared as the wider one: the raw-answer check (contractRead.ts, OD-20) refuses a value above its declared type.
+    'function slot0() external view returns (uint160 sqrtPriceX96, int24 tick, uint16 observationIndex, uint16 observationCardinality, uint16 observationCardinalityNext, uint32 feeProtocol, bool unlocked)',
     'function liquidity() external view returns (uint128)',
 ] as const;
 
