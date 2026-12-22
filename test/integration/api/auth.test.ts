@@ -1,28 +1,19 @@
 // test/integration/api/auth.test.ts
 // Auth login + middleware tests: valid/invalid key, session cookie flow.
+//
+// Phase 28 plan 28-23 (TEST-06, D-07): rewritten in place on the real modules. The database and risk manager
+// mocks are gone (the auth routes read neither: the sessions are the middleware's own store, the key is
+// DASHBOARD_API_KEY read at each login); the key is set with vi.stubEnv and restored after each case. Each case
+// drives the real login route and the real auth middleware over loopback HTTP. Nothing here is mocked.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { MOCK_API_KEY } from '../../fixtures/api.fixtures.ts';
-import http from 'http';
-import { initForTest } from '../../rails/initSetup.ts';
-
-// Mock db module to avoid SQLite initialization in tests
-vi.mock('../../../src/infra/db/index.ts', () => ({
-    getOpenPositionCount: { get: () => ({ count: 0 }) },
-    getTotalExposure: { get: () => ({ total: 0 }) },
-    getPnL: () => [],
-}));
-
-// Mock riskManager
-vi.mock('../../../src/risk/riskManager.ts', () => ({
-    getPortfolioExposure: () => ({ total: 0, byChain: {} }),
-}));
-
-// Dynamic imports after mocks
-const { loginHandler, authMiddleware, sessions } = await import('../../../src/api/middleware/auth.ts');
-const { authRoutes } = await import('../../../src/api/routes/auth.ts');
-await initForTest();
+import { must } from '../../helpers/must.ts';
+import { authMiddleware, sessions } from '../../../src/api/middleware/auth.ts';
+import { authRoutes } from '../../../src/api/routes/auth.ts';
 
 /**
  * Helper: make an HTTP request to a test server.
@@ -32,8 +23,8 @@ function makeRequest(
     options: { method: string; path: string; body?: unknown; headers?: Record<string, string> },
 ): Promise<{ status: number; body: Record<string, unknown>; headers: http.IncomingHttpHeaders }> {
     return new Promise((resolve, reject) => {
-        const addr = server.address() as { port: number };
-        const bodyStr = options.body ? JSON.stringify(options.body) : undefined;
+        const addr = server.address() as AddressInfo;
+        const bodyStr = options.body === undefined ? undefined : JSON.stringify(options.body);
         const req = http.request(
             {
                 hostname: '127.0.0.1',
@@ -42,27 +33,29 @@ function makeRequest(
                 method: options.method,
                 headers: {
                     'Content-Type': 'application/json',
-                    ...(options.headers || {}),
+                    ...(options.headers ?? {}),
                 },
             },
             (res) => {
-                let data = '';
+                const chunks: Buffer[] = [];
                 res.on('data', (chunk: Buffer) => {
-                    data += chunk;
+                    chunks.push(chunk);
                 });
                 res.on('end', () => {
-                    let parsed: Record<string, unknown> = {};
+                    const data = Buffer.concat(chunks).toString('utf8');
+                    let parsed: Record<string, unknown>;
                     try {
-                        parsed = JSON.parse(data);
+                        const value: unknown = JSON.parse(data);
+                        parsed = typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : { raw: data };
                     } catch {
                         parsed = { raw: data };
                     }
-                    resolve({ status: res.statusCode!, body: parsed, headers: res.headers });
+                    resolve({ status: must(res.statusCode, 'the response status'), body: parsed, headers: res.headers });
                 });
             },
         );
         req.on('error', reject);
-        if (bodyStr) req.write(bodyStr);
+        if (bodyStr !== undefined) req.write(bodyStr);
         req.end();
     });
 }
@@ -72,7 +65,7 @@ describe('POST /api/auth/login', () => {
     let app: express.Express;
 
     beforeEach(() => {
-        process.env.DASHBOARD_API_KEY = MOCK_API_KEY;
+        vi.stubEnv('DASHBOARD_API_KEY', MOCK_API_KEY);
         sessions.clear();
 
         app = express();
@@ -86,15 +79,19 @@ describe('POST /api/auth/login', () => {
         });
 
         return new Promise<void>((resolve) => {
-            server = http.createServer(app).listen(0, '127.0.0.1', () => resolve());
+            server = http.createServer(app).listen(0, '127.0.0.1', () => {
+                resolve();
+            });
         });
     });
 
     afterEach(() => {
-        delete process.env.DASHBOARD_API_KEY;
+        vi.unstubAllEnvs();
         sessions.clear();
         return new Promise<void>((resolve) => {
-            server.close(() => resolve());
+            server.close(() => {
+                resolve();
+            });
         });
     });
 
@@ -107,9 +104,10 @@ describe('POST /api/auth/login', () => {
 
         expect(status).toBe(200);
         expect(body.ok).toBe(true);
-        const setCookie = headers['set-cookie'];
-        expect(setCookie).toBeDefined();
-        expect(setCookie![0]).toContain('session=');
+        const setCookie = must(headers['set-cookie'], 'the Set-Cookie header');
+        expect(setCookie[0]).toContain('session=');
+        // The session the cookie names is in the middleware's own store.
+        expect(sessions.size).toBe(1);
     });
 
     it('with invalid key returns 401', async () => {
@@ -174,9 +172,9 @@ describe('POST /api/auth/login', () => {
             body: { apiKey: MOCK_API_KEY },
         });
 
-        const setCookie = loginRes.headers['set-cookie']!;
+        const setCookie = must(loginRes.headers['set-cookie'], 'the Set-Cookie header');
         // Extract the cookie value from Set-Cookie header
-        const cookieStr = setCookie[0].split(';')[0];
+        const cookieStr = must(must(setCookie[0], 'the session cookie').split(';')[0], 'the cookie value');
 
         // Now request a protected endpoint with the cookie
         const { status, body } = await makeRequest(server, {
