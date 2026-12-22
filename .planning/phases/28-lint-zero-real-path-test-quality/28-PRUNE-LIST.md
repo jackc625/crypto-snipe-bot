@@ -117,14 +117,18 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/anti-rug/lpBaseline.test.ts › Test 5: structured pino log emitted with op:'antirug.lp-baseline.snapshot' | test/realpath/modules/anti-rug/lpBaseline.test.ts › a V2 snapshot reads the pair reserves and LP supply ... (merged: one antirug.lp-baseline.snapshot line with the trade, the pool and the block) | 28-21 |
 | unit | test/unit/anti-rug/lpBaseline.test.ts › Test 8: returns camelCase LpBaselineRow when row exists | test/realpath/modules/anti-rug/lpBaseline.test.ts › a V2 snapshot reads the pair reserves and LP supply ... (merged: loadLpBaseline reads the stored snake_case row back as the camelCase row) | 28-21 |
 | unit | test/unit/anti-rug/lpBaseline.test.ts › Test 7: returns null when no row exists | test/realpath/modules/anti-rug/lpBaseline.test.ts › clearing the held position baseline removes its row (1), a second clear removes nothing (0), and a load then finds none (merged: the load after the clear) | 28-21 |
+| unit | test/unit/anti-rug/exitTrigger.test.ts › Test 9: liveExecute=true + CB tripped logs suppression + returns false WITHOUT executeFullSell | test/realpath/characterization/dispatchAntiRugExit.test.ts › pins 218:128, 368:39, 383:68, 285:4 — live, an intent position: a dispatch the watchdog aborts while the alert fails, a dispatch that sells, then the tripped breaker (step 3: with the breaker tripped the dispatch is 'breaker-tripped', which triggerAntiRugExit answers as false: antirug.cb-tripped.exit-suppressed logged, nothing dispatched or sent) | 28-21 |
+| unit | test/unit/anti-rug/exitTrigger.test.ts › Test 11: executeFullSell success → incrementCircuitBreaker called | test/realpath/modules/anti-rug/exitTrigger.test.ts › live: the token's exit timers are cleared before anything is signed, the anti-rug sell carries the reason detail and lands, true, the exit-fired broadcast and one breaker success (merged: the breaker records one exit-fired-success) | 28-21 |
+| unit | test/unit/anti-rug/exitTrigger.test.ts › Test 12: executeFullSell failure → incrementCircuitBreaker STILL called | test/realpath/modules/exit/antiRugBounded.test.ts › a stalled anti-rug exit is freed at its bound: false, the bounded-abort log and alert, a failure toward the breaker, and the position still held (triggerAntiRugExit's failed sell returns false and records exit-fired-failure) | 28-21 |
+| unit | test/unit/anti-rug/exitTrigger.test.ts › Test 13: emits broadcast('antirug_state_update', ...) with state='exit-fired' live / 'would-have-sold' dry-run | test/realpath/modules/anti-rug/exitTrigger.test.ts › dry-run (live execution off): false, nothing signed, the would-have-sold log, the [DRY-RUN] alert with the signals and the would-have-sold broadcast and › live: ... the exit-fired broadcast and one breaker success (merged: each half in its own case) | 28-21 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 186 | 1149 |
+| unit | 1335 | 0 | 192 | 1143 |
 | integration | 280 | 0 | 26 | 254 |
-| realpath | 1263 | 138 | 0 | 1401 |
+| realpath | 1263 | 140 | 0 | 1403 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
