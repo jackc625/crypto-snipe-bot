@@ -1,9 +1,11 @@
 // test/unit/receiptDecoder.test.ts
 // Unit tests for receiptDecoder.ts -- V2 Withdrawal, V3 Transfer, retry, missing events,
-// spoofed logs, malformed logs, multiple transfers, missing gasPrice.
+// spoofed logs, malformed logs, multiple transfers. Plan 28-40: the missing-gasPrice case moved to
+// test/realpath/triage/AUD-TX-077.test.ts (through real ethers a missing gas price reads as 0, not null: AUD-TX-077).
 // Covers all behaviors listed in 14-01-PLAN.md Task 1.
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
+import { toQuantity } from 'ethers';
 import {
     createMockReceipt,
     createWithdrawalLog,
@@ -13,7 +15,9 @@ import {
     WALLET_ADDRESS,
     FAKE_TX_HASH,
     FOREIGN_TOKEN_ADDRESS,
+    type MockReceipt,
 } from '../fixtures/receipt.fixtures.ts';
+import { startLoopbackRpc, type LoopbackRpc } from '../helpers/loopbackRpc.ts';
 
 vi.mock('../../src/infra/logger.ts', () => ({
     logger: {
@@ -29,27 +33,63 @@ vi.mock('../../src/infra/logger.ts', () => ({
 // Import after mocks
 import { decodeReceipt } from '../../src/submission/receiptDecoder.ts';
 
-function makeProvider(receipts: Array<any | null>) {
-    let call = 0;
+// Plan 28-40 (D-10): the receipts come from a loopback JSON-RPC node through a real JsonRpcProvider (it was a hand-built
+// provider cast to any): each eth_getTransactionReceipt answers the next scripted receipt (the last one repeats) as the
+// JSON a node sends, so ethers formats it as it would a real one.
+const BLOCK_HASH = '0x' + 'b1'.repeat(32);
+const nodes: LoopbackRpc[] = [];
+
+afterEach(async () => {
+    for (const n of nodes.splice(0)) await n.close();
+});
+
+function receiptJson(r: MockReceipt): Record<string, unknown> {
+    const blockNumber = toQuantity(r.blockNumber);
     return {
-        getTransactionReceipt: vi.fn().mockImplementation(async () => {
-            const r = receipts[Math.min(call, receipts.length - 1)];
-            call++;
-            return r;
-        }),
-    } as any;
+        transactionHash: FAKE_TX_HASH,
+        transactionIndex: '0x0',
+        blockHash: BLOCK_HASH,
+        blockNumber,
+        from: WALLET_ADDRESS,
+        to: WETH_ADDRESS,
+        contractAddress: null,
+        cumulativeGasUsed: toQuantity(r.gasUsed),
+        gasUsed: toQuantity(r.gasUsed),
+        ...(r.gasPrice === null ? {} : { effectiveGasPrice: toQuantity(r.gasPrice) }),
+        logsBloom: '0x' + '00'.repeat(256),
+        type: '0x2',
+        status: '0x1',
+        logs: r.logs.map((l, i) => ({
+            ...l,
+            blockNumber,
+            blockHash: BLOCK_HASH,
+            transactionHash: FAKE_TX_HASH,
+            transactionIndex: '0x0',
+            logIndex: toQuantity(i),
+            removed: false,
+        })),
+    };
+}
+
+async function makeProvider(receipts: Array<MockReceipt | null>) {
+    let call = 0;
+    const node = await startLoopbackRpc((c) => {
+        if (c.method !== 'eth_getTransactionReceipt') return { error: { code: -32601, message: `unexpected method ${c.method}` } };
+        const r = receipts[Math.min(call, receipts.length - 1)];
+        call++;
+        if (r === undefined) throw new Error('makeProvider: no receipt scripted');
+        return { result: r === null ? null : receiptJson(r) };
+    });
+    nodes.push(node);
+    return { provider: node.provider(1), receiptReads: (): number => node.calls.filter((c) => c.method === 'eth_getTransactionReceipt').length };
 }
 
 describe('decodeReceipt', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
     it('extracts amountOut from V2 WETH Withdrawal event', async () => {
         const receipt = createMockReceipt({
             logs: [createWithdrawalLog(WETH_ADDRESS, WALLET_ADDRESS, 5000000000000000000n)],
         });
-        const provider = makeProvider([receipt]);
+        const { provider } = await makeProvider([receipt]);
         const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
         expect(result.amountOut).toBe('5000000000000000000');
     });
@@ -58,7 +98,7 @@ describe('decodeReceipt', () => {
         const receipt = createMockReceipt({
             logs: [createTransferLog(WETH_ADDRESS, FOREIGN_TOKEN_ADDRESS, WALLET_ADDRESS, 3000000000000000000n)],
         });
-        const provider = makeProvider([receipt]);
+        const { provider } = await makeProvider([receipt]);
         const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
         expect(result.amountOut).toBe('3000000000000000000');
     });
@@ -69,7 +109,7 @@ describe('decodeReceipt', () => {
             gasPrice: 30000000000n, // 30 gwei
             logs: [createWithdrawalLog(WETH_ADDRESS, WALLET_ADDRESS, 1n)],
         });
-        const provider = makeProvider([receipt]);
+        const { provider } = await makeProvider([receipt]);
         const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
         expect(result.gasCost).toBe((100000n * 30000000000n).toString());
     });
@@ -79,32 +119,26 @@ describe('decodeReceipt', () => {
             blockNumber: 999888777,
             logs: [createWithdrawalLog(WETH_ADDRESS, WALLET_ADDRESS, 1n)],
         });
-        const provider = makeProvider([receipt]);
+        const { provider } = await makeProvider([receipt]);
         const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
         expect(result.blockNumber).toBe(999888777);
     });
 
     it('retries receipt fetch once after 2s when first attempt returns null (D-05)', async () => {
-        vi.useFakeTimers();
         const receipt = createMockReceipt({
             logs: [createWithdrawalLog(WETH_ADDRESS, WALLET_ADDRESS, 7n)],
         });
-        const provider = makeProvider([null, receipt]);
-        const promise = decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
-        await vi.advanceTimersByTimeAsync(2000);
-        const result = await promise;
-        vi.useRealTimers();
-        expect(provider.getTransactionReceipt).toHaveBeenCalledTimes(2);
+        const { provider, receiptReads } = await makeProvider([null, receipt]);
+        // The decoder waits its real 2 s before the retry (the receipts come over a real socket, so the clock is real).
+        const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
+        expect(receiptReads()).toBe(2);
         expect(result.amountOut).toBe('7');
     });
 
     it('returns all nulls and warns when receipt still null after retry (D-05)', async () => {
-        vi.useFakeTimers();
-        const provider = makeProvider([null, null]);
-        const promise = decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
-        await vi.advanceTimersByTimeAsync(2000);
-        const result = await promise;
-        vi.useRealTimers();
+        const { provider } = await makeProvider([null, null]);
+        // The decoder waits its real 2 s before the retry (the receipts come over a real socket, so the clock is real).
+        const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
         expect(result.amountOut).toBeNull();
         expect(result.gasCost).toBeNull();
         expect(result.blockNumber).toBeNull();
@@ -112,7 +146,7 @@ describe('decodeReceipt', () => {
 
     it('returns null amountOut but non-null gasCost/block when no WETH event present (D-02)', async () => {
         const receipt = createMockReceipt({ logs: [] });
-        const provider = makeProvider([receipt]);
+        const { provider } = await makeProvider([receipt]);
         const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
         expect(result.amountOut).toBeNull();
         expect(result.gasCost).not.toBeNull();
@@ -123,7 +157,7 @@ describe('decodeReceipt', () => {
         // Malicious token emits Transfer at its own address -- must NOT be trusted.
         const spoofed = createTransferLog(FOREIGN_TOKEN_ADDRESS, FOREIGN_TOKEN_ADDRESS, WALLET_ADDRESS, 999999999999999999n);
         const receipt = createMockReceipt({ logs: [spoofed] });
-        const provider = makeProvider([receipt]);
+        const { provider } = await makeProvider([receipt]);
         const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
         expect(result.amountOut).toBeNull();
     });
@@ -135,7 +169,7 @@ describe('decodeReceipt', () => {
         const first = createTransferLog(WETH_ADDRESS, FOREIGN_TOKEN_ADDRESS, WALLET_ADDRESS, 1000000000000000000n);
         const second = createTransferLog(WETH_ADDRESS, FOREIGN_TOKEN_ADDRESS, WALLET_ADDRESS, 9000000000000000000n);
         const receipt = createMockReceipt({ logs: [first, second] });
-        const provider = makeProvider([receipt]);
+        const { provider } = await makeProvider([receipt]);
         const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
         // First match wins
         expect(result.amountOut).toBe('1000000000000000000');
@@ -144,23 +178,11 @@ describe('decodeReceipt', () => {
     it('does not throw on malformed WETH log payloads and falls through to null', async () => {
         const malformed = createMalformedWethLog(WETH_ADDRESS);
         const receipt = createMockReceipt({ logs: [malformed] });
-        const provider = makeProvider([receipt]);
+        const { provider } = await makeProvider([receipt]);
         // Must not throw
         const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
         expect(result.amountOut).toBeNull();
         // gasCost should still be computed since receipt is valid
         expect(result.gasCost).not.toBeNull();
-    });
-
-    it('records gasCost null and warns when receipt.gasPrice is missing', async () => {
-        const receipt = createMockReceipt({
-            gasPrice: null as any,
-            logs: [createWithdrawalLog(WETH_ADDRESS, WALLET_ADDRESS, 1000000000000000000n)],
-        });
-        const provider = makeProvider([receipt]);
-        const result = await decodeReceipt(FAKE_TX_HASH, provider, WETH_ADDRESS, WALLET_ADDRESS);
-        expect(result.gasCost).toBeNull();
-        // amountOut still decoded because the log is valid
-        expect(result.amountOut).toBe('1000000000000000000');
     });
 });

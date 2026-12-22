@@ -1244,10 +1244,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/helpers/botModules.ts': 'cast: 1',
     'test/integration/fixtures/startupFailureChild.ts': 'cast: 1',
     'test/integration/rails/notifierRefusalIntegration.test.ts': 'cast: 1',
-    'test/unit/botNodeFloor.test.ts': 'cast: 2',
-    'test/unit/logRange.test.ts': 'cast: 1',
-    'test/unit/nodeFloor.test.ts': 'cast: 1',
-    'test/unit/thirdPartyHttpFence.test.ts': 'cast: 1',
 });
 
 // ---------------------------------------------------------------------------------------------

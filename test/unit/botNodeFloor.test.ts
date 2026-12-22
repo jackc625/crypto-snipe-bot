@@ -9,16 +9,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import fs from 'node:fs';
 import * as path from 'node:path';
 import { BOT_NODE_FLOOR, isAtBotNodeFloor } from '../../src/app/nodeFloor.ts';
+import { must } from '../helpers/must.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
-const REAL_VERSION = Object.getOwnPropertyDescriptor(process.versions, 'node')!;
+const REAL_VERSION = must(Object.getOwnPropertyDescriptor(process.versions, 'node'), 'the process.versions.node descriptor');
 
 /** Load the module fresh, as src/main.ts does, in a process that reports `version`; returns what it did. */
 async function loadOn(version: string): Promise<{ exits: unknown[]; written: unknown[][] }> {
     const exits: unknown[] = [];
     const written: unknown[][] = [];
-    vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => void exits.push(code)) as never);
-    vi.spyOn(fs, 'writeSync').mockImplementation(((...args: unknown[]) => written.push(args)) as never);
+    // The spy records the code and returns, as before (process.exit is typed never, so only the returned undefined is cast).
+    vi.spyOn(process, 'exit').mockImplementation((code) => {
+        exits.push(code);
+        return undefined as never;
+    });
+    vi.spyOn(fs, 'writeSync').mockImplementation((...args: unknown[]) => written.push(args));
     Object.defineProperty(process.versions, 'node', { ...REAL_VERSION, value: version });
     try {
         vi.resetModules();

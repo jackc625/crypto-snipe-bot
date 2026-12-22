@@ -313,9 +313,9 @@ One row per deleted case: suite, old file › case, and the covering test file �
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 1 | 377 | 959 |
+| unit | 1335 | 1 | 378 | 958 |
 | integration | 280 | 0 | 163 | 117 |
-| realpath | 1263 | 293 | 0 | 1556 |
+| realpath | 1263 | 294 | 0 | 1557 |
 | fork | 63 | 4 | 12 | 55 |
 
 ## Notes
@@ -386,3 +386,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-33 (AUD-TESTU-008): no case in test/unit/anti-rug/types.test.ts or test/unit/honeypotTypes.test.ts is deleted. Each is a compile gate `npm run typecheck` now checks (root tsconfig.json includes test/): the negative cases through their @ts-expect-error, the positive ones (types Tests 1-4 and 11, honeypot Tests 3 and 5) by compiling; none only restates a type without a compile check.
 - 28-33 (D-20, AC-26; carried from 28-32): test/unit/dashboard/antiRugPushTypes.test.ts (8 source-text cases, moved unchanged by 28-24) reads no source now: Tests 7 and 8 are type-level checks compiled by `npm run typecheck` (the file is in test/unit/dashboard/tsconfig.json and out of the root program), Tests 9 to 13 push each anti-rug event from the test server (test/helpers/dashboardServer.ts) through the real WebSocketProvider and read useWs(); 6 cases, 2 covered (rows above). `grep -rln readFileSync test/unit/dashboard` prints nothing.
 - 28-40 (D-07, D-10): 14 unit cases moved to the real-path suite to replace stand-in casts (each counts as deleted in unit and added in realpath): test/unit/anti-rug/allowlist.test.ts › the five verifyAllowlistAtStartup cases (Tests 1-4, 9) to test/realpath/modules/anti-rug/allowlist.test.ts; test/unit/mevStrategies/gasMultiplier.test.ts › Tests 7, 8, 9, 9b and 10 to test/realpath/modules/submission/gasMultiplier.test.ts; test/unit/mevStrategies/gasPriceCeiling.test.ts (4 cases, the file moved) to test/realpath/modules/submission/gasPriceCeiling.test.ts. Same cases, same expected values, on the scenario's real provider, wallet and chain context.
+- 28-40 (NAC-7): test/unit/receiptDecoder.test.ts › "records gasCost null and warns when receipt.gasPrice is missing" moved to test/realpath/triage/AUD-TX-077.test.ts (deleted in unit, added in realpath): through a real provider ethers fills a missing gas price with 0n, so the decoder records gas cost 0 with no warning; the case's null-and-warning assertion is kept as the knownBug of AUD-TX-077 (S4, owner phase 29). The other ten receiptDecoder cases read their receipts from a loopback JSON-RPC node through a real JsonRpcProvider; bytecodeScan and honeypotTaxThreshold run on the real eth chain context with a real provider on that node (no case change).
