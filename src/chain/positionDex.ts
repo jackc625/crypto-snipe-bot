@@ -61,7 +61,9 @@ export function positionDexUnresolved(
         `(dex_name ${p.dexName ?? 'missing'}, pool type ${p.poolType ?? 'unknown'}) is ${p.dexName ? 'not configured on this chain' : 'missing'}, ` +
         `so the position is NOT quoted, monitored or sold through any other DEX (D-37: never guessed); found at ${p.where}. ` +
         `It is left held (failed-held) for your decision: sell it by hand on the DEX it was bought on, or restore that DEX's configuration and restart.`;
-    const failed = (err: unknown): void => log.warn({ err, chain: ctx.chain.name, op: 'exit.alert.failed' }, 'Unresolved-DEX alert failed (not awaited)');
+    const failed = (err: unknown): void => {
+        log.warn({ err, chain: ctx.chain.name, op: 'exit.alert.failed' }, 'Unresolved-DEX alert failed (not awaited)');
+    };
     try {
         void Promise.resolve(sendCtxAlert(ctx, message)).catch(failed);
     } catch (err) {
