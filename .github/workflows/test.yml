@@ -76,7 +76,7 @@ jobs:
         # clean or gone fails, so the list only shrinks. It also reads vitest.config.ts and its
         # companion test/realpath/operator/vitest.seeded-dashboard.config.ts: no project may carry a
         # resolve key, an alias or a plugin. A suite folder or the whole scan with nothing to check
-        # exits 2. AST and binding-aware; blocking, no continue-on-error.
+        # exits 2. AST and binding-aware; blocking, with no error-tolerance key.
         run: npm run check:realpath-mocks
       - name: Signing census gate (CHAR-04)
         # CHAR-04 / D-NONCE-AUTHORITY-ALL: every transaction-signing site in src/ and scripts/ must
