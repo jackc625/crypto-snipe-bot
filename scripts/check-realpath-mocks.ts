@@ -1298,7 +1298,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/unit/anti-rug/circuitBreaker.test.ts': 'cast: 24',
     'test/unit/anti-rug/detectorEvaluator.test.ts': 'fake: anti-rug/exitTrigger.ts, anti-rug/lpBaseline.ts, ethers, infra/db/index.ts; cast: 84',
     'test/unit/anti-rug/detectorRegistry.test.ts': 'fake: anti-rug/lpBaseline.ts, infra/db/index.ts; cast: 35',
-    'test/unit/anti-rug/dryRunTimestamp.test.ts': 'fake: anti-rug/lpBaseline.ts, infra/db/index.ts, infra/providers/index.ts; cast: 7',
     'test/unit/anti-rug/exitTrigger.test.ts': 'fake: anti-rug/circuitBreaker.ts, exit/exitEngine.ts, infra/concurrency/exitManager.ts; cast: 14',
     'test/unit/anti-rug/lpBaseline.test.ts': 'fake: ethers, infra/db/index.ts; cast: 12',
     'test/unit/api/antiRug.test.ts':

@@ -111,12 +111,13 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | integration | test/integration/txManager.test.ts › FlashbotsMevStrategy nonce and retry behavior › a relay rejection propagates without resubmitting the same nonce (no double-spend) | test/realpath/modules/submission/txManager.test.ts › a relay that refuses the bundle rejects the send with the Flashbots error, with no second send of the same nonce (merged with "propagates strategy sendTransaction errors") | 28-20 |
 | integration | test/integration/txManager.test.ts › FlashbotsMevStrategy nonce and retry behavior › healthCheck returns true when auth key is valid | test/realpath/modules/submission/mevStrategies.test.ts › createMevStrategy builds flashbots, healthy with the auth key; a send signs at the wallet nonce, sends the bundle for head+1 and returns the hash of the signed transaction once mined (merged) | 28-20 |
 | integration | test/integration/txManager.test.ts › FlashbotsMevStrategy nonce and retry behavior › healthCheck returns false when auth key is missing | test/realpath/modules/submission/mevStrategies.test.ts › with no auth key (none in the chain config, FLASHBOTS_AUTH_KEY unset) the strategy reports itself unhealthy | 28-20 |
+| unit | test/unit/anti-rug/dryRunTimestamp.test.ts › Test 4: with fake timers — first call records T0; after advancing 1 day, re-call leaves stored ts at T0 | test/unit/anti-rug/dryRunTimestamp.test.ts › a later stamp for the same chain (a restart a second and a day later) keeps the first one (merged: the day-later stamp on the real statement; the listener's own stamp on a fresh chain is test/realpath/triage/AUD-ANTIRUG-024.test.ts › first-start-false-gap-alert) | 28-21 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 176 | 1159 |
+| unit | 1335 | 0 | 177 | 1158 |
 | integration | 280 | 0 | 26 | 254 |
 | realpath | 1263 | 134 | 0 | 1397 |
 | fork | 63 | 0 | 0 | 63 |
@@ -136,3 +137,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-20: test/realpath/modules/submission/inclusionReconciliationConfig.test.ts (1 case) is new: the sell tip ceiling a real private sell signs at (AUD-TESTU-011 recommendation). test/unit/mevStrategies/inclusionReconciliationConfig.test.ts keeps its 25 config cases.
 - 28-20: test/integration/mevStrategies.test.ts's passthrough wait-timeout case (AUD-TESTI-003) is two cases: never mined (the settle replaces the transaction on its nonce within PUBLIC_TX_WAIT_MS and the replacement is reconciled) and status 0 (mined-but-reverted, one broadcast). Its never-mined half has no time-out to assert: since Phase 24 (txSettle, D-04/D-05) a never-mined public transaction is replaced, not given up, and the bounded step asserted is that replacement. test/helpers/passthroughWallet.ts, used only by that file, is deleted.
 - 28-20: test/fixtures/txManager.fixtures.ts stays: test/unit/helpers.smoke.test.ts still imports it. test/helpers/mockProvider.ts stays until test/integration/wsReconnect.test.ts (28-22) and test/unit/helpers.smoke.test.ts no longer import it.
+- 28-21: test/unit/anti-rug/dryRunTimestamp.test.ts stays a unit test (D-07) on the real statements and the file's temporary database (AUD-TESTU-010); its cases name the statement they run, not startChainAntiRugListener, whose stamp needs a chain context only the real-path harness builds.
