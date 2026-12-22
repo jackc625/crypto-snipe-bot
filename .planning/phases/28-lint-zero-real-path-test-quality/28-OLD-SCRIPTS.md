@@ -45,5 +45,5 @@ Not edited: `inputs/nac01-backup-scan.json` and `tools/betterleaks/FIXTURES.json
 
 Kept:
 
-- `scripts/revert-proof.ts`: kept — lint-cleaned in 28-36 (R1).
-- `scripts/check-knownbug-flips.ts`: kept — lint-cleaned in 28-36 (R1).
+- `scripts/revert-proof.ts`: kept — lint-cleaned in 28-36 (R1). R1 met: `6d9dedb9` (ESLint 0 problems apart from no-unnecessary-condition, 0 index-access errors).
+- `scripts/check-knownbug-flips.ts`: kept — lint-cleaned in 28-36 (R1). R1 met: `39cdc2ba` (ESLint 0 problems apart from no-unnecessary-condition, 0 index-access errors).
