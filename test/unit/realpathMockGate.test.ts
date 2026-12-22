@@ -1,5 +1,6 @@
 // test/unit/realpathMockGate.test.ts
-// Phase 23 plan 23-02 — CHAR-01 / AC-02: the real-path mock-list gate (scripts/check-realpath-mocks.ts).
+// Phase 23 plan 23-02 — CHAR-01 / AC-02: the real-path mock-list gate (scripts/check-realpath-mocks.ts), which
+// plan 28-14 grew into the fake-ban gate over all four suites (TEST-06); these cases cover its real-path rules.
 //
 // Three layers, as for the vi.mock specifier gate (test/unit/viMockGate.test.ts):
 //   1. every self-test case, written to a temp folder outside the repo and checked in-process
@@ -196,15 +197,15 @@ describe('AC-02 real-path mock-list gate', () => {
         });
 
         // One scan of everything a real-path test reaches (scanRealpathTree, each file parsed once), the same scan the
-        // CLI makes with no arguments (run([]) is reportTreeScan(scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG))),
-        // so its time grows with test/realpath. Plan 24-28 slice 2 (AUD-TESTI-040): the case made two full scans
+        // CLI makes with --root test/realpath --config vitest.config.ts (plan 28-14: with no arguments the CLI scans the
+        // four suites, scanSuites, with the PENDING map), so its time grows with test/realpath. Plan 24-28 slice 2 (AUD-TESTI-040): the case made two full scans
         // (collectReachedFiles, then the CLI), 10.1 s alone at 331 files and 64.2 s under the full parallel
         // unit+integration run, over its old 60 s limit. Now one scan, each file parsed once and each folder's import
         // specifiers resolved once (the same 338 files reached): measured on Node 22 (2026-11-23, 338 files) 6.0 to
         // 6.4 s alone. 180 s keeps the recorded full-run time of one scan of the old case (32.1 s) under a fifth of
         // the limit while Phase 24 adds real-path tests.
         it('the real config passes with no alias, and the scan reaches the rails, the setup files and the shared helpers', { timeout: 180_000 }, () => {
-            // The CLI's defaults are this repository's test/realpath and vitest.config.ts.
+            // The real-path tree and the config the four-suite run also reads: this repository's test/realpath and vitest.config.ts.
             expect([posix(path.relative(REPO_ROOT, REALPATH_ROOT)), posix(path.relative(REPO_ROOT, REALPATH_CONFIG))]).toEqual([
                 'test/realpath',
                 'vitest.config.ts',

@@ -1,9 +1,32 @@
 // scripts/check-realpath-mocks.ts
 //
-// CHAR-01 / AC-02 CI gate (Phase 23 plan 23-02): the real-path tests under test/realpath/ may
-// replace only the modules on the AC-02 list. Everything else runs for real; a stray mock would
-// silently replace the mechanism a real-path test exists to prove (the green unit suite has
-// missed money-path bugs exactly that way, 22-23 AUD-TESTU-*).
+// The fake-ban gate. TEST-06 / AC-20, AC-21 (Phase 28 plan 28-14), grown from the CHAR-01 / AC-02
+// real-path gate (Phase 23 plan 23-02): no test in the unit, integration, real-path or fork suite
+// may replace a module outside the allowed list below. Everything else runs for real; a stray mock
+// would silently replace the mechanism a test exists to prove (the green unit suite has missed
+// money-path bugs exactly that way, 22-23 AUD-TESTU-*).
+//
+// What fails the default run (npm run check:realpath-mocks):
+//   - scope: every source file under test/unit, test/integration, test/realpath and test/fork, plus
+//     every module they and each of the four vitest.config.ts projects' setupFiles (and the
+//     companion config's) reach outside src/ and node_modules (helpers, rails, fixtures). A suite
+//     folder with no source file, or no test file under the four folders at all, exits 2 (AC-21:
+//     the gate fails when it finds nothing to check).
+//   - vi.mock / vi.doMock / vi.unmock / vi.doUnmock of a module not on the list, judged by the
+//     RESOLVED FILE, so another spelling of the same path is the same module (AC-21);
+//     vi.importMock, vi.mockObject and vi.stubGlobal anywhere; an alias or escape of vi.
+//   - vi.spyOn: under test/realpath and in every file a real-path test or setup file reaches, only
+//     vi.spyOn(process, 'exit') (rule (c) below, unchanged). In the other suites a spy fails when
+//     the spied object comes from (import binding, require(), import(), followed through property
+//     access, calls, new and local initialisers) a module in src/, ethers or @flashbots/*; a module
+//     on the allowed list (the logger among them) and src/infra/botLog.ts (nothing but a logger
+//     child) stay spy-able, and so do Node, axios, console, Date and other globals.
+//   - PENDING (below): the files that still fake, waiting for their rewrite plan (28-15 to 28-41).
+//     Their violations are counted, not printed. An entry whose file no longer violates, or no
+//     longer exists, fails the gate (stale-pending), so a converted file must leave the list and the
+//     list can only shrink. Code review checks that no entry is added; 28-54 requires it empty.
+// What passes: a mock of a module on the list, vi.useFakeTimers and the other vi members that
+// replace no module, `typeof vi.fn` and other type positions (a TypeQuery is not a value use).
 //
 // The AC-02 list, compared by RESOLVED FILE PATH (so '../../src/utils/logger', an absolute path and
 // an alias that reach the same file are the same module, and a different file is not):
@@ -16,9 +39,14 @@
 // The fake chain is a transport seam (test/realpath/harness/chain.ts installSeams), not a mock.
 //
 // Usage:
-//   node scripts/check-realpath-mocks.ts [--root <dir>] [--config <vitest config>]
+//   node scripts/check-realpath-mocks.ts [--config <vitest config>]   the four suites, with PENDING
+//   node scripts/check-realpath-mocks.ts --root <dir> [--config <f>]  one tree under the real-path
+//                                                                     rules, no PENDING
 //   node scripts/check-realpath-mocks.ts --self-test
 //   npm run check:realpath-mocks
+//
+// The rules below were written for test/realpath and apply to all four suites, except rule (c),
+// whose strict form holds for the real-path tree only (see vi.spyOn above).
 //
 // How it decides (TypeScript AST, never a regex; text in strings and comments is ignored):
 //   - Every use of the `vi` object is found by binding: names imported from 'vitest' as vi or
@@ -76,8 +104,10 @@
 // Behavior:
 //   - No violations                                 -> summary line, exit 0
 //   - Any violation                                 -> one line per violation, then a total, exit 1
+//   - A stale PENDING entry (default run)            -> one line each, exit 1
 //   - Bad arguments, wrong Node, unreadable root, no
-//     source file, or no use of vi found at all      -> error to stderr, exit 2
+//     source file, no test file in the four suites,
+//     or no use of vi found at all                   -> error to stderr, exit 2
 //   - --self-test: temp files written outside the repo, one PASS/FAIL line per case, exit 0 only
 //     when every case passes, else 1.
 //
@@ -171,6 +201,12 @@ const ALLOWED_MODULES: ReadonlyArray<readonly [label: string, specifier: string]
 ];
 
 /**
+ * Spy-able outside the real-path tree besides the AC-02 list: modules that hold nothing but a logger child, so a
+ * spy on them is a spy on the logger (plan 28-14; periodicChecks.test.ts spies on the bot logger's debug).
+ */
+const SPY_ALSO_ALLOWED: ReadonlyArray<readonly [label: string, specifier: string]> = [['bot logger (logger.child)', './src/infra/botLog.ts']];
+
+/**
  * One spelling per file: the real path (TypeScript's resolver follows a symlinked or junctioned
  * node_modules to its target for a bare specifier, but not for an absolute one), lowercased on
  * Windows. A path that does not exist on disk falls back to path.resolve.
@@ -187,6 +223,8 @@ function canonical(file: string): string {
 
 interface AllowList {
     byPath: Map<string, string>;
+    /** SPY_ALSO_ALLOWED by resolved path: spy-able outside the real-path tree, never mockable. */
+    spyAlso: Set<string>;
     options: ResolverOptions;
 }
 
@@ -200,7 +238,13 @@ export function loadAllowList(): AllowList {
         if (file === undefined) throw new Error(`the allowed module ${label} (${specifier}) does not resolve from the repo root; the gate cannot run`);
         byPath.set(canonical(file), label);
     }
-    return { byPath, options };
+    const spyAlso = new Set<string>();
+    for (const [label, specifier] of SPY_ALSO_ALLOWED) {
+        const file = resolveSpecifier(specifier, anchor, options);
+        if (file === undefined) throw new Error(`the spy-able module ${label} (${specifier}) does not resolve from the repo root; the gate cannot run`);
+        spyAlso.add(canonical(file));
+    }
+    return { byPath, spyAlso, options };
 }
 
 function scriptKindOf(file: string): ts.ScriptKind {
@@ -322,6 +366,111 @@ function isVitestSpecifier(node: ts.Expression | undefined): boolean {
     return node !== undefined && ts.isStringLiteralLike(node) && (node.text === 'vitest' || node.text.startsWith('vitest/'));
 }
 
+/** Is this identifier the head of a type query (`typeof vi.fn`, `typeof V.vi` in a type)? A type position is not a value use. */
+function inTypeQuery(id: ts.Identifier): boolean {
+    let n: ts.Node = id;
+    while (n.parent && ts.isQualifiedName(n.parent) && n.parent.left === n) n = n.parent;
+    return n.parent !== undefined && ts.isTypeQueryNode(n.parent) && n.parent.exprName === n;
+}
+
+/** Local name -> module specifier for every value import in the file (import declarations and import = require()). */
+function importBindings(sf: ts.SourceFile): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const st of sf.statements) {
+        if (
+            ts.isImportDeclaration(st) &&
+            ts.isStringLiteralLike(st.moduleSpecifier) &&
+            st.importClause &&
+            st.importClause.phaseModifier !== ts.SyntaxKind.TypeKeyword
+        ) {
+            const spec = st.moduleSpecifier.text;
+            const clause = st.importClause;
+            if (clause.name) out.set(clause.name.text, spec);
+            const nb = clause.namedBindings;
+            if (nb && ts.isNamespaceImport(nb)) out.set(nb.name.text, spec);
+            else if (nb) for (const el of nb.elements) if (!el.isTypeOnly) out.set(el.name.text, spec);
+        } else if (
+            ts.isImportEqualsDeclaration(st) &&
+            ts.isExternalModuleReference(st.moduleReference) &&
+            ts.isStringLiteralLike(st.moduleReference.expression)
+        ) {
+            out.set(st.name.text, st.moduleReference.expression.text);
+        }
+    }
+    return out;
+}
+
+/** The initialiser of the first variable (or destructured name) called `name` in the file, any scope. */
+function localInitializerOf(sf: ts.SourceFile, name: string): ts.Expression | undefined {
+    let found: ts.Expression | undefined;
+    const visit = (n: ts.Node): void => {
+        if (found) return;
+        if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name) {
+            found = n.initializer;
+            return;
+        }
+        if (ts.isBindingElement(n) && ts.isIdentifier(n.name) && n.name.text === name) {
+            let p: ts.Node = n.parent;
+            while (!ts.isVariableDeclaration(p) && (ts.isObjectBindingPattern(p) || ts.isArrayBindingPattern(p) || ts.isBindingElement(p))) p = p.parent;
+            if (ts.isVariableDeclaration(p)) found = p.initializer;
+            return;
+        }
+        ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return found;
+}
+
+/**
+ * The module specifier the value of `expr` comes from: an import binding, require('x') or import('x'), followed
+ * through parentheses, casts, await, property access, calls, new and local initialisers. Undefined for a global
+ * (Date, console, process), a parameter or anything else this AST check cannot trace.
+ */
+function rootModuleOf(expr: ts.Expression, sf: ts.SourceFile, imports: Map<string, string>, depth = 0): string | undefined {
+    if (depth > 8) return undefined;
+    let e: ts.Expression = expr;
+    for (;;) {
+        if (
+            ts.isParenthesizedExpression(e) ||
+            ts.isAsExpression(e) ||
+            ts.isSatisfiesExpression(e) ||
+            ts.isNonNullExpression(e) ||
+            ts.isTypeAssertionExpression(e) ||
+            ts.isAwaitExpression(e) ||
+            ts.isPropertyAccessExpression(e) ||
+            ts.isElementAccessExpression(e) ||
+            ts.isNewExpression(e)
+        ) {
+            e = e.expression;
+            continue;
+        }
+        if (ts.isCallExpression(e)) {
+            const arg = e.arguments[0];
+            const loads = e.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(e.expression) && e.expression.text === 'require');
+            if (loads && arg !== undefined && ts.isStringLiteralLike(arg)) return arg.text;
+            e = e.expression;
+            continue;
+        }
+        break;
+    }
+    if (!ts.isIdentifier(e)) return undefined;
+    const imported = imports.get(e.text);
+    if (imported !== undefined) return imported;
+    const init = localInitializerOf(sf, e.text);
+    return init === undefined ? undefined : rootModuleOf(init, sf, imports, depth + 1);
+}
+
+/** Why a spy on code from `resolved` is banned outside the real-path tree (src/, ethers, @flashbots/*), or undefined when allowed. */
+function bannedSpyModule(resolved: string, allow: AllowList): string | undefined {
+    if (resolved.startsWith('node:')) return undefined;
+    const c = canonical(resolved);
+    if (allow.byPath.has(c) || allow.spyAlso.has(c)) return undefined;
+    const srcDir = canonical(path.join(REPO_ROOT, 'src')) + (process.platform === 'win32' ? '\\' : path.sep);
+    if (c.startsWith(srcDir)) return path.relative(REPO_ROOT, resolved).split(path.sep).join('/');
+    const pkg = /[\\/]node_modules[\\/](ethers|@flashbots[\\/][^\\/]+)[\\/]/i.exec(c);
+    return pkg?.[1]?.split('\\').join('/');
+}
+
 /** Check the given files against the AC-02 list. */
 /**
  * Parsed sources shared by one scan (plan 24-28 slice 2, AUD-TESTI-040): collectReachedFiles parses every file it
@@ -339,7 +488,17 @@ function parseSource(file: string, parsed?: ParsedSources): ts.SourceFile {
     return sf;
 }
 
-export function checkRealpathMocks(files: string[], allow: AllowList = loadAllowList(), parsed?: ParsedSources): RealpathScan {
+/**
+ * `strictSpy(file)` says whether a file is under the real-path rule (c), vi.spyOn(process, 'exit') only; every
+ * file is by default. The four-suite scan passes false for files no real-path test or setup file reaches, where a
+ * spy fails only on code from src/, ethers or @flashbots/* (bannedSpyModule).
+ */
+export function checkRealpathMocks(
+    files: string[],
+    allow: AllowList = loadAllowList(),
+    parsed?: ParsedSources,
+    strictSpy: (file: string) => boolean = () => true,
+): RealpathScan {
     const violations: RealpathViolation[] = [];
     let viUses = 0;
     let mockCalls = 0;
@@ -347,6 +506,8 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
     for (const file of files) {
         const containingFile = path.resolve(file);
         const sf = parseSource(containingFile, parsed);
+        const strict = strictSpy(containingFile);
+        const imports = strict ? new Map<string, string>() : importBindings(sf);
         const imported: ViBindings = collectViBindings(sf);
         // Fail closed: a free vi/vitest (no import) is the vi object too, unless the file declares
         // that name itself (then every use of it is still checked as vi below).
@@ -416,6 +577,14 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
                         return;
                     }
                     const [target, method] = call.arguments;
+                    if (!strict) {
+                        const spec = target === undefined ? undefined : rootModuleOf(target, sf, imports);
+                        if (spec === undefined) return;
+                        const resolved = resolveSpecifier(spec, containingFile, allow.options);
+                        const banned = resolved === undefined ? `'${spec}', which resolves to no module` : bannedSpyModule(resolved, allow);
+                        if (banned !== undefined) add(call, 'spy-on', `vi.spyOn on code from ${banned}: a spy replaces bot, ethers or Flashbots code (AC-21)`);
+                        return;
+                    }
                     const onProcess = target !== undefined && ts.isIdentifier(target) && target.text === 'process';
                     const isExit = method !== undefined && ts.isStringLiteralLike(method) && method.text === 'exit';
                     if (!onProcess || !isExit || processDeclared || call.arguments.length !== 2) {
@@ -453,13 +622,13 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
                 add(node, 'vitest-dynamic-load', 'vitest loaded by import = require(): the vi object would escape the binding check');
             }
             // Re-exporting vi from vitest would hand it to another file under a name not checked.
-            if (ts.isExportDeclaration(node) && isVitestSpecifier(node.moduleSpecifier as ts.Expression | undefined)) {
+            if (ts.isExportDeclaration(node) && isVitestSpecifier(node.moduleSpecifier)) {
                 const clause = node.exportClause;
                 const carriesVi =
                     clause === undefined || ts.isNamespaceExport(clause) || clause.elements.some((e) => VI_EXPORTS.has((e.propertyName ?? e.name).text));
                 if (carriesVi) add(node, 'vitest-reexport', 're-exporting vi from vitest would carry it to another file under an unchecked name');
             }
-            if (ts.isIdentifier(node) && isValueReference(node)) {
+            if (ts.isIdentifier(node) && isValueReference(node) && !inTypeQuery(node)) {
                 if (direct.has(node.text)) {
                     checkViRef(node);
                 } else if (namespaces.has(node.text)) {
@@ -593,7 +762,10 @@ export function checkVitestConfig(configFile: string, projectName: string = 'rea
     };
     const readSetup = (e: ts.Expression, what: string): void => {
         const list = ts.isArrayLiteralExpression(e) ? e.elements : ts.isStringLiteralLike(e) ? [e] : null;
-        if (!list) return add(e, 'config-unreadable', `${what} is not a literal list`);
+        if (!list) {
+            add(e, 'config-unreadable', `${what} is not a literal list`);
+            return;
+        }
         for (const el of list) {
             if (!ts.isStringLiteralLike(el)) {
                 add(el, 'config-unreadable', `${what} has an entry that is not a string literal`);
@@ -616,7 +788,8 @@ export function checkVitestConfig(configFile: string, projectName: string = 'rea
     }
     const root = propsOf(rootObj, 'the config');
     if (!root) return { setupFiles, problems };
-    if (root.has('plugins')) add(root.get('plugins')!, 'config-plugin', 'a root plugins key applies to every project; a plugin can swap any module');
+    const rootPlugins = root.get('plugins');
+    if (rootPlugins) add(rootPlugins, 'config-plugin', 'a root plugins key applies to every project; a plugin can swap any module');
     const rootResolve = root.get('resolve');
     if (rootResolve) {
         const r = propsOf(rootResolve, 'the root resolve');
@@ -625,14 +798,16 @@ export function checkVitestConfig(configFile: string, projectName: string = 'rea
             add(
                 v,
                 'config-alias',
-                `a root resolve.${k} is inherited by the realpath project (extends: true) and changes which file a specifier loads; the project must load every module as production does`,
+                `a root resolve.${k} is inherited by the ${projectName} project (extends: true) and changes which file a specifier loads; the project must load every module as production does`,
             );
     }
     const rootTest = root.get('test');
     const rt = rootTest ? propsOf(rootTest, 'the root test') : null;
     if (rootTest && !rt) return { setupFiles, problems };
-    if (rt?.has('alias')) add(rt.get('alias')!, 'config-alias', 'a root test.alias is inherited by the realpath project and can swap a bot module');
-    if (rt?.has('setupFiles')) readSetup(rt.get('setupFiles')!, 'the root test.setupFiles');
+    const rootAlias = rt?.get('alias');
+    if (rootAlias) add(rootAlias, 'config-alias', `a root test.alias is inherited by the ${projectName} project and can swap a bot module`);
+    const rootSetup = rt?.get('setupFiles');
+    if (rootSetup) readSetup(rootSetup, 'the root test.setupFiles');
     const projects = rt?.get('projects');
     if (!projects || !ts.isArrayLiteralExpression(projects)) {
         add(projects ?? rootObj, 'config-unreadable', 'test.projects is not a literal list of project objects');
@@ -653,18 +828,21 @@ export function checkVitestConfig(configFile: string, projectName: string = 'rea
         found += 1;
         const ext = p.get('extends');
         if (ext && ext.kind !== ts.SyntaxKind.TrueKeyword && ext.kind !== ts.SyntaxKind.FalseKeyword)
-            add(ext, 'config-unreadable', 'the realpath project extends a config this check cannot read');
-        if (p.has('plugins')) add(p.get('plugins')!, 'config-plugin', 'a plugin on the realpath project can swap any module');
+            add(ext, 'config-unreadable', `the ${projectName} project extends a config this check cannot read`);
+        const plugins = p.get('plugins');
+        if (plugins) add(plugins, 'config-plugin', `a plugin on the ${projectName} project can swap any module`);
         const res = p.get('resolve');
-        const rp = res ? propsOf(res, 'the realpath resolve') : null;
+        const rp = res ? propsOf(res, `the ${projectName} resolve`) : null;
         for (const [k, v] of rp ?? [])
             add(
                 v,
                 'config-alias',
-                `resolve.${k} on the realpath project changes which file a specifier loads; the project must load every module as production does`,
+                `resolve.${k} on the ${projectName} project changes which file a specifier loads; the project must load every module as production does`,
             );
-        if (tp?.has('alias')) add(tp.get('alias')!, 'config-alias', 'test.alias on the realpath project can swap a bot module');
-        if (tp?.has('setupFiles')) readSetup(tp.get('setupFiles')!, 'the realpath test.setupFiles');
+        const alias = tp?.get('alias');
+        if (alias) add(alias, 'config-alias', `test.alias on the ${projectName} project can swap a bot module`);
+        const setup = tp?.get('setupFiles');
+        if (setup) readSetup(setup, `the ${projectName} test.setupFiles`);
     }
     if (found !== 1) add(projects, 'config-unreadable', `expected exactly one project named ${projectName}, found ${found}`);
     return { setupFiles, problems };
@@ -694,7 +872,14 @@ export interface Io {
     err: (line: string) => void;
 }
 
-const defaultIo: Io = { out: (l) => console.log(l), err: (l) => console.error(l) };
+const defaultIo: Io = {
+    out: (l) => {
+        console.log(l);
+    },
+    err: (l) => {
+        console.error(l);
+    },
+};
 
 /** One scan of a real-path tree: its own files, the config's setup files, and every module they reach, checked. */
 export interface TreeScan {
@@ -768,6 +953,229 @@ export function reportTreeScan(scan: TreeScan, io: Io): number {
 function scanRoot(root: string, io: Io, configFile?: string): number {
     return reportTreeScan(scanRealpathTree(root, configFile), io);
 }
+
+// ---------------------------------------------------------------------------------------------
+// The four suites (TEST-06 / AC-20, AC-21; plan 28-14)
+// ---------------------------------------------------------------------------------------------
+
+/** The four Vitest projects in vitest.config.ts; each one's folder is test/<name>. */
+export const SUITES = Object.freeze(['unit', 'integration', 'realpath', 'fork'] as const);
+const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
+
+function repoRel(file: string): string {
+    return path.relative(REPO_ROOT, file).split(path.sep).join('/');
+}
+
+/** One scan of the four suites: their files, the four projects' and the companion's setup files, and every module they reach. */
+export interface SuiteScan {
+    roots: string[];
+    /** The suites' own source files. */
+    rootFiles: string[];
+    testFiles: number;
+    /** The four projects of the config, then the companion configs. */
+    configs: Array<ConfigRef & { cfg: ConfigCheck }>;
+    /** Every file scanned (collectReachedFiles over the root and setup files). */
+    files: string[];
+    /** Files under the real-path rule (c): test/realpath and everything its files and setup files reach. */
+    strictFiles: number;
+    result: RealpathScan;
+    /** The configs' problems, then the files' violations. */
+    violations: RealpathViolation[];
+}
+
+/** Scan the four suites under `configFile` (default vitest.config.ts). Throws (exit 2) when a suite folder is missing or empty, or no test file exists. */
+export function scanSuites(configFile: string = DEFAULT_CONFIG): SuiteScan {
+    if (!fs.existsSync(configFile)) throw new Error(`config ${configFile} is not a file`);
+    const roots = SUITES.map((s) => path.join(REPO_ROOT, 'test', s));
+    const bySuite = roots.map((r) => {
+        if (!fs.existsSync(r) || !fs.statSync(r).isDirectory()) throw new Error(`suite folder ${r} is not a readable folder`);
+        const found = collectRealpathFiles(r);
+        if (found.length === 0) throw new Error(`no source files under ${r}; the scan would check nothing there`);
+        return found;
+    });
+    const rootFiles = bySuite.flat();
+    const testFiles = rootFiles.filter((f) => TEST_FILE.test(path.basename(f))).length;
+    if (testFiles === 0) throw new Error('no test file under the four suite folders; the scan checked nothing');
+    const companions = sameFile(configFile, DEFAULT_CONFIG) ? COMPANION_CONFIGS : [];
+    for (const c of companions) if (!fs.existsSync(c.file)) throw new Error(`companion config ${c.file} is not a file`);
+    const configs = [
+        ...SUITES.map((project) => ({ file: path.resolve(configFile), project, setupBase: path.dirname(path.resolve(configFile)) })),
+        ...companions,
+    ].map((c) => ({ ...c, cfg: checkVitestConfig(c.file, c.project, c.setupBase) }));
+    const allow = loadAllowList();
+    const parsed: ParsedSources = new Map();
+    const realpathFiles = bySuite[SUITES.indexOf('realpath')] ?? [];
+    const realpathSetup = configs.filter((c) => c.project.startsWith('realpath')).flatMap((c) => c.cfg.setupFiles);
+    const strict = new Set(collectReachedFiles([...realpathFiles, ...realpathSetup], allow.options, parsed).map(canonical));
+    const setupFiles = [...new Set(configs.flatMap((c) => c.cfg.setupFiles))];
+    const files = collectReachedFiles([...rootFiles, ...setupFiles], allow.options, parsed);
+    const result = checkRealpathMocks(files, allow, parsed, (f) => strict.has(canonical(f)));
+    if (result.viUses === 0) throw new Error('no use of vi found in the four suites; the scan checked nothing');
+    const violations = [...configs.flatMap((c) => c.cfg.problems), ...result.violations];
+    return { roots, rootFiles, testFiles, configs, files, strictFiles: strict.size, result, violations };
+}
+
+export interface PendingJudgement {
+    /** Violations in files not on PENDING: each fails the gate. */
+    open: RealpathViolation[];
+    /** PENDING file -> its violation count this scan. */
+    waiting: Map<string, number>;
+    /** PENDING entries whose file is clean or gone: each fails the gate. */
+    stale: Array<{ file: string; why: string }>;
+}
+
+/** Split a scan's violations by the PENDING map (repo-relative posix path -> reason). */
+export function judgePending(violations: RealpathViolation[], pending: Readonly<Record<string, string>> = PENDING): PendingJudgement {
+    const open: RealpathViolation[] = [];
+    const waiting = new Map<string, number>();
+    for (const v of violations) {
+        const rel = repoRel(v.file);
+        if (Object.hasOwn(pending, rel)) waiting.set(rel, (waiting.get(rel) ?? 0) + 1);
+        else open.push(v);
+    }
+    const stale: Array<{ file: string; why: string }> = [];
+    for (const file of Object.keys(pending)) {
+        if (!fs.existsSync(path.join(REPO_ROOT, file))) stale.push({ file, why: 'the file no longer exists' });
+        else if (!waiting.has(file)) stale.push({ file, why: 'the file no longer violates the gate' });
+    }
+    return { open, waiting, stale };
+}
+
+/** Print the open violations, the stale PENDING entries and the summary line; the exit code (0 clean, 1 otherwise). */
+export function reportSuiteScan(scan: SuiteScan, io: Io, pending: Readonly<Record<string, string>> = PENDING): number {
+    const j = judgePending(scan.violations, pending);
+    for (const v of j.open) io.out(`${repoRel(v.file)}:${v.line} ${v.kind} ${v.code} -- ${v.detail}`);
+    for (const s of j.stale) io.out(`${s.file} stale-pending -- ${s.why}: remove its PENDING entry in scripts/check-realpath-mocks.ts`);
+    const held = [...j.waiting.values()].reduce((a, b) => a + b, 0);
+    const reached = scan.files.length - scan.rootFiles.length;
+    io.out(
+        `check-realpath-mocks: fake-ban gate over test/${SUITES.join(', test/')}: ${scan.result.viUses} vi uses (${scan.result.mockCalls} mock calls) checked in ${scan.files.length} files (${scan.testFiles} test files, ${reached} reached from outside the suites, ${scan.strictFiles} under the real-path spy rule), ${scan.configs.length} project configs checked; ${j.open.length} violations, ${held} more in ${j.waiting.size} PENDING files, ${j.stale.length} stale PENDING entries`,
+    );
+    return j.open.length === 0 && j.stale.length === 0 ? 0 : 1;
+}
+
+/**
+ * The files that still fake (repo-relative path -> reason), each waiting for the plan that rewrites it (28-15 to
+ * 28-41). Their violations are counted, not printed; an entry whose file is clean or gone fails the gate. Remove an
+ * entry in the commit that converts its file; never add one (code review checks it; 28-54 requires the map empty).
+ */
+export const PENDING: Readonly<Record<string, string>> = Object.freeze({
+    'test/fork/antiRugDetector.fork.test.ts':
+        'fake: anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts',
+    'test/integration/anti-rug/botWiring.test.ts':
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, chain/index.ts, config/requiredEnv.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
+    'test/integration/anti-rug/multiSignalEnd2End.test.ts':
+        'fake: anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts',
+    'test/integration/anti-rug/wsReconnectBackfill.test.ts': 'fake: anti-rug/exitTrigger.ts, anti-rug/lpBaseline.ts, ethers, infra/db/index.ts',
+    'test/integration/api/auth.test.ts': 'fake: infra/db/index.ts, risk/riskManager.ts',
+    'test/integration/api/chains.test.ts': 'fake: exit/exitEngine.ts, risk/riskManager.ts',
+    'test/integration/api/controls.test.ts': 'fake: exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts',
+    'test/integration/api/health.test.ts': 'fake: infra/db/index.ts, risk/riskManager.ts',
+    'test/integration/api/positions.test.ts': 'fake: api/helpers/positions.ts',
+    'test/integration/api/risk.test.ts': 'fake: infra/db/index.ts, risk/riskManager.ts',
+    'test/integration/api/trades.test.ts': 'fake: infra/db/index.ts',
+    'test/integration/api/wsPush.test.ts':
+        'fake: api/helpers/positions.ts, api/middleware/auth.ts, api/routes/auth.ts, api/routes/controls.ts, api/routes/risk.ts, api/routes/trades.ts, api/ws/handler.ts, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts',
+    'test/integration/exitMonitor.test.ts':
+        'fake: config/requiredEnv.ts, exit/config.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/txManager.ts',
+    'test/integration/killswitchCheckpoints.test.ts':
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
+    'test/integration/mevStrategies.test.ts': 'fake: @flashbots/ethers-provider-bundle, config/requiredEnv.ts, ethers, infra/db/index.ts',
+    'test/integration/midRunWalletCheck.test.ts':
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts',
+    'test/integration/pauseCli.test.ts': 'fake: exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts',
+    'test/integration/pauseFlow.test.ts':
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
+    'test/integration/preflightInvocation.test.ts':
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts',
+    'test/integration/txManager.test.ts':
+        'fake: @flashbots/ethers-provider-bundle, config/requiredEnv.ts, ethers, infra/db/index.ts, submission/mev/bloxroute.ts, submission/mev/flashbots.ts, submission/mev/passthrough.ts',
+    'test/integration/v2HoneypotIntegration.test.ts':
+        'fake: ethers, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/tokenSafety.ts, submission/txManager.ts',
+    'test/integration/v3HoneypotIntegration.test.ts':
+        'fake: ethers, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/tokenSafety.ts, submission/txManager.ts',
+    'test/integration/v3LiquidityWait.test.ts': 'fake: ethers, infra/db/index.ts',
+    'test/integration/wsReconnect.test.ts': 'fake: config/requiredEnv.ts, ethers',
+    'test/unit/anti-rug/detectorEvaluator.test.ts': 'fake: anti-rug/exitTrigger.ts, anti-rug/lpBaseline.ts, ethers, infra/db/index.ts',
+    'test/unit/anti-rug/detectorRegistry.test.ts': 'fake: anti-rug/lpBaseline.ts, infra/db/index.ts',
+    'test/unit/anti-rug/dryRunTimestamp.test.ts': 'fake: anti-rug/lpBaseline.ts, infra/db/index.ts, infra/providers/index.ts',
+    'test/unit/anti-rug/exitTrigger.test.ts': 'fake: anti-rug/circuitBreaker.ts, exit/exitEngine.ts, infra/concurrency/exitManager.ts',
+    'test/unit/anti-rug/lpBaseline.test.ts': 'fake: ethers, infra/db/index.ts',
+    'test/unit/api/antiRug.test.ts':
+        'fake: anti-rug/circuitBreaker.ts, api/helpers/positions.ts, api/routes/controls.ts, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts',
+    'test/unit/api/broadcastQuotes.test.ts': 'fake: exit/pricing.ts, infra/db/index.ts',
+    'test/unit/app/periodicChecks.test.ts': 'fake: infra/db/index.ts, ops/preflight/index.ts, submission/txManager.ts',
+    'test/unit/bot/buyNonceLock.test.ts': 'fake: submission/txManager.ts',
+    'test/unit/bot/deliberateBuyAffordability.test.ts':
+        'fake: anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, ops/preflight/index.ts, risk/riskManager.ts, submission/mev/reconciliation.ts, submission/txManager.ts, submission/txSettle.ts',
+    'test/unit/bot/deliberateBuyArmMonitoring.test.ts':
+        'fake: anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, submission/mev/reconciliation.ts, submission/txSettle.ts',
+    'test/unit/bot/exitFailedHeldResume.test.ts':
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, app/exitWatchdog.ts, chain/index.ts, config/requiredEnv.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
+    'test/unit/bot/noDoubleBuyReconcile.test.ts':
+        'fake: anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, submission/mev/reconciliation.ts, submission/txSettle.ts',
+    'test/unit/bot/snipeFailClean.test.ts':
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/mev/reconciliation.ts, submission/txManager.ts',
+    'test/unit/bot/twoStageSigint.test.ts':
+        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts',
+    'test/unit/bot/watchdog.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
+    'test/unit/chainRegistry.test.ts': 'fake: infra/providers/index.ts',
+    'test/unit/chainRegistry/antiRugConfig.test.ts': 'fake: infra/providers/index.ts',
+    'test/unit/chainRestart.test.ts': 'fake: ethers, submission/txManager.ts',
+    'test/unit/configEnvVar.test.ts': 'fake: infra/concurrency/exitManager.ts, infra/db/index.ts',
+    'test/unit/exitEngine.test.ts': 'fake: config/requiredEnv.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/txManager.ts',
+    'test/unit/exitEngine/antiRugBounded.test.ts':
+        'fake: anti-rug/circuitBreaker.ts, anti-rug/dryRunOutcomes.ts, exit/exitEngine.ts, infra/concurrency/exitManager.ts',
+    'test/unit/exitEngine/antiRugReason.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+    'test/unit/exitEngine/attemptBudget.test.ts': 'fake: submission/txSettle.ts',
+    'test/unit/exitEngine/exitInclusionLadder.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+    'test/unit/exitEngine/exitWorker.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
+    'test/unit/exitEngine/exitWorkerRealPath.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+    'test/unit/exitEngine/failedExitBalanceTruth.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+    'test/unit/exitEngine/noDoubleSellReconcile.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txSettle.ts',
+    'test/unit/exitEngine/opEnrichment.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+    'test/unit/exitEngine/partialSellDecoupled.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts',
+    'test/unit/exitEngine/pollTelemetry.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
+    'test/unit/exitEngine/sellNonceLock.test.ts':
+        'fake: anti-rug/registry.ts, config/requiredEnv.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
+    'test/unit/exitEngineSell.test.ts':
+        'fake: config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts',
+    'test/unit/exitEngineZeroBalance.test.ts':
+        'fake: config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
+    'test/unit/honeypotDispatch.test.ts': 'fake: safety/honeypot/checkerContract.ts, safety/honeypot/simulator.ts',
+    'test/unit/mevStrategies/flashbotsBundleHash.test.ts': 'fake: @flashbots/ethers-provider-bundle, ethers',
+    'test/unit/mevStrategies/flashbotsMultiBuilder.test.ts': 'fake: @flashbots/ethers-provider-bundle, ethers',
+    'test/unit/mevStrategies/inclusionReconciliation.test.ts':
+        'fake: @flashbots/ethers-provider-bundle, anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
+    'test/unit/positionsHelper.test.ts': 'fake: exit/exitEngine.ts, infra/db/index.ts',
+    'test/unit/preflight/antiRugLiveGate.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/preflight/crossEnvRules.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/preflight/exitAffordability.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/preflight/honeypotCheckerCode.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/preflight/mevHealth.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/preflight/rpcHealth.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/preflight/staleData.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/preflight/walletBalance.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
+    'test/unit/provider.test.ts': 'fake: config/requiredEnv.ts, ethers',
+    'test/unit/riskManager.test.ts': 'fake: infra/db/index.ts',
+    'test/unit/safetyBank/checkTokenMetadataForChain.test.ts': 'fake: ethers',
+    'test/unit/safetyBank/hasMaxWalletOrTxLimitsForChain.test.ts': 'fake: ethers',
+    'test/unit/safetyBank/isLiquidityLockedForChain.test.ts': 'fake: ethers',
+    'test/unit/safetyBank/isLiquiditySufficientForChain.test.ts': 'fake: ethers',
+    'test/unit/safetyBank/simulateSwapForChain.test.ts': 'fake: ethers',
+    'test/unit/telegramListener.test.ts': 'fake: detection/alphaDrop.ts',
+    'test/unit/v3Abis.test.ts': 'fake: infra/providers/index.ts',
+});
 
 // ---------------------------------------------------------------------------------------------
 // Self-test: temp files outside the repo, one case each
@@ -1012,7 +1420,7 @@ export function run(argv: string[], io: Io = defaultIo): number {
     try {
         const usage = 'usage: check-realpath-mocks.ts [--root <dir>] [--config <vitest config>] | --self-test';
         if (argv.length === 1 && argv[0] === '--self-test') return runSelfTest(io);
-        if (argv.length === 0) return scanRoot(DEFAULT_ROOT, io, DEFAULT_CONFIG);
+        if (argv.length === 0) return reportSuiteScan(scanSuites(DEFAULT_CONFIG), io);
         const opts = new Map<string, string>();
         for (let i = 0; i < argv.length; i += 2) {
             const k = argv[i];
@@ -1020,8 +1428,10 @@ export function run(argv: string[], io: Io = defaultIo): number {
             if ((k !== '--root' && k !== '--config') || v === undefined || v === '' || opts.has(k)) throw new Error(usage);
             opts.set(k, v);
         }
-        // --root alone reads no config (a temp folder has none); --config alone scans the default root.
-        return scanRoot(opts.get('--root') ?? DEFAULT_ROOT, io, opts.get('--config') ?? (opts.has('--root') ? undefined : DEFAULT_CONFIG));
+        // --root alone reads no config (a temp folder has none); --config alone scans the four suites under that config.
+        const root = opts.get('--root');
+        if (root === undefined) return reportSuiteScan(scanSuites(opts.get('--config') ?? DEFAULT_CONFIG), io);
+        return scanRoot(root, io, opts.get('--config'));
     } catch (e) {
         io.err(`check-realpath-mocks: ${e instanceof Error ? e.message : String(e)}`);
         return 2;
