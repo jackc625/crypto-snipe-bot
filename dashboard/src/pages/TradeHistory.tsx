@@ -32,7 +32,7 @@ export function TradeHistory() {
         '30d': 2592000000,
       };
       const from = new Date(now - (rangeMs[range] || 0)).toISOString().split('T')[0];
-      params.set('from', from);
+      if (from !== undefined) params.set('from', from);
     }
     if (chain !== 'all') params.set('chain', chain);
     if (outcome !== 'all') params.set('outcome', outcome);
@@ -62,7 +62,7 @@ export function TradeHistory() {
         '30d': 2592000000,
       };
       const from = new Date(now - (rangeMs[range] || 0)).toISOString().split('T')[0];
-      params.set('from', from);
+      if (from !== undefined) params.set('from', from);
     }
     if (chain !== 'all') params.set('chain', chain);
     if (outcome !== 'all') params.set('outcome', outcome);

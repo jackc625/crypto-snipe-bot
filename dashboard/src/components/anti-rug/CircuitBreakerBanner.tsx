@@ -40,7 +40,8 @@ export function CircuitBreakerBanner({ trips, onResetClick }: CircuitBreakerBann
   // AUD-DASH-024): the headline and body come from dashboard/src/lib/antiRugSurfaces.ts (the trip's own window, as it
   // was when it tripped; "halted" throughout; "these chains" for several).
   const isSingle = trippedChains.length === 1;
-  const single = isSingle ? trips[trippedChains[0]] : null;
+  const firstChain = trippedChains[0];
+  const single = isSingle && firstChain !== undefined ? trips[firstChain] : null;
   // Plan 24-19 Task 9 (AUD-ANTIRUG-010): a trip is persisted, so it can predate this run of the bot.
   const since = (trip: CbTrippedPayload | undefined): string | null =>
     trip && typeof trip.trippedAt === 'number' && Number.isFinite(trip.trippedAt) ? new Date(trip.trippedAt).toLocaleString() : null;

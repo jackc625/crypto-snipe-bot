@@ -44,11 +44,12 @@ export function monitorStatusSentence(chain: string, wsHealth: Pick<ChainWsHealt
 
 /** The banner headline for these tripped chains; null when none is tripped. */
 export function breakerHeadline(trips: Record<string, Pick<CbTrippedPayload, 'triggerCount' | 'windowHours'>>): string | null {
-  const chains = Object.keys(trips);
-  if (chains.length === 0) return null;
-  if (chains.length > 1) return `ANTI-RUG HALTED ON ${chains.length} CHAINS`;
-  const trip = trips[chains[0]];
-  return `ANTI-RUG HALTED ON ${chains[0].toUpperCase()} — ${trip.triggerCount} triggers within ${trip.windowHours} h when it tripped`;
+  const entries = Object.entries(trips);
+  const first = entries[0];
+  if (first === undefined) return null;
+  if (entries.length > 1) return `ANTI-RUG HALTED ON ${entries.length} CHAINS`;
+  const [chain, trip] = first;
+  return `ANTI-RUG HALTED ON ${chain.toUpperCase()} — ${trip.triggerCount} triggers within ${trip.windowHours} h when it tripped`;
 }
 
 /** The banner body for this many tripped chains. */

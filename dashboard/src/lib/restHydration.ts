@@ -50,11 +50,18 @@ export function snapshotIsCurrent(clock: HydrationClock, key: string, requestedA
  * The breaker trips after a snapshot stamped `requestedAt`: for each chain in either, the snapshot's entry (or its
  * absence) unless a push for that chain arrived since the request, in which case the shown entry is kept.
  */
-export function mergeTrips<T>(clock: HydrationClock, shown: Record<string, T>, snapshot: Record<string, T>, requestedAt: number): Record<string, T> {
+export function mergeTrips<T extends object>(
+  clock: HydrationClock,
+  shown: Record<string, T>,
+  snapshot: Record<string, T>,
+  requestedAt: number,
+): Record<string, T> {
   const out: Record<string, T> = {};
   for (const chain of new Set([...Object.keys(shown), ...Object.keys(snapshot)])) {
     const source = snapshotIsCurrent(clock, tripKey(chain), requestedAt) ? snapshot : shown;
-    if (Object.prototype.hasOwnProperty.call(source, chain)) out[chain] = source[chain];
+    // Plan 28-12 (QUAL-07): a trip is an object, so an own entry is never undefined; an absent one is not copied.
+    const trip = Object.prototype.hasOwnProperty.call(source, chain) ? source[chain] : undefined;
+    if (trip !== undefined) out[chain] = trip;
   }
   return out;
 }
