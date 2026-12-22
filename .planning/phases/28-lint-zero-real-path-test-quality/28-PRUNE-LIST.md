@@ -70,14 +70,19 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/chainRestart.test.ts › collects warning when MEV health check throws | deleted: it tested its own copy of the code (the try/catch re-typed in the test body around a mocked strategy). The real strategies never throw from healthCheck (each catches its own error and answers false: src/submission/mev/bloxroute.ts, flashbots.ts; passthrough answers true) and createMevStrategy throws only for a strategy the registry never builds, so the real onRestart's catch has no trigger; the unhealthy answer is rewritten in test/realpath/modules/app/chainRestart.test.ts | 28-19 |
 | unit | test/unit/bot/twoStageSigint.test.ts › begins graceful shutdown, runs cleanup once, and arms a grace timer (no immediate force-exit) | test/realpath/wiring/twoStageSigint.test.ts › the first SIGINT runs the real cleanup once (exit 0) and arms one grace backstop; a second SIGINT exits 130 at once with no second cleanup or timer, and a SIGTERM after it exits 130 too (merged: its first-signal checks; the whole cleanup is also pinned by test/realpath/ordering/boot.test.ts and test/realpath/shutdownTimers.test.ts) | 28-19 |
 | unit | test/unit/bot/twoStageSigint.test.ts › arms exactly ONE force-exit timer per shutdown (no two competing timers) | test/realpath/wiring/twoStageSigint.test.ts › the first SIGINT runs the real cleanup once (exit 0) and arms one grace backstop; ... (merged: the one backstop and the fake clock's one timer after each signal) | 28-19 |
+| unit | test/unit/bot/exitFailedHeldResume.test.ts › Test B (re-register anti-rug): the same exit_failed_held position has its anti-rug RE-REGISTERED on restart | test/realpath/wiring/exitFailedHeldResume.test.ts › after a restart on the same file with a new snipe amount, each failed-held position resumes on its own DEX with its stored probe and its anti-rug registration, and the sold one is not resumed (merged: each failed-held position re-registered with anti-rug, on its own DEX) | 28-19 |
+| unit | test/unit/bot/exitFailedHeldResume.test.ts › Test C (no resurrection): an exit_failed_held row whose balanceOf is ~0 (genuinely closed) is NOT re-monitored | test/realpath/triage/AUD-DB-003.test.ts › zero-balance-landed-row-reopened-or-failed: after the migration a resume closes a zero-balance landed row as sold and keeps a still-held one open | 28-19 |
+| unit | test/unit/bot/exitFailedHeldResume.test.ts › Test D (no regression — exit monitor): a normal status=pending buy with NO exit_state resumes exactly as before | test/realpath/ordering/boot.test.ts › a boot that resumes an open position finishes the exit-monitor resume (balance read, exit timer re-armed) before the anti-rug resume starts (AUD-BUY-038); when the boot returns both are armed | 28-19 |
+| unit | test/unit/bot/exitFailedHeldResume.test.ts › Test D (no regression — anti-rug): a normal status=pending buy is re-registered exactly as before, and a closed/sold one is not in the scan | test/realpath/ordering/boot.test.ts › a boot that resumes an open position ... when the boot returns both are armed (the pending position re-registered); the sold half: test/realpath/wiring/exitFailedHeldResume.test.ts › after a restart on the same file with a new snipe amount, each failed-held position resumes on its own DEX with its stored probe and its anti-rug registration, and the sold one is not resumed (merged: the sold position C) | 28-19 |
+| unit | test/unit/bot/exitFailedHeldResume.test.ts › logs op:exit.failed-held.resumed for each resumed failed-held position (D-ALERTS) | test/realpath/wiring/exitFailedHeldResume.test.ts › after a restart on the same file with a new snipe amount, each failed-held position resumes on its own DEX with its stored probe and its anti-rug registration, and the sold one is not resumed (merged: the op from the exit and the anti-rug resume, for each position) | 28-19 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 123 | 1212 |
+| unit | 1335 | 0 | 129 | 1206 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 91 | 0 | 1354 |
+| realpath | 1263 | 92 | 0 | 1355 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes

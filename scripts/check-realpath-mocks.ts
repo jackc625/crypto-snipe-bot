@@ -1308,8 +1308,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
         'fake: anti-rug/circuitBreaker.ts, api/helpers/positions.ts, api/routes/controls.ts, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts',
     'test/unit/api/broadcastQuotes.test.ts': 'fake: exit/pricing.ts, infra/db/index.ts; cast: 4',
     'test/unit/app/periodicChecks.test.ts': 'fake: infra/db/index.ts, ops/preflight/index.ts, submission/txManager.ts; cast: 1',
-    'test/unit/bot/exitFailedHeldResume.test.ts':
-        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, app/exitWatchdog.ts, chain/index.ts, config/requiredEnv.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 6',
     'test/unit/botNodeFloor.test.ts': 'cast: 2',
     'test/unit/chainRegistry.test.ts': 'fake: infra/providers/index.ts; cast: 1',
     'test/unit/chainRegistry/antiRugConfig.test.ts': 'fake: infra/providers/index.ts; cast: 2',
