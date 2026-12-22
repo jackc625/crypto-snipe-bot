@@ -29,14 +29,17 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/exitEngineSell.test.ts › insertTrade is called with action="partial_sell" and non-null amountOut from decodeReceipt | test/realpath/modules/exit/exitEngineSell.test.ts › a landed partial sell records the receipt amount out, gas cost and block, and returns true (the old file duplicated its own "executePartialSell — receipt decoding integration" case, rewritten there) | 28-15 |
 | unit | test/unit/exitEngine/exitWorker.test.ts › does NOT wrap the submit in an OUTER withNonceLock (the re-entrant-deadlock fix) | test/realpath/modules/exit/exitWorker.test.ts › a REAL worker→executeFullSell→approval exit RESOLVES (no deadlock) and releases the sell-lock (merged: with the real executor and the real wallet lock, the exit signs its approval and its sell through the worker and completes, which an outer worker-level lock would deadlock) | 28-15 |
 | unit | test/unit/exitEngine/sellNonceLock.test.ts › exposes submitPrivateSell (the nonce-locked sell-submit seam) | test/realpath/modules/exit/sellNonceLock.test.ts › submitPrivateSell returns the landed result of the sell it submitted (merged: that case calls the seam and checks its result) | 28-16 |
+| unit | test/unit/bot/watchdog.test.ts › emits op:watchdog.abort pino log + sendCtxAlert with a remediation pointer | test/realpath/modules/exit/watchdog.test.ts › a worker exit whose fallback sell is never mined is given up at its bound with watchdog.abort and an alert, the position stays held, and the next queued exit runs (merged: the same hung exit's watchdog.abort log and its alert text) | 28-16 |
+| unit | test/unit/bot/watchdog.test.ts › processes the next queued exit after the first submit is watchdog-aborted | test/realpath/modules/exit/watchdog.test.ts › a worker exit whose fallback sell is never mined is given up at its bound with watchdog.abort and an alert, the position stays held, and the next queued exit runs (merged: the next queued exit closes after the abort, while the stuck sell still holds the wallet lock) | 28-16 |
+| unit | test/unit/bot/watchdog.test.ts › leaks no timer after a fast submit (finally clearTimeout) | test/realpath/modules/exit/watchdog.test.ts › a worker exit that lands under its bound passes through: sold, no watchdog.abort or alert even past the bound, and no budget timer left (merged: the 'exit.watchdog-budget' timer is gone from the live timer registry after the settled submit) | 28-16 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 31 | 1304 |
+| unit | 1335 | 0 | 36 | 1299 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 21 | 0 | 1284 |
+| realpath | 1263 | 23 | 0 | 1286 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
