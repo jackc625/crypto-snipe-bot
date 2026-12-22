@@ -33,7 +33,7 @@ describe('anti-rug registry arm (plan 25-17)', () => {
     it('a bound arm is called with the caller arguments and its own promise is returned', async () => {
         const registry = await freshRegistry();
         const done = Promise.resolve();
-        const arm = vi.fn((..._args: unknown[]) => done);
+        const arm = vi.fn<(...args: unknown[]) => Promise<void>>(() => done);
         registry.bindAntiRugArm(arm);
         const args = ARGS as unknown as Parameters<typeof registry.armAntiRugPosition>;
         expect(registry.armAntiRugPosition(...args)).toBe(done);

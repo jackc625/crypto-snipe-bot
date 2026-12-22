@@ -9,6 +9,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { waitForHead, waitPastTargetBlock } from '../../../src/submission/mev/flashbots.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A provider stub whose getBlockNumber answers `heads` in turn (an Error entry rejects; the last entry repeats). */
 function stubProvider(heads: Array<number | Error>): {
@@ -20,7 +21,7 @@ function stubProvider(heads: Array<number | Error>): {
     let listeners = 0;
     const p = {
         getBlockNumber: async (): Promise<number> => {
-            const h = heads[Math.min(i, heads.length - 1)];
+            const h = must(heads[Math.min(i, heads.length - 1)], 'the scripted head');
             i += 1;
             if (h instanceof Error) throw h;
             return h;

@@ -31,6 +31,8 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { initForTest } from '../../rails/initSetup.ts';
+import type { ChainContext } from '../../../src/chain/index.ts';
+import { must } from '../../helpers/must.ts';
 
 // -----------------------------------------------------------------------------
 // Mocks
@@ -72,22 +74,21 @@ vi.mock('../../../src/infra/broadcast.ts', () => ({
 // Fixtures
 // -----------------------------------------------------------------------------
 
-function buildCtx(
-    opts: {
-        chain?: string;
-        displayName?: string;
-        triggers?: number;
-        windowHours?: number;
-    } = {},
-) {
+/**
+ * The real chain context of `opts.chain` (default eth), built as boot builds it (buildChainRegistry,
+ * createChainContext; HTTP side only, nothing is sent on it), with the breaker's two settings set (plan 28-40,
+ * D-10: no hand-built context cast to ChainContext).
+ */
+async function buildCtx(opts: { chain?: 'eth' | 'bsc'; triggers?: number; windowHours?: number } = {}): Promise<ChainContext> {
+    const reg = await import('../../../src/chain/index.ts');
+    const name = opts.chain ?? 'eth';
+    const config = must(reg.buildChainRegistry().get(name), `the ${name} chain config`);
+    const ctx = reg.createChainContext({ ...config, wsRpcUrl: null });
     return {
+        ...ctx,
         chain: {
-            name: opts.chain ?? 'eth',
-            displayName: opts.displayName ?? '[ETH]',
-            antiRug: {
-                circuitBreakerTriggers: opts.triggers ?? 3,
-                circuitBreakerWindowHours: opts.windowHours ?? 1,
-            },
+            ...ctx.chain,
+            antiRug: { ...ctx.chain.antiRug, circuitBreakerTriggers: opts.triggers ?? 3, circuitBreakerWindowHours: opts.windowHours ?? 1 },
         },
     };
 }
@@ -139,20 +140,20 @@ describe('Phase 19 — Circuit breaker', () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker.ts');
         await initForTest();
 
-        const ctx = buildCtx({ triggers: 3, windowHours: 1 });
+        const ctx = await buildCtx({ triggers: 3, windowHours: 1 });
 
         // T=0: add one trigger (window is 1 hour = 3,600,000ms)
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent());
+        incrementCircuitBreaker(ctx, makeTriggerEvent());
 
         // T=2h: add another trigger — the first should have been dropped
         // because it is older than the 1-hour window.
         vi.setSystemTime(new Date('2026-01-01T02:00:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent());
+        incrementCircuitBreaker(ctx, makeTriggerEvent());
 
         // T=2:30: add a third trigger
         vi.setSystemTime(new Date('2026-01-01T02:30:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent());
+        incrementCircuitBreaker(ctx, makeTriggerEvent());
 
         // CB should NOT be tripped because at T=2:30 only 2 triggers are
         // inside the 1-hour window (the T=0 one was dropped).
@@ -163,17 +164,17 @@ describe('Phase 19 — Circuit breaker', () => {
         const { incrementCircuitBreaker, getRecentTriggers } = await import('../../../src/anti-rug/circuitBreaker.ts');
         await initForTest();
 
-        const ctx = buildCtx({ triggers: 3, windowHours: 1 });
+        const ctx = await buildCtx({ triggers: 3, windowHours: 1 });
 
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xtok1'));
+        incrementCircuitBreaker(ctx, makeTriggerEvent('0xtok1'));
         vi.setSystemTime(new Date('2026-01-01T00:05:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xtok2'));
+        incrementCircuitBreaker(ctx, makeTriggerEvent('0xtok2'));
         vi.setSystemTime(new Date('2026-01-01T00:10:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xtok3'));
+        incrementCircuitBreaker(ctx, makeTriggerEvent('0xtok3'));
         // Fourth trigger — oldest (0xtok1) should be evicted from the ring buffer.
         vi.setSystemTime(new Date('2026-01-01T00:15:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xtok4'));
+        incrementCircuitBreaker(ctx, makeTriggerEvent('0xtok4'));
 
         const recent = getRecentTriggers('eth');
         expect(recent).toHaveLength(3);
@@ -188,14 +189,14 @@ describe('Phase 19 — Circuit breaker', () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker.ts');
         await initForTest();
 
-        const ctx = buildCtx({ triggers: 3, windowHours: 1 });
+        const ctx = await buildCtx({ triggers: 3, windowHours: 1 });
 
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xtok1'));
+        incrementCircuitBreaker(ctx, makeTriggerEvent('0xtok1'));
         vi.setSystemTime(new Date('2026-01-01T00:01:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xtok2'));
+        incrementCircuitBreaker(ctx, makeTriggerEvent('0xtok2'));
         vi.setSystemTime(new Date('2026-01-01T00:02:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xtok3'));
+        incrementCircuitBreaker(ctx, makeTriggerEvent('0xtok3'));
 
         expect(isCircuitBreakerTripped('eth')).toBe(true);
         expect(logFatal).toHaveBeenCalled();
@@ -208,14 +209,14 @@ describe('Phase 19 — Circuit breaker', () => {
         // modal.
         const cbTrippedCall = broadcastMock.mock.calls.find((c) => c[0] === 'cb_tripped');
         expect(cbTrippedCall).toBeTruthy();
-        const payload = cbTrippedCall![1] as Record<string, unknown>;
+        const payload = must(cbTrippedCall, 'the cb_tripped broadcast')[1] as Record<string, unknown>;
         expect(payload.triggerCount).toBe(3);
         expect(Array.isArray(payload.triggers)).toBe(true);
         expect((payload.triggers as unknown[]).length).toBe(3);
         expect(payload.windowHours).toBe(1);
 
         expect(sendCtxAlertMock).toHaveBeenCalled();
-        const alertMessage = sendCtxAlertMock.mock.calls[0][1] as string;
+        const alertMessage = must(sendCtxAlertMock.mock.calls[0], 'the alert call')[1] as string;
         expect(alertMessage).toContain('[ANTI-RUG HALTED]');
     });
 
@@ -223,11 +224,11 @@ describe('Phase 19 — Circuit breaker', () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker.ts');
         await initForTest();
 
-        const ctx = buildCtx({ triggers: 3, windowHours: 1 });
+        const ctx = await buildCtx({ triggers: 3, windowHours: 1 });
 
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent());
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent());
+        incrementCircuitBreaker(ctx, makeTriggerEvent());
+        incrementCircuitBreaker(ctx, makeTriggerEvent());
         // Two only — below threshold of 3.
 
         expect(isCircuitBreakerTripped('eth')).toBe(false);
@@ -238,14 +239,14 @@ describe('Phase 19 — Circuit breaker', () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped, resetCircuitBreaker } = await import('../../../src/anti-rug/circuitBreaker.ts');
         await initForTest();
 
-        const ctx = buildCtx({ triggers: 2, windowHours: 1 });
+        const ctx = await buildCtx({ triggers: 2, windowHours: 1 });
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent());
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent());
+        incrementCircuitBreaker(ctx, makeTriggerEvent());
+        incrementCircuitBreaker(ctx, makeTriggerEvent());
 
         expect(isCircuitBreakerTripped('eth')).toBe(true);
 
-        resetCircuitBreaker(ctx as Parameters<typeof resetCircuitBreaker>[0]);
+        resetCircuitBreaker(ctx);
         expect(isCircuitBreakerTripped('eth')).toBe(false);
     });
 
@@ -253,16 +254,16 @@ describe('Phase 19 — Circuit breaker', () => {
         const { incrementCircuitBreaker, resetCircuitBreaker, getRecentTriggers } = await import('../../../src/anti-rug/circuitBreaker.ts');
         await initForTest();
 
-        const ctx = buildCtx({ triggers: 2, windowHours: 1 });
+        const ctx = await buildCtx({ triggers: 2, windowHours: 1 });
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xt1'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xt2'));
+        incrementCircuitBreaker(ctx, makeTriggerEvent('0xt1'));
+        incrementCircuitBreaker(ctx, makeTriggerEvent('0xt2'));
         expect(getRecentTriggers('eth')).toHaveLength(2);
 
         broadcastMock.mockClear();
         logInfo.mockClear();
 
-        resetCircuitBreaker(ctx as Parameters<typeof resetCircuitBreaker>[0]);
+        resetCircuitBreaker(ctx);
 
         expect(getRecentTriggers('eth')).toHaveLength(0);
         expect(broadcastMock).toHaveBeenCalledWith('cb_reset', expect.objectContaining({ chain: 'eth' }));
@@ -274,18 +275,18 @@ describe('Phase 19 — Circuit breaker', () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker.ts');
         await initForTest();
 
-        const ethCtx = buildCtx({ chain: 'eth', triggers: 2, windowHours: 1 });
-        const bscCtx = buildCtx({ chain: 'bsc', triggers: 2, windowHours: 1 });
+        const ethCtx = await buildCtx({ chain: 'eth', triggers: 2, windowHours: 1 });
+        const bscCtx = await buildCtx({ chain: 'bsc', triggers: 2, windowHours: 1 });
 
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-        incrementCircuitBreaker(ethCtx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xe1', '0xp1', 'eth'));
-        incrementCircuitBreaker(ethCtx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xe2', '0xp2', 'eth'));
+        incrementCircuitBreaker(ethCtx, makeTriggerEvent('0xe1', '0xp1', 'eth'));
+        incrementCircuitBreaker(ethCtx, makeTriggerEvent('0xe2', '0xp2', 'eth'));
 
         expect(isCircuitBreakerTripped('eth')).toBe(true);
         expect(isCircuitBreakerTripped('bsc')).toBe(false);
 
         // BSC adds one trigger — still below its own threshold
-        incrementCircuitBreaker(bscCtx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent('0xb1', '0xpb1', 'bsc'));
+        incrementCircuitBreaker(bscCtx, makeTriggerEvent('0xb1', '0xpb1', 'bsc'));
         expect(isCircuitBreakerTripped('bsc')).toBe(false);
     });
 
@@ -293,15 +294,15 @@ describe('Phase 19 — Circuit breaker', () => {
         const { incrementCircuitBreaker, isCircuitBreakerTripped } = await import('../../../src/anti-rug/circuitBreaker.ts');
         await initForTest();
 
-        const ctx = buildCtx({ triggers: 3, windowHours: 1 });
+        const ctx = await buildCtx({ triggers: 3, windowHours: 1 });
 
         // Trigger 3 events spread over 2 hours — none within the same 1h window.
         vi.setSystemTime(new Date('2026-01-01T00:00:00Z'));
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent());
+        incrementCircuitBreaker(ctx, makeTriggerEvent());
         vi.setSystemTime(new Date('2026-01-01T01:05:00Z')); // > 1h after first
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent());
+        incrementCircuitBreaker(ctx, makeTriggerEvent());
         vi.setSystemTime(new Date('2026-01-01T02:15:00Z')); // > 1h after second
-        incrementCircuitBreaker(ctx as Parameters<typeof incrementCircuitBreaker>[0], makeTriggerEvent());
+        incrementCircuitBreaker(ctx, makeTriggerEvent());
 
         // Each new trigger evicts the older one outside the rolling window.
         expect(isCircuitBreakerTripped('eth')).toBe(false);

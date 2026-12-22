@@ -208,8 +208,11 @@ describe('<PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (pe
         const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain.ts');
         const { buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
         await initForTest();
-        const gas = Object.fromEntries(Object.entries(STRATEGY_CHAIN.base.gas).filter(([k]) => k !== 'priorityFeeStepWei' && k !== 'priorityFeeFloorWei'));
-        expect(() => buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, 'buy', { name: 'base', gas } as never)).toThrow(/no tip schedule for chain base/);
+        // The shipped Base gas settings with the two tip-schedule keys taken out: a chain with no tip schedule (no cast, D-10).
+        const chain = { name: 'base', gas: { ...STRATEGY_CHAIN.base.gas } };
+        Reflect.deleteProperty(chain.gas, 'priorityFeeStepWei');
+        Reflect.deleteProperty(chain.gas, 'priorityFeeFloorWei');
+        expect(() => buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, 'buy', chain)).toThrow(/no tip schedule for chain base/);
     });
 });
 
