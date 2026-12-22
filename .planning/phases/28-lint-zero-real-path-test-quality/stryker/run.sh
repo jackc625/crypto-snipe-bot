@@ -28,6 +28,7 @@ tests_for() {
             CSB_MUT_UNIT='test/unit/minOut.test.ts,test/unit/properties/minOut.property.test.ts'
             ;;
         amounts)
+            CSB_MUT_UNIT='test/unit/infra/amounts.test.ts'
             CSB_MUT_REAL='test/realpath/amountReaders.test.ts'
             CSB_MUT_REAL+=',test/realpath/triage/AUD-API-033.test.ts'
             CSB_MUT_REAL+=',test/realpath/triage/AUD-DB-002.test.ts'

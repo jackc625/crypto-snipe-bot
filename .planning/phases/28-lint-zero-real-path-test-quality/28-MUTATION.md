@@ -28,55 +28,55 @@ The `FloorRefused` message texts are "cannot matter" by the plan's own example, 
 
 ## amounts
 
-`src/infra/amounts.ts`, 121 mutants: 75 killed, 0 timeout, 39 survived, 7 no coverage. Score 61.98 (of covered: 65.79). 30 of 46 rows need a test. Owning plan: 28-48.
+`src/infra/amounts.ts`, 121 mutants: 75 killed, 0 timeout, 39 survived, 7 no coverage. Score 61.98 (of covered: 65.79). 30 of 46 rows needed a test; 28-48 closed them.
 
 | Place | Result | Mutator | Original → replacement | Class | Plan |
 |---|---|---|---|---|---|
-| amounts.ts:40:20 | survived | Regex | `/^(0\|[1-9][0-9]*)$/` → `/(0\|[1-9][0-9]*)$/` | needs a test | 28-48 |
-| amounts.ts:40:20 | survived | Regex | `/^(0\|[1-9][0-9]*)$/` → `/^(0\|[1-9][0-9]*)/` | needs a test | 28-48 |
+| amounts.ts:40:20 | survived | Regex | `/^(0\|[1-9][0-9]*)$/` → `/(0\|[1-9][0-9]*)$/` | caught by the existing `test/realpath/amountReaders.test.ts` › "the readers are action-specific: ..." (a buy amount of '0.01' is refused with the reader's own error). The first run did not run that case for this row: the module had been loaded by an earlier case. The static import in `test/unit/infra/amounts.test.ts` makes the final run use every listed case | 28-48 |
+| amounts.ts:40:20 | survived | Regex | `/^(0\|[1-9][0-9]*)$/` → `/^(0\|[1-9][0-9]*)/` | caught by the existing `test/realpath/amountReaders.test.ts` › "the readers are action-specific: ..." (a buy amount of '0.01' is refused with the reader's own error). The first run did not run that case for this row: the module had been loaded by an earlier case. The static import in `test/unit/infra/amounts.test.ts` makes the final run use every listed case | 28-48 |
 | amounts.ts:43:12 | survived | ConditionalExpression | `row.id !== undefined` → `true` | cannot matter: only the wording of a thrown error for a row without an id ("trades row undefined") | 28-48 |
 | amounts.ts:43:76 | no coverage | StringLiteral | `` `a ${row.action} row` `` → `` `` `` | cannot matter: only the wording of a thrown error; nothing parses it and the refusal is the same | 28-48 |
 | amounts.ts:56:120 | survived | StringLiteral | `', '` → `""` | cannot matter: only the separator in a thrown error text | 28-48 |
-| amounts.ts:64:35 | survived | ConditionalExpression | `row.action === 'fail' && row.amount_in !== null` → `false` | needs a test | 28-48 |
-| amounts.ts:64:50 | survived | StringLiteral | `'fail'` → `""` | needs a test | 28-48 |
-| amounts.ts:64:60 | no coverage | ConditionalExpression | `row.amount_in !== null` → `true` | needs a test | 28-48 |
-| amounts.ts:64:60 | no coverage | EqualityOperator | `row.amount_in !== null` → `row.amount_in === null` | needs a test | 28-48 |
-| amounts.ts:67:9 | survived | ConditionalExpression | `row.amount_in == null` → `false` | needs a test | 28-48 |
+| amounts.ts:64:35 | survived | ConditionalExpression | `row.action === 'fail' && row.amount_in !== null` → `false` | caught by `test/unit/infra/amounts.test.ts` › "buyCostWei reads a fail row that has an amount, and refuses a fail row or a buy row without one" | 28-48 |
+| amounts.ts:64:50 | survived | StringLiteral | `'fail'` → `""` | caught by `test/unit/infra/amounts.test.ts` › "buyCostWei reads a fail row that has an amount, and refuses a fail row or a buy row without one" | 28-48 |
+| amounts.ts:64:60 | no coverage | ConditionalExpression | `row.amount_in !== null` → `true` | caught by `test/unit/infra/amounts.test.ts` › "buyCostWei reads a fail row that has an amount, and refuses a fail row or a buy row without one" | 28-48 |
+| amounts.ts:64:60 | no coverage | EqualityOperator | `row.amount_in !== null` → `row.amount_in === null` | caught by `test/unit/infra/amounts.test.ts` › "buyCostWei reads a fail row that has an amount, and refuses a fail row or a buy row without one" | 28-48 |
+| amounts.ts:67:9 | survived | ConditionalExpression | `row.amount_in == null` → `false` | caught by `test/unit/infra/amounts.test.ts` › "buyCostWei reads a fail row that has an amount, and refuses a fail row or a buy row without one" | 28-48 |
 | amounts.ts:67:48 | no coverage | StringLiteral | `` `buyCostWei: ${rowName(row)} has no amount_in` `` → `` `` `` | cannot matter: only the wording of a thrown error; nothing parses it and the refusal is the same | 28-48 |
 | amounts.ts:73:26 | survived | StringLiteral | `'sellProceedsWei'` → `""` | cannot matter: only the wording of a thrown error; nothing parses it and the refusal is the same | 28-48 |
-| amounts.ts:74:9 | survived | ConditionalExpression | `row.amount_out === null \|\| row.amount_out === undefined` → `false` | needs a test | 28-48 |
-| amounts.ts:74:9 | survived | LogicalOperator | `row.amount_out === null \|\| row.amount_out === undefined` → `row.amount_out === null && row.amount_out === undefined` | needs a test | 28-48 |
-| amounts.ts:74:9 | survived | ConditionalExpression | `row.amount_out === null` → `false` | needs a test | 28-48 |
-| amounts.ts:74:36 | survived | ConditionalExpression | `row.amount_out === undefined` → `false` | needs a test | 28-48 |
+| amounts.ts:74:9 | survived | ConditionalExpression | `row.amount_out === null \|\| row.amount_out === undefined` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:74:9 | survived | LogicalOperator | `row.amount_out === null \|\| row.amount_out === undefined` → `row.amount_out === null && row.amount_out === undefined` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:74:9 | survived | ConditionalExpression | `row.amount_out === null` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:74:36 | survived | ConditionalExpression | `row.amount_out === undefined` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
 | amounts.ts:75:28 | survived | StringLiteral | `'amount_out'` → `""` | cannot matter: only the column label in a thrown error text; the value is refused all the same | 28-48 |
 | amounts.ts:80:26 | survived | StringLiteral | `'soldTokenUnits'` → `""` | cannot matter: only the wording of a thrown error; nothing parses it and the refusal is the same | 28-48 |
 | amounts.ts:82:28 | survived | StringLiteral | `'amount_in'` → `""` | cannot matter: only the column label in a thrown error text; the value is refused all the same | 28-48 |
 | amounts.ts:87:26 | survived | StringLiteral | `'gasWei'` → `""` | cannot matter: only the wording of a thrown error; nothing parses it and the refusal is the same | 28-48 |
-| amounts.ts:88:9 | survived | ConditionalExpression | `row.gas_cost === null \|\| row.gas_cost === undefined` → `false` | needs a test | 28-48 |
-| amounts.ts:88:9 | survived | LogicalOperator | `row.gas_cost === null \|\| row.gas_cost === undefined` → `row.gas_cost === null && row.gas_cost === undefined` | needs a test | 28-48 |
-| amounts.ts:88:9 | survived | ConditionalExpression | `row.gas_cost === null` → `false` | needs a test | 28-48 |
-| amounts.ts:88:34 | survived | ConditionalExpression | `row.gas_cost === undefined` → `false` | needs a test | 28-48 |
+| amounts.ts:88:9 | survived | ConditionalExpression | `row.gas_cost === null \|\| row.gas_cost === undefined` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:88:9 | survived | LogicalOperator | `row.gas_cost === null \|\| row.gas_cost === undefined` → `row.gas_cost === null && row.gas_cost === undefined` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:88:9 | survived | ConditionalExpression | `row.gas_cost === null` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:88:34 | survived | ConditionalExpression | `row.gas_cost === undefined` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
 | amounts.ts:89:28 | survived | StringLiteral | `'gas_cost'` → `""` | cannot matter: only the column label in a thrown error text; the value is refused all the same | 28-48 |
-| amounts.ts:99:9 | survived | ConditionalExpression | `row.action !== 'buy'` → `false` | needs a test | 28-48 |
+| amounts.ts:99:9 | survived | ConditionalExpression | `row.action !== 'buy'` → `false` | caught by `test/unit/infra/amounts.test.ts` › "buyGasWei and positionTokenUnits refuse a row that is not a buy" | 28-48 |
 | amounts.ts:99:47 | no coverage | StringLiteral | `` `buyGasWei: ${rowName(row)} is not a buy row` `` → `` `` `` | cannot matter: only the wording of a thrown error; nothing parses it and the refusal is the same | 28-48 |
-| amounts.ts:100:9 | survived | ConditionalExpression | `row.buy_gas_wei === null \|\| row.buy_gas_wei === undefined` → `false` | needs a test | 28-48 |
-| amounts.ts:100:9 | survived | LogicalOperator | `row.buy_gas_wei === null \|\| row.buy_gas_wei === undefined` → `row.buy_gas_wei === null && row.buy_gas_wei === undefined` | needs a test | 28-48 |
-| amounts.ts:100:9 | survived | ConditionalExpression | `row.buy_gas_wei === null` → `false` | needs a test | 28-48 |
-| amounts.ts:100:37 | survived | ConditionalExpression | `row.buy_gas_wei === undefined` → `false` | needs a test | 28-48 |
+| amounts.ts:100:9 | survived | ConditionalExpression | `row.buy_gas_wei === null \|\| row.buy_gas_wei === undefined` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:100:9 | survived | LogicalOperator | `row.buy_gas_wei === null \|\| row.buy_gas_wei === undefined` → `row.buy_gas_wei === null && row.buy_gas_wei === undefined` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:100:9 | survived | ConditionalExpression | `row.buy_gas_wei === null` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:100:37 | survived | ConditionalExpression | `row.buy_gas_wei === undefined` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
 | amounts.ts:101:28 | survived | StringLiteral | `'buy_gas_wei'` → `""` | cannot matter: only the column label in a thrown error text; the value is refused all the same | 28-48 |
-| amounts.ts:111:9 | survived | ConditionalExpression | `row.action !== 'buy'` → `false` | needs a test | 28-48 |
+| amounts.ts:111:9 | survived | ConditionalExpression | `row.action !== 'buy'` → `false` | caught by `test/unit/infra/amounts.test.ts` › "buyGasWei and positionTokenUnits refuse a row that is not a buy" | 28-48 |
 | amounts.ts:111:47 | no coverage | StringLiteral | `` `positionTokenUnits: ${rowName(row)} is not a buy row` `` → `` `` `` | cannot matter: only the wording of a thrown error; nothing parses it and the refusal is the same | 28-48 |
-| amounts.ts:112:9 | survived | ConditionalExpression | `row.position_token_units === null \|\| row.position_token_units === undefined` → `false` | needs a test | 28-48 |
-| amounts.ts:112:9 | survived | LogicalOperator | `row.position_token_units === null \|\| row.position_token_units === undefined` → `row.position_token_units === null && row.position_token_units === undefined` | needs a test | 28-48 |
-| amounts.ts:112:9 | survived | ConditionalExpression | `row.position_token_units === null` → `false` | needs a test | 28-48 |
-| amounts.ts:112:46 | survived | ConditionalExpression | `row.position_token_units === undefined` → `false` | needs a test | 28-48 |
+| amounts.ts:112:9 | survived | ConditionalExpression | `row.position_token_units === null \|\| row.position_token_units === undefined` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:112:9 | survived | LogicalOperator | `row.position_token_units === null \|\| row.position_token_units === undefined` → `row.position_token_units === null && row.position_token_units === undefined` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:112:9 | survived | ConditionalExpression | `row.position_token_units === null` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
+| amounts.ts:112:46 | survived | ConditionalExpression | `row.position_token_units === undefined` → `false` | caught by `test/unit/infra/amounts.test.ts` › "an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0" | 28-48 |
 | amounts.ts:113:28 | survived | StringLiteral | `'position_token_units'` → `""` | cannot matter: only the column label in a thrown error text; the value is refused all the same | 28-48 |
-| amounts.ts:132:9 | survived | ConditionalExpression | `!Number.isFinite(n) \|\| n < 0` → `false` | needs a test | 28-48 |
-| amounts.ts:132:9 | survived | LogicalOperator | `!Number.isFinite(n) \|\| n < 0` → `!Number.isFinite(n) && n < 0` | needs a test | 28-48 |
-| amounts.ts:132:32 | survived | ConditionalExpression | `n < 0` → `false` | needs a test | 28-48 |
-| amounts.ts:132:32 | survived | EqualityOperator | `n < 0` → `n <= 0` | needs a test | 28-48 |
+| amounts.ts:132:9 | survived | ConditionalExpression | `!Number.isFinite(n) \|\| n < 0` → `false` | caught by `test/unit/infra/amounts.test.ts` › "ethNumberToWei gives 0 for 0, cuts decimals below 1 wei, and refuses a negative amount" | 28-48 |
+| amounts.ts:132:9 | survived | LogicalOperator | `!Number.isFinite(n) \|\| n < 0` → `!Number.isFinite(n) && n < 0` | caught by `test/unit/infra/amounts.test.ts` › "ethNumberToWei gives 0 for 0, cuts decimals below 1 wei, and refuses a negative amount" | 28-48 |
+| amounts.ts:132:32 | survived | ConditionalExpression | `n < 0` → `false` | caught by `test/unit/infra/amounts.test.ts` › "ethNumberToWei gives 0 for 0, cuts decimals below 1 wei, and refuses a negative amount" | 28-48 |
+| amounts.ts:132:32 | survived | EqualityOperator | `n < 0` → `n <= 0` | caught by `test/unit/infra/amounts.test.ts` › "ethNumberToWei gives 0 for 0, cuts decimals below 1 wei, and refuses a negative amount" | 28-48 |
 | amounts.ts:132:55 | no coverage | StringLiteral | `` `ethNumberToWei: ${n} is not a non-negative finite amount` `` → `` `` `` | cannot matter: only the wording of a thrown error; nothing parses it and the refusal is the same | 28-48 |
-| amounts.ts:136:50 | survived | MethodExpression | `frac.slice(0, 18)` → `frac` | needs a test | 28-48 |
+| amounts.ts:136:50 | survived | MethodExpression | `frac.slice(0, 18)` → `frac` | caught by `test/unit/infra/amounts.test.ts` › "ethNumberToWei gives 0 for 0, cuts decimals below 1 wei, and refuses a negative amount" | 28-48 |
 | amounts.ts:136:71 | survived | StringLiteral | `'0'` → `""` | cannot matter: equivalent: ethers 6.17.0 FixedNumber.fromString accepts an empty decimal part (`[0-9]*`), so parseEther('5.') equals parseEther('5.0'), and the whole part is never empty | 28-48 |
 
 ## affordability
