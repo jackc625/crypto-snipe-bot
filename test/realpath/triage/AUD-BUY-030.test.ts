@@ -308,8 +308,7 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
                     intentState: intent?.state ?? null,
                     trackedPositions: tracked,
                     deliberateOutcome: buyResult === p1.hash ? 'landed-private' : buyResult === publicSend.hash ? 'landed-public' : String(buyResult),
-                    // eslint-disable-next-line @typescript-eslint/ban-ts-comment -- @ts-expect-error would be unused until the root noUncheckedIndexedAccess flip (28-42); the reason is on the next line
-                    // @ts-ignore TS2532: proof text is fixed (PROTOCOL.md section 10); the last mined sell, read after the proof's own sells.length > 0 check
+                    // @ts-expect-error TS2532: proof text is fixed (PROTOCOL.md section 10); the last mined sell, read after the proof's own sells.length > 0 check
                     antiRugSellNonce: sells.length > 0 ? sells[sells.length - 1].tx.nonce : null,
                     antiRugSold: exitResult === true,
                     preemptedAlerts: alerts.filter((m) => m.startsWith('*[TX TAKEN OVER BY ANTI-RUG]*')).length,
