@@ -1,4 +1,5 @@
 import { ethers } from 'ethers';
+import { asUnknown } from '../infra/guardReads.ts';
 import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from '../infra/abis.ts';
 import { readContract } from '../infra/contractRead.ts';
 import type { ChainContext } from '../chain/index.ts';
@@ -46,7 +47,7 @@ import { readEnvNumber } from '../config/envNumber.ts';
 /** The lock providers the V2 lock gate asks on this chain: its lock provider, plus GoPlus when GoPlus is its token-security provider. */
 export function lockProvidersForChain(ctx: ChainContext): Array<'unicrypt' | 'mudra' | 'goplus'> {
     const providers: Array<'unicrypt' | 'mudra' | 'goplus'> = [ctx.chain.safetyApis.liquidityLock];
-    if (ctx.chain.safetyApis.tokenSecurity === 'goplus' && !providers.includes('goplus')) providers.push('goplus');
+    if (asUnknown(ctx.chain.safetyApis.tokenSecurity) === 'goplus' && !providers.includes('goplus')) providers.push('goplus');
     return providers;
 }
 
@@ -78,8 +79,8 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
         providers.map((provider): Promise<LockRecord[]> => {
             if (provider === 'unicrypt') return unicryptLocks(ctx, pairAddress);
             if (provider === 'mudra') return mudraLocks(ctx, pairAddress);
-            if (provider === 'goplus') return goplusLocks(ctx, tokenAddress, pairAddress);
-            throw new Error(`Unknown liquidity lock provider: ${String(provider)}`);
+            if (asUnknown(provider) === 'goplus') return goplusLocks(ctx, tokenAddress, pairAddress);
+            throw new Error(`Unknown liquidity lock provider: ${String(asUnknown(provider))}`);
         }),
     );
     const locks = reports.flat();

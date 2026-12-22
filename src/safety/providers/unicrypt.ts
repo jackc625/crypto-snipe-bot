@@ -14,6 +14,7 @@
 // reads the burn addresses' LP balances on every check, provider answer or not.
 
 import axios from 'axios';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
 import type { ChainContext } from '../../chain/index.ts';
@@ -28,7 +29,7 @@ const UNICRYPT_API = 'https://api.unicrypt.network/api/v2/locker/pair/';
  * is not used: only the registry's own address decides whose LP balance caps a Unicrypt report.
  */
 function unicryptV2Locker(ctx: ChainContext): string | null {
-    const entry = (ctx.chain.antiRug?.allowlistV2 ?? []).find((e) => e.provenance === 'hardcoded' && /^(Unicrypt|UNCX) /.test(e.lockerName));
+    const entry = ctx.chain.antiRug.allowlistV2.find((e) => e.provenance === 'hardcoded' && /^(Unicrypt|UNCX) /.test(e.lockerName));
     return entry ? entry.address.toLowerCase() : null;
 }
 
@@ -57,7 +58,8 @@ export async function unicryptLocks(ctx: ChainContext, pairAddress: string): Pro
         ctx.log.warn({ err: e, pair: pairAddress, check: 'unicrypt' }, 'Unicrypt API failed; no Unicrypt lock is counted');
         return [];
     }
-    const locks = Array.isArray(data?.locks) ? (data.locks as Array<Record<string, unknown>>) : [];
+    const rawLocks = mayBeMissing(data)?.locks;
+    const locks = Array.isArray(rawLocks) ? (rawLocks as Array<Record<string, unknown>>) : [];
     if (locks.length === 0) {
         ctx.log.warn({ pair: pairAddress, check: 'unicrypt' }, 'No liquidity lock found');
         return [];
