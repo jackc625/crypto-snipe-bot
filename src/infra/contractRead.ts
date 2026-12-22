@@ -6,9 +6,13 @@
 // getFunction(fn).staticCall(...args), which sends the same eth_call as `contract.fn(...args)`
 // (ethers runs a view function through staticCall too), so no request changes.
 //
-// Today it returns what ethers returns and adds no catch: a failed read throws into the caller's own
-// catch exactly as before. Plan 28-08 (OD-20, AC-41) adds the run-time check of the answer, its log and
-// its alert, using `ctx` and `role`.
+// A failed read throws into the caller's own catch exactly as before. Plan 28-08 (OD-20, AC-41, D-03 to
+// D-06): every read, decode and revert parse goes through a cached CheckedInterface, so an answer outside
+// its declared type is a failed read (ContractResultError, code BAD_DATA, rethrown to the caller's catch).
+// Such an answer, and an answer ethers itself cannot decode, is logged (op contract-read.bad-result) and,
+// for a held, buying or shared read, alerted once per chain, contract and function until that read
+// answers correctly again (D-05). A candidate is logged only; an optional probe is silent on an empty
+// answer and never alerts (D-06).
 //
 // Placement (27-PLACEMENT): infra imports infra, config and chain types only. The caller passes its
 // D-06 role, so this module imports nothing from exit or execution.
@@ -24,6 +28,7 @@ import {
     getBytes,
     hexlify,
     Interface,
+    isError,
     type BaseContractMethod,
     type BytesLike,
     type ContractRunner,
@@ -43,6 +48,7 @@ import type {
     ExtractAbiFunctionNames,
     ParseAbi,
 } from 'abitype';
+import { sendChainAlert } from './notifier.ts';
 
 declare module 'abitype' {
     // ethers returns every integer as a bigint (uint8 included) and every address as a plain string.
@@ -171,8 +177,8 @@ export type ReadArgs<A extends readonly string[], N extends string> = Loose<AbiP
  * gasMath's `{ chain, httpProvider }` can supply it with its own logger and alert sender.
  */
 export interface ReadContext {
-    /** The chain the read goes to. */
-    readonly chain: { readonly name: string };
+    /** The chain the read goes to (displayName, when present, prefixes the alert as sendCtxAlert does). */
+    readonly chain: { readonly name: string; readonly displayName?: string };
     /** The logger a refused answer is logged through. */
     readonly log: { readonly error: (fields: Record<string, unknown>, msg: string) => void };
     /** The operator-alert sender, when the context carries its own. */
@@ -192,18 +198,119 @@ export interface ReadRequest<A extends readonly string[], N extends ReadFnName<A
     readonly overrides?: Overrides;
 }
 
+/** One CheckedInterface per ABI array (every ABI is a module constant). */
+const checkedByAbi = new WeakMap<readonly string[], CheckedInterface>();
+
+/** The cached CheckedInterface of ABI text `abi`. */
+export function checkedInterface(abi: readonly string[]): CheckedInterface {
+    let iface = checkedByAbi.get(abi);
+    if (iface === undefined) {
+        iface = new CheckedInterface(abi);
+        checkedByAbi.set(abi, iface);
+    }
+    return iface;
+}
+
+/** The read a bad answer came from, as the report names it. */
+interface BadRead {
+    readonly address: string;
+    readonly fn: string;
+    readonly role: ReadRole;
+}
+
+/** The log op of a refused contract answer (AC-11). */
+export const BAD_RESULT_OP = 'contract-read.bad-result';
+
+/** The most hex characters of a raw answer the log carries (the alert carries none). */
+const RAW_HEX_LOG_MAX = 2 + 2 * 256;
+
+/** Reads (chain:address:fn) whose bad answer has been alerted; deleted when that read answers correctly (D-05). */
+const badResultAlerted = new Set<string>();
+
+function badResultKey(ctx: ReadContext, address: string, fn: string): string {
+    return `${ctx.chain.name}:${address.toLowerCase()}:${fn}`;
+}
+
+/** Test seam (27-PLACEMENT section 3): forget every alerted bad read. */
+export function _resetContractReadAlertsForTesting(): void {
+    badResultAlerted.clear();
+}
+
+/** A good answer re-arms the read's alert (D-05). */
+function goodResult(ctx: ReadContext, address: string, fn: string): void {
+    badResultAlerted.delete(badResultKey(ctx, address, fn));
+}
+
+/** The raw answer a bad-answer error carries: ContractResultError's, or the `value` of ethers' BAD_DATA. */
+function rawAnswer(err: ContractResultError | { readonly value?: unknown }): string {
+    if (err instanceof ContractResultError) return err.raw;
+    return typeof err.value === 'string' ? err.value : '';
+}
+
+/**
+ * Log and, by role, alert a refused contract answer (ContractResultError, or ethers' own BAD_DATA for an
+ * answer it cannot decode: empty, too short, not whole words). An optional probe's empty answer is today's
+ * "the token has no such method" and is not reported; an optional probe never alerts. A candidate is
+ * logged only. A held, buying or shared read alerts once until it answers correctly again (D-05). The
+ * alert is not awaited (D-33) and names the chain, the contract, the function, the log op and what to
+ * check; the raw answer is in the log only, capped.
+ */
+function reportBadResult(
+    ctx: ReadContext,
+    read: BadRead,
+    err: ContractResultError | { readonly value?: unknown; readonly shortMessage?: unknown; readonly message?: unknown },
+): void {
+    const raw = rawAnswer(err);
+    if (read.role === 'optional' && (raw === '0x' || raw === '')) return;
+    const why = err instanceof ContractResultError ? err.why : typeof err.shortMessage === 'string' ? err.shortMessage : String(err.message);
+    ctx.log.error(
+        {
+            op: BAD_RESULT_OP,
+            chain: ctx.chain.name,
+            address: read.address,
+            fn: read.fn,
+            role: read.role,
+            why,
+            raw: raw.length > RAW_HEX_LOG_MAX ? `${raw.slice(0, RAW_HEX_LOG_MAX)}...` : raw,
+        },
+        'A contract answer is outside its declared type or cannot be decoded: the read failed',
+    );
+    if (read.role === 'optional' || read.role === 'candidate') return;
+    const key = badResultKey(ctx, read.address, read.fn);
+    if (badResultAlerted.has(key)) return;
+    badResultAlerted.add(key);
+    const message =
+        `*Contract answer refused* on ${ctx.chain.name}: \`${read.address}\` \`${read.fn}\` gave an answer outside its declared type or one that cannot be decoded, so the read failed ` +
+        `(a buy is refused; an exit keeps its retries). Check that contract and the chain RPC. (log op ${BAD_RESULT_OP})`;
+    const send = ctx.alert ?? ((m: string) => sendChainAlert(ctx.chain.displayName ?? ctx.chain.name, m));
+    send(message).catch((e: unknown) => {
+        ctx.log.error({ err: e, op: `${BAD_RESULT_OP}.alert-failed`, chain: ctx.chain.name }, 'The alert for a refused contract answer could not be sent');
+    });
+}
+
 /**
  * Read function `fn` of the contract at `address` and return the answer typed from the ABI text.
- * `new Contract(address, abi, runner).getFunction(fn).staticCall(...args)`, with `overrides` appended
- * only when given (an extra argument would change how ethers matches the function).
+ * `new Contract(address, checkedInterface(abi), runner).getFunction(fn).staticCall(...args)`, with
+ * `overrides` appended only when given (an extra argument would change how ethers matches the function).
+ * The request is the one `new Contract(address, abi, runner)` sends. A refused answer (BAD_DATA) is
+ * reported (reportBadResult) and rethrown, so the caller's own catch is its failed-read path.
  */
 export async function readContract<const A extends readonly string[], N extends ReadFnName<A>>(
     ctx: ReadContext,
     req: ReadRequest<A, N>,
 ): Promise<ReadResult<A, N>> {
-    const method = new Contract(req.address, req.abi, req.runner).getFunction<BaseContractMethod<unknown[], ReadResult<A, N>, ReadResult<A, N>>>(req.fn);
+    const method = new Contract(req.address, checkedInterface(req.abi), req.runner).getFunction<
+        BaseContractMethod<unknown[], ReadResult<A, N>, ReadResult<A, N>>
+    >(req.fn);
     const args: readonly unknown[] = req.args;
-    return req.overrides === undefined ? method.staticCall(...args) : method.staticCall(...args, req.overrides);
+    try {
+        const answer = await (req.overrides === undefined ? method.staticCall(...args) : method.staticCall(...args, req.overrides));
+        goodResult(ctx, req.address, req.fn);
+        return answer;
+    } catch (err) {
+        if (isError(err, 'BAD_DATA')) reportBadResult(ctx, req, err);
+        throw err;
+    }
 }
 
 /** ethers' built-in revert errors: Interface.parseError answers these two whatever the ABI holds. */
@@ -223,15 +330,33 @@ export type RevertArgs<A extends readonly string[], N extends string> = AbiParam
 /** A decoded revert of ABI text `A`: one member per error, so checking `name` gives that error's typed `args`. */
 export type Revert<A extends readonly string[]> = { [N in RevertName<A>]: { readonly name: N; readonly args: RevertArgs<A, N> } }[RevertName<A>];
 
+/** Where a revert came from, for the bad-answer report: the caller's context, the contract and its D-06 role. */
+export interface RevertSource {
+    readonly ctx: ReadContext;
+    readonly address: string;
+    readonly role: ReadRole;
+}
+
 /**
- * Decode revert data against ABI text `A`: `new Interface(abi).parseError(data)`, returned as its error
+ * Decode revert data against ABI text `A`: `checkedInterface(abi).parseError(data)`, returned as its error
  * name and arguments typed from the ABI. null when no error of the ABI (nor Error or Panic) matches the
- * selector; data that matches a selector but cannot be decoded throws, as parseError does.
+ * selector; data that matches a selector but cannot be decoded, or whose arguments are outside their
+ * declared types (ContractResultError), throws. With `source`, a refused answer is reported
+ * (reportBadResult, keyed by the error's name) and a good one re-arms that report.
  */
-export function parseRevert<const A extends readonly string[]>(abi: A, data: string): Revert<A> | null;
-export function parseRevert(abi: readonly string[], data: string): unknown {
-    const parsed = new Interface(abi).parseError(data);
-    return parsed === null ? null : { name: parsed.name, args: parsed.args };
+export function parseRevert<const A extends readonly string[]>(abi: A, data: string, source?: RevertSource): Revert<A> | null;
+export function parseRevert(abi: readonly string[], data: string, source?: RevertSource): unknown {
+    let parsed: ErrorDescription | null;
+    try {
+        parsed = checkedInterface(abi).parseError(data);
+    } catch (err) {
+        if (source !== undefined && err instanceof ContractResultError)
+            reportBadResult(source.ctx, { address: source.address, fn: err.fn, role: source.role }, err);
+        throw err;
+    }
+    if (parsed === null) return null;
+    if (source !== undefined) goodResult(source.ctx, source.address, parsed.name);
+    return { name: parsed.name, args: parsed.args };
 }
 
 /** One raw answer to decode: the contract, the ABI text, the function, the eth_call answer and the caller's D-06 role. */
@@ -247,13 +372,24 @@ export interface DecodeRequest<A extends readonly string[], N extends ReadFnName
 
 /**
  * Decode the raw answer of function `fn` of ABI text `abi` and return it typed from the ABI, as
- * readContract returns a read: `new Interface(abi).decodeFunctionResult(fn, data)`, the value itself
- * for one output and the Result for several (as ethers' staticCall). An answer ethers cannot decode
- * throws, as decodeFunctionResult does. For a read sent by hand (a narrow context's provider.call).
+ * readContract returns a read: `checkedInterface(abi).decodeFunctionResult(fn, data)`, the value itself
+ * for one output and the Result for several (as ethers' staticCall). An answer ethers cannot decode or
+ * one outside its declared type throws after it is reported (reportBadResult), as readContract's. For a
+ * read sent by hand (a narrow context's provider.call).
  */
 export function decodeResult<const A extends readonly string[], N extends ReadFnName<A>>(ctx: ReadContext, req: DecodeRequest<A, N>): ReadResult<A, N>;
-export function decodeResult(ctx: ReadContext, req: { readonly abi: readonly string[]; readonly fn: string; readonly data: string }): unknown {
-    const result = new Interface(req.abi).decodeFunctionResult(req.fn, req.data);
+export function decodeResult(
+    ctx: ReadContext,
+    req: { readonly address: string; readonly abi: readonly string[]; readonly fn: string; readonly data: string; readonly role: ReadRole },
+): unknown {
+    let result: Result;
+    try {
+        result = checkedInterface(req.abi).decodeFunctionResult(req.fn, req.data);
+    } catch (err) {
+        if (isError(err, 'BAD_DATA')) reportBadResult(ctx, req, err);
+        throw err;
+    }
+    goodResult(ctx, req.address, req.fn);
     const answer: unknown = result.length === 1 ? result[0] : result;
     return answer;
 }

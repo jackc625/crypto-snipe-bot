@@ -40,14 +40,15 @@
 // — the discriminated-union HoneypotResult intersection in
 // `src/utils/honeypot/types.ts` enforces this at the type level (HONEY-06).
 
-import { ethers, Interface } from 'ethers';
+import { ethers } from 'ethers';
 import type { ChainContext, DexConfig, DexConfigV3 } from '../../chain/index.ts';
 import type { HoneypotProbeResult, HoneypotResult } from './types.ts';
 import { HONEYPOT_CHECKER_ABI } from './abi.ts';
 import { sanitizeReason } from './sanitize.ts';
-import { parseRevert } from '../../infra/contractRead.ts';
+import { checkedInterface, parseRevert } from '../../infra/contractRead.ts';
 
-const iface = new Interface(HONEYPOT_CHECKER_ABI);
+// Plan 28-08 (OD-20): the checker's cached CheckedInterface (encodes the probes; parseRevert checks their results).
+const iface = checkedInterface(HONEYPOT_CHECKER_ABI);
 
 // ---------------------------------------------------------------------------
 // Shared types + helpers
@@ -124,13 +125,23 @@ function isConfigBugError(e: unknown): boolean {
  * normalized ProbeOutcome. Plan 28-07 (QUAL-03): parseRevert types each
  * error's arguments from HONEYPOT_CHECKER_ABI (RoundtripResult: buyTaxBps,
  * sellTaxBps, status; BuyFailed / SellFailed / QuoteFailed: the reason).
+ * Plan 28-08 (OD-20, D-03): a result whose arguments are outside their declared types (a status above
+ * uint8, which plain ethers cut to its low byte) throws ContractResultError from parseRevert, which
+ * reports it (log, and one alert: the checker is shared, D-06); it takes the catch below, the path an
+ * undecodable result takes today: the probe fails, so a gating probe makes the verdict unsafe.
  */
-function decodeTerminalRevert(revertData: string, expectedTerminal: 'RoundtripResult' | 'RoundtripResultV3', fallbackMessage: string): ProbeOutcome {
+function decodeTerminalRevert(
+    ctx: ChainContext,
+    deployedAddress: string,
+    revertData: string,
+    expectedTerminal: 'RoundtripResult' | 'RoundtripResultV3',
+    fallbackMessage: string,
+): ProbeOutcome {
     if (!revertData) {
         return { ok: false, reason: fallbackMessage };
     }
     try {
-        const parsed = parseRevert(HONEYPOT_CHECKER_ABI, revertData);
+        const parsed = parseRevert(HONEYPOT_CHECKER_ABI, revertData, { ctx, address: deployedAddress, role: 'shared' });
         if (parsed && parsed.name === expectedTerminal) {
             const [buyTaxBpsRaw, sellTaxBpsRaw, statusRaw] = parsed.args;
             const buyTaxBps = Number(buyTaxBpsRaw);
@@ -161,7 +172,7 @@ function decodeTerminalRevert(revertData: string, expectedTerminal: 'RoundtripRe
             return { ok: false, reason: `unrecognized-revert:${parsed.name}` };
         }
     } catch {
-        // fall through — parseError throws on undecodable revert data
+        // fall through — parseError throws on undecodable revert data and on a result outside its declared types
     }
     return { ok: false, reason: fallbackMessage };
 }
@@ -314,7 +325,7 @@ export async function simulateViaContractV2(ctx: ChainContext, dex: DexConfig, t
                 const err = e as CallError;
                 const revertData = extractRevertData(err);
                 const fallback = err.message ?? 'unknown-revert';
-                return decodeTerminalRevert(revertData, 'RoundtripResult', fallback);
+                return decodeTerminalRevert(ctx, deployedAddress, revertData, 'RoundtripResult', fallback);
             }
         };
 
@@ -393,7 +404,7 @@ export async function simulateViaContractV3(
                 const err = e as CallError;
                 const revertData = extractRevertData(err);
                 const fallback = err.message ?? 'unknown-revert';
-                return decodeTerminalRevert(revertData, 'RoundtripResultV3', fallback);
+                return decodeTerminalRevert(ctx, deployedAddress, revertData, 'RoundtripResultV3', fallback);
             }
         };
 
