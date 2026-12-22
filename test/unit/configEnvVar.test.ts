@@ -1,5 +1,10 @@
 // test/unit/configEnvVar.test.ts
 // Tests proving env vars control runtime behavior for STOP_LOSS_PCT and FLASHBOTS_AUTH_KEY.
+//
+// Phase 28 plan 28-29 Task 2 (D-07, AUD-TESTU-015, AUD-TESTU-023): the exit-manager and database fakes are
+// removed; the exit engine case loads the real modules on the file's temporary database (test/rails/initSetup.ts),
+// so every statement the exit engine imports is the real one. The env goes through vi.stubEnv, restored after
+// each case, and the process.exit spy is typed without a cast.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 // NOTE: resolves to the mocked logger object (see vi.mock at lines 8-23 below).
@@ -8,9 +13,9 @@ import { initForTest } from '../rails/initSetup.ts';
 
 // ---- Mock dependencies ----
 
-// Tests control env vars via setEnv/delete. src/config no longer loads .env (Phase 25 plan 25-15:
+// Tests control env vars via vi.stubEnv. src/config no longer loads .env (Phase 25 plan 25-15:
 // entry points load it first through the shared loader), so nothing re-injects the vars these tests
-// delete or set to empty, and no dotenv mock is needed.
+// unset or set to empty, and no dotenv mock is needed.
 
 // Mock logger to prevent real logging and capture process.exit calls
 vi.mock('../../src/infra/logger.ts', () => ({
@@ -42,18 +47,13 @@ const REQUIRED_ENV = {
     DASHBOARD_API_KEY: 'test-dashboard-key',
 };
 
-// Track env vars we set so we can clean them up
-const envKeysToClean: string[] = [];
-
-function setEnv(key: string, value: string): void {
-    process.env[key] = value;
-    envKeysToClean.push(key);
+/** process.exit's stand-in: it throws, so the test runner survives and the exit is recorded. */
+function throwOnExit(): never {
+    throw new Error('process.exit called');
 }
 
-// Mock process.exit to prevent test runner termination
-const mockExit = vi.spyOn(process, 'exit').mockImplementation((() => {
-    throw new Error('process.exit called');
-}) as never);
+// Spy on process.exit to prevent test runner termination
+const mockExit = vi.spyOn(process, 'exit').mockImplementation(throwOnExit);
 
 // Handle on the vi.fn() declared inside the top-level vi.mock block above.
 // We use vi.mocked(logger).fatal to ENSURE we are asserting on the SAME
@@ -74,23 +74,17 @@ beforeEach(() => {
     vi.resetModules();
     // Set all required env vars
     for (const [key, value] of Object.entries(REQUIRED_ENV)) {
-        setEnv(key, value);
+        vi.stubEnv(key, value);
     }
     mockExit.mockClear();
     // Re-apply the throwing implementation after vitest's mockReset: true (config)
     // which strips spy implementations before each test.
-    mockExit.mockImplementation((() => {
-        throw new Error('process.exit called');
-    }) as never);
+    mockExit.mockImplementation(throwOnExit);
     mockFatal.mockClear();
 });
 
 afterEach(() => {
-    // Clean up all env vars set during test
-    for (const key of envKeysToClean) {
-        delete process.env[key];
-    }
-    envKeysToClean.length = 0;
+    vi.unstubAllEnvs();
 });
 
 // Plan 27-17 (OD-63): the legacy CONFIG module is gone. A value is read from the exit config
@@ -98,14 +92,14 @@ afterEach(() => {
 // settings validation is the module the legacy CONFIG module loaded first (src/config/requiredEnv.ts).
 describe('STOP_LOSS_PCT env var', () => {
     it('uses STOP_LOSS_PCT value when set', async () => {
-        setEnv('STOP_LOSS_PCT', '15');
+        vi.stubEnv('STOP_LOSS_PCT', '15');
         const { buildExitConfig } = await import('../../src/exit/config.ts');
         await initForTest();
         expect(buildExitConfig().stopLossPct).toBe(15);
     });
 
     it('defaults to 25 when STOP_LOSS_PCT not set', async () => {
-        delete process.env.STOP_LOSS_PCT;
+        vi.stubEnv('STOP_LOSS_PCT', undefined);
         const { buildExitConfig } = await import('../../src/exit/config.ts');
         await initForTest();
         expect(buildExitConfig().stopLossPct).toBe(25);
@@ -117,7 +111,7 @@ describe('STOP_LOSS_PCT env var', () => {
     // Phase 27 plan 27-17 (AC-29, OD-63): the boot's schema validation refuses first, with the same
     // text in one fatal line ('Invalid environment variables'), then exit 1.
     it('refuses to load when STOP_LOSS_PCT is non-numeric or 0, naming the key', async () => {
-        setEnv('STOP_LOSS_PCT', 'abc');
+        vi.stubEnv('STOP_LOSS_PCT', 'abc');
         await expect(validate()).rejects.toThrow('process.exit called');
         expect(mockFatal).toHaveBeenCalledWith(
             { invalid: ['STOP_LOSS_PCT (set to abc) is not valid: expected number from 0 to 99, not 0 (percent); leave it empty to use the default 25'] },
@@ -125,7 +119,7 @@ describe('STOP_LOSS_PCT env var', () => {
         );
         vi.resetModules();
         mockFatal.mockClear();
-        setEnv('STOP_LOSS_PCT', '0');
+        vi.stubEnv('STOP_LOSS_PCT', '0');
         await expect(validate()).rejects.toThrow('process.exit called');
         expect(mockFatal).toHaveBeenCalledWith(
             { invalid: [expect.stringContaining('STOP_LOSS_PCT (set to 0) is not valid')] },
@@ -134,8 +128,8 @@ describe('STOP_LOSS_PCT env var', () => {
     });
 
     it('refuses TRAILING_MIN_PCT above TRAILING_MAX_PCT, naming both keys', async () => {
-        setEnv('TRAILING_MIN_PCT', '30');
-        setEnv('TRAILING_MAX_PCT', '20');
+        vi.stubEnv('TRAILING_MIN_PCT', '30');
+        vi.stubEnv('TRAILING_MAX_PCT', '20');
         await expect(validate()).rejects.toThrow('process.exit called');
         expect(mockFatal).toHaveBeenCalledWith(
             { invalid: [expect.stringContaining('TRAILING_MIN_PCT (30) must not exceed TRAILING_MAX_PCT (20)')] },
@@ -144,7 +138,7 @@ describe('STOP_LOSS_PCT env var', () => {
     });
 
     it('an empty STOP_LOSS_PCT means the default 25 (D-19)', async () => {
-        setEnv('STOP_LOSS_PCT', '');
+        vi.stubEnv('STOP_LOSS_PCT', '');
         const { buildExitConfig } = await import('../../src/exit/config.ts');
         await initForTest();
         expect(buildExitConfig().stopLossPct).toBe(25);
@@ -154,7 +148,7 @@ describe('STOP_LOSS_PCT env var', () => {
 describe('FLASHBOTS_AUTH_KEY conditionality', () => {
     it('does not require FLASHBOTS_AUTH_KEY globally', async () => {
         // Explicitly remove FLASHBOTS_AUTH_KEY
-        delete process.env.FLASHBOTS_AUTH_KEY;
+        vi.stubEnv('FLASHBOTS_AUTH_KEY', undefined);
         // validateEnvVars should NOT call process.exit
         const { validateEnvVars } = await import('../../src/config/requiredEnv.ts');
         await initForTest();
@@ -164,8 +158,8 @@ describe('FLASHBOTS_AUTH_KEY conditionality', () => {
     });
 
     it('BSC-only deployment without FLASHBOTS_AUTH_KEY does not fail validateEnvVars', async () => {
-        delete process.env.FLASHBOTS_AUTH_KEY;
-        setEnv('ENABLED_CHAINS', 'bsc');
+        vi.stubEnv('FLASHBOTS_AUTH_KEY', undefined);
+        vi.stubEnv('ENABLED_CHAINS', 'bsc');
         // validateEnvVars should NOT exit -- chainRegistry handles conditional validation
         const { validateEnvVars } = await import('../../src/config/requiredEnv.ts');
         await initForTest();
@@ -177,7 +171,7 @@ describe('FLASHBOTS_AUTH_KEY conditionality', () => {
 
 describe('STOP_LOSS_PCT integration with exitEngine', () => {
     it('buildExitConfig uses CONFIG.stopLossPercent from env', async () => {
-        setEnv('STOP_LOSS_PCT', '10');
+        vi.stubEnv('STOP_LOSS_PCT', '10');
         // Plan 27-17 (OD-63): the legacy CONFIG module is gone; the exit config reads STOP_LOSS_PCT itself.
         const { buildExitConfig } = await import('../../src/exit/config.ts');
         await initForTest();
@@ -189,22 +183,10 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
     // Own limit (orchestrator, phase 23 wave 13 gate, 2026-11-12): this test pays the cold import
     // of src/exitEngine in its body. Measured 2.6 s in the full parallel run (53% of the 5 s unit
     // testTimeout) and 0.8 s alone. Root fix is Phase 28 (deferred-items.md, cold-import class).
+    // Plan 28-29 (AUD-TESTU-023): the exit engine loads the real exit manager and the real database module
+    // (the old factory named statements the module no longer exports), opened by initForTest below.
     it('custom STOP_LOSS_PCT flows through to exitConfig.stopLossPct', { timeout: 20_000 }, async () => {
-        setEnv('STOP_LOSS_PCT', '18');
-        // Mock exitManager dependency needed by exitEngine
-        vi.doMock('../../src/infra/concurrency/exitManager.ts', () => ({
-            tryAcquireSellLock: vi.fn(),
-            releaseSellLock: vi.fn(),
-            registerExitMonitor: vi.fn(),
-        }));
-        vi.doMock('../../src/infra/db/index.ts', () => ({
-            listChainStops: { all: () => [] },
-            insertChainStop: { run: () => ({ changes: 1 }) },
-            deleteChainStop: { run: () => ({ changes: 1 }) }, // plan 24-28 Task 4 (AUD-API-028, D-259): no saved chain stop
-            insertExitState: { run: vi.fn() },
-            getExitState: { get: vi.fn() },
-            updateExitState: { run: vi.fn() },
-        }));
+        vi.stubEnv('STOP_LOSS_PCT', '18');
         const { buildExitConfig } = await import('../../src/exit/exitEngine.ts');
         await initForTest();
         const exitConfig = buildExitConfig();
@@ -212,11 +194,14 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
     });
 });
 
+/** The fatal payload's missing list when DASHBOARD_API_KEY is unset or empty: an entry naming it. */
+const MISSING_NAMES_DASHBOARD_KEY: unknown = expect.arrayContaining([expect.stringContaining('DASHBOARD_API_KEY')]);
+
 describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MEDIUM payload assertion)', () => {
     it('calls process.exit AND logs a fatal payload naming DASHBOARD_API_KEY when the var is unset', async () => {
         // beforeEach has set DASHBOARD_API_KEY from the REQUIRED_ENV fixture.
         // Explicitly remove it to simulate a deployment where the operator forgot it.
-        delete process.env.DASHBOARD_API_KEY;
+        vi.stubEnv('DASHBOARD_API_KEY', undefined);
 
         await expect(validate()).rejects.toThrow('process.exit called');
         expect(mockExit).toHaveBeenCalledWith(1);
@@ -228,14 +213,14 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
         expect(mockFatal).toHaveBeenCalled();
         expect(mockFatal).toHaveBeenCalledWith(
             expect.objectContaining({
-                missing: expect.arrayContaining([expect.stringContaining('DASHBOARD_API_KEY')]),
+                missing: MISSING_NAMES_DASHBOARD_KEY,
             }),
             expect.any(String),
         );
     });
 
     it('does not exit and does not log fatal when DASHBOARD_API_KEY is set to a non-empty string', async () => {
-        setEnv('DASHBOARD_API_KEY', 'any-valid-key-value');
+        vi.stubEnv('DASHBOARD_API_KEY', 'any-valid-key-value');
         const { validateEnvVars } = await import('../../src/config/requiredEnv.ts');
         await initForTest();
         expect(validateEnvVars).toBeDefined();
@@ -245,7 +230,7 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
     });
 
     it('calls process.exit AND logs a fatal payload naming DASHBOARD_API_KEY when the var is an empty string', async () => {
-        setEnv('DASHBOARD_API_KEY', '');
+        vi.stubEnv('DASHBOARD_API_KEY', '');
 
         await expect(validate()).rejects.toThrow('process.exit called');
         expect(mockExit).toHaveBeenCalledWith(1);
@@ -255,7 +240,7 @@ describe('DASHBOARD_API_KEY env var (INT-DASHBOARD-API-KEY, D-07/D-11, Codex MED
         expect(mockFatal).toHaveBeenCalled();
         expect(mockFatal).toHaveBeenCalledWith(
             expect.objectContaining({
-                missing: expect.arrayContaining([expect.stringContaining('DASHBOARD_API_KEY')]),
+                missing: MISSING_NAMES_DASHBOARD_KEY,
             }),
             expect.any(String),
         );
