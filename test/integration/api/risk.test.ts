@@ -16,6 +16,7 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { createMockChainContext } from '../../fixtures/api.fixtures.ts';
 import { initForTest } from '../../rails/initSetup.ts';
+import { clearPositions } from '../../helpers/riskRows.ts';
 
 const { riskRoutes } = await import('../../../src/api/routes/risk.ts');
 const db = await import('../../../src/infra/db/index.ts');
@@ -160,7 +161,7 @@ async function request(path: string): Promise<{ status: number; body: Record<str
 
 beforeEach(() => {
     // Each case reads only the positions it writes.
-    db.requireDb().exec('DELETE FROM exit_state; DELETE FROM trades;');
+    clearPositions(db);
 });
 
 afterEach(() => {

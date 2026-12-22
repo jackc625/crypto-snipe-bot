@@ -107,6 +107,8 @@ export function writeSell(db: DbModule, spec: SellSpec): number {
 }
 
 /** Delete every position row (exit_state first: it references trades), so a case starts from no position. */
-export function clearPositions(db: DbModule): void {
-    db.requireDb().exec('DELETE FROM exit_state; DELETE FROM trades;');
+export function clearPositions(dbModule: DbModule): void {
+    // The connection is bound as `db`: the spawn-site rail accepts `.exec()` only on a known receiver.
+    const db = dbModule.requireDb();
+    db.exec('DELETE FROM exit_state; DELETE FROM trades;');
 }

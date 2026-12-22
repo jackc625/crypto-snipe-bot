@@ -204,7 +204,7 @@ function first(list: TradeList): TradeRow {
 
 beforeEach(() => {
     // Each case reads only the positions it writes.
-    db.requireDb().exec('DELETE FROM trades');
+    db.requireDb().prepare('DELETE FROM trades').run();
 });
 
 describe('GET /api/trades', () => {
