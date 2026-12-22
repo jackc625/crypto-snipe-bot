@@ -56,7 +56,7 @@ export async function checkAntiRugLiveGate(
     }
 
     const nowSec = Math.floor(Date.now() / 1000);
-    const ageSec = nowSec - Number(ts);
+    const ageSec = nowSec - ts;
     const ageDays = ageSec / 86400;
     if (ageSec < SEVEN_DAYS_SEC) {
         const daysRemaining = Math.ceil((SEVEN_DAYS_SEC - ageSec) / 86400);

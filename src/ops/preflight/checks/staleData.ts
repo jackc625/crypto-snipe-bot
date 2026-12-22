@@ -41,7 +41,7 @@ export async function checkStaleData(
 
     const results: PreflightResult[] = [];
     for (const row of rows) {
-        const ageSec = nowSec - Number(row.timestamp);
+        const ageSec = nowSec - row.timestamp;
         const payload = {
             op: 'stale-position',
             tradeId: row.id,
