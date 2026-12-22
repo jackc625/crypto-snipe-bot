@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-14-PLAN.md
-last_updated: "2026-12-22T03:10:36.938Z"
+stopped_at: Completed 28-15-PLAN.md
+last_updated: "2026-12-22T03:28:45.280Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 4711a201ca9a19af1b2fcb28afcae7aefafb7366
+state_head: c21dc325d85381186cbf01634fba7ff1e925347f
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 184
+  completed_plans: 185
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 15 of 56
+Plan: 16 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -324,11 +324,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P12 | 18min | 3 tasks | 62 files |
 | Phase 28 P13 | 29min | 2 tasks | 15 files |
 | Phase 28 P14 | 15min | 3 tasks | 6 files |
+| Phase 28 P15 | 25min | 3 tasks | 15 files |
 
 ## Session
 
-**Last session:** 2026-12-22T03:10:35.497Z
-**Stopped at:** Completed 28-14-PLAN.md
+**Last session:** 2026-12-22T03:28:43.805Z
+**Stopped at:** Completed 28-15-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -488,6 +489,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: W1 passed under the operator's 39-file ruling at eacca1b3 (gate_fail_after_ruling 0); six run-1 defects from this wave fixed in 4c63907f..eacca1b3
 - [Phase 28]: 28-14: fake-ban gate spies outside realpath may target the AC-02 list and src/infra/botLog.ts (a logger child only); other src/, ethers or @flashbots/* spies fail
 - [Phase 28]: 28-14: D-10 cast rule follows calls to test-side functions returning a hand-built value and judges files under test/ only; PENDING holds 132 entries (81 fake, 51 cast-only)
+- [Phase 28]: 28-15: test/unit/exitEngine.test.ts stays in the unit suite with its fakes removed (35 pure-logic cases; D-07), not moved to test/realpath as the plan named
+- [Phase 28]: 28-15: exitWorker and exitWorkerRealPath merged into test/realpath/modules/exit/exitWorker.test.ts; worker queue order observed with empty-token exits on the real executor
 
 ### Blockers
 None
