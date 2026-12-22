@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-18-PLAN.md
-last_updated: "2026-12-22T04:38:02.064Z"
+stopped_at: Completed 28-19-PLAN.md
+last_updated: "2026-12-22T05:03:37.488Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: da39b3420379f4faf2f9eb691ea8c05316021b2b
+state_head: d62b7ebc6596bfcb9699db1f45ebaafde52f89c8
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 188
+  completed_plans: 189
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 19 of 56
+Plan: 20 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -328,11 +328,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P16 | 23min | 3 tasks | 20 files |
 | Phase 28 P17 | 19min | 3 tasks | 14 files |
 | Phase 28 P18 | 19min | 3 tasks | 15 files |
+| Phase 28 P19 | 24min | 3 tasks | 16 files |
 
 ## Session
 
-**Last session:** 2026-12-22T04:38:00.484Z
-**Stopped at:** Completed 28-18-PLAN.md
+**Last session:** 2026-12-22T05:03:35.875Z
+**Stopped at:** Completed 28-19-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -501,6 +502,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-18: the arm-monitoring cases drive the deliberate buy through the in-bot startup step runDeliberateBuy and read the running bot's monitor timer, exit_state poll, LP baseline, anti-rug registration and restart scan (AUD-TESTU-006)
 - [Phase 28]: 28-18: the arm-monitoring landed-not-ours case uses the wallet's own transaction at the attempt's nonce, so 'arms nothing' is asserted only where nothing of the buy landed
 - [Phase 28]: 28-18: noDoubleBuyReconcile gets no concurrent-trigger case: the old file had none and AUD-SCRIPTS-004's race case covers a same-token snipe during a deliberate buy
+- [Phase 28]: 28-19: chainRestart's unhealthy-relay case runs on BSC (bloXroute pings its relay); the throw case is deleted because the real strategies never throw from healthCheck
+- [Phase 28]: 28-19: wiring tests boot the real startMultiChainBot through test/realpath/wiring/inProcessBoot.ts and end it through the signal listeners it added
+- [Phase 28]: 28-19: the periodic loops' rejecting-tick cases use the real trigger, a failing alert; the WebSocket skip case raises RPC_TIMEOUT_MS above the 36 s check interval
 
 ### Blockers
 None
