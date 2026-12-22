@@ -85,7 +85,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 - [x] **TOOL-05**: The bot is ES modules (`"type": "module"`), ts-node is removed, and the bot and scripts run with Node built-in type stripping (`node src/….ts`); a real-Node import smoke passes for every entry point.
 - [x] **TOOL-06**: A single Ctrl+C triggers only stage-1 graceful shutdown under the new start command in both Git Bash and PowerShell.
 - [x] **TOOL-07**: The runbook, `package.json` scripts, and STATE.md operating notes are updated for the new start command in the same plan that changes it.
-- [ ] **TOOL-08**: A lefthook pre-commit hook runs format check and lint on staged files.
+- [x] **TOOL-08**: A lefthook pre-commit hook runs format check and lint on staged files.
 
 ### Restructure (STRUCT)
 
@@ -104,7 +104,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 - [x] **QUAL-04**: A single validated config module with read-through accessors is the only reader of `process.env`; no `process.env.X!` assertions outside it.
 - [x] **QUAL-05**: Poll loops cannot overlap (no concurrent `setInterval(async …)` cycles), and a disposables registry owns every timer.
 - [ ] **QUAL-06**: type-coverage is ≥ 99% and enforced in CI as a ratchet.
-- [ ] **QUAL-07**: `noUncheckedIndexedAccess` is enabled (in its own commit).
+- [x] **QUAL-07**: `noUncheckedIndexedAccess` is enabled (in its own commit).
 
 ### Tests (TEST)
 
@@ -253,7 +253,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | TOOL-05 | Phase 26 | Complete |
 | TOOL-06 | Phase 26 | Complete |
 | TOOL-07 | Phase 26 | Complete |
-| TOOL-08 | Phase 28 | Pending |
+| TOOL-08 | Phase 28 | Complete |
 | STRUCT-01 | Phase 27 | Complete |
 | STRUCT-02 | Phase 27 | Complete |
 | STRUCT-03 | Phase 27 | Complete |
@@ -266,7 +266,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | QUAL-04 | Phase 27 | Complete |
 | QUAL-05 | Phase 27 | Complete |
 | QUAL-06 | Phase 28 | Pending |
-| QUAL-07 | Phase 28 | Pending |
+| QUAL-07 | Phase 28 | Complete |
 | TEST-06 | Phase 28 | Pending |
 | TEST-07 | Phase 28 | Pending |
 | TEST-08 | Phase 28 | Pending |
