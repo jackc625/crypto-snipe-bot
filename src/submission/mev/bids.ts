@@ -95,7 +95,7 @@ export interface AttemptContext {
 }
 
 /** `String(value ?? fallback)`: the value's text, or `fallback` when it is null or undefined. */
-function textOr(value: unknown, fallback: string): string {
+export function textOr(value: unknown, fallback: string): string {
     const text = String(value);
     return value === undefined || value === null ? fallback : text;
 }

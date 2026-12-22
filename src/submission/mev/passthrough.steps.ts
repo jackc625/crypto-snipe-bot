@@ -1,6 +1,6 @@
 import { type JsonRpcProvider, type Wallet, type TransactionRequest, Transaction, keccak256, isError } from 'ethers';
 import { type BroadcastHandle, type StrategyChainConfig, type TakeoverInput } from './types.ts';
-import { capFeeToCeiling, attemptBid, attemptRequest, type AttemptContext, type FeeBid, type FeeMarket, type SubmitResult } from './reconciliation.ts';
+import { capFeeToCeiling, attemptBid, attemptRequest, textOr, type AttemptContext, type FeeBid, type FeeMarket, type SubmitResult } from './reconciliation.ts';
 import { logger } from '../../infra/logger.ts';
 import { takeoverBidOrThrow } from './takeoverBid.ts';
 import { settleUnderLock, type SentTransaction, type SettleOutcome } from '../txSettle.ts';
@@ -31,12 +31,6 @@ function broadcastMayHaveLanded(err: unknown): boolean {
     const message: unknown =
         (err as { info?: { error?: { message?: unknown } } } | null)?.info?.error?.message ?? (err as { message?: unknown } | null)?.message;
     return /already known/i.test(textOr(message, ''));
-}
-
-/** `String(value ?? fallback)`: the value's text, or `fallback` when it is null or undefined. */
-function textOr(value: unknown, fallback: string): string {
-    const text = String(value);
-    return value === undefined || value === null ? fallback : text;
 }
 
 /** D-57: the takeover bid over the settling transaction (replacementBid in takeover mode), or not sent. */

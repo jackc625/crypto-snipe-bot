@@ -80,7 +80,7 @@ export {
     computeAffordablePriorityFee,
 } from './gasMath.ts';
 export type { FeeMarket, AffordabilityInputs, AffordabilityResult, PublicExitReserveInputs } from './gasMath.ts';
-export { classifyWaitError, attemptRequest, replacementBid, attemptBid, freshNonce, strategyHelperAlert } from './bids.ts';
+export { classifyWaitError, attemptRequest, replacementBid, attemptBid, freshNonce, strategyHelperAlert, textOr } from './bids.ts';
 export type { SubmitResult, WaitErrorClass, AttemptContext, FeeBid, BidCeilings, ReplacementBidResult } from './bids.ts';
 export { startInclusionRecheck, reconcileInclusionBoundMs, reconcileInclusion } from './inclusion.ts';
 
