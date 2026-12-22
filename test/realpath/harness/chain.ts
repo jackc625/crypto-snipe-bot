@@ -935,6 +935,7 @@ export class FakeNode {
     readonly #storage = new Map<string, string>();
     /** hideReceipt: lowercase hash to the receipt reads still answered null, and those already answered. */
     readonly #hiddenReceipts = new Map<string, { remaining: number; hidden: number }>();
+    readonly #hiddenTransactions = new Map<string, number>();
     readonly #reads = new Map<string, { fragment: FunctionFragment; result: ReadResult | ReadHandler }>();
     readonly #relayOverrides = new Map<string, RelayHandler>();
     readonly #blocks = new Map<number, BlockRecord>();
@@ -1244,6 +1245,17 @@ export class FakeNode {
                 return state.remaining;
             },
         };
+    }
+
+    /**
+     * Answer the next `reads` eth_getTransactionByHash calls for `hash` with a valid null, mined or not (plan
+     * 28-52, additive): a node that serves a transaction's receipt but not the transaction itself, as one whose
+     * transaction index lags or was pruned does. Every other method answers from the chain as before.
+     */
+    hideTransaction(hash: string, reads: number): void {
+        if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error(`hideTransaction: not a transaction hash: ${hash}`);
+        if (!Number.isInteger(reads) || reads < 1) throw new Error(`hideTransaction: reads must be a whole number of at least 1, got ${String(reads)}`);
+        this.#hiddenTransactions.set(hash.toLowerCase(), reads);
     }
 
     /**
@@ -2124,8 +2136,15 @@ export class FakeNode {
                 }
                 return { result: this.#formatReceipt(String(p[0])) };
             }
-            case 'eth_getTransactionByHash':
+            case 'eth_getTransactionByHash': {
+                const key = String(p[0]).toLowerCase();
+                const left = this.#hiddenTransactions.get(key) ?? 0;
+                if (left > 0) {
+                    this.#hiddenTransactions.set(key, left - 1);
+                    return { result: null };
+                }
                 return { result: this.#formatTxByHash(String(p[0])) };
+            }
             case 'eth_call':
                 return this.#ethCall(p, entry);
             case 'eth_getLogs':
