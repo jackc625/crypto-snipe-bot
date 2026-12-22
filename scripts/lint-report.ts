@@ -4,20 +4,23 @@
 // (eslint.config.mjs: strictTypeChecked with the recorded exceptions) over the four lint folders with
 // JSON output, and prints the file count per folder and the totals by rule. It never fixes anything:
 // ESLint runs without --fix, and nothing here writes a source file.
+// Phase 28 plan 28-43 (QUAL-01, AC-1, AC-38): lint is at zero, so the report blocks. Any error or any
+// warning fails it, and CI runs it as a blocking step. It is no longer a report only.
 //
 // Usage (Node 26 or newer by absolute path, .nvmrc):
 //   node scripts/lint-report.ts [--out <file>]          (npm run lint)
 // With --out it also writes the counts by rule and by file as JSON, only when the run is sound (exit
-// 0 below). The Phase 26 baseline is .planning/phases/26-toolchain-esm/26-LINT-BASELINE.json.
+// 0 or 1 below). The Phase 26 baseline is .planning/phases/26-toolchain-esm/26-LINT-BASELINE.json.
 //
-// Exit codes. Lint violations do not fail the report (lint reports only until Phase 31); a lint run
-// that did not happen properly does:
-//   0  ESLint ran (its exit 0 or 1: no violations, or violations) over every folder, with no fatal
-//      message, and every folder had at least one file linted.
-//   1  ESLint exited 2 (a crash, a config error, a missing folder) or with any other status, or was
-//      ended by a signal or the time limit, or wrote no readable report; any fatal message (a parse
-//      error, a file the TypeScript project service does not know); a folder with zero files linted;
-//      a linted file outside the four folders.
+// Exit codes:
+//   0  ESLint ran over every folder with no fatal message, every folder had at least one file
+//      linted, and it reported no error and no warning.
+//   1  The run was sound (as for 0) but ESLint reported at least one error or warning. The files
+//      with problems are listed with their counts by rule.
+//   2  The lint run did not happen properly: ESLint exited 2 (a crash, a config error, a missing
+//      folder) or with any other status, or was ended by a signal or the time limit, or wrote no
+//      readable report; any fatal message (a parse error, a file the TypeScript project service does
+//      not know); a folder with zero files linted; a linted file outside the four folders.
 // ESLint's own exit code alone cannot tell these apart: it exits 1 on a parse error, as on any
 // violation, and 0 when no config block matches a folder's files. So the report reads the JSON.
 
@@ -121,7 +124,7 @@ export function summarize(results: EslintResult[], root: string): LintReport {
     return report;
 }
 
-/** Why the report fails (empty when the lint run is sound, whatever its violation count). */
+/** Why the lint run is unsound, exit 2 (empty when it is sound; violations are judged after, exit 1). */
 export function reportFailures(report: LintReport): string[] {
     const out: string[] = [];
     for (const f of LINT_FOLDERS) if (report.folders[f] === 0) out.push(`no file linted in ${f}/`);
@@ -172,9 +175,21 @@ function baselineJson(report: LintReport): string {
     return `${JSON.stringify(body, null, 2)}\n`;
 }
 
+/** An unsound lint run (exit 2): the lint did not happen properly, whatever it found. */
 function fail(why: string[]): number {
     for (const w of why) process.stderr.write(`lint-report: FAIL ${w}\n`);
-    return 1;
+    return 2;
+}
+
+/** Each file with a problem and its counts by rule, for a run that found violations. */
+function printProblems(report: LintReport): void {
+    for (const [file, c] of Object.entries(report.files).sort(([a], [b]) => a.localeCompare(b))) {
+        const rules = Object.entries(c.rules)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([rule, n]) => `${rule} x${String(n)}`)
+            .join(', ');
+        process.stderr.write(`lint-report:   ${file}: ${rules}\n`);
+    }
 }
 
 function main(argv: string[]): number {
@@ -216,7 +231,15 @@ function main(argv: string[]): number {
             const shown = rel.startsWith('..') || path.isAbsolute(rel) ? outFile : rel.split(path.sep).join('/');
             process.stdout.write(`lint-report: wrote ${shown}\n`);
         }
-        process.stdout.write('lint-report: PASS the lint run is sound (violations are reported, not blocking)\n');
+        const { errors, warnings, filesWithProblems } = report.total;
+        if (errors > 0 || warnings > 0) {
+            process.stderr.write(
+                `lint-report: FAIL ${String(errors)} errors and ${String(warnings)} warnings in ${String(filesWithProblems)} files (QUAL-01: lint must stay at zero)\n`,
+            );
+            printProblems(report);
+            return 1;
+        }
+        process.stdout.write(`lint-report: PASS 0 errors, 0 warnings over ${String(report.total.files)} files in the four folders\n`);
         return 0;
     } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
