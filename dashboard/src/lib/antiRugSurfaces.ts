@@ -79,8 +79,12 @@ export function antiRugTileChains(
     const name = c.toLowerCase();
     if (name !== '' && !out.includes(name)) out.push(name);
   };
-  enabled.forEach((c) => add(c.name));
-  positions.forEach((p) => add(p.chain));
+  enabled.forEach((c) => {
+    add(c.name);
+  });
+  positions.forEach((p) => {
+    add(p.chain);
+  });
   Object.keys(antiRugEvents).forEach(add);
   Object.keys(chainWsHealth).forEach(add);
   return out;

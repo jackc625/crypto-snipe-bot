@@ -65,7 +65,7 @@ export function useApi<T>(url: string, options?: RequestInit): UseApiResult<T> {
     return () => {
       cancelled = true;
     };
-  }, [url, trigger]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [url, trigger]);
 
   return { data, loading, error, refetch };
 }

@@ -1,9 +1,19 @@
+/** Plan 28-12 (D-11): null or undefined. A value from the server can lack a field its type declares, so both refuse. */
+export function isNullish(value: unknown): value is null | undefined {
+  return value === null || value === undefined;
+}
+
+/** Plan 28-12 (D-11): a value from the server shown as it was sent (its text, whatever its type). */
+export function sentText(value: unknown): string {
+  return String(value);
+}
+
 /**
  * Format a P&L value with +/- prefix and 4 decimal places.
  * Returns "-.---" for null values.
  */
 export function formatPnL(value: number | null): string {
-  if (value === null || value === undefined) return '-.---';
+  if (isNullish(value)) return '-.---';
   const prefix = value >= 0 ? '+' : '';
   return `${prefix}${value.toFixed(4)}`;
 }
@@ -12,7 +22,7 @@ export function formatPnL(value: number | null): string {
  * Format an ETH/BNB value to 4 decimal places.
  */
 export function formatEth(value: number | string | null): string {
-  if (value === null || value === undefined) return '-.----';
+  if (isNullish(value)) return '-.----';
   const num = typeof value === 'string' ? parseFloat(value) : value;
   if (isNaN(num)) return '-.----';
   return num.toFixed(4);
@@ -23,7 +33,7 @@ export function formatEth(value: number | string | null): string {
  * Returns "2h 15m" or "3d 4h" or "--" for null.
  */
 export function formatDuration(seconds: number | null): string {
-  if (seconds === null || seconds === undefined) return '--';
+  if (isNullish(seconds)) return '--';
   if (seconds < 60) return `${Math.floor(seconds)}s`;
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
   if (seconds < 86400) {
