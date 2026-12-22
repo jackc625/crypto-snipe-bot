@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-27-PLAN.md
-last_updated: "2026-12-22T07:55:29.993Z"
+stopped_at: Completed 28-28-PLAN.md
+last_updated: "2026-12-22T08:11:13.777Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 1c6b18d3181217fe7d360380a5aeb01190e2fd91
+state_head: bf1f74e70e5e9f4002b4d261d0ca3bc5e1e0d086
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 197
+  completed_plans: 198
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 28 of 56
+Plan: 29 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -337,11 +337,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P25 | 23min | 3 tasks | 12 files |
 | Phase 28 P26 | 25min | 3 tasks | 14 files |
 | Phase 28 P27 | 17min | 3 tasks | 16 files |
+| Phase 28 P28 | 15min | 3 tasks | 13 files |
 
 ## Session
 
-**Last session:** 2026-12-22T07:55:28.358Z
-**Stopped at:** Completed 28-27-PLAN.md
+**Last session:** 2026-12-22T08:11:12.075Z
+**Stopped at:** Completed 28-28-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -531,6 +532,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-27: telegramListener stays a unit test; accepted messages are observed on a real ETH chain context whose chain is stopped from the dashboard (buy.skip.chain-stopped), so no RPC request is made and no context is cast (D-10)
 - [Phase 28]: 28-27: the old telegramListener multi-chain routing case is logged as covered (D-09) by harnessTelegram.test.ts and preflightInvocation.test.ts; the fake chain hosts one chain per scenario
 - [Phase 28]: 28-27: over range for a uint256 limit probe is a 31-byte answer (BAD_DATA), logged with role optional and never alerted (D-06)
+- [Phase 28]: 28-28: exitAffordability moved to the real path (its balance and fee reads need a chain); the preflight checks run on a scenario's chain context as a typed PreflightChain, no cast
+- [Phase 28]: 28-28: rpcHealth's two wrong-chain cases covered by test/realpath/triage/AUD-TX-028.test.ts (D-09); the Flashbots false case passes a non-key mevConfig.authKey (the boot refuses a malformed FLASHBOTS_AUTH_KEY)
 
 ### Blockers
 None
