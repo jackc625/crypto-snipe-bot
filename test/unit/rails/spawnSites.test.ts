@@ -11,7 +11,9 @@
 //   (b) any require / import() whose specifier is not a string literal (it cannot be checked),
 //       except an import() of a computed path in the files named in COMPUTED_IMPORT_FILES;
 //   (c) any call named spawn, spawnSync, exec, execSync, execFile, execFileSync or fork, bare
-//       or as a member access.
+//       or as a member access;
+//   (d) any railsEntry option other than the literal 'preload', except in the files named in
+//       FORK_RAILS_FILES: 'setup-fork' puts the child in fork mode, which has no general network deny.
 //
 // One carve-out in (c): a member call `.exec()` is a SQL or RegExp call far more often than a
 // process spawn. It is accepted only on a RegExp literal or on a receiver named in
@@ -82,6 +84,13 @@ const COMPUTED_IMPORT_FILES = new Map<string, string>([
     ],
 ]);
 
+// Repo-relative POSIX paths allowed `railsEntry: 'setup-fork'`, each with the reason: only the rail
+// proofs. Only check (d) is relaxed in these files.
+const FORK_RAILS_FILES = new Map<string, string>([
+    ['test/unit/rails/childRails.test.ts', 'proves what the fork-mode rails let through and what they still deny in a child'],
+    ['test/unit/rails/hardhatChildEnv.test.ts', 'proves that a child under the preload the Hardhat child gets has its .env read blocked and a sentinel key'],
+]);
+
 interface Offence {
     file: string;
     line: number;
@@ -121,8 +130,17 @@ function collectRequireBindings(sf: ts.SourceFile): { requires: Set<string>; cre
     return { requires, createRequires };
 }
 
+/** The value given to a railsEntry option, as a property (shorthand included) or an assignment; undefined for any other node. */
+function railsEntryValue(node: ts.Node): ts.Node | undefined {
+    if (ts.isShorthandPropertyAssignment(node) && node.name.text === 'railsEntry') return node.name;
+    if (ts.isPropertyAssignment(node) && (ts.isIdentifier(node.name) || ts.isStringLiteral(node.name)) && node.name.text === 'railsEntry')
+        return node.initializer;
+    if (!ts.isBinaryExpression(node) || node.operatorToken.kind !== ts.SyntaxKind.EqualsToken) return undefined;
+    return ts.isPropertyAccessExpression(node.left) && node.left.name.text === 'railsEntry' ? node.right : undefined;
+}
+
 /** The scanner: every offence in one source text. Used on real files and on the fixtures. */
-function scanSource(file: string, source: string, allowComputedImport = false): Offence[] {
+function scanSource(file: string, source: string, allowComputedImport = false, allowForkRails = false): Offence[] {
     const ext = path.extname(file);
     const kind = ext === '.ts' || ext === '.cts' || ext === '.mts' ? ts.ScriptKind.TS : ts.ScriptKind.JS;
     const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, kind);
@@ -163,6 +181,8 @@ function scanSource(file: string, source: string, allowComputedImport = false): 
             if (name !== undefined && SPAWN_CALLEES.has(name) && !isSafeExec(callee, name)) add(node, `call to ${name}()`);
         }
         if (isGetBuiltinModule(node)) add(node, 'use of process.getBuiltinModule');
+        const entry = allowForkRails ? undefined : railsEntryValue(node);
+        if (entry !== undefined && literalOf(entry) !== 'preload') add(node, "railsEntry other than 'preload'");
         ts.forEachChild(node, visit);
     };
     visit(sf);
@@ -209,10 +229,14 @@ describe('spawn-site gate (SAFE-02 D-03)', () => {
         expect(scanned).toContain('test/integration/pauseCli.test.ts');
         for (const allowed of ALLOWED_FILES.keys()) expect(scanned).toContain(allowed);
         for (const allowed of COMPUTED_IMPORT_FILES.keys()) expect(scanned).toContain(allowed);
+        for (const allowed of FORK_RAILS_FILES.keys()) expect(scanned).toContain(allowed);
 
         const offences = files
             .filter((f) => !ALLOWED_FILES.has(relPosix(f)))
-            .flatMap((f) => scanSource(relPosix(f), fs.readFileSync(f, 'utf8'), COMPUTED_IMPORT_FILES.has(relPosix(f))))
+            .flatMap((f) => {
+                const rel = relPosix(f);
+                return scanSource(rel, fs.readFileSync(f, 'utf8'), COMPUTED_IMPORT_FILES.has(rel), FORK_RAILS_FILES.has(rel));
+            })
             .map((o) => `${o.file}:${o.line} ${o.why}`);
         expect(offences).toEqual([]);
     }, 60_000);
@@ -257,6 +281,9 @@ describe('spawn-site gate (SAFE-02 D-03)', () => {
         expect(flagged("process.getBuiltinModule('child_process');\n")).toBe(true);
         expect(flagged("const { getBuiltinModule: load } = process;\nload('child_process');\n")).toBe(true);
         expect(flagged("process['getBuiltinModule']('child_process');\n")).toBe(true);
+        expect(flagged("spawnRailedChild('node', [], { railsEntry: 'setup-fork' });\n")).toBe(true);
+        expect(flagged("spawnRailedChild('node', [], { railsEntry });\n")).toBe(true);
+        expect(flagged("opts.railsEntry = 'setup-fork';\n")).toBe(true);
         expect(flagged("proc.fork('x');\n")).toBe(true);
         expect(flagged("unknownThing.exec('ls');\n")).toBe(true);
     });
@@ -278,6 +305,7 @@ describe('spawn-site gate (SAFE-02 D-03)', () => {
         const flagged = (source: string): boolean => scanSource('fixture.ts', source).length > 0;
         expect(flagged("import * as fs from 'fs';\n")).toBe(false);
         expect(flagged("const x = require('path');\n")).toBe(false);
+        expect(flagged("spawnRailedChild('node', [], { railsEntry: 'preload' });\n")).toBe(false);
         expect(flagged("await import('../../src/config');\n")).toBe(false);
         expect(flagged("await import('../../src/config.ts' as string);\n")).toBe(false);
         expect(flagged("db.exec('CREATE TABLE t (a)');\n")).toBe(false);
