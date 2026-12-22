@@ -251,13 +251,16 @@ describe('realpath harness: timeline and DB capture (plan 23-02 Task 1)', () => 
         const writes = dbEntries(sc.timeline.entries, 'exit_state');
         // ON CONFLICT DO UPDATE reads as an update (RESEARCH Flag 4).
         expect(writes.map((w) => w.op)).toEqual(['insert', 'update', 'update']);
-        expect(Object.is(writes[0].row.entry_price, 0.30000000000000004)).toBe(true);
-        expect(Object.is(writes[0].row.high_water_mark, highWater)).toBe(true);
-        expect(writes[0].row.urgency_start_ts).toBe(BigInt(params.urgencyStartTs));
-        expect(writes[0].row.trade_id).toBe(BigInt(tradeId));
-        expect(writes[1].row.urgency_start_ts).toBe(9007199254740993n);
-        expect(Object.is(writes[2].row.high_water_mark, 2 / 3)).toBe(true);
-        expect(writes[2].row.urgency_start_ts).toBe(9007199254740993n);
+        const inserted = must(writes[0], 'the exit_state insert').row;
+        const bigUpdate = must(writes[1], 'the exit_state update of urgency_start_ts').row;
+        const upserted = must(writes[2], 'the exit_state update by the second upsert').row;
+        expect(Object.is(inserted.entry_price, 0.30000000000000004)).toBe(true);
+        expect(Object.is(inserted.high_water_mark, highWater)).toBe(true);
+        expect(inserted.urgency_start_ts).toBe(BigInt(params.urgencyStartTs));
+        expect(inserted.trade_id).toBe(BigInt(tradeId));
+        expect(bigUpdate.urgency_start_ts).toBe(9007199254740993n);
+        expect(Object.is(upserted.high_water_mark, 2 / 3)).toBe(true);
+        expect(upserted.urgency_start_ts).toBe(9007199254740993n);
     });
 
     it('Open Question 5: an ordinary autocommit insert records no violation', async () => {
