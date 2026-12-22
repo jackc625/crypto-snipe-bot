@@ -218,7 +218,16 @@ export function scanFile(file: string): FileScan {
     const flags = codeLineFlags(sf);
     // prefix[l] = code lines among lines 0..l-1
     const prefix = new Array<number>(flags.length + 1).fill(0);
-    for (let l = 0; l < flags.length; l++) prefix[l + 1] = prefix[l] + (flags[l] ? 1 : 0);
+    let running = 0;
+    for (let l = 0; l < flags.length; l++) {
+        running += flags[l] ? 1 : 0;
+        prefix[l + 1] = running;
+    }
+    const before = (l: number): number => {
+        const n = prefix[l];
+        if (n === undefined) throw new Error(`check-sizes: no code-line count before line index ${l} of ${file}`);
+        return n;
+    };
     const lineOf = (p: number): number => sf.getLineAndCharacterOfPosition(p).line;
     const rel = relPath(file);
     const functions: FunctionSize[] = [];
@@ -226,12 +235,12 @@ export function scanFile(file: string): FileScan {
         if (hasBody(n)) {
             const first = lineOf(n.getStart(sf));
             const last = lineOf(n.getEnd());
-            functions.push({ file: rel, line: first + 1, name: functionName(n), count: prefix[last + 1] - prefix[first] });
+            functions.push({ file: rel, line: first + 1, name: functionName(n), count: before(last + 1) - before(first) });
         }
         ts.forEachChild(n, visit);
     };
     visit(sf);
-    return { file: { file: rel, count: prefix[flags.length] }, functions };
+    return { file: { file: rel, count: before(flags.length) }, functions };
 }
 
 function bySize<T extends { count: number; file: string }>(a: T, b: T): number {

@@ -31,6 +31,7 @@ const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const ESLINT = path.join(REPO_ROOT, 'node_modules', 'eslint', 'bin', 'eslint.js');
 /** The lint scope (SPEC R2, D-04 item 1). */
 export const LINT_FOLDERS = ['src', 'test', 'scripts', 'dashboard/src'] as const;
+type LintFolder = (typeof LINT_FOLDERS)[number];
 const TIMEOUT_MS = 20 * 60_000;
 
 interface EslintMessage {
@@ -52,7 +53,7 @@ interface Counts {
 }
 
 export interface LintReport {
-    folders: Record<string, number>;
+    folders: Record<LintFolder, number>;
     total: Counts & { files: number; filesWithProblems: number };
     rules: Record<string, Counts>;
     files: Record<string, Counts & { rules: Record<string, number> }>;
@@ -75,7 +76,7 @@ function bucket(m: EslintMessage): string {
     return '(no-rule-id)';
 }
 
-function folderOf(rel: string): string | undefined {
+function folderOf(rel: string): LintFolder | undefined {
     // dashboard/src is checked before src so the longer prefix wins; 'src/' cannot match 'dashboard/src/'.
     return [...LINT_FOLDERS].sort((a, b) => b.length - a.length).find((f) => rel.startsWith(`${f}/`));
 }
@@ -83,7 +84,8 @@ function folderOf(rel: string): string | undefined {
 /** Counts by folder, rule and file from ESLint's JSON results; paths repo-relative with forward slashes. */
 export function summarize(results: EslintResult[], root: string): LintReport {
     const report: LintReport = {
-        folders: Object.fromEntries(LINT_FOLDERS.map((f) => [f, 0])),
+        // One zero per LINT_FOLDERS entry; the Record<LintFolder, number> type refuses a missing or extra folder.
+        folders: { src: 0, test: 0, scripts: 0, 'dashboard/src': 0 },
         total: { files: 0, filesWithProblems: 0, errors: 0, warnings: 0 },
         rules: {},
         files: {},
@@ -177,8 +179,9 @@ function fail(why: string[]): number {
 
 function main(argv: string[]): number {
     const at = argv.indexOf('--out');
-    if (at >= 0 && !argv[at + 1]) return fail(['--out needs a file name']);
-    const outFile = at >= 0 ? path.resolve(argv[at + 1]) : undefined;
+    const outName = at >= 0 ? argv[at + 1] : undefined;
+    if (at >= 0 && !outName) return fail(['--out needs a file name']);
+    const outFile = outName === undefined ? undefined : path.resolve(outName);
 
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lint-report-'));
     try {
