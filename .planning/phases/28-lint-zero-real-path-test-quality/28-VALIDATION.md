@@ -37,6 +37,7 @@ created: "2026-12-21"
 - **W1 (28-13, 2026-12-22):** passed under the operator ruling of 2026-12-21 (`gate/W1-ALLOWED-FAILURES.txt`) at gate head `eacca1b3` (record `gate/W1-GATE-RESULT.json`, `gate_fail_after_ruling` 0). Suite 530 files, 3353 tests: 3239 passed, 114 failed, 0 skipped; all 114 failures are in 25 of the 39 allowed files. Recordings compared equal; census 17 transaction-signing sites (floor 17); every other step exit 0. Run 1 at `181d9b0c` failed six checks outside the ruling, fixed in `4c63907f`..`eacca1b3`.
 - **W2 (28-34, 2026-12-22):** passed on the first run at gate head `f6a4c45f` (record `gate/W2-GATE-RESULT.json`, `gate_fail` 0; the W1 allowance no longer applies). Suite 533 files, 3112 tests: 3112 passed, 0 failed, 0 skipped. Recordings compared: 152 of 152 tracked recordings match, 0 differ. Census 17 transaction-signing sites (floor 17). Fake-ban gate: 0 violations, 48 cast-only PENDING files, 0 stale. Every other step exit 0 (type-coverage and coverage floors not yet run, exit null by design).
 - **W3 (28-45, 2026-12-22):** passed on the second run at gate head `61f46eb1` (record `gate/W3-GATE-RESULT.json`, `gate_fail` 0). Suite 536 files, 3112 tests: 3112 passed, 0 failed, 0 skipped. Recordings compared: 152 of 152 tracked recordings match, 0 differ. Census 17 transaction-signing sites (floor 17), 0 problems. Fake-ban gate: 0 violations, 0 PENDING files. Lint and type coverage ran as blocking steps, both exit 0; every other step exit 0 (coverage floors exit null, W4 only). Run 1 at `898f7014` failed two tests and the census step, fixed in `7b55db32`, `b88021bd` and `61f46eb1`.
+- **W4 (28-55, 2026-12-22):** passed on the second run at gate head `92c690c6` (record `gate/W4-GATE-RESULT.json`, wave `W4R`, `gate_fail` 0, all 23 steps exit 0, none null). Suite 584 files, 3362 tests: 3362 passed, 0 failed, 0 skipped, run once with coverage and `CI` unset, so the property tests drew fresh seeds. Recordings compared: 152 of 152 tracked recordings match, 0 differ. Census 17 transaction-signing sites (floor 17), 0 problems. Fake-ban gate: 0 violations, 0 PENDING files. Type coverage: src 99.3646%, test 99.5462%, scripts 99.5534%, dashboard/src 99.6682%. Branch coverage: buy 99.6390%, exit 99.6315%, anti-rug 98.9273%, nonce 100%, submission 99.6863%, each at or above its floor. Run 1 at `13bfe1b1` failed one test (`initGuards.test.ts`, log lines in another order), and so wrote no coverage report for the floors step; fixed in `92c690c6`.
 
 ---
 
@@ -53,11 +54,11 @@ Filled by the planner per task and confirmed by `/gsd-validate-phase`. Requireme
 | QUAL-06 | ≥ 99% per folder, unrounded; empty folder fails | gate | `node scripts/check-type-coverage.ts` | ✅ 28-44 (`f7219bdc`, CI `3cd6a196`) | ✅ green at W3 (--strict, measured / stored floor): src 99.3646 / 99.3, test 99.5297 / 99.5, scripts 99.5489 / 99.5, dashboard/src 99.6682 / 99.6; the empty-folder failure is shown in 28-44-SUMMARY.md |
 | QUAL-07 | flag on, typecheck clean | gate | `npm run typecheck` | ✅ | ✅ green at W3: `noUncheckedIndexedAccess` on in the dashboard (`2f5cb8f9`, 28-12) and in the root project (`0393345f`, 28-42); typecheck exit 0 |
 | TOOL-08 | refused and allowed commits | one-time demo | lefthook in a scratch clone; output in SUMMARY | ✅ `lefthook.yml` (`773af92c`, lint job `ac5a2df8`) | ✅ green: 28-04-SUMMARY.md D1 to D5 (unformatted and empty staged files refused, half-staged file kept, docs-only commit passes, refusal from PowerShell) and 28-43-SUMMARY.md (a staged lint violation refused, docs-only commit passes) |
-| TEST-06 | no fakes in any suite; resolved paths; casts (D-10) | gate | extended `check:realpath-mocks` or new `check:fakes` | ✅ 28-14 | 🟡 fakes gone at W2: the gate's `check-realpath-mocks` step exit 0 with 0 violations and 0 stale entries; no PENDING reason starts with "fake: "; every row of 28-FAKES-LIST.md's 83 files has its outcome. 48 cast-only PENDING files (98 casts) remain, owned by 28-37..28-41 (W3) |
-| TEST-07 | case counts reconcile per suite | one-time | case-count command at phase start and end; SUMMARY | ✅ 28-CASE-COUNTS.json (28-02) | 🟡 midway check at W2 (28-34): `vitest list` at `f6a4c45f` gives unit 988, integration 117, realpath 1542 against the 28-PRUNE-LIST.md tally's 973, 117, 1542. Unit's +15 is test/unit/infra/contractRead.test.ts (28-08, added before 28-14 started the tally). The end count is 28-54 |
-| TEST-08 | six properties, fixed seed in CI | unit / real-path | new property files, `CI=1` | ❌ W0 | ⬜ pending |
-| TEST-09 | mutation score once | one-time | Stryker in the throwaway clone; reports in the phase folder | — | ⬜ pending |
-| TEST-10 | per-area branch floors on the merged run | gate | `vitest --merge-reports … && node scripts/check-coverage-floors.ts` | ❌ W0 | ⬜ pending |
+| TEST-06 | no fakes in any suite; resolved paths; casts (D-10) | gate | extended `check:realpath-mocks` or new `check:fakes` | ✅ 28-14 | ✅ green at W4: `check-realpath-mocks` exit 0 with 0 violations, 0 PENDING files and 0 stale entries (801 files, 2131 type assertions); all 83 fake-list files and all 51 cast-only files have an outcome (28-54) |
+| TEST-07 | case counts reconcile per suite | one-time | case-count command at phase start and end; SUMMARY | ✅ 28-CASE-COUNTS.json (28-02) | ✅ green: the end counts balance with the prune-list tally (28-54, `197a3de5`): unit 1335 - 378 + 43 = 1000, integration 280 - 163 = 117, realpath 1263 + 503 = 1766, fork 63 - 12 = 51 (static count) |
+| TEST-08 | six properties, fixed seed in CI | unit / real-path | new property files, `CI=1` | ✅ 28-46 (`test/unit/properties/`, `test/realpath/properties/`) | ✅ green: 11 cases in six files (`7c5fd668`, `ac8f0597`, `db8784d9`), all passed on fresh seeds at W4 and with the CI seed 20261221 in 28-46; each property seen failing once (AC-31, 28-46-SUMMARY.md) |
+| TEST-09 | mutation score once | one-time | Stryker in the throwaway clone; reports in the phase folder | ✅ `28-MUTATION.md`, `stryker/reports/` | ✅ green: final run at `a8518a0e` (28-49): minOut 88.33, amounts 90.08, affordability 98.48, gasMath 92.70, strategyMath 98.33, sellFloor 92.82; each of the 57 changes still listed has a written reason |
+| TEST-10 | per-area branch floors on the merged run | gate | `vitest --merge-reports … && node scripts/check-coverage-floors.ts` | ✅ 28-50, floors and CI step 28-54 (`3be9bae6`) | ✅ green at W4 (measured / stored floor): buy 99.6390 / 99, exit 99.6315 / 99, anti-rug 98.9273 / 98, nonce 100 / 100, submission 99.6863 / 99 |
 
 *Status: ⬜ pending · ✅ green · ❌ red · ⚠️ flaky*
 
@@ -67,20 +68,20 @@ Plans that build and prove each row (planner, 2026-12-21; every task carries its
 
 ## Wave 0 Requirements
 
-- [ ] `src/infra/contractRead.ts` and `test/unit/infra/contractRead.test.ts` (raw-check cases from RESEARCH Pattern 1)
-- [ ] Gate scripts: type-coverage wrapper, coverage-floors script, fake-ban gate extension (each with a one-time demonstration in a SUMMARY, no permanent self-test, D-02)
-- [ ] Register tool: `CLOSURE_RECORD_PHASES` gains `'28'` and an operator won't-fix outcome (D-21)
-- [ ] Tool installs pinned exactly: lefthook 2.3.3, type-coverage 2.31.3, fast-check 5.0.1, abitype 1.3.0 (D-13); jsdom 31.3.0 and `@testing-library/{react 16.3.3, dom 10.4.2, user-event 14.6.15}` (D-20)
+- [x] `src/infra/contractRead.ts` and `test/unit/infra/contractRead.test.ts` (raw-check cases from RESEARCH Pattern 1)
+- [x] Gate scripts: type-coverage wrapper, coverage-floors script, fake-ban gate extension (each with a one-time demonstration in a SUMMARY, no permanent self-test, D-02)
+- [x] Register tool: `CLOSURE_RECORD_PHASES` gains `'28'` and an operator won't-fix outcome (D-21)
+- [x] Tool installs pinned exactly: lefthook 2.3.3, type-coverage 2.31.3, fast-check 5.0.1, abitype 1.3.0 (D-13); jsdom 31.3.0 and `@testing-library/{react 16.3.3, dom 10.4.2, user-event 14.6.15}` (D-20)
 
 ---
 
 ## Manual-Only Verifications
 
-| Behavior | Requirement | Why Manual | Test Instructions |
-|----------|-------------|------------|-------------------|
-| Fork run on the final code | R15 (AC-43) | needs the operator's fork RPC; the one allowed network use | operator runs `npm run test:fork` on the final code commit; results saved in the phase folder |
-| Old-scripts list | R14 (AC-39) | operator decision | D-15 stop 1, before any of the ten files is cleaned |
-| Won't-fix and unreachable-branch lists | R8, R12 (AC-25, AC-37) | operator decision | D-15 stop 2, after coverage is measured on the rewritten tests |
+| Behavior | Requirement | Why Manual | Test Instructions | Result |
+|----------|-------------|------------|-------------------|--------|
+| Fork run on the final code | R15 (AC-43) | needs the operator's fork RPC; the one allowed network use | operator runs `npm run test:fork` on the final code commit; results saved in the phase folder | ⬜ pending (28-56) |
+| Old-scripts list | R14 (AC-39) | operator decision | D-15 stop 1, before any of the ten files is cleaned | ✅ answered 2026-12-21: `proposed-plus-red-proof`, "As proposed, and also delete the red-proof family (four files)." Eight files deleted in 28-03, two kept and lint-cleaned (28-OLD-SCRIPTS.md) |
+| Won't-fix and unreachable-branch lists | R8, R12 (AC-25, AC-37) | operator decision | D-15 stop 2, after coverage is measured on the rewritten tests | ✅ answered 2026-12-22 (D-25, 28-STOP2-LISTS.md): list 1 "Close all 28 (Recommended)"; list 2 "Approve 396, test 22 (Recommended)"; IN-95 "Keep the names (Recommended)"; the four older findings "Fix 3, close 1 (Recommended)" |
 
 ---
 
