@@ -19,16 +19,23 @@ One row per deleted case: suite, old file › case, and the covering test file �
 
 | Suite | Old file › case | Covering test or reason | Plan |
 |-------|-----------------|-------------------------|------|
+| unit | test/unit/exitEngineZeroBalance.test.ts › returns true when balance is zero (position already gone) | test/realpath/characterization/fullSellLocked.test.ts › pins 509:8 — a wallet that holds none of the token when the exit starts is a genuine close: nothing signed (`toBe(true)`) | 28-15 |
+| unit | test/unit/exitEngineZeroBalance.test.ts › marks status as sold when balance is zero | test/realpath/characterization/fullSellLocked.test.ts › pins 509:8 — a wallet that holds none of the token when the exit starts is a genuine close: nothing signed (buy row `sold`) | 28-15 |
+| unit | test/unit/exitEngineZeroBalance.test.ts › deletes exit state from DB when balance is zero | test/realpath/characterization/fullSellLocked.test.ts › pins 509:8 — a wallet that holds none of the token when the exit starts is a genuine close: nothing signed (no exit_state row) | 28-15 |
+| unit | test/unit/exitEngineZeroBalance.test.ts › does NOT call sendTxWithRetry when balance is zero (no on-chain sell needed) | test/realpath/characterization/fullSellLocked.test.ts › pins 509:8 — a wallet that holds none of the token when the exit starts is a genuine close: nothing signed (nothing submitted to the node) | 28-15 |
+| unit | test/unit/exitEngineZeroBalance.test.ts › does NOT record a trade row when balance is zero | test/realpath/characterization/fullSellLocked.test.ts › pins 509:8 — a wallet that holds none of the token when the exit starts is a genuine close: nothing signed (no sell row) | 28-15 |
+| unit | test/unit/exitEngineZeroBalance.test.ts › non-zero balance still proceeds to on-chain sell (control case) | test/realpath/scenarios/flashbots-v2.test.ts › flashbots-v2-trailing: a V2 Flashbots buy rises past 2x, falls back past the trailing stop, and the private sell is mined (the private sell mined, its sell row written) | 28-15 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 0 | 1335 |
+| unit | 1335 | 0 | 7 | 1328 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 0 | 0 | 1263 |
+| realpath | 1263 | 1 | 0 | 1264 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
 
 - 28-03 (operator answer to the old-scripts list, AC-40): the eight deleted scripts had no test that only tested them, so no case was deleted. `test/unit/env/entryEnvFirst.test.ts` lost list entries (data), not cases.
+- 28-15: a case moved to another suite counts as deleted in its old suite and added in its new one; a case covered by a real-path test (D-09) counts as deleted only, with its row above.

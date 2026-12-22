@@ -1354,8 +1354,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
         'fake: anti-rug/registry.ts, config/requiredEnv.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts; cast: 2',
     'test/unit/exitEngineSell.test.ts':
         'fake: config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts',
-    'test/unit/exitEngineZeroBalance.test.ts':
-        'fake: config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts',
     'test/unit/honeypotDispatch.test.ts': 'fake: safety/honeypot/checkerContract.ts, safety/honeypot/simulator.ts',
     'test/unit/logRange.test.ts': 'cast: 1',
     'test/unit/mevStrategies/flashbotsBundleHash.test.ts': 'fake: @flashbots/ethers-provider-bundle, ethers; cast: 2',
