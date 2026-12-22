@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-41-PLAN.md
-last_updated: "2026-12-22T15:00:25.316Z"
+stopped_at: Completed 28-42-PLAN.md
+last_updated: "2026-12-22T15:20:02.776Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 012432cc8d469aa750405dcd480943a8de65f011
+state_head: "0b81a87f6e2500373aad07b67b6fdf681d4d8b76"
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 211
+  completed_plans: 212
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 42 of 56
+Plan: 43 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -351,11 +351,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P39 | 37 min | 3 tasks | 77 files |
 | Phase 28 P40 | 3h | 3 tasks | 72 files |
 | Phase 28 P41 | 40min | 3 tasks | 50 files |
+| Phase 28 P42 | 19min | 3 tasks | 54 files |
 
 ## Session
 
-**Last session:** 2026-12-22T15:00:23.613Z
-**Stopped at:** Completed 28-41-PLAN.md
+**Last session:** 2026-12-22T15:20:01.030Z
+**Stopped at:** Completed 28-42-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -577,6 +578,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-40: AUD-TX-077 (S4, owner phase 29) registered: decodeReceipt's null-gas-price guard never fires through ethers (a missing gas price reads 0n); knownBug test test/realpath/triage/AUD-TX-077.test.ts
 - [Phase 28]: 28-41: botModules imports each module by a literal import() and types its live view as the intersection of the namespaces, checked against BotModules (the cast-only PENDING entry removed; the PENDING map is empty)
 - [Phase 28]: 28-41: AUD-BUY-030's computed-index proof line carries @ts-ignore TS2532 with its reason (an @ts-expect-error would be unused until the 28-42 flip); the other three proof lines are typed outside the proof (byLength, a non-empty opEntries); phase24 hashes unchanged
+- [Phase 28]: 28-42: blockTimeMs/confirmDepth fallbacks (19 sites) removed on the proof of src/chain/registry.ts:308/348/350; txSettle.ts:104 keeps its 12_000 (bloXroute/passthrough pass a chain whose blockTimeMs can be undefined)
+- [Phase 28]: 28-42: a guard the cond rule flags keeps its code and reads through src/infra/guardReads.ts (mayBeMissing, asUnknown, readNow); database-read values keep their guard, D-12 removals only where one JS line computes the value; no config exception
 
 ### Blockers
 None
