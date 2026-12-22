@@ -27,14 +27,15 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/exitEngineZeroBalance.test.ts › non-zero balance still proceeds to on-chain sell (control case) | test/realpath/scenarios/flashbots-v2.test.ts › flashbots-v2-trailing: a V2 Flashbots buy rises past 2x, falls back past the trailing stop, and the private sell is mined (the private sell mined, its sell row written) | 28-15 |
 | unit | test/unit/exitEngineSell.test.ts › submits sell tx and inserts a sell row when invoked with reason="stop-loss" | test/realpath/scenarios/flashbots-v2.test.ts › flashbots-v2-stop-loss: a V2 Flashbots buy falls about 41 percent, past the 25 percent stop-loss, and the private sell is mined (exit.full.executed with reason stop-loss, the private sell mined, its sell row with the receipt amount out) | 28-15 |
 | unit | test/unit/exitEngineSell.test.ts › insertTrade is called with action="partial_sell" and non-null amountOut from decodeReceipt | test/realpath/modules/exit/exitEngineSell.test.ts › a landed partial sell records the receipt amount out, gas cost and block, and returns true (the old file duplicated its own "executePartialSell — receipt decoding integration" case, rewritten there) | 28-15 |
+| unit | test/unit/exitEngine/exitWorker.test.ts › does NOT wrap the submit in an OUTER withNonceLock (the re-entrant-deadlock fix) | test/realpath/modules/exit/exitWorker.test.ts › a REAL worker→executeFullSell→approval exit RESOLVES (no deadlock) and releases the sell-lock (merged: with the real executor and the real wallet lock, the exit signs its approval and its sell through the worker and completes, which an outer worker-level lock would deadlock) | 28-15 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 12 | 1323 |
+| unit | 1335 | 0 | 18 | 1317 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 4 | 0 | 1267 |
+| realpath | 1263 | 9 | 0 | 1272 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes

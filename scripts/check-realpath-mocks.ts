@@ -1335,10 +1335,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/unit/exitEngine/attemptBudget.test.ts': 'fake: submission/txSettle.ts; cast: 3',
     'test/unit/exitEngine/exitInclusionLadder.test.ts':
         'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 11',
-    'test/unit/exitEngine/exitWorker.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts; cast: 3',
-    'test/unit/exitEngine/exitWorkerRealPath.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 3',
     'test/unit/exitEngine/failedExitBalanceTruth.test.ts':
         'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/mev/reconciliation.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 10',
     'test/unit/exitEngine/noDoubleSellReconcile.test.ts':
