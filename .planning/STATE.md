@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-10-PLAN.md
-last_updated: "2026-12-22T01:35:49.710Z"
+stopped_at: Completed 28-11-PLAN.md
+last_updated: "2026-12-22T02:00:14.227Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: ba9f043b2481644f4797b08861da723bd65de64a
+state_head: b0c7ff9cdcd24583992551cfb15b4d5a63233bab
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 180
+  completed_plans: 181
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 11 of 56
+Plan: 12 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -320,11 +320,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P08 | 14min | 2 tasks | 5 files |
 | Phase 28 P09 | 78min | 3 tasks | 25 files |
 | Phase 28 P10 | 18min | 3 tasks | 46 files |
+| Phase 28 P11 | 22min | 3 tasks | 115 files |
 
 ## Session
 
-**Last session:** 2026-12-22T01:35:48.388Z
-**Stopped at:** Completed 28-10-PLAN.md
+**Last session:** 2026-12-22T02:00:12.877Z
+**Stopped at:** Completed 28-11-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -475,6 +476,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-10: no-unsafe-assignment is off for src/exit/strategyMath.ts only (VolatilityTracker.fromJSON keeps stored samples as stored; a per-element check would change which rows restore)
 - [Phase 28]: 28-10: approve writes go through getFunction('approve').send(...); the census still counts 17 sites
 - [Phase 28]: 28-10: index-access errors already in the changed files stay with 28-12 Task 2; only lines this plan had to change were made index-clean (amountOutOf)
+- [Phase 28]: 28-11: no no-control-regex exception for sanitize.ts (the rule is not on; the regex is unchanged and lints clean)
+- [Phase 28]: 28-11: the one guard exception keeps errorMiddleware's _next (Express needs four parameters for an error handler); no-unused-vars argsIgnorePattern ^_next$ for that file only
+- [Phase 28]: 28-11: startDexListener(ctx, dex) and handleUpgrade(wss) drop never-read parameters; 66 test call sites and AUD-API-023 updated
 
 ### Blockers
 None
