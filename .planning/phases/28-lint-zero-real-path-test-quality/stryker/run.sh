@@ -2,7 +2,8 @@
 # Plan 28-47 (TEST-09, D-14): run Stryker over calculation modules in a throwaway clone of git-tracked files.
 #   bash .planning/phases/28-lint-zero-real-path-test-quality/stryker/run.sh <module>...
 # Modules: minOut amounts affordability gasMath strategyMath sellFloor. They run one after another (two runs in one
-# folder break each other). Results: reports/<module>.report.json and reports/<module>.txt next to this file.
+# folder break each other). Results: reports/<module>.final.report.json and reports/<module>.final.txt next to this
+# file; the names without .final hold the first run (28-47).
 # timeoutMS is 60000 in every module file: at Stryker's default of 5000 a mutant no test notices, which has to run every
 # covering real-path test, was reported as Timeout (counted as detected) instead of Survived.
 # Stryker is never added to package.json: it is installed in the clone only. The clone is of HEAD, so commit the
@@ -66,6 +67,7 @@ tests_for() {
             ;;
         sellFloor)
             CSB_MUT_REAL='test/realpath/contractResult.test.ts'
+            CSB_MUT_REAL+=',test/realpath/modules/exit/sellFloor.test.ts'
             CSB_MUT_REAL+=',test/realpath/exitPricing.test.ts'
             CSB_MUT_REAL+=',test/realpath/triage/AUD-API-004.test.ts'
             CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-001.test.ts'
@@ -125,6 +127,8 @@ for m in "$@"; do
         console.log(process.argv[2], n, "mutants", JSON.stringify(c));
         if (n === 0) { console.error("run.sh: no mutants made (AC-32)"); process.exit(1); }
     ' "stryker/$m.report.json" "$m"
-    cp "stryker/$m.report.json" "stryker/$m.txt" "$HERE/reports/"
+    # Plan 28-49: the final run is kept beside the first one.
+    cp "stryker/$m.report.json" "$HERE/reports/$m.final.report.json"
+    cp "stryker/$m.txt" "$HERE/reports/$m.final.txt"
     echo "== $m: finished $(date +%H:%M:%S)"
 done

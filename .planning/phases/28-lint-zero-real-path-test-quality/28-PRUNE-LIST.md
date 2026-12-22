@@ -313,9 +313,9 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 16 | 378 | 973 |
+| unit | 1335 | 28 | 378 | 985 |
 | integration | 280 | 0 | 163 | 117 |
-| realpath | 1263 | 297 | 0 | 1560 |
+| realpath | 1263 | 306 | 0 | 1569 |
 | fork | 63 | 4 | 12 | 55 |
 
 ## Notes
@@ -389,3 +389,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 - 28-40 (NAC-7): test/unit/receiptDecoder.test.ts â€º "records gasCost null and warns when receipt.gasPrice is missing" moved to test/realpath/triage/AUD-TX-077.test.ts (deleted in unit, added in realpath): through a real provider ethers fills a missing gas price with 0n, so the decoder records gas cost 0 with no warning; the case's null-and-warning assertion is kept as the knownBug of AUD-TX-077 (S4, owner phase 29). The other ten receiptDecoder cases read their receipts from a loopback JSON-RPC node through a real JsonRpcProvider; bytecodeScan and honeypotTaxThreshold run on the real eth chain context with a real provider on that node (no case change).
 - 28-46 (TEST-08): added in unit, test/unit/properties/: minOut 3 cases, feeCeiling 2, envParsers 2, priceMultiple 2, nonceLock 1; added in realpath: test/realpath/properties/claims.property.test.ts 1 and test/realpath/triage/AUD-DB-052.test.ts 1 (knownBug, NAC-7). No case deleted.
 - 28-48 (TEST-09): added in unit: test/unit/minOut.test.ts 1 case (v2QuoteOut) and test/unit/infra/amounts.test.ts 4 cases (new file); added in realpath: test/realpath/modules/preflight/exitAffordability.test.ts 1 (the load refusal); its Test 3b also asserts the check name and the doc pointer. No case deleted.
+- 28-49 (TEST-09): added in unit: test/unit/exitEngine.test.ts 8 cases (strategyMath) and test/unit/mevStrategies/gasMath.test.ts 4 (new file); added in realpath: test/realpath/modules/submission/exitL1Fee.test.ts 2 (new file) and test/realpath/modules/exit/sellFloor.test.ts 7 (new file). test/realpath/modules/submission/gasPriceCeiling.test.ts asserts more in three of its cases (exact refusal texts, a failed alert, no capped-tip log). No case deleted.
