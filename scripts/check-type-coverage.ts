@@ -172,15 +172,13 @@ function main(): number {
     const say = (line: string): void => void process.stdout.write(`check-type-coverage: ${line}\n`);
     const failures: string[] = [];
     try {
-        const floors = fs.existsSync(FLOORS_FILE) ? readFloors(FLOORS_FILE) : undefined;
-        if (floors === undefined) say('no stored floors yet (scripts/type-coverage-floors.json is absent)');
+        // A missing floors file fails (exit 2): the floors are stored from plan 28-44 on.
+        const floors = readFloors(FLOORS_FILE);
         for (const folder of FOLDERS) {
             const m = measureFolder(folder);
-            const floor = floors?.[folder];
+            const floor = floors[folder];
             const pct = m.total === 0 ? 'n/a' : `${percentOf(m).toFixed(4)}%`;
-            say(
-                `${folder.padEnd(14)} ${String(m.correct).padStart(7)} / ${String(m.total).padEnd(7)} ${pct}  floor ${floor === undefined ? 'none' : `${String(floor)}%`}`,
-            );
+            say(`${folder.padEnd(14)} ${String(m.correct).padStart(7)} / ${String(m.total).padEnd(7)} ${pct}  floor ${String(floor)}%`);
             failures.push(...judge(folder, m, floor));
         }
     } catch (e) {

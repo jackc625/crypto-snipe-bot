@@ -194,6 +194,14 @@ jobs:
         # naming each file and rule), on an ESLint crash or config error, a fatal parse error or a file the
         # TypeScript project service does not know (exit 2), and on a folder with no file linted (exit 2).
         run: npm run lint
+      - name: Type coverage (QUAL-06, CI-01 part moved from Phase 31)
+        # QUAL-06 / AC-14, AC-15, AC-38 (plan 28-44): type-coverage --strict (an any inside another type
+        # counts too) measures src/, test/, scripts/ and dashboard/src one folder at a time, each judged on
+        # its own from correctCount / totalCount, unrounded; dashboard/src needs the dashboard install above.
+        # It fails on a folder below 99% or below its floor in scripts/type-coverage-floors.json (exit 1),
+        # on a folder with nothing measured (exit 1), and on a type-coverage crash, error or unreadable
+        # result or a missing or malformed floors file (exit 2). Blocking, with no error-tolerance key.
+        run: npm run check:type-coverage
       - name: Install the contracts package
         # 25-REVIEW WR-34: the root tsconfig no longer includes hardhat.config.ts (25-10), and the
         # hardhat-compile job loads the config transpile-only, so nothing else type-checks the
