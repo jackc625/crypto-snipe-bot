@@ -30,7 +30,7 @@
     }
   ],
   "sibling_sites_checked": "Every case of the lending describe at HEAD 8515b73 (nonceLock.test.ts:731-1043): (i), (ii), (iii), (vii), (xi) await the lender through settle() before asserting; (iv), (viii), (ix) step a bounded window first; (v) and (x) assert the yield wake-up before their settle() and only await the holder afterwards; (vi) awaits a holder that never lends. The promotion cases (p1)-(p5) and the other describes of the file await held promises only after the holder releases (h.release()) and assert on outcome trackers. AUD-EXIT-014.test.ts drives with driveChain/releaseAndDrive, which are bounded (maxVirtualMs).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -60,5 +60,11 @@
     "test/realpath/nonceLock.test.ts \"(xi) a promoted taker: lendToPriority grants a routine waiter a ticket promotion renamed antirug.sell, and its op reads the grant\""
   ],
   "owner_phase": "28",
-  "found_phase": "24"
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/realpath/nonceLock.test.ts lending settle() waits through stepUntilTrue on a 1 000 virtual ms window, so a lender that never resumes fails there by name",
+    "fix_commit": "7ab5109bba388cd4032cf8b41e01170bdb78fa6a"
+  }
 }

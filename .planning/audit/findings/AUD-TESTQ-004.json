@@ -19,7 +19,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "rails-discovery",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S4, equal to the estimate: nothing uses it.",
   "area": "test",
   "slice": "TESTQ",
@@ -43,5 +43,11 @@
     }
   ],
   "sibling_sites_checked": "node --env-file is refused by spawnRailedChild. dotenv goes through fs and is blocked. No other loader was found.",
-  "recommendation": "Add a process.loadEnvFile wrapper to core.cjs if the rails are extended."
+  "recommendation": "Add a process.loadEnvFile wrapper to core.cjs if the rails are extended.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/rails/core.cjs wraps process.loadEnvFile (railLoadEnvFile) with the same dot-env-file and data checks as the fs wrappers; the install fails closed if it is unwrapped; the rails' scrub-then-load of the test sentinels is unchanged",
+    "fix_commit": "7ab5109bba388cd4032cf8b41e01170bdb78fa6a"
+  }
 }
