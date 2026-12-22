@@ -50,7 +50,7 @@
     }
   ],
   "sibling_sites_checked": "All dashboard route tests in test/integration/api (auth, chains, controls, health, positions, risk, trades, wsPush). chains/controls are AUD-TESTI-008/-007; auth runs the real middleware and login and is sound; wsPush mocks the helper too (broadcast wiring only). The unit sibling for the risk SQL is AUD-TESTU-017.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -77,5 +77,11 @@
     "GET /api/risk/limits: returns position limit, exposure limit, and daily loss utilization",
     "GET /api/trades cases",
     "GET /api/risk/pnl: returns cumulative data points from per-event sell data (D-07)"
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "Phase 28 (28-23, 28-24): positions on the real path (test/realpath/modules/api/positions.test.ts), health, trades and risk in place on rows the bot's own write paths store in wei (test/integration/api/{health,trades,risk}.test.ts); the displayed P&L, exposure, daily loss and live value are read back as computed",
+    "fix_commit": "d83b5fd5cd7e1c5d6a2d01c7b27e99a9b11fd837"
+  }
 }
