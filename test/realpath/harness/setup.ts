@@ -19,7 +19,7 @@
 // (harnessState().stoppingGraph), the logger, the notifier and the broadcaster drop every call:
 // only the old graph runs then, and a killed process logs, alerts and broadcasts nothing.
 
-import { afterEach, beforeEach, vi } from 'vitest';
+import { beforeEach, vi } from 'vitest';
 import { harnessState } from './chain.ts';
 import { assertNoViolations } from './capture.ts';
 import { assertAllFaultsFired, assertNoStrays, disposeScenarios, resetTestState } from './world.ts';
@@ -63,7 +63,15 @@ vi.mock('../../../src/infra/logger.ts', () => {
                 // Only op-carrying calls feed the recording (AC-20 names `op` logs).
                 if (obj !== undefined && obj.op !== undefined) {
                     if (!s.timeline) throw new Error('realpath harness: no timeline when an op log arrived (world.ts did not load)');
-                    s.timeline.record({ kind: 'op', level, op: String(obj.op), msg, fields: obj, bindings });
+                    // String() of the op, spelled out per type: every op in src/ is a string.
+                    const op = obj.op;
+                    const opText =
+                        typeof op === 'string'
+                            ? op
+                            : typeof op === 'number' || typeof op === 'bigint' || typeof op === 'boolean'
+                              ? String(op)
+                              : Object.prototype.toString.call(op);
+                    s.timeline.record({ kind: 'op', level, op: opText, msg, fields: obj, bindings });
                 }
             };
         return {
@@ -92,7 +100,7 @@ vi.mock('../../../src/infra/notifier.ts', () => {
     type Fail = { error: Error; calls: number; observed: number } | null;
     // Plan 24-27 slice 6 (AUD-EXIT-046): a promise that rejects with `error` when a caller first attaches a
     // handler (then, and through it catch, finally, await and Promise.resolve), and never otherwise.
-    class LazyRejection extends Promise<void> {
+    class LazyRejection extends Promise<undefined> {
         static get [Symbol.species](): PromiseConstructor {
             return Promise;
         }
@@ -101,8 +109,8 @@ vi.mock('../../../src/infra/notifier.ts', () => {
             this.#fire = fire;
             return this;
         }
-        override then<A = void, B = never>(
-            onFulfilled?: ((v: void) => A | PromiseLike<A>) | null,
+        override then<A = undefined, B = never>(
+            onFulfilled?: ((v: undefined) => A | PromiseLike<A>) | null,
             onRejected?: ((r: unknown) => B | PromiseLike<B>) | null,
         ): Promise<A | B> {
             const fire = this.#fire;
@@ -241,7 +249,12 @@ vi.mock('telegram/sessions/index.js', () => {
             this.value = value;
         }
         save(): string {
-            return String(this.value ?? '');
+            const v = this.value ?? '';
+            return typeof v === 'string'
+                ? v
+                : typeof v === 'number' || typeof v === 'bigint' || typeof v === 'boolean'
+                  ? String(v)
+                  : Object.prototype.toString.call(v);
         }
     }
     return { StringSession };
@@ -269,17 +282,25 @@ const PROCESS_BACKSTOP_EVENTS = ['unhandledRejection', 'uncaughtException'] as c
 // The same process object, read as a plain emitter: its own listener types take one event name at a time.
 const processEvents: NodeJS.EventEmitter = process;
 const backstopListenersBefore = new Map<string, Array<(...args: unknown[]) => void>>();
-beforeEach(() => {
+// AUD-TESTI-028: the teardown is registered with onTestFinished from this file's beforeEach (the first
+// beforeEach to run), not as an afterEach. Vitest stops running afterEach hooks at the first one that
+// throws, so a test file's throwing afterEach used to skip this teardown and leave the scenario's
+// timers, providers and database running into the next test; an onTestFinished callback runs whatever
+// the afterEach hooks did, after all of them, as this afterEach (the last to run) did before.
+beforeEach(({ onTestFinished }) => {
     for (const ev of PROCESS_BACKSTOP_EVENTS) backstopListenersBefore.set(ev, processEvents.listeners(ev) as Array<(...args: unknown[]) => void>);
+    onTestFinished(teardown);
 });
 
-// One awaited hook, in this order: remove the unhandledRejection and uncaughtException listeners the test added, tear
-// every scenario down, then fail on any stray call
+// One awaited teardown, in this order: end the test's generation (AUD-TESTI-029: a stepping helper
+// still running in a timed-out body throws from here on), remove the unhandledRejection and
+// uncaughtException listeners the test added, tear every scenario down, then fail on any stray call
 // (AC-03: a caller's catch can swallow the error the fake returned, so the record decides),
 // then on any fault or hold that never fired, then on any DB capture violation (plan 23-02: the
 // recording function never throws into SQLite, where a production catch would hide it). Per-test
 // state is cleared whatever happened.
-afterEach(async () => {
+async function teardown(): Promise<void> {
+    harnessState().testGeneration += 1;
     const errors: unknown[] = [];
     // Plan 24-17 Task 4: a held alert channel is released first, so no awaited alert is left pending
     // across the teardown.
@@ -297,7 +318,7 @@ afterEach(async () => {
         if (left.length !== before.length || left.some((l, i) => l !== before[i])) {
             errors.push(
                 new Error(
-                    `realpath afterEach: the ${ev} listeners (${left.length}) differ from the test's start (${before.length}) after removing the ones it added`,
+                    `realpath teardown: the ${ev} listeners (${left.length}) differ from the test's start (${before.length}) after removing the ones it added`,
                 ),
             );
         }
@@ -324,5 +345,5 @@ afterEach(async () => {
     }
     resetTestState();
     if (errors.length === 1) throw errors[0];
-    if (errors.length > 1) throw new AggregateError(errors, `realpath afterEach: ${errors.length} checks failed`);
-});
+    if (errors.length > 1) throw new AggregateError(errors, `realpath teardown: ${errors.length} checks failed`);
+}

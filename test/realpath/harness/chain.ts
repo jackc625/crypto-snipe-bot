@@ -186,6 +186,13 @@ export interface HarnessState {
      * rejection) and is counted in `unobserved` (capture.ts failAlerts). Cleared at every test's teardown.
      */
     alertFail: { error: Error; calls: number; observed: number } | null;
+    /**
+     * AUD-TESTI-029: bumped by setup.ts when a test's teardown begins. A world.ts stepping helper keeps
+     * the value it started with and throws once it changes, so a timed-out test's body stops stepping.
+     */
+    testGeneration: number;
+    /** AUD-TESTI-028: the testGeneration of every scenario not yet disposed (world.ts createScenario). */
+    liveScenarios: number[];
 }
 
 export function harnessState(): HarnessState {
@@ -213,6 +220,8 @@ export function harnessState(): HarnessState {
             stoppingGraph: false,
             alertHold: null,
             alertFail: null,
+            testGeneration: 0,
+            liveScenarios: [],
         };
         g[HARNESS_KEY] = st;
     }
@@ -1832,6 +1841,11 @@ export class FakeNode {
         return this.#withholdPongs;
     }
 
+    /** True while setFees({ legacy: true }) is on: the node has no EIP-1559 and refuses type 2. */
+    get legacyFees(): boolean {
+        return this.#legacy;
+    }
+
     /** FakeWebSocket asks before it opens: true while refuseSocketOpens is on. */
     refusesSocketOpen(): boolean {
         return this.#refuseOpens;
@@ -2794,7 +2808,7 @@ function bloomOf(logs: Array<{ address: string; topics: string[] }>): string {
  * A JSON-RPC parameter as text, as String() gives it for a string, number, bigint or boolean. Anything
  * else becomes "[<type>]", which no hex or hash parse accepts, as String() of an object never was.
  */
-function scalarText(v: unknown): string {
+export function scalarText(v: unknown): string {
     if (typeof v === 'string') return v;
     if (typeof v === 'number' || typeof v === 'bigint' || typeof v === 'boolean') return String(v);
     return `[${typeof v}]`;
