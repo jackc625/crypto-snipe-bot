@@ -16,8 +16,8 @@
 //   status  "approved" (the operator's answer) is left out of the count; "proposed" is counted as uncovered.
 //
 // What fails it:
-//   - an area below 90% (exactly 90% passes), or below its floor in scripts/coverage-floors.json once that
-//     file exists (whole percents, 90 to 100; D-18);
+//   - an area below 90% (exactly 90% passes), or below its floor in scripts/coverage-floors.json (keyed by
+//     the area's folder; whole percents, 90 to 100; D-18);
 //   - an area whose folder matches no file in the report, or whose files have no branch;
 //   - a list entry, approved or proposed, that matches no branch of the five areas or whose arm is covered.
 // A floor is lowered, and an entry approved, only by an operator decision named in the commit.
@@ -66,7 +66,13 @@ const Report = z.record(z.string(), FileCoverage);
 const Unreachable = z.array(z.strictObject({ key: z.string().min(1), reason: z.string().min(1), status: z.enum(['approved', 'proposed']) }));
 const Percent = z.int().min(MIN_PERCENT).max(100);
 const Floors = z.object({
-    floors: z.strictObject({ buy: Percent, exit: Percent, 'anti-rug': Percent, nonce: Percent, submission: Percent }),
+    floors: z.strictObject({
+        [AREAS.buy]: Percent,
+        [AREAS.exit]: Percent,
+        [AREAS['anti-rug']]: Percent,
+        [AREAS.nonce]: Percent,
+        [AREAS.submission]: Percent,
+    }),
 });
 
 type FileCoverage = z.infer<typeof FileCoverage>;
@@ -204,13 +210,13 @@ export function readAreas(reportFile: string): Record<Area, Map<string, Arm[]>> 
  * Why an area fails (empty when it passes). Compared in whole numbers, so nothing is rounded:
  * covered / total >= p / 100 is covered * 100 >= p * total.
  */
-export function judge(area: Area, c: AreaCount, floor: number | undefined): string[] {
+export function judge(area: Area, c: AreaCount, floor: number): string[] {
     if (c.files === 0) return [`${area}: no file of ${AREAS[area]} in the report`];
     if (c.total === 0) return [`${area}: no branch measured in ${AREAS[area]}`];
     const out: string[] = [];
     const shown = `${((c.covered / c.total) * 100).toFixed(4)}% (${String(c.covered)} / ${String(c.total)})`;
     if (c.covered * 100 < MIN_PERCENT * c.total) out.push(`${area}: ${shown} is below ${String(MIN_PERCENT)}%`);
-    if (floor !== undefined && c.covered * 100 < floor * c.total) out.push(`${area}: ${shown} is below its stored floor ${String(floor)}%`);
+    if (c.covered * 100 < floor * c.total) out.push(`${area}: ${shown} is below its stored floor ${String(floor)}%`);
     return out;
 }
 
@@ -231,18 +237,18 @@ function main(argv: string[]): number {
         const [reportFile, ...rest] = argv;
         if (reportFile === undefined || rest.length > 0) throw new ToolError('usage: check-coverage-floors.ts <coverage-final.json>');
         const list = readJson(UNREACHABLE_FILE, Unreachable);
-        const floors = fs.existsSync(FLOORS_FILE) ? readJson(FLOORS_FILE, Floors).floors : undefined;
+        const { floors } = readJson(FLOORS_FILE, Floors);
         const areas = readAreas(path.resolve(reportFile));
         const approved = new Set(list.filter((e) => e.status === 'approved').map((e) => e.key));
         for (const area of AREA_NAMES) {
             const arms = [...areas[area].values()].flat();
             const counted = arms.filter((a) => !approved.has(a.key));
             const count = { files: areas[area].size, covered: counted.filter((a) => a.covered).length, total: counted.length };
-            const floor = floors?.[area];
+            const floor = floors[AREAS[area]];
             const pct = count.total === 0 ? 'n/a' : `${((count.covered / count.total) * 100).toFixed(4)}%`;
             say(
                 `${area.padEnd(10)} ${AREAS[area].padEnd(23)} ${String(count.covered).padStart(5)} / ${String(count.total).padEnd(5)} ${pct}  ` +
-                    `${String(count.files)} files, ${String(arms.length - counted.length)} approved unreachable left out, floor ${String(floor ?? MIN_PERCENT)}%`,
+                    `${String(count.files)} files, ${String(arms.length - counted.length)} approved unreachable left out, floor ${String(floor)}%`,
             );
             failures.push(...judge(area, count, floor));
         }

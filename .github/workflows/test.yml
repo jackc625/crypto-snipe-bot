@@ -22,7 +22,8 @@ jobs:
     # default. Measured on the operator's machine (2026-11-12, before the Node 26 switch): npm run test:unit
     # 71 s; the four railed self-test children allow 240 s each. 45 minutes covers the install,
     # the three suites, the gates, the dashboard and contracts installs, the type checks, the
-    # import smoke and the lint report with headroom.
+    # import smoke and the lint report with headroom. With coverage on since plan 28-54 the job is
+    # estimated at about 27 minutes (D-19); if a run passes 35, splitting it goes back to the operator.
     # AC-54: Node comes from .nvmrc (26.15.0), with no version matrix (OD-13: Node 26 only).
     timeout-minutes: 45
     steps:
@@ -42,9 +43,13 @@ jobs:
         # scan that finds no uses: line at all. It does not ask GitHub where a tag points; that is
         # checked when a pin is written.
         run: npm run check:pins
-      - run: npm run test:unit
-      - run: npm run test:integration
-      - run: npm run test:realpath
+      # TEST-10 (plan 28-54, D-19): the three suites run once each, in order, with coverage on, and each
+      # leaves a blob in coverage/blobs/ for the coverage floors step below. Vitest empties a run's coverage
+      # reports directory when the run starts, so each suite has its own; with the default (coverage/) the
+      # next suite would delete the blobs before it. A failed test fails its step.
+      - run: npm run test:unit -- --coverage --coverage.reportsDirectory=coverage/unit --reporter=blob --outputFile.blob=coverage/blobs/unit.json
+      - run: npm run test:integration -- --coverage --coverage.reportsDirectory=coverage/integration --reporter=blob --outputFile.blob=coverage/blobs/integration.json
+      - run: npm run test:realpath -- --coverage --coverage.reportsDirectory=coverage/realpath --reporter=blob --outputFile.blob=coverage/blobs/realpath.json
       - name: Recordings compared gate (AUDIT-06)
         # AUDIT-06: the commit taxonomy gate below protects each recording file, but a commit can
         # point a scenario test at a brand-new recording name and add that file while the old
@@ -55,6 +60,16 @@ jobs:
         # and only that step runs the realpath project, so --sole-run (CI only) finds exactly one
         # run and exits 2 on zero or several. No record for the run is exit 2, never a pass.
         run: npm run check:recordings-compared -- --sole-run
+      - name: Coverage floors (TEST-10, CI-02 part moved from Phase 31)
+        # TEST-10 / AC-36, AC-38 (plan 28-54): merges the three suites' blobs into one report (no test runs
+        # again) and judges the branch coverage of each money-path area on its own, unrounded. It fails on an
+        # area below its floor in scripts/coverage-floors.json or below 90%, on an area whose folder matches
+        # no file (exit 1), on an entry of scripts/coverage-unreachable.json that matches no branch or that a
+        # test now covers (exit 1), on no blob to merge, and on an unreadable report, list or floors file
+        # (exit 2). Blocking, with no error-tolerance key.
+        run: |
+          npx vitest run --merge-reports=coverage/blobs --coverage --coverage.reporter=json --coverage.reportsDirectory=coverage/merged
+          npm run check:coverage-floors -- coverage/merged/coverage-final.json
       - name: vi.mock specifier gate (SAFE-06)
         # SAFE-06: a moved file must not turn a mock into a silent no-op. AST check of
         # vi.mock / vi.doMock / vi.unmock / vi.doUnmock: each specifier must be a literal that

@@ -96,7 +96,7 @@ Reusable test inputs live in `test/fixtures/`:
 
 ## Coverage Requirements
 
-Branch coverage is judged per money-path area by `scripts/check-coverage-floors.ts`, on one merged report of the unit, integration and real-path suites. Each area needs at least 90% of its branches covered, on its own; branches the operator approved as unreachable (`scripts/coverage-unreachable.json`) are left out:
+Branch coverage is judged per money-path area by `scripts/check-coverage-floors.ts`, on one merged report of the unit, integration and real-path suites. Each area needs at least 90% of its branches covered, on its own; branches the operator approved as unreachable (`scripts/coverage-unreachable.json`) are left out. Each area also has a stored floor in `scripts/coverage-floors.json`, its measured percent rounded down to a whole percent; a floor is lowered only by an operator decision named in the commit:
 
 | Area | Folder |
 |------|--------|
@@ -117,15 +117,15 @@ Steps executed on `ubuntu-latest` with the Node version in `.nvmrc` (no version 
 1. `actions/checkout` and `actions/setup-node` (`node-version-file: '.nvmrc'`, npm cache), each pinned to a commit SHA with its tag in a comment
 2. `npm ci`
 3. `npm run check:pins` (every `uses:` line is `owner/repo@<40-hex SHA> # vX.Y.Z`)
-4. `npm run test:unit`, `npm run test:integration`, `npm run test:realpath`
-5. The gates: `check:recordings-compared -- --sole-run`, `check:vi-mock`, `check:realpath-mocks`, `check:census` (and `--check-floor-history`), `check:commits`, the `.todo` ban and the root-docs ban
+4. `npm run test:unit`, `npm run test:integration`, `npm run test:realpath`, each once, with coverage on and a blob report in `coverage/blobs/`
+5. The gates: `check:recordings-compared -- --sole-run`, the coverage floors (the three blobs merged into one report, then `check:coverage-floors`), `check:vi-mock`, `check:realpath-mocks`, `check:census` (and `--check-floor-history`), `check:commits`, the `.todo` ban and the root-docs ban
 6. `npm ci --prefix dashboard`, then `npm run typecheck` (TypeScript 7 over the root and dashboard tsconfigs, and the TypeScript 6 alias over the root)
 7. `npm run check:smoke` (every entry point imported under plain Node in a railed child)
-8. `npm run lint` (the lint report: violations are counted, not blocking; an unsound lint run fails)
+8. `npm run format:check`, `npm run lint` (any lint error or warning fails) and `npm run check:type-coverage`
 9. The contracts install and its type check
 
 The workflow token is read-only (`permissions: contents: read`). The contract jobs (`detect-contract-changes`, `hardhat-compile`, `slither`, `mythril`) run when `contracts/` changes.
 
 The `fork` project is **not** executed in CI, since it requires an external mainnet RPC URL. Run `npm run test:fork` locally before merging changes that touch the snipe lifecycle, transaction manager, or any code path exercised under `test/fork/`.
 
-The coverage floors are not a CI step yet. To judge them locally, write a JSON report and pass it to the gate: `npm run test:coverage -- --coverage.reporter=json && npm run check:coverage-floors -- coverage/coverage-final.json`.
+To judge the coverage floors locally, write a JSON report and pass it to the gate: `npm run test:coverage -- --coverage.reporter=json && npm run check:coverage-floors -- coverage/coverage-final.json`.
