@@ -253,6 +253,7 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | fork | test/fork/snipeLifecycle.test.ts › Snipe Lifecycle on Forked Mainnet (TEST-05) › should verify lifecycle complete | deleted, covered by no bot test: it runs no bot code (AUD-TESTI-025); the fork harness steps it smoke-tested (deploy a token, create and fund a Uniswap V2 pair, router swaps) run in every fork case that builds a pool, e.g. test/fork/antiRugDetector.fork.test.ts › V2 removal to a wallet: the three signals trip and the live anti-rug exit sells the position | 28-30 |
 | fork | test/fork/deliberateBuyReplay.fork.test.ts › drives the REAL executeDeliberateBuy (not a mock) — handler-export sanity | deleted, a typeof check (AUD-TESTI-025): test/fork/deliberateBuyReplay.fork.test.ts › in process: the deliberate buy lands and wires register -> monitor (real hash, trades row, anti-rug registered, exit monitor armed) calls executeDeliberateBuy itself | 28-30 |
 | fork | test/fork/realLaunchReplay.fork.test.ts › drives the REAL handler (not a manual swap) — handler-export sanity | deleted, a typeof check (AUD-TESTI-025): test/fork/realLaunchReplay.fork.test.ts › each fixture case calls handleNewPairForChain or handleNewV3PoolForChain itself | 28-30 |
+| fork | test/fork/captureRehearsal.fork.test.ts › drives the REAL handler (not a manual swap) — handler-export sanity | deleted, a typeof check (AUD-TESTI-025): test/fork/captureRehearsal.fork.test.ts › bot-buys a V2 token, a tight stop fires the engine poll loop sell, and trades.amount_out is non-null calls handleNewPairForChain itself | 28-30 |
 
 ## Added / deleted tally
 
@@ -261,7 +262,7 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | 1335 | 1 | 309 | 1027 |
 | integration | 280 | 0 | 163 | 117 |
 | realpath | 1263 | 279 | 0 | 1542 |
-| fork | 63 | 4 | 11 | 56 |
+| fork | 63 | 4 | 12 | 55 |
 
 ## Notes
 
@@ -322,3 +323,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-30: test/fork/snipeLifecycle.test.ts (7 cases sharing state) is deleted (AUD-TESTI-025, rows above): it imported no bot module; test/unit/forkHarnessGuards.test.ts's scan check now names test/fork/antiRugDetector.fork.test.ts.
 - 28-30: test/fork/deliberateBuyReplay.fork.test.ts (2 cases) is retitled as the in-process wiring check (AUD-TESTI-027) and typed; its typeof case is deleted (row above), 1 case left.
 - 28-30: test/fork/realLaunchReplay.fork.test.ts (2 static cases: the per-fixture case, the typeof case) keeps its per-fixture case, which now asserts each fixture's exit path (AUD-TESTI-019: a partial_sell row for partial-sell; the partial_sell row then a trailing-stop full sell for trailing-stop, the pump's whale selling back; a stop-loss full sell for stop-loss), with STOP_LOSS_PCT stubbed through vi.stubEnv; the typeof case is deleted (row above).
+- 28-30: test/fork/captureRehearsal.fork.test.ts (2 cases) keeps its rehearsal case unchanged in what it asserts (typed, settings through vi.stubEnv, the ops read through a real recording pino logger); its typeof case is deleted (row above). With it AUD-TESTI-025 is done: snipeLifecycle deleted and the three typeof cases dropped.
