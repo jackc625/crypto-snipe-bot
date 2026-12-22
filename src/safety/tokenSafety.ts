@@ -1,5 +1,6 @@
-import { Contract, ethers } from 'ethers';
+import { ethers } from 'ethers';
 import { ERC20_ABI, ROUTER_ABI, PAIR_ABI, TOKEN_LIMITS_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { ChainContext } from '../chain/index.ts';
 import { goplusLocks } from './providers/goplus.ts';
 import { unicryptLocks } from './providers/unicrypt.ts';
@@ -83,7 +84,8 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
     );
     const locks = reports.flat();
 
-    const pair = new Contract(pairAddress, PAIR_ABI, ctx.httpProvider);
+    // Plan 28-07 (QUAL-03): the LP reads through readContract, role candidate (the pair of a token being evaluated).
+    const pair = { address: pairAddress, abi: PAIR_ABI, runner: ctx.httpProvider, role: 'candidate' } as const;
     const lockers = [
         ...new Set(
             locks
@@ -94,7 +96,7 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
     ];
     const balanceOf = async (who: string): Promise<bigint | null> => {
         try {
-            return BigInt(await pair.balanceOf(who));
+            return await readContract(ctx, { ...pair, fn: 'balanceOf', args: [who] });
         } catch (err) {
             ctx.log.warn({ err, pair: pairAddress, holder: who, op: 'safety.lock.balance-unread' }, 'LP balance read failed; that holder counts 0');
             return null;
@@ -102,7 +104,7 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
     };
     let totalSupply: bigint;
     try {
-        totalSupply = BigInt(await pair.totalSupply());
+        totalSupply = await readContract(ctx, { ...pair, fn: 'totalSupply', args: [] });
     } catch (err) {
         ctx.log.warn({ err, pair: pairAddress, op: 'safety.lock.supply-unread' }, 'LP totalSupply read failed; the lock gate refuses');
         return false;
@@ -152,19 +154,22 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
  * Chain-aware token metadata check using ctx.httpProvider.
  */
 export async function checkTokenMetadataForChain(ctx: ChainContext, tokenAddress: string): Promise<boolean> {
-    const token = new Contract(tokenAddress, ERC20_ABI, ctx.httpProvider);
+    // Plan 28-07 (QUAL-03): metadata through readContract, role candidate; tradingEnabled is a method
+    // some tokens lack, role optional (D-06), and a failed read still counts as enabled.
+    const token = { address: tokenAddress, abi: ERC20_ABI, args: [], runner: ctx.httpProvider, role: 'candidate' } as const;
 
     try {
         const [symbol, name, decimals, tradingEnabled] = await Promise.all([
-            token.symbol(),
-            token.name(),
-            token.decimals(),
-            token.tradingEnabled?.().catch(() => true),
+            readContract(ctx, { ...token, fn: 'symbol' }),
+            readContract(ctx, { ...token, fn: 'name' }),
+            readContract(ctx, { ...token, fn: 'decimals' }),
+            readContract(ctx, { ...token, fn: 'tradingEnabled', role: 'optional' }).catch(() => true),
         ]);
 
         if (!symbol || symbol.length < 2 || symbol.length > 10) return false;
         if (!name || name.length < 2) return false;
-        if (decimals < 6 || decimals > 18) return false;
+        // decimals is the uint8 as a bigint (ethers returns every integer as a bigint).
+        if (decimals < 6n || decimals > 18n) return false;
         if (tradingEnabled === false) return false;
 
         return true;
@@ -178,14 +183,22 @@ export async function checkTokenMetadataForChain(ctx: ChainContext, tokenAddress
  * Chain-aware swap simulation using chain-specific router and WETH.
  */
 export async function simulateSwapForChain(ctx: ChainContext, dexRouter: string, tokenAddress: string): Promise<boolean> {
-    const router = new Contract(dexRouter, ROUTER_ABI, ctx.httpProvider);
     const path = [ctx.chain.wethAddress, tokenAddress];
     const amountIn = ethers.parseEther(ctx.chain.snipeAmount);
     const amountOutMin = 0;
     const deadline = Math.floor(Date.now() / 1000) + 60;
 
     try {
-        await router.swapExactETHForTokens.staticCall(amountOutMin, path, ctx.wallet.address, deadline, { value: amountIn });
+        // Plan 28-07 (QUAL-03): the same staticCall through readContract, role shared (a router read).
+        await readContract(ctx, {
+            address: dexRouter,
+            abi: ROUTER_ABI,
+            fn: 'swapExactETHForTokens',
+            args: [amountOutMin, path, ctx.wallet.address, deadline],
+            runner: ctx.httpProvider,
+            role: 'shared',
+            overrides: { value: amountIn },
+        });
         return true;
     } catch (e: any) {
         ctx.log.warn({ err: e, token: tokenAddress, check: 'swapSimulation' }, 'Swap simulation failed');
@@ -197,17 +210,19 @@ export async function simulateSwapForChain(ctx: ChainContext, dexRouter: string,
  * Chain-aware liquidity sufficiency check using chain-specific WETH.
  */
 export async function isLiquiditySufficientForChain(ctx: ChainContext, pairAddress: string): Promise<boolean> {
-    const pair = new Contract(pairAddress, PAIR_ABI, ctx.httpProvider);
+    // Plan 28-07 (QUAL-03): the pair reads through readContract, role candidate.
+    const pair = { address: pairAddress, abi: PAIR_ABI, args: [], runner: ctx.httpProvider, role: 'candidate' } as const;
 
     try {
         // Plan 18-WR-02 fix-along: dropped the dead `pair.token1()` RPC call
         // (Promise.all awaited both but token1 was destructured-out and never
         // used). Saves one RPC round-trip per liquidity check.
-        const token0 = await pair.token0();
+        const token0 = await readContract(ctx, { ...pair, fn: 'token0' });
 
-        const { reserve0, reserve1 } = await pair.getReserves();
+        // reserves[0] and reserves[1] are the Result's reserve0 and reserve1.
+        const reserves = await readContract(ctx, { ...pair, fn: 'getReserves' });
 
-        const wethReserve = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? reserve0 : reserve1;
+        const wethReserve = token0.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? reserves[0] : reserves[1];
 
         const minRequired = ethers.parseEther('1');
         if (wethReserve < minRequired) {
@@ -271,16 +286,18 @@ export async function isKnownBadTokenForChain(ctx: ChainContext, tokenAddress: s
  * Chain-aware max wallet/tx limits check using ctx.httpProvider.
  */
 export async function hasMaxWalletOrTxLimitsForChain(ctx: ChainContext, tokenAddress: string): Promise<boolean> {
-    const token = new Contract(tokenAddress, TOKEN_LIMITS_ABI, ctx.httpProvider);
+    // Plan 28-07 (QUAL-03): totalSupply through readContract, role candidate; the four limit probes
+    // are methods some tokens lack, role optional (D-06), and a failed probe is still skipped.
+    const token = { address: tokenAddress, abi: TOKEN_LIMITS_ABI, args: [], runner: ctx.httpProvider } as const;
 
     try {
-        const totalSupply: bigint = await token.totalSupply();
+        const totalSupply = await readContract(ctx, { ...token, fn: 'totalSupply', role: 'candidate' });
 
-        const limits: string[] = ['maxWalletAmount', 'maxWallet', 'maxTxAmount', 'maxTransactionAmount'];
+        const limits = ['maxWalletAmount', 'maxWallet', 'maxTxAmount', 'maxTransactionAmount'] as const;
 
         for (const fn of limits) {
             try {
-                const limit = await token[fn]();
+                const limit = await readContract(ctx, { ...token, fn, role: 'optional' });
                 const percent = Number(limit) / Number(totalSupply);
 
                 ctx.log.debug({ token: tokenAddress, limitName: fn, percent: (percent * 100).toFixed(2), check: 'maxLimits' }, 'Token limit check');
