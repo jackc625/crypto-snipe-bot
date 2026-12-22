@@ -51,7 +51,7 @@ export async function deliberateBuyBody(
 
     const heldBalanceBefore = await deliberateBaseline(ctx, targetToken);
 
-    const privMinOut = await privateLegFloor(ctx, router, path, targetToken, amountInWei, deliberateSlippagePct);
+    const privMinOut = await privateLegFloor(ctx, dex.routerAddress, path, targetToken, amountInWei, deliberateSlippagePct);
     // AUD-BUY-018 (OD-32, D-16): each private attempt is rebuilt with its own fresh deadline.
     const privDeadline = freshSnipeDeadline();
     // Plan 24-13 Task 1 (D-12): the validity window an appended hash carries (each private attempt's own

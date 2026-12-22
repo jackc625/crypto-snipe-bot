@@ -1,6 +1,7 @@
-import { ethers, Contract } from 'ethers';
+import { ethers } from 'ethers';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { FACTORY_ABI, ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { DexConfigV2, ChainContext } from '../chain/index.ts';
 import { recordSnipe } from '../risk/riskManager.ts';
 import { type BuyRecordInputs, readBuyRecordInputs, writeLandedBuy, reportBuyRecordGaps } from './buyRecord.ts';
@@ -56,8 +57,14 @@ function recordDeliberateBuy(
  */
 export async function resolveDeliberatePair(ctx: ChainContext, dex: DexConfigV2, targetToken: string, txHash: string | null): Promise<string> {
     try {
-        const factory = new Contract(dex.factoryAddress, FACTORY_ABI, ctx.httpProvider);
-        return await factory.getPair(ctx.chain.wethAddress, targetToken);
+        return await readContract(ctx, {
+            address: dex.factoryAddress,
+            abi: FACTORY_ABI,
+            fn: 'getPair',
+            args: [ctx.chain.wethAddress, targetToken],
+            runner: ctx.httpProvider,
+            role: 'shared',
+        });
     } catch (err) {
         ctx.log.error(
             { err, op: 'buy.deliberate.pair-resolve-failed', token: targetToken, hash: txHash },
@@ -123,8 +130,14 @@ export async function recordAndArmDeliberateBuy(
     reportBuyRecordGaps(ctx, tradeId, txHash, pairAddress, record);
 
     // Post-buy token balance (D-07: original buy amount needed for partial sells).
-    const exitTokenContract = new Contract(targetToken, ERC20_ABI, ctx.wallet);
-    const originalTokenAmount: bigint = await exitTokenContract.balanceOf(ctx.wallet.address);
+    const originalTokenAmount = await readContract(ctx, {
+        address: targetToken,
+        abi: ERC20_ABI,
+        fn: 'balanceOf',
+        args: [ctx.wallet.address],
+        runner: ctx.wallet,
+        role: 'held',
+    });
 
     await armPositionMonitoring(
         ctx,

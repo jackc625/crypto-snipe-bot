@@ -15,6 +15,8 @@ import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts'
 import { isBuyPreempted, reportBuyPreempted } from './buyState.ts';
 import { refuseDeliberateAtSign } from './deliberateGuards.ts';
 import { capBuyGasLimit } from './submitBuy.ts';
+import { ROUTER_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { buyFinalityWatch } from './buyFinality.ts';
 import { deliberateFinality, recordAndArmDeliberateBuy } from './deliberateRecord.ts';
 import type { DeliberateBuyCall } from './deliberateBuy.steps.ts';
@@ -76,7 +78,7 @@ export async function deliberatePublicLeg(
     // ETH value sent — NO approve (a buy spends ETH). Fresh quote → slippage minOut
     // via the single-source helper + the 21.3-00 FoT BUY ABI fragment.
     const slippagePct = call.deliberateSlippagePct;
-    const floor = await publicLegFloor(ctx, call, router, slippagePct);
+    const floor = await publicLegFloor(ctx, call, slippagePct);
     if (floor === null) return null;
     const { expectedOut, minOut } = floor;
     const deadline = Math.floor(Date.now() / 1000) + 600;
@@ -101,9 +103,11 @@ export async function deliberatePublicLeg(
     // skipped before anything is signed (capBuyGasLimit logged and alerted it).
     let publicGasLimit: bigint;
     try {
-        const estimate = await router.swapExactETHForTokensSupportingFeeOnTransferTokens.estimateGas(minOut, path, ctx.wallet.address, deadline, {
-            value: amountInWei,
-        });
+        const estimate = await router
+            .getFunction('swapExactETHForTokensSupportingFeeOnTransferTokens')
+            .estimateGas(minOut, path, ctx.wallet.address, deadline, {
+                value: amountInWei,
+            });
         const capped = await capBuyGasLimit(ctx, { gasLimit: estimate }, targetToken, 'deliberate-public');
         publicGasLimit = BigInt(capped.gasLimit!);
     } catch (err) {
@@ -169,12 +173,15 @@ export async function deliberatePublicLeg(
     return txHash;
 }
 
-async function publicLegFloor(
-    ctx: ChainContext,
-    call: DeliberateBuyCall,
-    router: Contract,
-    slippagePct: number,
-): Promise<{ expectedOut: bigint; minOut: bigint } | null> {
+/**
+ * Array.isArray for the public quote's WR-03 guard. It takes unknown, so the typed quote keeps its element
+ * type through the guard (Array.isArray narrows a readonly list to any[]); the check is the same.
+ */
+function isList(v: unknown): v is readonly unknown[] {
+    return Array.isArray(v);
+}
+
+async function publicLegFloor(ctx: ChainContext, call: DeliberateBuyCall, slippagePct: number): Promise<{ expectedOut: bigint; minOut: bigint } | null> {
     const { targetToken, amountInWei, path } = call;
     // WR-03 (21.3-06): GUARD the public quote. getAmountsOut can revert (e.g. the pair
     // was removed mid-flight) or return a short/empty array; an unguarded amountsOut[1]
@@ -185,8 +192,16 @@ async function publicLegFloor(
     // is already wrapped; this restores parity.
     let expectedOut: bigint;
     try {
-        const amountsOut: bigint[] = await router.getAmountsOut(amountInWei, path);
-        if (!Array.isArray(amountsOut) || amountsOut.length < 2 || amountsOut[1] == null) {
+        // Plan 28-06 (QUAL-03): through readContract (role shared), from the wallet as the router Contract did.
+        const amountsOut = await readContract(ctx, {
+            address: call.dex.routerAddress,
+            abi: ROUTER_ABI,
+            fn: 'getAmountsOut',
+            args: [amountInWei, path],
+            runner: ctx.wallet,
+            role: 'shared',
+        });
+        if (!isList(amountsOut) || amountsOut.length < 2 || amountsOut[1] == null) {
             throw new Error(`getAmountsOut returned a malformed/short array (length ${Array.isArray(amountsOut) ? amountsOut.length : 'n/a'})`);
         }
         expectedOut = amountsOut[1];
@@ -255,12 +270,14 @@ async function signPublicLeg(
     // Plan 24-13 Task 1 (D-12): signed, its hash appended to the intent row, then broadcast (the
     // steps the wallet's own sendTransaction runs: populate, drop `from`, sign, broadcast), so a
     // crash after the send can never lose the hash; a throw from the hook sends nothing.
-    const unsigned = await router.swapExactETHForTokensSupportingFeeOnTransferTokens.populateTransaction(minOut, path, ctx.wallet.address, deadline, {
-        value: amountInWei,
-        gasLimit: publicGasLimit,
-        ...feeOverrides,
-        ...(pinnedNonce !== null ? { nonce: pinnedNonce } : {}),
-    });
+    const unsigned = await router
+        .getFunction('swapExactETHForTokensSupportingFeeOnTransferTokens')
+        .populateTransaction(minOut, path, ctx.wallet.address, deadline, {
+            value: amountInWei,
+            gasLimit: publicGasLimit,
+            ...feeOverrides,
+            ...(pinnedNonce !== null ? { nonce: pinnedNonce } : {}),
+        });
     const pop = await ctx.wallet.populateTransaction(unsigned);
     delete pop.from;
     const signedRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(pop));
