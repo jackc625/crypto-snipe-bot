@@ -6,18 +6,14 @@ failure mode** — not the post-rug or post-LP-pull state. None of the three
 is pinned yet (`forkBlockNumber` is null in all three), so none has ever
 been replayed.
 
-What reads them today (corrected by plan 25-06, AUD-TESTI-021):
-
-- Only `eth-v3-honeypot.json` is read, by
-  `test/fork/honeypotChecker.fork.test.ts`'s V3 real-fixture case. That case
-  is a Vitest skip with its reason while `tokenAddress` and
-  `forkBlockNumber` are null; once both are set it re-pins the fork to
-  `forkBlockNumber`, deploys `HoneypotChecker.sol` and asserts the verdict
-  equals `expectedVerdict`.
-- `eth-sell-revert.json` and `eth-max-wallet.json` are read by no test.
-
-Phase 28 owns pinning or deleting the three fixtures (see "Outstanding
-Block-Pin Verification" below).
+What reads them today (plan 28-30): no test. The V3 real-fixture case of
+`test/fork/honeypotChecker.fork.test.ts`, which read `eth-v3-honeypot.json`
+and was a reasoned skip while it was unpinned, is deleted (WINDOWS.md entry
+2): pinning a fixture needs new mainnet data, which no Phase 28 plan fetches,
+so the three fixtures are on the 28-51 list for the operator. The V3
+honeypot verdicts are covered by
+`test/realpath/modules/safety/v3HoneypotIntegration.test.ts` and by the
+contrived V3 pool case of `honeypotChecker.fork.test.ts`.
 
 This directory is the D-FIXTURE "real fixture" half of the strategy
 (`.planning/phases/18-honeypot-detection-rebuild/18-CONTEXT.md` §"Test
@@ -126,13 +122,8 @@ fork suite is not blocked on this fixture's resolution.
 5. **Schema.** Create a new JSON file in this directory matching the
    schema above. Run the JSON parse check (any JSON-aware editor or
    `node -e "JSON.parse(require('fs').readFileSync('PATH','utf8'))"`).
-6. **Test wiring.** No fixture is read by a loop. `test/fork/honeypotChecker.fork.test.ts`
-   reads exactly one fixture by name (`eth-v3-honeypot.json`, in its "V3 real-mainnet
-   fixture" case): a missing file fails that case, and an unpinned one
-   (`forkBlockNumber: null`) is a Vitest skip that states its reason (plan 25-06). Wiring a
-   new fixture means adding a case that reads it by name the same way; deleting
-   `eth-v3-honeypot.json` means changing that case too, or it fails. The two V2 fixtures are
-   read by no test.
+6. **Test wiring.** No test reads a fixture here (plan 28-30). Wiring a pinned fixture
+   means adding a case that reads it by name and fails on a missing file.
 
 ---
 
@@ -140,10 +131,9 @@ fork suite is not blocked on this fixture's resolution.
 
 Per iter-2 Warning #5, block-pin debt is tracked explicitly. Each
 fixture below has `forkBlockNumber: null` pending live verification.
-Phase 28 owns pinning or deleting all three (the remaining part of
-AUD-TESTI-021, recorded by plan 25-08). Until then the V3 real-fixture
-case skips with its reason, and the two V2 fixtures are read by no test;
-the contrived `Honeypot.sol` cases are what the fork suite exercises.
+Pinning needs new mainnet data, so all three are on the 28-51 list (plan
+28-30); no test reads them, and the contrived `Honeypot.sol` cases on real
+Uniswap pools are what the fork suite exercises.
 
 | Fixture                  | Token Address                                  | Wave-1 Follow-up Task                                    | Owner          | Next Step                                                                                            |
 | ------------------------ | ---------------------------------------------- | -------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------------------- |
