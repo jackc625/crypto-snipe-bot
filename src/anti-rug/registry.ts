@@ -22,11 +22,22 @@ import type { ChainContext, DexConfig } from '../chain/index.ts';
 import type { LpBaselineRow, RugEvaluation } from './types.ts';
 import { asTradeId, positionKey, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import { logger } from '../infra/logger.ts';
-import { offBlockListener } from './detectorLog.ts';
 import { EPOCH } from '../infra/epoch.ts';
 import { registerSingleton } from '../infra/singleton.ts';
 
 const log = logger.child({ module: 'antiRug:detector' });
+
+/**
+ * Plan 28-09 (QUAL-02, AC-6, AC-7): remove an anti-rug block listener. ethers 6's `off` is async; on
+ * ethers 6.17 it does not reject for 'block' (the polling subscriber's stop only clears its timer), and
+ * a rejection would be logged with `op` here. The listener given is the one given to `on`. Plan 28-13: it
+ * lives here (not in detectorLog.ts, a piece of the detector's split) so the registry may use it (R-FRAGMENT).
+ */
+export function offBlockListener(provider: ChainContext['httpProvider'], listener: (block: number) => void, chain: string, op: string): void {
+    Promise.resolve(provider.off('block', listener)).catch((err: unknown) => {
+        log.warn({ chain, err, op }, 'An anti-rug block listener could not be removed');
+    });
+}
 
 // ---------------------------------------------------------------------------
 // Types — the registered position and the per-position state

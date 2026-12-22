@@ -87,8 +87,8 @@ import { registerSingleton } from '../infra/singleton.ts';
 import { clear } from '../infra/timers.ts';
 // Plan 25-17 (CLEAN-03, R4): the position registry and the per-position state its teardown clears
 // live in the registry state leaf, which the exit engine imports instead of this module (cycle 1).
-import { bindAntiRugArm, positionRegistry, _resetRegistryStateForTesting, type RegisteredPosition } from './registry.ts';
-import { log, alertQuietly, offBlockListener } from './detectorLog.ts';
+import { bindAntiRugArm, positionRegistry, _resetRegistryStateForTesting, offBlockListener, type RegisteredPosition } from './registry.ts';
+import { log, alertQuietly } from './detectorLog.ts';
 import { chainState, ensureChainState, antiRugHealth, broadcastAntiRugHealth, socketHandle } from './chainState.ts';
 import { pendingV3Burn, pendingGates } from './eventState.ts';
 import { checkpoints, checkpointFor, persistedCheckpoint, noteBootCheckpoint } from './checkpoints.ts';
