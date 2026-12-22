@@ -41,6 +41,7 @@ import { harnessState, type FakeNode } from '../harness/chain.ts';
 import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, expectStillPending, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
 
@@ -218,7 +219,7 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
             return 'second-op-done';
         });
         await stepFor(HELD_MS, 100);
-        const startedWhileHeld = secondStartedAt !== null;
+        const startedWhileHeld = readNow(() => secondStartedAt) !== null;
 
         knownBug(ctx, 'AUD-TX-006', {
             claim: 'stats-call-inside-lock',
@@ -261,7 +262,7 @@ describe('AUD-TX-006: Flashbots per-builder telemetry runs inside the wallet non
         expect(must(must(statsErrors[0], 'statsErrors[0]').obj, 'statsErrors[0].obj').targetBlock).toBe(target);
         expect(must(must(statsErrors[0], 'statsErrors[0]').obj, 'statsErrors[0].obj').err).toBeInstanceOf(Error);
         expect((must(must(statsErrors[0], 'statsErrors[0]').obj, 'statsErrors[0].obj').err as Error).message).toBe(
-            `Request failed with status ${rec.response.status} (URL: ${sc.ctx.chain.mevConfig.relayUrl}): ${rec.response.body_text}`,
+            `Request failed with status ${rec.response.status} (URL: ${String(sc.ctx.chain.mevConfig.relayUrl)}): ${rec.response.body_text}`,
         );
         expect(opLogged('flashbots.bundle.stats')).toBe(false);
 

@@ -34,6 +34,7 @@ import { dashboardOverrides, openDashboard } from './fixtures/AUD-API-001-dashbo
 import { dashboardSource, functionNamed, nodesUnder, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
 import { must } from '../../helpers/must.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 /** What the signals cell shows for this row, or 'throws: <name>' when rendering it throws. */
 function signalsCell(row: Record<string, unknown>): string {
@@ -42,7 +43,7 @@ function signalsCell(row: Record<string, unknown>): string {
         (n): n is ts.JsxExpression =>
             ts.isJsxExpression(n) &&
             n.expression !== undefined &&
-            n.parent !== undefined &&
+            mayBeMissing(n.parent) !== undefined &&
             ts.isJsxElement(n.parent) &&
             n.getText().includes('signals') &&
             n.parent.openingElement.tagName.getText() === 'td',

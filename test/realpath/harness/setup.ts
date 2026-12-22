@@ -23,6 +23,7 @@ import { beforeEach, vi } from 'vitest';
 import { harnessState } from './chain.ts';
 import { assertNoViolations } from './capture.ts';
 import { assertAllFaultsFired, assertNoStrays, disposeScenarios, resetTestState } from './world.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 harnessState();
 
@@ -142,7 +143,7 @@ vi.mock('../../../src/infra/notifier.ts', () => {
     return {
         sendTelegramAlert: (message: string) => record('telegram', null, message),
         sendChainAlert: (chainDisplayName: string, message: string) => record('chain', chainDisplayName, message),
-        sendCtxAlert: (ctx: { chain?: { name?: string } }, message: string) => record('ctx', ctx?.chain?.name ?? null, message),
+        sendCtxAlert: (ctx: { chain?: { name?: string } }, message: string) => record('ctx', mayBeMissing(ctx)?.chain?.name ?? null, message),
     };
 });
 

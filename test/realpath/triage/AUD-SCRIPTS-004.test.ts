@@ -53,6 +53,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { must } from '../../helpers/must.ts';
+import { mayBeMissing, readNow } from '../../../src/infra/guardReads.ts';
 
 /** Boot, the buy and its settling window, in real time (the bot boots in about 10 s). */
 const BOOT_MS = 150_000;
@@ -203,7 +204,7 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
                 correct: { broadcasts: 0, refusedGuard: 'pause' },
                 actual: { broadcasts, refusedGuard: guards.length === 1 ? guards[0] : guards.length === 0 ? null : guards.join(',') },
             });
-            expect(pauseStatus === null || pauseStatus === 200).toBe(true);
+            expect(readNow(() => pauseStatus) === null || readNow(() => pauseStatus) === 200).toBe(true);
         },
         LAUNCHER_TEST_MS,
     );
@@ -257,7 +258,7 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
                     (x) => x.status === 'mined' && (x.tx.from ?? '').toLowerCase() === wallet && x.tx.to?.toLowerCase() === b.dex.routerAddress.toLowerCase(),
                 ).length;
             let done = false;
-            if (confirmed && authorization) {
+            if (readNow(() => confirmed) && authorization) {
                 sc.graph.bot.executeDeliberateBuy(sc.ctx, b.token, instruction.amountWei, b.dex, authorization as never).then(
                     () => (done = true),
                     () => (done = true),
@@ -322,7 +323,7 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
                 () => (done = true),
             );
             await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
-            sc.graph.bot.releaseDeliberateHold?.(verdict);
+            mayBeMissing(sc.graph.bot.releaseDeliberateHold)?.(verdict);
             await settleAntiRugArming(sc, 1);
             const wallet = sc.wallet.address.toLowerCase();
             const landed = sc.node.submitted.filter(
@@ -380,7 +381,7 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
                 () => (done = true),
             );
             await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
-            sc.graph.bot.releaseDeliberateHold?.(verdict);
+            mayBeMissing(sc.graph.bot.releaseDeliberateHold)?.(verdict);
             await settleAntiRugArming(sc, 1);
             const landed = sc.node.submitted.filter(
                 (s) =>
@@ -469,7 +470,7 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
             (e: unknown) => (outcome = e),
         );
         await driveChain(sc, { mode: 'land', until: () => outcome !== undefined, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
-        expect((outcome as Error)?.name).toBe('DeliberateBuyRefused');
+        expect((outcome as { name?: string } | null | undefined)?.name).toBe('DeliberateBuyRefused');
         expect(opEntries('deliberate.refused.at-sign').map((e) => e.guards)).toEqual([['authorization']]);
         expect(sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === sc.wallet.address.toLowerCase())).toEqual([]);
         expect(sc.graph.db.prepare('SELECT COUNT(*) AS n FROM buy_intents').get()).toEqual({ n: 0 });

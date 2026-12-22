@@ -17,6 +17,7 @@ import { killProcessTree, readSentinels, spawnRailedChild, spawnRailedChildAsync
 import { consoleCallCount, loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../helpers/sourceGraph.ts';
 import { runMain } from '../../src/app/main.ts';
 import { acquireProcessLock, tryAcquireThenRelease } from '../../src/infra/processLock.ts';
+import { readNow } from '../../src/infra/guardReads.ts';
 
 const CHILD_TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = 'test/integration/fixtures/lockHolder.ts';
@@ -326,7 +327,7 @@ describe('SAFE-04 boot entry', () => {
                         if (ts.isPropertyAccessExpression(n) && n.name.text === 'main' && ts.isMetaProperty(n.expression) && n.expression.name.text === 'meta')
                             reads = true;
                     });
-                    return reads;
+                    return readNow(() => reads);
                 })
                 .map((m) => m.file);
             expect(readers).toEqual([entry.file]);

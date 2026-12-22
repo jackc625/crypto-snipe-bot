@@ -25,6 +25,7 @@ import * as net from 'node:net';
 import { vi } from 'vitest';
 import { harnessState } from '../../harness/chain.ts';
 import { must } from '../../../helpers/must.ts';
+import { asUnknown, readNow } from '../../../../src/infra/guardReads.ts';
 
 // The real setImmediate, captured when this module loads (before any scenario installs the fake
 // clock, which also patches the timers module). A request to the real server can need the fake
@@ -49,12 +50,12 @@ async function settleWithClock<T>(p: Promise<T>, what: string): Promise<T> {
             err = e;
         },
     );
-    for (let i = 0; i < 20_000 && !done; i++) {
+    for (let i = 0; i < 20_000 && !readNow(() => done); i++) {
         if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(10);
         await new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
     }
-    if (!done) throw new Error(`${what}: no answer after 20000 turns`);
-    if (failed) throw err;
+    if (!readNow(() => done)) throw new Error(`${what}: no answer after 20000 turns`);
+    if (readNow(() => failed)) throw err;
     return value;
 }
 
@@ -113,7 +114,7 @@ function rawCall(port: number, method: string, urlPath: string, headers: Record<
                     /* keep the text */
                 }
                 const raw = res.headers['set-cookie'];
-                resolve({ status: res.statusCode ?? 0, body: parsed, setCookie: Array.isArray(raw) ? raw : raw ? [raw] : [] });
+                resolve({ status: res.statusCode ?? 0, body: parsed, setCookie: Array.isArray(raw) ? raw : asUnknown(raw) ? [String(raw)] : [] });
             });
         });
         req.on('error', reject);
@@ -170,7 +171,9 @@ export async function startDashboard(startApiServer: (contexts: never[]) => { cl
         // The bind is real I/O: turn the event loop (no timer) until it listens or fails.
         for (let i = 0; i < 2_000 && !server.listening && listenError === undefined; i++) await new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
         if (listenError !== undefined)
-            throw new Error(`startDashboard: the API server could not listen on 127.0.0.1:${envPort}: ${(listenError as Error)?.message ?? listenError}`);
+            throw new Error(
+                `startDashboard: the API server could not listen on 127.0.0.1:${envPort}: ${String((listenError as { message?: unknown } | null | undefined)?.message ?? asUnknown(listenError))}`,
+            );
         if (!server.listening) throw new Error('startDashboard: the API server never started listening');
         const addr = server.address() as net.AddressInfo;
         if (addr.address !== '127.0.0.1' || (envPort !== 0 && addr.port !== envPort))

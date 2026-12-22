@@ -58,14 +58,14 @@ function attempt(start: Starter): Promise<string> {
         try {
             start(
                 (err) => {
-                    done(findCode(err, 'E_RAIL_NET_DENIED') ? 'denied' : `other error: ${String((err as { code?: unknown })?.code ?? err)}`);
+                    done(findCode(err, 'E_RAIL_NET_DENIED') ? 'denied' : `other error: ${String((err as { code?: unknown } | null | undefined)?.code ?? err)}`);
                 },
                 () => {
                     done('succeeded');
                 },
             );
         } catch (err) {
-            done(findCode(err, 'E_RAIL_NET_DENIED') ? 'denied' : `threw: ${String((err as { code?: unknown })?.code ?? err)}`);
+            done(findCode(err, 'E_RAIL_NET_DENIED') ? 'denied' : `threw: ${String((err as { code?: unknown } | null | undefined)?.code ?? err)}`);
         }
     });
 }

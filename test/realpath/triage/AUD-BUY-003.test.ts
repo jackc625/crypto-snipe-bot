@@ -50,6 +50,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world.ts';
 import { must } from '../../helpers/must.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
@@ -262,7 +263,7 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         expect(quote.fired).toBe(1);
 
         const zeroFloor = node.submitted.filter((s) => {
-            const call = V2_ROUTER.parseTransaction({ data: s.tx.data ?? '0x', value: s.tx.value ?? 0n });
+            const call = V2_ROUTER.parseTransaction({ data: mayBeMissing(s.tx.data) ?? '0x', value: mayBeMissing(s.tx.value) ?? 0n });
             return call !== null && (call.args[0] as bigint) === 0n;
         });
         // closes-finding: AUD-BUY-003
@@ -329,7 +330,7 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         expect(opLogged('buy.private.not-landed')).toBe(true);
 
         const zeroFloor = publicSends().filter((s) => {
-            const call = V2_ROUTER.parseTransaction({ data: s.tx.data ?? '0x', value: s.tx.value ?? 0n });
+            const call = V2_ROUTER.parseTransaction({ data: mayBeMissing(s.tx.data) ?? '0x', value: mayBeMissing(s.tx.value) ?? 0n });
             return call !== null && (call.args[0] as bigint) === 0n;
         });
         // closes-finding: AUD-BUY-003

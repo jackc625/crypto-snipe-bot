@@ -606,7 +606,7 @@ function tkApproveAtBuyEnded(tradeId: number): boolean {
 
 /** The position's approve-at-buy settled (its approval mined). */
 function tkApproveAtBuySettled(tradeId: number): boolean {
-    return recordedLogs().some((l) => l.obj?.op === 'approval.at-buy.settled' && l.obj?.tradeId === tradeId);
+    return recordedLogs().some((l) => l.obj?.op === 'approval.at-buy.settled' && l.obj.tradeId === tradeId);
 }
 
 function tkBuyRowOf(sc: Scenario, token: string): { id: number; status: string } | undefined {

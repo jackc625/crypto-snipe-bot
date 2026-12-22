@@ -105,6 +105,7 @@ import {
 } from './forkKit.ts';
 import { initForTest } from '../../rails/initSetup.ts';
 import { must } from '../../helpers/must.ts';
+import { mayBeMissing, readNow } from '../../../src/infra/guardReads.ts';
 
 // DB isolation: set BEFORE any src/ module loads (src/utils/db.ts binds its SQLite file to DB_PATH at
 // import; the src modules are imported lazily in beforeAll). The real data/ folder is never touched.
@@ -561,7 +562,7 @@ async function productionExitBody(
     };
 
     // (3) D-32: after an exit-time approval the routine floor is taken again, right before the sell.
-    if (approvedAtExit && floor !== null) {
+    if (readNow(() => approvedAtExit) && floor !== null) {
         const g = await ee.routineSellFloor(ctx, pos, amount);
         if (!g.ok) {
             out.notSentAfterApproval = g.cause;
@@ -752,8 +753,8 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
-    await relay?.stop();
-    provider?.destroy();
+    await mayBeMissing(relay)?.stop();
+    mayBeMissing(provider)?.destroy();
     try {
         fs.rmSync(TMP_DIR, { recursive: true, force: true });
     } catch {

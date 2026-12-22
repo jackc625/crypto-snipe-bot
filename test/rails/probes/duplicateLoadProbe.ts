@@ -84,7 +84,7 @@ function load(file: string, query = ''): Promise<unknown> {
 }
 
 function reportOther(code: unknown, message: unknown): void {
-    emit(`OTHER_ERROR ${String(code)} ${String(message).split(/\r?\n/)[0]}`);
+    emit(`OTHER_ERROR ${String(code)} ${String(String(message).split(/\r?\n/)[0])}`);
 }
 
 function reportError(err: unknown): void {

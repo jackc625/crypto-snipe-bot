@@ -32,6 +32,7 @@ import { dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-s
 import { evalNode, jsxText } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
 import { comparePositionsByPnl, pnlCellText } from '../../../dashboard/src/lib/positionRows.ts';
 import { must } from '../../helpers/must.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 const GET_AMOUNTS_OUT = 'getAmountsOut(uint256,address[])';
 
@@ -54,7 +55,7 @@ function pnlCell(pos: Record<string, unknown>, scope: Record<string, unknown> = 
     const cell = nodesUnder(table.file).find(
         (n): n is ts.JsxExpression =>
             ts.isJsxExpression(n) &&
-            n.parent !== undefined &&
+            mayBeMissing(n.parent) !== undefined &&
             ts.isJsxElement(n.parent) &&
             n.parent.openingElement.tagName.getText() === 'td' &&
             /formatPnL|pnlCell/.test(n.getText()),

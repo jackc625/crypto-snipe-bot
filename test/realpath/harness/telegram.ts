@@ -21,6 +21,7 @@
 import { createRequire } from 'node:module';
 import type { AlphaDropHandlers } from '../../../src/detection/alphaDrop.ts';
 import { harnessState, type TelegramHandlerEntry } from './chain.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 // Every createRequire call uses a literal specifier (test/unit/rails/spawnSites.test.ts).
 const req = createRequire(import.meta.url);
@@ -82,7 +83,7 @@ export function telegramHandlerCount(): number {
  * the fixed clock the handler's chain calls wait on fake timers, so wrap it in stepUntil().
  */
 export async function deliverTelegramMessage(input: TelegramMessageInput): Promise<void> {
-    if (typeof input?.text !== 'string') throw new Error('deliverTelegramMessage: text must be a string');
+    if (typeof mayBeMissing(input)?.text !== 'string') throw new Error('deliverTelegramMessage: text must be a string');
     const handlers = [...harnessState().telegram.handlers];
     if (handlers.length === 0)
         throw new Error(

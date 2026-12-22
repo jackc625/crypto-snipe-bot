@@ -76,7 +76,9 @@ describe('AUD-EXIT-035: the second private sell attempt of a routine exit reuses
                 claim: 'second-private-attempt-expired',
                 correct: { secondAttemptSent: true, secondDeadlineFullWindowAhead: true, simulateRefusals: 0 },
                 actual: {
+                    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     secondAttemptSent: second !== undefined,
+                    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     secondDeadlineFullWindowAhead: second !== undefined && deadlineOf(second.raw) - sentSecOf(second.hash) >= WINDOW_SEC - 1n,
                     simulateRefusals: opEntries('flashbots.simulate.revert', fromLog).length,
                 },

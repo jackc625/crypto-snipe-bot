@@ -215,7 +215,9 @@ describe('snipeNewPair characterization (src/execution/snipeV2.ts 57-472)', () =
             const fromAlert = recordedAlerts().length;
             expect(await stepUntil(handle(sc, t0, t1), { maxSteps: 2_000 })).toBe('evaluated');
             expect(
-                recordedLogs().some((l) => l.msg === 'Safety checks failed, skipping' && (l.obj?.checks as { hasLimits?: boolean })?.hasLimits === true),
+                recordedLogs().some(
+                    (l) => l.msg === 'Safety checks failed, skipping' && (l.obj?.checks as { hasLimits?: boolean } | undefined)?.hasLimits === true,
+                ),
             ).toBe(true);
             expect(alerts(fromAlert).some((m) => m.startsWith('*New Token Detected!*'))).toBe(false);
             expect(sc.node.submitted).toHaveLength(0);

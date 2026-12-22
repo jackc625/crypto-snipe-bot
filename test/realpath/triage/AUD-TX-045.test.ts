@@ -22,6 +22,7 @@ import { parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const GWEI = 1_000_000_000n;
 const TARGET = labelAddress('aud-tx-045.target');
@@ -77,7 +78,7 @@ describe('AUD-TX-045: settle-loop listeners pile up for the whole length of a se
         await stepFor(40_000, 50);
         const end = Date.now() + 2 * 60_000;
         let next = Date.now();
-        while (!done && Date.now() < end) {
+        while (!readNow(() => done) && Date.now() < end) {
             if (Date.now() >= next) {
                 sc.node.mine();
                 next = Date.now() + 12_000;

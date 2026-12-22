@@ -65,6 +65,7 @@ import {
 } from 'ethers';
 import type { Timeline } from './capture.ts';
 import { must } from '../../helpers/must.ts';
+import { asUnknown, mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Shared state
@@ -508,7 +509,7 @@ export class FakeWebSocket extends EventEmitter {
 
     #notOpenError(): Error {
         const names = ['CONNECTING', 'OPEN', 'CLOSING', 'CLOSED'];
-        return new Error(`WebSocket is not open: readyState ${this.#state} (${names[this.#state]})`);
+        return new Error(`WebSocket is not open: readyState ${this.#state} (${String(names[this.#state])})`);
     }
 
     /** ws sendAfterClose: the frame is dropped; a callback gets the error on the next tick. */
@@ -1206,7 +1207,7 @@ export class FakeNode {
      * provider front ends do.
      */
     setFutureNoncePolicy(policy: 'queue' | 'reject'): void {
-        if (policy !== 'queue' && policy !== 'reject') throw new Error(`setFutureNoncePolicy: unknown policy ${String(policy)}`);
+        if (policy !== 'queue' && asUnknown(policy) !== 'reject') throw new Error(`setFutureNoncePolicy: unknown policy ${String(asUnknown(policy))}`);
         this.#futureNoncePolicy = policy;
     }
 
@@ -1611,11 +1612,11 @@ export class FakeNode {
      * Returns { fromBlock, head, dropped }.
      */
     reorg(opts: { fromBlock: number; drop: string[] }): { fromBlock: number; head: number; dropped: string[] } {
-        const fromBlock = opts?.fromBlock;
-        const drop = opts?.drop;
+        const fromBlock = mayBeMissing(opts)?.fromBlock;
+        const drop = mayBeMissing(opts)?.drop;
         const first = Math.min(...this.#blocks.keys());
         const head = this.#head.number;
-        if (!Number.isInteger(fromBlock) || fromBlock <= first || fromBlock > head) {
+        if (typeof fromBlock !== 'number' || !Number.isInteger(fromBlock) || fromBlock <= first || fromBlock > head) {
             throw new Error(`reorg: fromBlock must be an integer above the node's first block ${first} and at most the head ${head}, got ${String(fromBlock)}`);
         }
         if (!Array.isArray(drop)) throw new Error('reorg: drop must be an array of transaction hashes');
@@ -1914,8 +1915,8 @@ export class FakeNode {
             this.#autoMineConfirmations = null;
             return;
         }
-        const c = opts?.confirmations;
-        if (!Number.isInteger(c) || c < 1) throw new Error(`autoMine: confirmations must be a positive integer, got ${String(c)}`);
+        const c = mayBeMissing(opts)?.confirmations;
+        if (typeof c !== 'number' || !Number.isInteger(c) || c < 1) throw new Error(`autoMine: confirmations must be a positive integer, got ${String(c)}`);
         this.#autoMineConfirmations = c;
     }
 
@@ -1949,7 +1950,7 @@ export class FakeNode {
                 }
                 if (isRelayHttpReply(one)) {
                     // One HTTP response carries one status: a harness error, never a node answer.
-                    const rq = r as JsonRpcRequest;
+                    const rq = r as JsonRpcRequest | null | undefined;
                     const m = typeof rq?.method === 'string' ? rq.method : '';
                     this.strays.push({
                         seq: nextSeq(),
@@ -1968,9 +1969,10 @@ export class FakeNode {
     }
 
     async #one(r: JsonRpcRequest, connection: Connection | undefined, via: Via): Promise<unknown> {
-        const id = r?.id ?? null;
-        const method = typeof r?.method === 'string' ? r.method : '';
-        const params = r?.params;
+        const rq = mayBeMissing(r);
+        const id = rq?.id ?? null;
+        const method = typeof rq?.method === 'string' ? rq.method : '';
+        const params = rq?.params;
         const entry = this.#logCall(method, params, id, via);
         let relayEntry: RelayEntry | undefined;
         if (via.endpoint === 'relay') {
@@ -2010,7 +2012,7 @@ export class FakeNode {
         }
         // An http answer is a whole HTTP response, sent whatever the request id.
         if (httpReply) return httpReply;
-        if (r?.id === undefined) return undefined;
+        if (rq?.id === undefined) return undefined;
         return 'error' in outcome ? { jsonrpc: '2.0', id, error: outcome.error } : { jsonrpc: '2.0', id, result: outcome.result };
     }
 
@@ -2349,7 +2351,7 @@ export class FakeNode {
      * is empty and toBlock is capped at the head; address and topics filter as subscriptions do.
      */
     #getLogs(filter: unknown): Outcome {
-        const f = (filter ?? {}) as { fromBlock?: unknown; toBlock?: unknown; blockHash?: string };
+        const f = (filter ?? {}) as { fromBlock?: unknown; toBlock?: unknown; blockHash?: string | null };
         if (f.blockHash !== undefined && f.blockHash !== null) {
             if (f.fromBlock !== undefined || f.toBlock !== undefined) {
                 return { error: { code: -32602, message: 'invalid argument 0: cannot specify both BlockHash and FromBlock/ToBlock, choose one or the other' } };
@@ -2614,7 +2616,7 @@ function normaliseMatch(method: string, m: OperationMatch): NormalisedMatch {
     }
     if (m.blockTag !== undefined) {
         if (!ADDRESS_METHODS.has(method)) throw new Error(`fault/hold on ${method}: blockTag applies only to ${[...ADDRESS_METHODS].join(', ')}`);
-        if (m.blockTag !== 'numbered') throw new Error(`fault/hold on ${method}: blockTag must be 'numbered', got ${String(m.blockTag)}`);
+        if (asUnknown(m.blockTag) !== 'numbered') throw new Error(`fault/hold on ${method}: blockTag must be 'numbered', got ${String(asUnknown(m.blockTag))}`);
     }
     const parts = [`"${method}"`];
     if (m.selector !== undefined) parts.push(`selector ${m.selector}${m.selector.includes('(') ? ` (${String(selector)})` : ''}`);
@@ -2846,7 +2848,7 @@ function intrinsicGas(tx: Transaction): bigint {
 
 /** eth_subscribe / eth_getLogs filter: address (one or a list) and positional topics with OR lists. */
 function logMatches(log: FakeLog, filter: unknown): boolean {
-    const f = (filter ?? {}) as { address?: string | string[]; topics?: Array<string | string[] | null> };
+    const f = (filter ?? {}) as { address?: string | string[] | null; topics?: Array<string | string[] | null> };
     if (f.address !== undefined && f.address !== null) {
         const list = (Array.isArray(f.address) ? f.address : [f.address]).map(lc);
         if (list.length > 0 && !list.includes(lc(log.address))) return false;

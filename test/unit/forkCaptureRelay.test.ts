@@ -22,6 +22,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ethers } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
 import { ForkCaptureRelay, type CaptureNode } from '../fork/phase24/forkCaptureRelay.ts';
+import { asUnknown } from '../../src/infra/guardReads.ts';
 
 const CHAIN_ID = 31337n;
 
@@ -198,7 +199,7 @@ describe('forkCaptureRelay (the relay hop of the post-fix production sell replay
         await fb.simulate([raw], 101);
         const mark = relay.mark();
         const stats = await fb.getBundleStatsV2(ethers.ZeroHash, 101);
-        expect(stats !== null && typeof stats === 'object' && 'error' in stats).toBe(true);
+        expect(asUnknown(stats) !== null && typeof stats === 'object' && 'error' in stats).toBe(true);
         expect(relay.eventsSince(mark).map((e) => e.method)).toEqual(['flashbots_getBundleStatsV2']);
         expect(relay.txsSince(mark)).toEqual([]);
         expect(relay.txsSince(0).map((t) => t.hash)).toEqual([ethers.keccak256(raw)]);

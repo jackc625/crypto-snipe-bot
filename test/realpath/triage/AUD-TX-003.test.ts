@@ -229,7 +229,7 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
                 .slice(fromLog)
                 .filter((l) => l.msg === 'Another exit already handling token, skipping');
             expect(refusals).toHaveLength(dispatches.length - 1);
-            expect(refusals.every((l) => l.obj?.reason === 'anti-rug' && l.obj?.token === sc.token)).toBe(true);
+            expect(refusals.every((l) => l.obj?.reason === 'anti-rug' && l.obj.token === sc.token)).toBe(true);
 
             // B's handler reports the yield (once) and does not retry; A's exit sells the position.
             await stepUntilTrue(() => opLogged('buy.preempted-by-antirug', fromLog), { what: "B's handler reporting the yield", maxSteps: 2_000 });

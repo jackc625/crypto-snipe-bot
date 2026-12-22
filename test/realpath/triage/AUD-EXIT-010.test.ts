@@ -41,6 +41,7 @@ import { heldPosition, type HeldPosition } from './fixtures/AUD-API-001-dashboar
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const FOT_SELL_SIG = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
 const WINDOW_MS = 4 * 60_000;
@@ -108,7 +109,7 @@ async function toPublicFallback(sc: Scenario, pos: HeldPosition): Promise<ToFall
     const end = Date.now() + 400_000;
     for (;;) {
         if (Date.now() >= end) throw new Error('toPublicFallback: the fallback sell was not sent within 400 s of fake time');
-        if (settled) throw new Error('toPublicFallback: the exit ended before its public fallback sell');
+        if (readNow(() => settled)) throw new Error('toPublicFallback: the exit ended before its public fallback sell');
         await vi.advanceTimersByTimeAsync(200);
         for (const s of node.submitted.slice(fromSubmit)) {
             if (s.status !== 'accepted' || (s.tx.from ?? '').toLowerCase() !== wallet) continue;

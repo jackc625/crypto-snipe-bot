@@ -411,7 +411,7 @@ export async function startLoopbackChain(opts: LoopbackChainOptions = {}): Promi
             opts.onAnswered?.(r, result);
             return { jsonrpc: '2.0', id, result };
         } catch (e) {
-            const err = e as { code?: number; message?: string; data?: string };
+            const err = e as { code?: number; message?: string; data?: string } | null | undefined;
             if (typeof err?.code !== 'number') throw e;
             return { jsonrpc: '2.0', id, error: err };
         }

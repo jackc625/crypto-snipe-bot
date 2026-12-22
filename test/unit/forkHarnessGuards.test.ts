@@ -31,6 +31,7 @@ import * as path from 'path';
 import * as ts from 'typescript';
 import { ethers } from 'ethers';
 import { requireRealMainnetGate } from '../fork/helpers/realMainnetGate.ts';
+import { mayBeMissing, readNow } from '../../src/infra/guardReads.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..');
 const FORK_DIR = path.join(REPO, 'test', 'fork');
@@ -110,7 +111,7 @@ function importsOf(sf: ts.SourceFile): Map<string, { from: string; name: string 
 
 /** True when the node sits in the try block of a try that has a catch (a try/finally lets the throw out). */
 function isInsideTryBlock(node: ts.Node): boolean {
-    for (let n: ts.Node = node; n.parent; n = n.parent) {
+    for (let n: ts.Node = node; mayBeMissing(n.parent); n = n.parent) {
         if (ts.isTryStatement(n.parent) && n.parent.tryBlock === n && n.parent.catchClause) return true;
         if (ts.isFunctionLike(n.parent)) return false;
     }
@@ -182,7 +183,7 @@ function warnAndReturnGuards(sf: ts.SourceFile): string[] {
                 walk(then, (x) => {
                     if (ts.isCallExpression(x) && ['expect', 'assert'].includes(baseName(x.expression) ?? '')) asserts = true;
                 });
-                if (last && ts.isReturnStatement(last) && !last.expression && !asserts) {
+                if (last && ts.isReturnStatement(last) && !last.expression && !readNow(() => asserts)) {
                     out.push(`${rel(sf.fileName)}:${lineOf(sf, st)} early return at the top of a ${base} body (the test reports a pass without running)`);
                 }
             }
@@ -308,7 +309,7 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
         it('AC-29 static: forkKit prepareFork reaches the shared gate, awaited and outside any try-catch', () => {
             const kit = parse(path.join(REPO, FORK_KIT));
             const calls = importedCalls(kit, GATE_HELPER, 'requireRealMainnetGate').filter((c) => {
-                for (let p: ts.Node = c; p.parent; p = p.parent) {
+                for (let p: ts.Node = c; mayBeMissing(p.parent); p = p.parent) {
                     if (ts.isFunctionDeclaration(p) && p.name?.text === 'prepareFork') return true;
                 }
                 return false;

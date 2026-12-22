@@ -30,6 +30,7 @@ import { createRequire } from 'node:module';
 import * as net from 'node:net';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 export const RESULT_PREFIX = 'IMPORT_PROBE ';
 
@@ -155,7 +156,7 @@ function runProbe(): void {
         const inner: unknown = typeof addon === 'object' && addon !== null ? Reflect.get(addon, 'Database') : undefined;
         if (typeof addon !== 'object' || addon === null || typeof inner !== 'function') continue;
         const recording = function (this: unknown, ...args: unknown[]): unknown {
-            if (!new.target) return Reflect.apply(inner, this, args);
+            if (!mayBeMissing(new.target)) return Reflect.apply(inner, this, args);
             result.databases.push(String(args[0]));
             return Reflect.construct(inner, args, new.target);
         };

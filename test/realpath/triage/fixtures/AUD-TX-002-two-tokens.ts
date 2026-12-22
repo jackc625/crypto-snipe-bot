@@ -38,6 +38,7 @@ import { stepUntilTrue, v2AmountOut, type Scenario } from '../../harness/world.t
 import { decodeSellRaw } from './AUD-EXIT-001-sell-path.ts';
 import { subscribedTo } from './AUD-EXIT-002-position.ts';
 import { must } from '../../../helpers/must.ts';
+import { asUnknown } from '../../../../src/infra/guardReads.ts';
 
 const V2_ROUTER = new Interface([
     'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',
@@ -95,7 +96,7 @@ export interface SecondV2Launch {
 
 export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
     if (sc.chain !== 'base' && sc.chain !== 'bsc') throw new Error('secondV2Launch: needs a base or bsc scenario');
-    if (sc.dex.dexType !== 'v3') throw new Error('secondV2Launch: needs a V3 scenario (U is launched on the chain V2 DEX)');
+    if (asUnknown(sc.dex.dexType) !== 'v3') throw new Error('secondV2Launch: needs a V3 scenario (U is launched on the chain V2 DEX)');
     const dex = sc.ctx.chain.dexes.find((d) => d.dexType === 'v2');
     if (!dex) throw new Error(`secondV2Launch: the ${sc.chain} chain has no V2 DEX`);
     const initHash = V2_INIT_CODE_HASH[`${sc.chain}/${dex.name}`];

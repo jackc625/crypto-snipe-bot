@@ -54,6 +54,7 @@ import { killProcessTree, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, ty
 import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { newCaseId } from './fixtures/crashRun.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbProbeChild.ts');
 const CHILD_TIMEOUT_MS = 60_000;
@@ -158,7 +159,7 @@ async function startHung(db: string, tmp: string, label: string): Promise<Hung> 
     });
     const deadline = REAL_DATE_NOW() + CHILD_TIMEOUT_MS;
     while (lineAfter(stdout, 'PROBE_COPIED') === undefined) {
-        if (!running) throw new Error(`hang child ${label} ended before PROBE_COPIED:\n${out()}`);
+        if (!readNow(() => running)) throw new Error(`hang child ${label} ended before PROBE_COPIED:\n${out()}`);
         if (REAL_DATE_NOW() > deadline) throw new Error(`hang child ${label} printed no PROBE_COPIED within ${CHILD_TIMEOUT_MS} ms:\n${out()}`);
         await realSleep(20);
     }

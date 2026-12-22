@@ -38,6 +38,7 @@ import { finishAlive, freePort, installContainment, mark, parseMode, runFixture,
 import { loadBotModules } from '../../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 import { must } from '../../../helpers/must.ts';
+import { readNow } from '../../../../src/infra/guardReads.ts';
 
 const WINDOW_MS = 3_000;
 const LEAK_REQUESTS = 5;
@@ -67,7 +68,7 @@ async function oneMalformed(port: number, host: string): Promise<{ status: strin
         `GET /ws HTTP/1.1\r\nHost: ${host}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n`,
     );
     await Promise.race([closedP, sleep(LEAK_REQUEST_MS)]);
-    if (!closed) s.destroy();
+    if (!readNow(() => closed)) s.destroy();
     return { status: buffered.includes('\r\n') ? must(buffered.split('\r\n')[0], 'the status line') : '', closed };
 }
 
@@ -125,7 +126,7 @@ async function main(): Promise<void> {
         buffered += chunk.toString('latin1');
         if (!answered && buffered.includes('\r\n')) {
             answered = true;
-            mark(`RAW_RESPONSE ${buffered.split('\r\n')[0]}`);
+            mark(`RAW_RESPONSE ${String(buffered.split('\r\n')[0])}`);
         }
     });
     sock.on('close', () => {
@@ -149,7 +150,7 @@ async function main(): Promise<void> {
     );
     mark('RAW_REQUEST_SENT');
     await sleep(WINDOW_MS);
-    if (mode === 'fault' && answered && closed) {
+    if (mode === 'fault' && readNow(() => answered && closed)) {
         await sleep(50);
         const tcpBefore = activeTcp();
         let answered400 = 0;
@@ -162,7 +163,11 @@ async function main(): Promise<void> {
         await sleep(50);
         mark(`LEAK_CHECK ${JSON.stringify({ requests: LEAK_REQUESTS, answered400, closedByServer, tcpBefore, tcpAfter: activeTcp() })}`);
     }
-    await finishAlive(ticker, () => ctx.httpProvider.getBlockNumber(), answered || closed);
+    await finishAlive(
+        ticker,
+        () => ctx.httpProvider.getBlockNumber(),
+        readNow(() => answered || closed),
+    );
 }
 
 runFixture(main);

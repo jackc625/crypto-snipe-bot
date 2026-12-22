@@ -69,6 +69,7 @@ import { JsonRpcProvider, Network } from 'ethers';
 import { WebSocket } from 'ws';
 import { loadBotModules } from '../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../rails/initChild.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 const MODES = [
     'one',
@@ -179,7 +180,7 @@ async function main(): Promise<void> {
             `EXIT_STATE ${JSON.stringify({
                 code,
                 dbOpen: dbm.requireDb().open,
-                wsDestroyed: ws?.destroyed ?? null,
+                wsDestroyed: mayBeMissing(ws)?.destroyed ?? null,
                 exitTimer: token === '' ? null : exitManager.hasExitMonitorTimer('eth', token),
             })}`,
         );

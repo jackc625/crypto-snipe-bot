@@ -32,6 +32,7 @@ import { freeLoopbackPort, startDashboard, type Dashboard } from './AUD-BUY-011-
 import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './AUD-EXIT-002-position.ts';
 import { decodeSellRaw, installSellPath, sellRouterOf } from './AUD-EXIT-001-sell-path.ts';
 import { must } from '../../../helpers/must.ts';
+import { readNow } from '../../../../src/infra/guardReads.ts';
 
 const APPROVE_SELECTOR = must(
     new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve'),
@@ -185,7 +186,7 @@ export async function postDriven(
         },
     );
     await driveChain(sc, { mode, until: () => done, what: `the answer to POST ${urlPath}`, maxVirtualMs });
-    if (failed) throw err;
+    if (readNow(() => failed)) throw err;
     return reply;
 }
 

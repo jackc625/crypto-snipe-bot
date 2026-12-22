@@ -62,6 +62,7 @@ import { withSentinelWalletMutex } from '../../harness/sentinelWalletMutex.ts';
 import { createScenario, createTempDbFile, restartGraph, type Scenario } from '../../harness/world.ts';
 import { killProcessTree, spawnRailedChildAsync, watchProcessTree, type ProcessTreeExit } from '../../../rails/spawnRailedChild.ts';
 import { openDatabaseExclusively } from '../../../../src/infra/processLock.ts';
+import { readNow } from '../../../../src/infra/guardReads.ts';
 
 const ENTRY = 'test/realpath/triage/fixtures/deliberateLauncherEntry.ts';
 const FORWARD_SEAM = path.resolve(import.meta.dirname, 'launcherForwardSeam.cjs');
@@ -332,11 +333,11 @@ export async function withLauncher(
         try {
             await fn(session);
         } finally {
-            if (running && child.pid !== undefined) {
+            if (readNow(() => running) && child.pid !== undefined) {
                 // Plan 25-08: watch the tree before the force-kill, then wait until it has fully exited
                 // (see the file header).
                 const watch = await watchProcessTree(child.pid, TREE_WATCH_SETUP_MS);
-                if (running) killProcessTree(child.pid);
+                if (readNow(() => running)) killProcessTree(child.pid);
                 await ended;
                 treeExit = await watch.waitForExit(TREE_EXIT_MS);
             }

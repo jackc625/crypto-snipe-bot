@@ -166,7 +166,7 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         expect(routings(sc, a)).toBe(1);
         expect(
             recordedLogs()
-                .filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a)
+                .filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj.address === a)
                 .map((l) => l.obj?.outcome),
         ).toEqual(['no-pair']);
         expect(recordedLogs().some((l) => l.msg === 'New pair detected')).toBe(false);
@@ -178,7 +178,7 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         expect(routings(sc, a)).toBe(2);
         expect(
             recordedLogs()
-                .filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a)
+                .filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj.address === a)
                 .map((l) => l.obj?.outcome),
         ).toEqual(['no-pair', 'routed']);
         expect(recordedLogs().filter((l) => l.msg === 'New pair detected')).toHaveLength(1);
@@ -201,7 +201,7 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         // Past the per-address cooldown, still inside the routing.
         await stepFor(6_000);
         await send(`gem ${a}`);
-        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.skip.in-flight' && l.obj?.address === a)).toHaveLength(1);
+        expect(recordedLogs().filter((l) => l.obj?.op === 'telegram.skip.in-flight' && l.obj.address === a)).toHaveLength(1);
 
         held.release();
         await stepFor(10_000);
@@ -209,7 +209,7 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
         expect(recordedLogs().filter((l) => l.msg === 'New pair detected')).toHaveLength(1);
         expect(
             recordedLogs()
-                .filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj?.address === a)
+                .filter((l) => l.obj?.op === 'telegram.routing.outcome' && l.obj.address === a)
                 .map((l) => l.obj?.outcome),
         ).toEqual(['routed']);
         expect(sc.node.submitted).toHaveLength(0);

@@ -186,7 +186,7 @@ describe('AUD-EXIT-049: a D-57 takeover of a write-ahead or fail-closed lender s
             await driveWallet(sc, { forMs: 8 * 60_000, held, holdIf, until: () => opEntries('bloxroute.cancel.start', logFrom).length > 0 });
             expect(opEntries('exit.partial.submitted', logFrom).length).toBe(1);
             const cancel = must(opEntries('bloxroute.cancel.start', logFrom)[0], 'cancel');
-            expect(cancel?.leg).toBe('sell');
+            expect(cancel.leg).toBe('sell');
             const lentNonce = Number(cancel.nonce);
             const fromDispatch = recordedLogs().length;
             const d = await dispatchExit(sc, u.dex, u.token, null, uTradeId);

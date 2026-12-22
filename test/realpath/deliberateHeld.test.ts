@@ -233,7 +233,7 @@ describe('D-70: a deliberate buy is refused while the chain still holds the toke
             await driveChain(sc, { mode: 'land', until: () => outcome !== undefined, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
             await settleAntiRugArming(sc, 1);
             expect({
-                outcome: (outcome as Error)?.name ?? String(outcome),
+                outcome: (outcome as { name?: string } | null | undefined)?.name ?? String(outcome),
                 held: opEntries('deliberate.skip.held', fromLog).map((e) => [e.where, e.reason, e.tradeId]),
             }).toEqual({
                 outcome: 'DeliberateBuyRefused',

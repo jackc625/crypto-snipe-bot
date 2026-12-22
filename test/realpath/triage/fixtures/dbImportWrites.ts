@@ -43,7 +43,7 @@ async function run(): Promise<void> {
             // getDbFilePath is a string the module computed at load: no SQL runs here.
             opened = m.getDbFilePath();
         } catch (err) {
-            setupError(`import of src/utils/db failed: ${(err as Error)?.message ?? err}`);
+            setupError(`import of src/utils/db failed: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`);
         }
         process.stdout.write(`IMPORTED ${opened}\n`);
         process.exit(0);
@@ -54,7 +54,7 @@ async function run(): Promise<void> {
             db.pragma('synchronous = FULL');
             db.pragma('busy_timeout = 5000');
         } catch (err) {
-            setupError(`pragmas-only open failed: ${(err as Error)?.message ?? err}`);
+            setupError(`pragmas-only open failed: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`);
         }
         process.stdout.write(`PRAGMAS_ONLY ${String(dbPath)}\n`);
         process.exit(0);

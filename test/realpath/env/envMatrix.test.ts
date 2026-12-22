@@ -688,7 +688,7 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
                 const value = c.value(name);
                 const { outcome, reads } = await evaluateCase(b.list, { name, value }, b.found);
                 const extra = [...reads.keys()].filter((k) => !allowed.has(k));
-                expect(extra, `case ${name}=${c.key} read ${extra[0]}, which is not a key of ${BASELINE_REL} env`).toEqual([]);
+                expect(extra, `case ${name}=${c.key} read ${String(extra[0])}, which is not a key of ${BASELINE_REL} env`).toEqual([]);
                 cases[c.key] = { env: { [name]: value === undefined ? { $unset: true } : value }, changes: diff(b.outcome, doc(outcome)) ?? {} };
             }
             compareRecording(`env/${name}.json`, fileText({ variable: name, cases }));

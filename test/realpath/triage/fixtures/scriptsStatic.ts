@@ -60,6 +60,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { must } from '../../../helpers/must.ts';
+import { mayBeMissing } from '../../../../src/infra/guardReads.ts';
 
 const IS_WIN = process.platform === 'win32';
 
@@ -283,7 +284,7 @@ export class SigningAnalysis {
             const p = this.checker.getPropertyOfType(this.checker.getApparentType(m), name);
             if (!p) continue;
             for (const d of p.getDeclarations() ?? []) {
-                const owner = d.parent;
+                const owner = mayBeMissing(d.parent);
                 if (
                     owner &&
                     (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) &&
@@ -549,6 +550,7 @@ export class SigningAnalysis {
 
     private enclosingFn(n: ts.Node): FnNode | ts.SourceFile {
         let c = n.parent;
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- keeps the stop for a node with no parent (the SourceFile root); the return type names the node the loop stops at
         while (c && !isFnLike(c) && !ts.isSourceFile(c)) c = c.parent;
         return c;
     }
@@ -632,7 +634,7 @@ export class SigningAnalysis {
     /** True when nothing between `g` and the body of `fn` makes reaching `g` conditional. */
     private unconditional(g: ts.Node, fn: ts.Node): boolean {
         let child: ts.Node = g;
-        let parent = g.parent;
+        let parent = mayBeMissing(g.parent);
         while (parent && parent !== fn) {
             if (isFnLike(parent)) return false;
             if (ts.isIfStatement(parent) && child !== parent.expression) return false;
@@ -649,7 +651,7 @@ export class SigningAnalysis {
                 if (k === ts.SyntaxKind.AmpersandAmpersandToken || k === ts.SyntaxKind.BarBarToken || k === ts.SyntaxKind.QuestionQuestionToken) return false;
             }
             child = parent;
-            parent = parent.parent;
+            parent = mayBeMissing(parent.parent);
         }
         return parent === fn;
     }

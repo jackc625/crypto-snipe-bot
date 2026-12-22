@@ -26,6 +26,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { ROUTER_ABI } from '../../../src/infra/abis.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const GWEI = 1_000_000_000n;
 const OTHER = labelAddress('aud-tx-046.other-tool-target');
@@ -84,7 +85,7 @@ describe("AUD-TX-046: the shared helper's alerts are a no-op at every strategy",
             node.mine({ include: [node.addForeignTransaction(raw)] });
             const end = Date.now() + 3 * 60_000;
             let next = Date.now() + 3_000;
-            while (!done && Date.now() < end) {
+            while (!readNow(() => done) && Date.now() < end) {
                 await stepFor(250, 50);
                 if (Date.now() >= next) {
                     node.mine({ include: [] });
@@ -99,6 +100,7 @@ describe("AUD-TX-046: the shared helper's alerts are a no-op at every strategy",
             fixedBug(ctx, 'AUD-TX-046', {
                 claim: 'landed-not-ours-never-alerted',
                 correct: { sendFailed: true, landedNotOursAlerted: true },
+                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 actual: { sendFailed: done && value instanceof Error, landedNotOursAlerted: alerted.length > 0 },
             });
         },

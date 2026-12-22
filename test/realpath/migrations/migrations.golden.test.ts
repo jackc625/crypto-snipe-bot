@@ -713,7 +713,7 @@ describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09
             const failures = must(R9_ASSERTIONS[11], 'R9_ASSERTIONS[11]')(db, pre, {});
             expect(failures.length).toBeGreaterThan(0);
             for (const f of failures) expect(f).toContain(`sell-side row ${sellId}`);
-            expect(failures).toContain(`sell-side row ${sellId}: buy_trade_id ${wrongBuy}, expected ${V11_EXPECTED_LINKS[sellId]}`);
+            expect(failures).toContain(`sell-side row ${sellId}: buy_trade_id ${wrongBuy}, expected ${String(V11_EXPECTED_LINKS[sellId])}`);
         } finally {
             db.close();
         }

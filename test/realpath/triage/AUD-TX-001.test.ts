@@ -138,6 +138,7 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
             actual: {
                 outerCallSettled: outer.settled(),
                 outerErrorCode: errorCode(outer.error()),
+                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 laterOperationStarted: thirdStartedAt !== null,
             },
         });

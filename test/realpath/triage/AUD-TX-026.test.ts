@@ -66,6 +66,7 @@ import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { newCaseId } from './fixtures/crashRun.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'processLockChild.ts');
 const CHILD_TIMEOUT_MS = 60_000;
@@ -193,7 +194,7 @@ async function startHolder(id: Identity, address: string, label: string): Promis
     });
     const deadline = REAL_DATE_NOW() + CHILD_TIMEOUT_MS;
     while (lineAfter(stdout, 'ACQUIRED') === undefined) {
-        if (!running) throw new Error(`holder ${label} ended before ACQUIRED:\n${out()}`);
+        if (!readNow(() => running)) throw new Error(`holder ${label} ended before ACQUIRED:\n${out()}`);
         if (REAL_DATE_NOW() > deadline) throw new Error(`holder ${label} printed no ACQUIRED within ${CHILD_TIMEOUT_MS} ms:\n${out()}`);
         await realSleep(20);
     }

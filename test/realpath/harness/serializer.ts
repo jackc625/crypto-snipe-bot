@@ -69,6 +69,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Transaction, hexlify } from 'ethers';
 import type { TimelineEntry } from './capture.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 export const RECORDINGS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'recordings');
 export const UPDATE_SWITCH = 'VITEST_CSB_UPDATE_RECORDINGS';
@@ -221,7 +222,7 @@ export function normalizeForRecording(value: unknown): unknown {
 /** One JSON line of a normalized value (no LF, no CR). */
 export function recordingLine(value: unknown): string {
     const text = JSON.stringify(normalizeForRecording(value));
-    if (text === undefined) throw new Error('recordingLine: the value has no JSON form');
+    if (mayBeMissing(text) === undefined) throw new Error('recordingLine: the value has no JSON form');
     return text;
 }
 

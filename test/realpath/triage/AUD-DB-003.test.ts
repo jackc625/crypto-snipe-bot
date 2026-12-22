@@ -102,7 +102,7 @@ async function failedHeldPosition(): Promise<{ sc: Scenario; pos: HeldPosition }
     expect(revert.fired).toBe(1);
     expect(opEntries('exit.trigger.stop-loss').length).toBeGreaterThanOrEqual(1);
     expect(opEntries('exit.fallback.public.submit')).toHaveLength(1);
-    expect((opEntries('exit.full.failed')[0]?.err as Error)?.message ?? '').toContain('TRANSFER_FROM_FAILED');
+    expect((opEntries('exit.full.failed')[0]?.err as { message?: string } | null | undefined)?.message ?? '').toContain('TRANSFER_FROM_FAILED');
     // The old precondition pinned the row 'failed'; whether it stays 'pending' (D-23) is what the
     // claims judge, so here only that the position was not closed (each test pins 'pending' after
     // its claim).

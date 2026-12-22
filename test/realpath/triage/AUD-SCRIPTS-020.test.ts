@@ -72,6 +72,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex.ts';
 import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, outputLines } from './fixtures/childCase.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 // Real timers, captured when this module loads (no scenario runs here, so they are the real ones).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
@@ -259,7 +260,7 @@ async function startHolder(args: string[], home: string, label: string, until: R
     const lines = (): string[] => stdout.split(/\r?\n/).filter((l) => l !== '');
     const deadline = REAL_DATE_NOW() + HOLDER_START_MS;
     while (!lines().some((l) => until.test(l))) {
-        if (!running) break;
+        if (!readNow(() => running)) break;
         if (REAL_DATE_NOW() > deadline)
             throw new Error(`holder ${label} printed nothing matching ${String(until)} within ${HOLDER_START_MS} ms:\n${stdout}\n${stderr}`);
         await realSleep(20);

@@ -234,7 +234,7 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
             for (const script of scripts) {
                 const r = spawnRailedChild(process.execPath, script, { homeOverride: home, timeoutMs: 110_000 });
                 const output = `${r.stdout}${r.stderr}`;
-                expect(r.status, `${script[0]}: ${output}`).not.toBeNull();
+                expect(r.status, `${String(script[0])}: ${output}`).not.toBeNull();
                 if (script[0] === 'scripts/preflight.ts') {
                     expect(r.status, script[0]).toBeLessThan(2);
                     // It reached its report: the exit code alone would also fit a child that ran nothing.
@@ -270,7 +270,7 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
         const npmScripts = (JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
         const commands = ['preflight', 'pause', 'resume'].map((name) => {
             const runs = [...mods.keys()].filter((file) => file.startsWith('scripts/') && (npmScripts[name] ?? '').split(/\s+/).includes(file));
-            expect(runs, `npm run ${name}: ${npmScripts[name]}`).toHaveLength(1);
+            expect(runs, `npm run ${name}: ${String(npmScripts[name])}`).toHaveLength(1);
             return must(runs[0], `the script npm run ${name} runs`);
         });
         const forbidden = [...modulesExporting(mods, 'acquireProcessLock'), ...modulesExporting(mods, 'runMain')].map((m) => m.file);

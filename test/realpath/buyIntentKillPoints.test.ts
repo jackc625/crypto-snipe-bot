@@ -55,6 +55,7 @@ import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun.
 import { childMarker, childOp, realNowMs, realSleep, serveThirdParty, startBuyChild, untilReal, type BuyChild } from './fixtures/buyKillParent.ts';
 import { decodeSellRaw, foreignTrade, installSellPath, sellRouterOf } from './triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { must } from '../helpers/must.ts';
+import { mayBeMissing } from '../../src/infra/guardReads.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -646,7 +647,7 @@ const TRADES_FAULT = 'injected write fault (T-24-11016 kill point)';
 /** The wallet's buys as the node saw them: its transactions that send ETH (an approve or a sell sends none). */
 function walletEthBuys(sc: Scenario): string[] {
     const wallet = sc.wallet.address.toLowerCase();
-    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && (s.tx.value ?? 0n) > 0n).map((s) => s.hash);
+    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && (mayBeMissing(s.tx.value) ?? 0n) > 0n).map((s) => s.hash);
 }
 
 /** The wallet's sells of the scenario token through its sell router. */
@@ -732,7 +733,7 @@ describe('T-24-11016: a hard-killed buy whose position closed before its trades 
             const [left] = intents(l.sc);
             expect(intents(l.sc)).toHaveLength(1);
             expect(left).toMatchObject({ state: 'landed', trade_id: null });
-            expect(must(left, 'left').resolution_reason).toBe(`closed-before-row: ${sellHash}`);
+            expect(must(left, 'left').resolution_reason).toBe(`closed-before-row: ${String(sellHash)}`);
             expect(l.sc.graph.db.prepare('SELECT count(*) AS n FROM trades').get()).toEqual({ n: 0 });
 
             // The fault is gone at the next start; the real boot runs on the same file.
@@ -751,7 +752,7 @@ describe('T-24-11016: a hard-killed buy whose position closed before its trades 
                 { id: expect.any(Number) as unknown, action: 'sell', status: 'sold', tx_hash: sellHash, buy_trade_id: buyId },
             ]);
             expect(intents(l.sc)).toMatchObject([
-                { id: must(left, 'left').id, state: 'landed', trade_id: buyId, resolution_reason: `closed-before-row: ${sellHash}` },
+                { id: must(left, 'left').id, state: 'landed', trade_id: buyId, resolution_reason: `closed-before-row: ${String(sellHash)}` },
             ]);
             expect(l.sc.graph.db.prepare("SELECT count(*) AS n FROM buy_intents WHERE state IN ('claimed', 'signed', 'held-receipt-pending')").get()).toEqual({
                 n: 0,

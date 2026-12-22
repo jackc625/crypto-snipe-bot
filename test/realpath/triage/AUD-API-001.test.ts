@@ -105,7 +105,9 @@ async function failedHeldPosition(): Promise<FailedHeld> {
     expect(opEntries('exit.fallback.public.submit').length).toBe(1);
     const failedOps = opEntries('exit.full.failed');
     expect(failedOps).toHaveLength(1);
-    expect((must(failedOps[0], 'failedOps[0]').err as Error)?.message ?? must(failedOps[0], 'failedOps[0]').err).toContain('TRANSFER_FROM_FAILED');
+    expect((must(failedOps[0], 'failedOps[0]').err as { message?: string } | null | undefined)?.message ?? must(failedOps[0], 'failedOps[0]').err).toContain(
+        'TRANSFER_FROM_FAILED',
+    );
     expect(buyRow(sc)?.status).not.toBe('sold');
     expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
     expect(opEntries('exit.failed.held').map((o) => o.tradeId)).toEqual([pos.tradeId]);

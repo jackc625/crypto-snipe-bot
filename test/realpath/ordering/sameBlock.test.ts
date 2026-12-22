@@ -42,6 +42,7 @@ import { listen, subscribedTo } from '../triage/fixtures/AUD-EXIT-002-position.t
 import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock.ts';
 import { secondLaunch, type SecondLaunch } from '../triage/fixtures/AUD-TX-003-second-launch.ts';
 import { must } from '../../helpers/must.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 const V2_ROUTER = new Interface([
     'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',
@@ -164,7 +165,7 @@ describe.each([
             { ...launches[first].log, transactionHash: hashes[first] },
             { ...launches[second].log, transactionHash: hashes[second] },
         ]);
-        const delivered = node.logs.filter((l) => l.blockNumber !== undefined && Number(BigInt(l.blockNumber)) === block);
+        const delivered = node.logs.filter((l) => mayBeMissing(l.blockNumber) !== undefined && Number(BigInt(l.blockNumber)) === block);
         expect(delivered.map((l) => getAddress(l.address))).toEqual([getAddress(launches[first].factory), getAddress(launches[second].factory)]);
 
         // Both buys land (each bundle at a block it targets), then both positions are armed.

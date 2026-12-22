@@ -98,6 +98,7 @@ export async function setup() {
 }
 
 export async function teardown() {
+    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- teardown runs even when setup failed before the spawn, so hardhatProcess can be unset; the fork config closure may not reach src/ (forkShellOnly AC-17), so no guardReads import
     if (!hardhatProcess || hardhatProcess.pid === undefined) return;
     const pid = hardhatProcess.pid;
 

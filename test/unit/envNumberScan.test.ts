@@ -30,6 +30,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { REPO_ROOT, loadRepoModules, moduleGroupExporting, type RepoModule } from '../helpers/sourceGraph.ts';
+import { mayBeMissing } from '../../src/infra/guardReads.ts';
 
 interface AllowEntry {
     file: string;
@@ -67,7 +68,7 @@ function accessKey(n: ts.Node): string | null {
         if (ts.isTemplateExpression(arg)) {
             const tail = must(arg.templateSpans[arg.templateSpans.length - 1], 'the last template span').literal.text;
             const m = /^_([A-Z0-9_]+)$/.exec(tail);
-            return m ? `*_${m[1]}` : null;
+            return m ? `*_${String(m[1])}` : null;
         }
     }
     return null;
@@ -79,7 +80,7 @@ function isEnvAccess(n: ts.Node): boolean {
 
 /** True when the access is written or deleted, not read. */
 function isWrite(n: ts.Node): boolean {
-    const p = n.parent;
+    const p = mayBeMissing(n.parent);
     if (!p) return false;
     if (ts.isBinaryExpression(p) && p.left === n && p.operatorToken.kind === ts.SyntaxKind.EqualsToken) return true;
     if (ts.isDeleteExpression(p)) return true;

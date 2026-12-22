@@ -227,7 +227,7 @@ function writeSummary(runId: string, runDir: string, projectsDir: string): { fil
         countsByKind[kind] = (countsByKind[kind] || 0) + 1;
         if (kind === 'worker-start' && typeof e.pid === 'number') {
             const label = typeof e.project === 'string' ? e.project : 'none';
-            (workers[label] ||= new Set<number>()).add(e.pid);
+            (workers[label] ??= new Set<number>()).add(e.pid);
         }
         if (kind === 'net-allow') {
             const host = targetHost(e.target);
@@ -277,7 +277,7 @@ function printCounts(counts: Record<string, number>): void {
     }
     const w = Math.max(...kinds.map((k) => k.length), 4);
     console.log(`[SAFE-02 rails]   ${'kind'.padEnd(w)}  count`);
-    for (const k of kinds) console.log(`[SAFE-02 rails]   ${k.padEnd(w)}  ${counts[k]}`);
+    for (const k of kinds) console.log(`[SAFE-02 rails]   ${k.padEnd(w)}  ${String(counts[k])}`);
 }
 
 export function setup(project?: ProjectLike): () => void {

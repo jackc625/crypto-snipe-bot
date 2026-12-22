@@ -32,7 +32,11 @@ function failsDenied(start: (ok: (e: unknown) => void, bad: () => void) => void)
         start(
             (e) => {
                 clearTimeout(t);
-                resolve((e as { code?: string })?.code === 'E_RAIL_NET_DENIED' ? 'denied' : `other ${String((e as { code?: string })?.code)}`);
+                resolve(
+                    (e as { code?: string } | null | undefined)?.code === 'E_RAIL_NET_DENIED'
+                        ? 'denied'
+                        : `other ${String((e as { code?: string } | null | undefined)?.code)}`,
+                );
             },
             () => {
                 clearTimeout(t);

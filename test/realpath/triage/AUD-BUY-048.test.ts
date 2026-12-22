@@ -34,6 +34,7 @@ import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-d
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 /** Stop the eth chain through the real dashboard route (logged in). */
 async function pressStop(sc: Scenario<'v2'>): Promise<void> {
@@ -92,7 +93,7 @@ async function deliberateStep(sc: Scenario<'v2'>, stopWhileWaiting: boolean): Pr
         confirmed = true;
     });
     await driveChain(sc, { mode: 'land', until: () => confirmed || t.reads() >= 1, what: 'the BUY prompt (or a refusal)', maxVirtualMs: 60_000 });
-    if (!confirmed) {
+    if (!readNow(() => confirmed)) {
         if (stopWhileWaiting) await pressStop(sc);
         t.feed(`BUY 0.01 eth ${sc.token}`);
         await driveChain(sc, { mode: 'land', until: () => confirmed, what: 'the confirmation', maxVirtualMs: 60_000 });

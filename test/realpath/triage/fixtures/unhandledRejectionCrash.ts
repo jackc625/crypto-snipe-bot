@@ -59,6 +59,7 @@ import {
 import { loadBotModules } from '../../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 import { must } from '../../../helpers/must.ts';
+import { readNow } from '../../../../src/infra/guardReads.ts';
 
 const WINDOW_MS = 8_000;
 const SECOND_PUSH_AFTER_MS = 3_000;
@@ -182,7 +183,7 @@ async function main(): Promise<void> {
     await finishAlive(
         ticker,
         () => ctx.httpProvider.getBlockNumber(),
-        mode === 'healthy' ? mintQueried.has(must(launches[1], 'launches[1]').pool.toLowerCase()) : second === 1,
+        mode === 'healthy' ? mintQueried.has(must(launches[1], 'launches[1]').pool.toLowerCase()) : readNow(() => second) === 1,
     );
 }
 
@@ -284,7 +285,7 @@ async function mainV2(mode: Mode): Promise<void> {
     if (second !== 1) return setupError(`the second PairCreated reached ${second} subscriptions, not 1`);
     mark('PAIR_PUSHED pair-b');
     await sleep(Math.max(0, WINDOW_MS - (Date.now() - start)));
-    await finishAlive(ticker, () => ctx.httpProvider.getBlockNumber(), second === 1);
+    await finishAlive(ticker, () => ctx.httpProvider.getBlockNumber(), readNow(() => second) === 1);
 }
 
 runFixture(main);

@@ -36,6 +36,7 @@ import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
 import { must } from '../../helpers/must.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -52,7 +53,7 @@ function deployContracts(sc: Scenario): void {
 /** The wallet's buys sent to the node (transactions that spend ETH; an approval spends none). */
 function walletBuys(sc: Scenario): number {
     const wallet = sc.wallet.address.toLowerCase();
-    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && (s.tx.value ?? 0) > 0n).length;
+    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && (mayBeMissing(s.tx.value) ?? 0) > 0n).length;
 }
 
 function logged(msg: string): number {

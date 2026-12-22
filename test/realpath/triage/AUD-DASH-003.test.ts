@@ -275,6 +275,7 @@ describe('AUD-DASH-003: the dry-run review has no server record of detections or
                 correct: { position: 'held', priceChangeMeasured: true, lateWithinOneInterval: true },
                 actual: {
                     position: outcome?.position ?? null,
+                    // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     priceChangeMeasured: typeof outcome?.change_pct === 'number' && typeof outcome?.price_1h_wei === 'string',
                     lateWithinOneInterval: late !== null && late >= 0 && late <= JOB_INTERVAL_MS,
                 },

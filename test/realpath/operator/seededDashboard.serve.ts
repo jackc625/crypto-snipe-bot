@@ -58,6 +58,7 @@ import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from '../triag
 import { decodeSellRaw } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { ERC20, V2_ROUTER } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 vi.unmock('../../../src/infra/broadcast.ts');
 
@@ -545,7 +546,7 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
         const positionMap = positions
             .map((p, i) => {
                 const addr = p.token.address.toLowerCase();
-                return `<tr><td>${tradeIds[i]}</td><td>${p.chain.toUpperCase()}</td><td><code>${html(`${addr.slice(0, 6)}...${addr.slice(-4)}`)}</code><br><code style="font-size:80%">${html(addr)}</code></td><td>${html(p.token.symbol)}</td><td>${html(p.role)}</td></tr>`;
+                return `<tr><td>${String(tradeIds[i])}</td><td>${p.chain.toUpperCase()}</td><td><code>${html(`${addr.slice(0, 6)}...${addr.slice(-4)}`)}</code><br><code style="font-size:80%">${html(addr)}</code></td><td>${html(p.token.symbol)}</td><td>${html(p.role)}</td></tr>`;
             })
             .join('');
         const positionTable = `<h3>Seeded positions</h3><table border="1" cellpadding="4" style="border-collapse:collapse;font-size:90%"><tr><th>Trade id</th><th>Chain</th><th>Token address (as the position table shows it, then in full)</th><th>Seeded symbol</th><th>What the row is for</th></tr>${positionMap}</table>`;
@@ -583,7 +584,7 @@ ${rows}<hr>
                     if (!STATES.includes(state as AntiRugState)) throw new Error(`unknown state ${String(state)}`);
                     antiRug.set(must(parts[2], 'parts[2]'), state as AntiRugState);
                     pushState(must(parts[2], 'parts[2]'));
-                    say(`control: ${parts[2]} anti-rug state set to ${String(state)} (pushed)`);
+                    say(`control: ${String(parts[2])} anti-rug state set to ${String(state)} (pushed)`);
                 } else if (parts[1] === 'trip' && parts[2] === 'bsc') {
                     if (breaker.isCircuitBreakerTripped('bsc')) say('control: the bsc breaker is already tripped');
                     else {
@@ -637,12 +638,12 @@ ${rows}<hr>
     const lastShown = new Map<string, number>();
     let lastHeartbeat = Date.now();
     let last = process.hrtime.bigint();
-    while (!stopping) {
+    while (!readNow(() => stopping)) {
         await realSleep(25);
         const now = process.hrtime.bigint();
         let due = Number(now - last) / 1e6;
         last = now;
-        while (due > 0 && !stopping) {
+        while (due > 0 && !readNow(() => stopping)) {
             const step = Math.min(50, due);
             await vi.advanceTimersByTimeAsync(step);
             due -= step;

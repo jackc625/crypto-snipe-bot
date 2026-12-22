@@ -28,6 +28,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world.ts';
 import { ROUTER_ABI } from '../../../src/infra/abis.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const GWEI = 1_000_000_000n;
 
@@ -68,7 +69,7 @@ describe("AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
             // the nonce, so the send ends by itself.
             const end = Date.now() + 2 * 60_000;
             let consumed = false;
-            while (!ended && Date.now() < end) {
+            while (!readNow(() => ended) && Date.now() < end) {
                 await stepFor(250, 50);
                 if (!consumed && node.callLog.some((c) => c.method === 'eth_sendRawTransaction')) {
                     consumed = true;

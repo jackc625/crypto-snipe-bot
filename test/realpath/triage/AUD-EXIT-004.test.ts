@@ -417,6 +417,7 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
                 approvalSentAfterBuy: approvalAt > buyAt,
                 monitorArmedBeforeApproval: approvalAt >= 0 && monitorAt >= 0 && monitorAt < approvalAt,
                 antiRugArmedBeforeApproval: approvalAt >= 0 && antiRugAt >= 0 && antiRugAt < approvalAt,
+                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 buyHandlerReturnedWhileApprovalHeld: returned && approval !== undefined && node.statusOf(approval.hash) !== 'mined',
             },
         });

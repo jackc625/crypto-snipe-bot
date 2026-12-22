@@ -121,4 +121,4 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err: unknown) => setupError(`unexpected: ${(err as Error)?.message ?? err}`));
+main().catch((err: unknown) => setupError(`unexpected: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`));

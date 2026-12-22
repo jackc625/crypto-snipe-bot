@@ -261,7 +261,9 @@ describe('snipeNewV3Pool characterization (src/execution/snipeV3.ts 79-508)', ()
         const fromAlert = recordedAlerts().length;
         expect(await stepUntil(handle(sc, l), { maxSteps: 2_000 })).toBe('evaluated');
         expect(
-            recordedLogs().some((x) => x.msg === 'Safety checks failed, skipping V3 snipe' && (x.obj?.checks as { hasLimits?: boolean })?.hasLimits === true),
+            recordedLogs().some(
+                (x) => x.msg === 'Safety checks failed, skipping V3 snipe' && (x.obj?.checks as { hasLimits?: boolean } | undefined)?.hasLimits === true,
+            ),
         ).toBe(true);
         expect(alerts(fromAlert).some((m) => m.includes('New V3 Token'))).toBe(false);
         expect(sc.node.submitted).toHaveLength(0);

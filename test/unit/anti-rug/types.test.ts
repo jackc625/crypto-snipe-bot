@@ -51,10 +51,8 @@ describe('Phase 19 — RugEvaluation discriminated union', () => {
             signals: BASE_SIGNALS,
         };
         expect(e.verdict).toBe('safe');
-        if (e.verdict === 'safe') {
-            expect(e.reason).toBe('partial-signal');
-            expect(e.signals).toBeDefined();
-        }
+        expect(e.reason).toBe('partial-signal');
+        expect(e.signals).toBeDefined();
     });
 
     it("Test 2: RugEvaluation accepts { verdict:'unsafe', reason:'three-signal-trigger', signals }", () => {
@@ -64,10 +62,8 @@ describe('Phase 19 — RugEvaluation discriminated union', () => {
             signals: BASE_SIGNALS,
         };
         expect(e.verdict).toBe('unsafe');
-        if (e.verdict === 'unsafe') {
-            expect(e.reason).toBe('three-signal-trigger');
-            expect(e.signals).toBeDefined();
-        }
+        expect(e.reason).toBe('three-signal-trigger');
+        expect(e.signals).toBeDefined();
     });
 
     it("Test 3: RugEvaluation accepts { verdict:'allowlisted', signals, lockerName }", () => {
@@ -77,10 +73,8 @@ describe('Phase 19 — RugEvaluation discriminated union', () => {
             lockerName: 'Unicrypt UniLockerV2 ETH',
         };
         expect(e.verdict).toBe('allowlisted');
-        if (e.verdict === 'allowlisted') {
-            expect(e.lockerName).toBe('Unicrypt UniLockerV2 ETH');
-            expect(e.signals).toBeDefined();
-        }
+        expect(e.lockerName).toBe('Unicrypt UniLockerV2 ETH');
+        expect(e.signals).toBeDefined();
     });
 
     it("Test 4: RugEvaluation accepts { verdict:'unknown', reason } with NO signals field", () => {
@@ -89,9 +83,7 @@ describe('Phase 19 — RugEvaluation discriminated union', () => {
             reason: 'RPC error fetching reserves',
         };
         expect(e.verdict).toBe('unknown');
-        if (e.verdict === 'unknown') {
-            expect(e.reason).toBe('RPC error fetching reserves');
-        }
+        expect(e.reason).toBe('RPC error fetching reserves');
         // The 'unknown' variant must NOT carry a 'signals' field — narrow further
         // to assert the type:
         // (this is a TypeScript-level check; the runtime assertion below

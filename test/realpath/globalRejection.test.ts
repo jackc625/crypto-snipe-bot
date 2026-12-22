@@ -54,6 +54,7 @@ import { runRailedChildToEnd, serveLoopback, type ChildRun } from './harness/loo
 import { createScenario, createTempDbFile, restartGraph, type Scenario } from './harness/world.ts';
 import { buyAndMine, listen, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position.ts';
 import { must } from '../helpers/must.ts';
+import { readNow } from '../../src/infra/guardReads.ts';
 
 const FIXTURE = 'test/realpath/fixtures/globalRejectionChild.ts';
 const CHILD_TIMEOUT_MS = 110_000;
@@ -222,7 +223,7 @@ async function resumeHeldChild(mode: 'during-resume' | 'uncaught-during-resume')
         ended = true;
     });
     // Wait (real time) for the read to park, then mine one block: the child's signal.
-    for (let i = 0; i < 2_400 && held.parkedNow === 0 && !ended; i++) await realSleep(25);
+    for (let i = 0; i < 2_400 && held.parkedNow === 0 && !readNow(() => ended); i++) await realSleep(25);
     const parkedWhileRunning = held.parkedNow === 1;
     if (parkedWhileRunning) sc.node.mine({ include: [] });
     const run = await child;

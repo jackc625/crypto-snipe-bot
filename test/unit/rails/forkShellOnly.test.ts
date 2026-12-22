@@ -25,6 +25,7 @@ import vitestConfig from '../../../vitest.config.ts';
 import forkRehearsalConfig from '../../rails/vitest.fork-rehearsal.config.ts';
 import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const req = createRequire(import.meta.url);
 const FORK_SHELL_KEYS = (req('../../rails/core.cjs') as { FORK_SHELL_KEYS: readonly string[] }).FORK_SHELL_KEYS;
@@ -119,7 +120,7 @@ function deleteOnlyDropList(sf: ts.SourceFile): ts.ArrayLiteralExpression | null
             isDeleteOf(loop.statement, loopVar.name.text);
         if (!ok) deleteOnly = false;
     });
-    return deleteOnly ? list : null;
+    return readNow(() => deleteOnly) ? list : null;
 }
 
 /** True for `delete <obj>[<loopVar>];`, alone or as the only statement of a block. */

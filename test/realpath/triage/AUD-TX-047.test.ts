@@ -26,6 +26,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const GWEI = 1_000_000_000n;
 const ERC20 = new Interface(['function approve(address spender, uint256 amount) returns (bool)']);
@@ -123,7 +124,7 @@ describe('AUD-TX-047: a same-token approval re-sent by a taker is reported as "n
             sc.node.mine({ include: [taker] });
             const end = Date.now() + 2 * 60_000;
             let next = Date.now() + 12_000;
-            while (!(lenderDone && takerDone) && Date.now() < end) {
+            while (!readNow(() => lenderDone && takerDone) && Date.now() < end) {
                 await stepFor(250, 50);
                 if (Date.now() >= next) {
                     sc.node.mine({ include: [] });

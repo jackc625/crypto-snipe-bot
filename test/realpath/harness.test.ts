@@ -103,7 +103,7 @@ function bareNode(): { node: FakeNode; provider: JsonRpcProvider } {
 
 /** Every message an ethers error carries, including the node's own JSON-RPC error. */
 function errorText(e: unknown): string {
-    const x = e as { message?: string; info?: { error?: { message?: string; code?: number } }; error?: { message?: string; code?: number } };
+    const x = e as { message?: string; info?: { error?: { message?: string; code?: number } }; error?: { message?: string; code?: number } } | null | undefined;
     return [x?.message, x?.info?.error?.message, x?.error?.message].filter(Boolean).join(' | ');
 }
 

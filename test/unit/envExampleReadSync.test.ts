@@ -44,6 +44,7 @@ import * as dotenv from 'dotenv';
 import { REPO_ROOT, loadRepoModules, resolveSpecifier } from '../helpers/sourceGraph.ts';
 import { TEST_ONLY_KEYS } from '../helpers/testOnlyEnvKeys.ts';
 import { lockStepProblems } from '../helpers/envLockStep.ts';
+import { mayBeMissing } from '../../src/infra/guardReads.ts';
 
 const req = createRequire(import.meta.url);
 const ESSENTIAL_ENV_KEYS = (req('../rails/core.cjs') as { ESSENTIAL_ENV_KEYS: readonly string[] }).ESSENTIAL_ENV_KEYS;
@@ -194,7 +195,7 @@ function propName(n: ts.PropertyName): string | null {
 /** The name a function is called by: its declaration name, its variable, or its method / property name. */
 function fnName(fn: ts.Node): string | null {
     if ((ts.isFunctionDeclaration(fn) || ts.isMethodDeclaration(fn)) && fn.name) return propName(fn.name);
-    if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && fn.parent) {
+    if ((ts.isArrowFunction(fn) || ts.isFunctionExpression(fn)) && mayBeMissing(fn.parent)) {
         if (ts.isVariableDeclaration(fn.parent) && ts.isIdentifier(fn.parent.name)) return fn.parent.name.text;
         if (ts.isPropertyAssignment(fn.parent)) return propName(fn.parent.name);
     }
@@ -202,7 +203,7 @@ function fnName(fn: ts.Node): string | null {
 }
 
 function enclosingFn(n: ts.Node): string {
-    for (let p: ts.Node | undefined = n.parent; p; p = p.parent) {
+    for (let p = mayBeMissing(n.parent); p; p = mayBeMissing(p.parent)) {
         if (ts.isFunctionLike(p)) {
             const name = fnName(p);
             if (name) return name;
@@ -476,7 +477,7 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
                     out.push(...n);
                     continue;
                 }
-                if (!p.name) return null;
+                if (!mayBeMissing(p.name)) return null;
                 if (ts.isComputedPropertyName(p.name)) {
                     const s = strings(p.name.expression, depth + 1);
                     if (s === null) return null;
@@ -583,7 +584,7 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
             } else if (ts.isPropertyAccessExpression(x) && ts.isIdentifier(x.expression) && x.expression.text === name) flags.push(x.name.text);
         };
         let child: ts.Node = access;
-        for (let p = access.parent; p; child = p, p = p.parent) {
+        for (let p = mayBeMissing(access.parent); p; child = p, p = mayBeMissing(p.parent)) {
             if (ts.isParenthesizedExpression(p) || (ts.isPrefixUnaryExpression(p) && p.operator === ts.SyntaxKind.ExclamationToken)) continue;
             if (ts.isBinaryExpression(p) && p.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken && p.right === child) {
                 collect(p.left);
@@ -606,7 +607,7 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
     };
 
     const isWrite = (n: ts.Node): boolean => {
-        const p = n.parent;
+        const p = mayBeMissing(n.parent);
         if (!p) return false;
         if (
             ts.isBinaryExpression(p) &&

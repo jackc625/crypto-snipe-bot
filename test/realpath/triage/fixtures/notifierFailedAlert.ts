@@ -118,7 +118,7 @@ async function main(): Promise<void> {
         notifier = await import('../../../../src/infra/notifier.ts');
         await initChildLogger();
     } catch (err) {
-        setupError(`import of src/utils/notifier failed: ${(err as Error)?.message ?? err}`);
+        setupError(`import of src/utils/notifier failed: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`);
     }
 
     if (mode === '') {
@@ -138,4 +138,4 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err: unknown) => setupError(`unexpected: ${(err as Error)?.message ?? err}`));
+main().catch((err: unknown) => setupError(`unexpected: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`));

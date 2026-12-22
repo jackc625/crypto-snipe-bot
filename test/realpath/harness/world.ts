@@ -61,6 +61,7 @@ import { createTimeline, installDbCapture, type Timeline } from './capture.ts';
 import { loadBotModules, type BotModules } from '../../helpers/botModules.ts';
 import { initForTest } from '../../rails/initSetup.ts';
 import { must } from '../../helpers/must.ts';
+import { asUnknown, readNow } from '../../../src/infra/guardReads.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Fixed clock (D-05)
@@ -124,9 +125,10 @@ export async function stepUntil<T>(promise: Promise<T>, opts: StepOptions = {}):
             err = e;
         },
     );
-    for (let i = 0; i < maxSteps && !done; i++) await stepClock('stepUntil', generation, stepMs);
-    if (!done) throw new Error(`stepUntil: the promise did not settle within ${stepMs * maxSteps} virtual ms; pending timers ${vi.getTimerCount()}`);
-    if (failed) throw err;
+    for (let i = 0; i < maxSteps && !readNow(() => done); i++) await stepClock('stepUntil', generation, stepMs);
+    if (!readNow(() => done))
+        throw new Error(`stepUntil: the promise did not settle within ${stepMs * maxSteps} virtual ms; pending timers ${vi.getTimerCount()}`);
+    if (readNow(() => failed)) throw err;
     return value;
 }
 
@@ -150,7 +152,10 @@ function describeRecent(n = 12): string {
     const st = harnessState();
     const logs = st.logs
         .slice(-n)
-        .map((l) => `  log ${l.level} ${scalarText(l.obj?.op ?? '')} ${l.msg ?? ''}${l.obj?.err ? ` err=${(l.obj.err as Error)?.message ?? l.obj.err}` : ''}`);
+        .map(
+            (l) =>
+                `  log ${l.level} ${scalarText(l.obj?.op ?? '')} ${l.msg ?? ''}${l.obj?.err ? ` err=${String((l.obj.err as { message?: unknown } | null | undefined)?.message ?? asUnknown(l.obj.err))}` : ''}`,
+        );
     const calls = (st.node?.callLog ?? [])
         .slice(-n)
         .map((c) => `  call ${c.endpoint} ${c.method}${c.to ? ` to=${c.to}` : ''}${c.selector ? ` sel=${c.selector}` : ''}`);
@@ -387,7 +392,7 @@ export async function loadGraph(opts: LoadGraphOptions = {}): Promise<Graph> {
                 `loadGraph: refused DB_PATH ${JSON.stringify(raw)} in memory mode: a harness graph opens :memory: or a temp file given as db: { file } (createTempDbFile), so no proof can reach the live database`,
             );
         }
-    } else if (typeof dbOpt === 'object' && dbOpt !== null && 'file' in dbOpt) {
+    } else if (typeof dbOpt === 'object' && asUnknown(dbOpt) !== null && 'file' in dbOpt) {
         file = assertTempDbFile(dbOpt.file);
     } else {
         throw new Error(`loadGraph: db must be 'memory' or { file }, got ${JSON.stringify(dbOpt)}`);
@@ -865,7 +870,7 @@ export async function createScenario<D extends ScenarioDexType>(opts: ScenarioOp
         await stopGraphParts(built, step);
         // The temp folder of a file database, once its connection is closed.
         await step('remove temp database folder', () => {
-            if (dbOpt === 'memory' || typeof dbOpt !== 'object' || dbOpt === null || typeof dbOpt.file !== 'string') return;
+            if (dbOpt === 'memory' || typeof dbOpt !== 'object' || asUnknown(dbOpt) === null || typeof dbOpt.file !== 'string') return;
             const dir = tempDbDirOf(dbOpt.file);
             if (dir) removeTempDbDir(dir);
         });

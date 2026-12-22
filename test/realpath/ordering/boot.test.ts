@@ -61,6 +61,7 @@ import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTru
 import { fixedBug } from '../harness/fixedBug.ts';
 import { buyAndMine, listen, subscribedTo, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 import { must } from '../../helpers/must.ts';
+import { mayBeMissing, readNow } from '../../../src/infra/guardReads.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -135,12 +136,13 @@ async function settleWithBothClocks<T>(p: Promise<T>, what: string): Promise<T> 
             err = e;
         },
     );
-    for (let i = 0; i < 20_000 && state === 'pending'; i++) {
+    for (let i = 0; i < 20_000 && readNow(() => state) === 'pending'; i++) {
         if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(10);
         await new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
     }
-    if (state === 'pending') throw new Error(`${what}: not settled after 20000 turns`);
-    if (state === 'failed') throw err;
+    const settled = readNow(() => state);
+    if (settled === 'pending') throw new Error(`${what}: not settled after 20000 turns`);
+    if (settled === 'failed') throw err;
     return value;
 }
 
@@ -149,7 +151,7 @@ function getLoopback(port: number, urlPath: string): Promise<{ status: number; b
     return settleWithBothClocks(
         new Promise((resolve, reject) => {
             const req = http.request({ host: '127.0.0.1', port, path: urlPath, method: 'GET', agent: false, headers: { connection: 'close' } }, (res) => {
-                const remote = res.socket?.remoteAddress;
+                const remote = mayBeMissing(res.socket)?.remoteAddress;
                 let text = '';
                 res.on('data', (c: Buffer) => (text += c.toString('utf8')));
                 res.on('end', () => {

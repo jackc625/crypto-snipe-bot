@@ -5,6 +5,7 @@
 // same settings the chain templates in src/chainRegistry.ts hold (gas.type and gas.maxGasLimit).
 import { vi } from 'vitest';
 import type { StrategyChainConfig } from '../../src/submission/mev/types.ts';
+import { mayBeMissing } from '../../src/infra/guardReads.ts';
 
 // Plan 24-12 Task 5 (AUD-TX-019): plus the total gas-price ceilings the registry builds from the
 // shipped defaults (<PREFIX>_MAX_GAS_PRICE_GWEI, <PREFIX>_ANTIRUG_MAX_GAS_PRICE_GWEI). Task 6
@@ -92,6 +93,6 @@ const BASE_L1_FEE_ORACLE = '0x420000000000000000000000000000000000000F';
  */
 export function withL1FeeOracle(inner: (tx: { to?: string | null; data?: string | null }) => Promise<string>, l1FeeWei = 0n) {
     return vi.fn(async (tx: { to?: string | null; data?: string | null }) =>
-        (tx?.to ?? '').toLowerCase() === BASE_L1_FEE_ORACLE.toLowerCase() ? '0x' + l1FeeWei.toString(16).padStart(64, '0') : inner(tx),
+        (mayBeMissing(tx)?.to ?? '').toLowerCase() === BASE_L1_FEE_ORACLE.toLowerCase() ? '0x' + l1FeeWei.toString(16).padStart(64, '0') : inner(tx),
     );
 }

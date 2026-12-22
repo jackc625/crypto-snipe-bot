@@ -51,6 +51,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as ts from 'typescript';
+import { mayBeMissing } from '../../src/infra/guardReads.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 const SCANNED_FILE = /\.(ts|tsx|mts|cts|js|jsx|cjs|mjs)$/;
@@ -312,7 +313,7 @@ function moduleContext(file: string, text: string, base: string): ModuleContext 
 
     // A parameter of a named local function: the arguments its call sites in this file pass.
     const parameterArguments = (id: ts.Identifier): ts.Expression[] => {
-        for (let p: ts.Node | undefined = id.parent; p; p = p.parent) {
+        for (let p = mayBeMissing(id.parent); p; p = mayBeMissing(p.parent)) {
             if (!ts.isFunctionLike(p)) continue;
             const at = p.parameters.findIndex((q) => ts.isIdentifier(q.name) && q.name.text === id.text);
             if (at < 0) continue;

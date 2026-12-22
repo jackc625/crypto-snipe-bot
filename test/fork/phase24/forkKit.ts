@@ -14,6 +14,7 @@ import * as path from 'path';
 import { ethers } from 'ethers';
 import { FORK_ONLY_TEST_KEY, requireRealMainnetGate } from '../helpers/realMainnetGate.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
 
@@ -618,7 +619,7 @@ export function zeroV3RemovalMins(data: string): string | null {
         changed = true;
         return z;
     });
-    return changed ? V3_NPM_REMOVE_IFACE.encodeFunctionData('multicall', [out]) : null;
+    return readNow(() => changed) ? V3_NPM_REMOVE_IFACE.encodeFunctionData('multicall', [out]) : null;
 }
 
 /**

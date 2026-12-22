@@ -31,6 +31,7 @@ import { resolveForkRpcUrl } from '../helpers/forkRpcUrl.ts';
 import { redactForkError } from '../helpers/redactForkUrl.ts';
 // Type-only: lets the TaskMeta augmentation below merge into Vitest's own (erased at runtime).
 import type {} from 'vitest';
+import { asUnknown, mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 /** One recorded fork answer, as stored on ctx.task.meta.forkResults. */
 interface ForkResultRecord {
@@ -120,7 +121,7 @@ function jsonSafe(v: unknown, path: string): unknown {
 
 /** Record one fork answer on the test's meta (AC-53). */
 export function recordForkResult(ctx: ForkResultContext, rec: { id: string; forkBlock: number; result: unknown; detail?: string }): void {
-    if (!ctx || !ctx.task || typeof ctx.task.meta !== 'object' || ctx.task.meta === null)
+    if (!mayBeMissing(ctx) || !mayBeMissing(ctx.task) || typeof ctx.task.meta !== 'object' || asUnknown(ctx.task.meta) === null)
         throw new Error('recordForkResult: the first argument must be the test context');
     // Plan 24-16 Task 7: a segment after the first may hold lower-case letters (the post-fix replay's
     // case ids, e.g. POSTFIX-LADYS-routine, as 24-16 Task 9 reads them); the 24-04 ids still match.

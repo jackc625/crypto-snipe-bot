@@ -24,6 +24,7 @@ import * as ts from 'typescript';
 import { REPO_ROOT, loadRepoModules, moduleExporting, type RepoModule } from '../../helpers/sourceGraph.ts';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const PROBE = path.join(REPO_ROOT, 'test', 'unit', 'env', 'fixtures', 'loadEnvProbe.ts');
 const FAKE_ENV_TEXT = 'FAKE_ENV_PROBE_KEY=from-fake-env-file\nLOG_LEVEL=debug\n';
@@ -44,7 +45,7 @@ function topLevelLoaders(mods: Map<string, RepoModule>): string[] {
             ts.forEachChild(n, visit);
         };
         for (const s of mod.sf.statements) visit(s);
-        if (calls) out.push(mod.file);
+        if (readNow(() => calls)) out.push(mod.file);
     }
     return out;
 }

@@ -61,6 +61,7 @@ import {
 import { loadBotModules } from '../../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
 import { must } from '../../../helpers/must.ts';
+import { readNow } from '../../../../src/infra/guardReads.ts';
 
 const TARGET = START_HEAD + 1;
 const MINE_AFTER_MS = 2_000;
@@ -155,7 +156,7 @@ async function main(): Promise<void> {
 
     await until(() => firstSend.at !== null, 30_000, 'the first eth_sendBundle');
     const windowEnd = (firstSend.at ?? Date.now()) + WINDOW_MS;
-    while (!settled && Date.now() < windowEnd) await sleep(50);
+    while (!readNow(() => settled) && Date.now() < windowEnd) await sleep(50);
     await finishAlive(ticker, () => ctx.httpProvider.getBlockNumber(), settled);
 }
 

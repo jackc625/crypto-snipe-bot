@@ -25,6 +25,7 @@ import type { AddressInfo } from 'node:net';
 import axios from 'axios';
 import { initChildLogger } from '../../../rails/initChild.ts';
 import { childChainContext } from './childChainContext.ts';
+import { readNow } from '../../../../src/infra/guardReads.ts';
 
 function setupError(why: string): never {
     fs.writeSync(1, `FIXTURE_SETUP_ERROR ${why}\n`);
@@ -59,7 +60,7 @@ async function main(): Promise<void> {
         mudra = await import('../../../../src/safety/providers/mudra.ts');
         await initChildLogger();
     } catch (err) {
-        setupError(`import failed: ${(err as Error)?.message ?? err}`);
+        setupError(`import failed: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`);
     }
 
     const ctx = await childChainContext('bsc');
@@ -74,8 +75,8 @@ async function main(): Promise<void> {
     await Promise.race([run, new Promise<void>((resolve) => (timer = setTimeout(resolve, boundMs)))]);
     clearTimeout(timer);
     if (requests === 0) setupError('the Mudra request never reached the stand-in server');
-    process.stdout.write(`MUDRA_DONE ${JSON.stringify({ boundMs, settled: elapsedMs !== null, elapsedMs, records, requests })}\n`);
+    process.stdout.write(`MUDRA_DONE ${JSON.stringify({ boundMs, settled: readNow(() => elapsedMs) !== null, elapsedMs, records, requests })}\n`);
     process.exit(0);
 }
 
-main().catch((err: unknown) => setupError(`unexpected: ${(err as Error)?.message ?? err}`));
+main().catch((err: unknown) => setupError(`unexpected: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`));
