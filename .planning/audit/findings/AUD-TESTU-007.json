@@ -27,7 +27,7 @@
     }
   ],
   "sibling_sites_checked": "exitEngine/pollTelemetry.test.ts:277-290 runs a startExitMonitor body with a quote and asserts the poll-cycle log, not exit.monitor.started; no unit test asserts exit.monitor.started or what happens to a position whose first quote fails.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -51,5 +51,11 @@
   "affected_cases": [
     "startExitMonitor emits exit.monitor.started"
   ],
-  "escaped_regression": "Delete the exit.monitor.started log from startExitMonitor, or keep the silent return at src/exitEngine.ts:1870-1872 forever: the case stays green either way."
+  "escaped_regression": "Delete the exit.monitor.started log from startExitMonitor, or keep the silent return at src/exitEngine.ts:1870-1872 forever: the case stays green either way.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "opEnrichment renamed to test/realpath/modules/exit/exitLogOps.test.ts on the real path: the first-quote case renamed to what it proves, a positive exit.monitor.started case and the AUD-EXIT-002 case (a first quote that fails once, then the monitor baselines) added",
+    "fix_commit": "e9915b0871dfc281867b75116d75e072bf8cbd70"
+  }
 }

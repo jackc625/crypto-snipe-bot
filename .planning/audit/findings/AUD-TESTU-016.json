@@ -42,7 +42,7 @@
     }
   ],
   "sibling_sites_checked": "Every exitEngine unit fixture uses a V2 dex (antiRugReason, exitInclusionLadder, noDoubleSellReconcile, opEnrichment, failedExitBalanceTruth, exitWorkerRealPath); none drives the V3 private-not-landed branch or the unknown-dex branch. noDoubleSellReconcile asserts failed-held marking on the inconclusive branch (correct).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -66,5 +66,11 @@
     "Test 1 (CANONICAL): a failed exit on a STILL-HELD position KEEPS anti-rug + persists exit_failed_held + re-arms the poll timer",
     "Test 3: after N=5 consecutive ROUTINE failures, routine retries pause — a 6th routine trigger does NOT submit"
   ],
-  "escaped_regression": "Today's code already escapes (AUD-EXIT-007): the V3 branch at src/exitEngine.ts:1022-1037 returns false without markExitFailedHeld after an anti-rug caller cleared the timer, and every case stays green."
+  "escaped_regression": "Today's code already escapes (AUD-EXIT-007): the V3 branch at src/exitEngine.ts:1022-1037 returns false without markExitFailedHeld after an anti-rug caller cleared the timer, and every case stays green.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "One real-path case per false-returning branch of executeFullSell, each asserting the persisted exit_state, the re-armed poll and the kept anti-rug registration of a held position, or the teardown of a closed one (test/realpath/modules/exit/failedExitBalanceTruth.test.ts)",
+    "fix_commit": "47582abb316a090d10a785c63eb62750235e7251"
+  }
 }
