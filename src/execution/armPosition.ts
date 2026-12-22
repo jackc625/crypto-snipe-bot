@@ -1,6 +1,6 @@
-import { Contract } from 'ethers';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { startExitMonitor } from '../exit/exitEngine.ts';
 import { approvePrivately } from '../submission/privateApproval.ts';
 import { tradeRef } from '../chain/positionRef.ts';
@@ -121,7 +121,14 @@ async function approveAtBuy(ctx: ChainContext, dex: DexConfig, tokenAddress: str
     const result = await approvePrivately(ctx, tokenAddress, spender, amount, 'sell', { caller: 'bot.approveAtBuy' });
     if (result.kind === 'sent-public') throw new Error('approveAtBuy: the approval was handed back unsettled');
     if (result.kind === 'preempted-by-antirug') {
-        const allowance: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.httpProvider).allowance(ctx.wallet.address, spender);
+        const allowance = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'allowance',
+            args: [ctx.wallet.address, spender],
+            runner: ctx.httpProvider,
+            role: 'held',
+        });
         ctx.log.warn(
             {
                 op: 'approval.preempted-by-antirug',

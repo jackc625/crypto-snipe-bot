@@ -1,8 +1,8 @@
-import { Contract } from 'ethers';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { updateTradeStatusById } from '../infra/db/index.ts';
 import type { BroadcastHandle, FinalityHandler } from '../submission/mev/types.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { stopMonitoringReorgedBuy } from '../exit/exitEngine.ts';
 import type { ChainContext } from '../chain/index.ts';
 import { FloorRefused } from '../submission/minOut.ts';
@@ -111,7 +111,6 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
             );
             return;
         }
-        const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
         const end = Date.now() + BUY_REORG_WATCH_MAX_MS;
         let pendingAlerted = false;
         for (;;) {
@@ -128,7 +127,14 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
                     );
                 return;
             }
-            const balance: bigint = await token.balanceOf(ctx.wallet.address);
+            const balance = await readContract(ctx, {
+                address: tokenAddress,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.wallet,
+                role: 'held',
+            });
             if (balance > baselineBalance) {
                 ctx.log.warn(
                     { token: tokenAddress, tradeId, hash: info.hash, balance: balance.toString(), op: 'mev.inclusion.reorged-held' },

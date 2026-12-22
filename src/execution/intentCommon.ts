@@ -1,8 +1,9 @@
-import { ethers, Contract } from 'ethers';
+import { ethers } from 'ethers';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { getIntentPoolForTrade } from '../infra/db/index.ts';
 import type { BuyIntentRow, InsertTradeParams } from '../infra/db/index.ts';
 import { FACTORY_ABI, ERC20_ABI, V3_FACTORY_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { storedPositionDex } from '../chain/positionDex.ts';
 import type { DexConfig, ChainContext } from '../chain/index.ts';
 import { snapshotLpBaseline } from '../anti-rug/lpBaseline.ts';
@@ -88,7 +89,7 @@ export function receivedInReceipt(receipt: ethers.TransactionReceipt, token: str
 export async function aboveDust(ctx: ChainContext, token: string, balance: bigint): Promise<boolean> {
     if (balance === 0n) return false;
     try {
-        const decimals = Number(await new Contract(token, ERC20_ABI, ctx.httpProvider).decimals());
+        const decimals = Number(await readContract(ctx, { address: token, abi: ERC20_ABI, fn: 'decimals', args: [], runner: ctx.httpProvider, role: 'held' }));
         if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) return true;
         const scaled = 10n ** BigInt(decimals) / 10_000n;
         return balance > (scaled > 1n ? scaled : 1n);
@@ -182,9 +183,23 @@ export async function factoryPool(ctx: ChainContext, dex: DexConfig, token: stri
     let pool: string;
     if (dex.dexType === 'v3') {
         if (feeTier === null) throw new Error('the V3 trade has no fee tier recorded');
-        pool = await new Contract(dex.factoryAddress, V3_FACTORY_ABI, ctx.httpProvider).getPool(ctx.chain.wethAddress, token, feeTier);
+        pool = await readContract(ctx, {
+            address: dex.factoryAddress,
+            abi: V3_FACTORY_ABI,
+            fn: 'getPool',
+            args: [ctx.chain.wethAddress, token, feeTier],
+            runner: ctx.httpProvider,
+            role: 'shared',
+        });
     } else {
-        pool = await new Contract(dex.factoryAddress, FACTORY_ABI, ctx.httpProvider).getPair(ctx.chain.wethAddress, token);
+        pool = await readContract(ctx, {
+            address: dex.factoryAddress,
+            abi: FACTORY_ABI,
+            fn: 'getPair',
+            args: [ctx.chain.wethAddress, token],
+            runner: ctx.httpProvider,
+            role: 'shared',
+        });
     }
     if (!pool || /^0x0{40}$/i.test(pool)) throw new Error(`the ${dex.name} factory has no pool for the token`);
     return pool;

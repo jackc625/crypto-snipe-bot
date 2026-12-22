@@ -1,4 +1,3 @@
-import { Contract } from 'ethers';
 import {
     getTradeById,
     upsertExitState,
@@ -11,6 +10,7 @@ import {
 } from '../infra/db/index.ts';
 import type { BuyIntentRow } from '../infra/db/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { hasExitMonitorTimer } from '../infra/concurrency/exitManager.ts';
 import { startExitMonitor, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, type IntentSellRecord } from '../exit/exitEngine.ts';
 import { intentRef, positionKey, tradeRef } from '../chain/positionRef.ts';
@@ -222,7 +222,16 @@ async function armUnderIntent(ctx: ChainContext, row: BuyIntentRow, landed: Land
         );
         return;
     }
-    const balance: bigint = landed.balance ?? (await new Contract(row.token, ERC20_ABI, ctx.httpProvider).balanceOf(ctx.wallet.address));
+    const balance: bigint =
+        landed.balance ??
+        (await readContract(ctx, {
+            address: row.token,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.httpProvider,
+            role: 'held',
+        }));
     // Plan 24-25 Task 4 (AUD-BUY-049, WR-04): an intent with no pool recorded is still armed (the exit
     // monitor needs none); anti-rug reads the pool from the factory, and a failed read is handled as a
     // failed baseline read (alerted once; the position has no anti-rug).
@@ -313,7 +322,14 @@ export function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, trade
         // buy whose pair read failed leaves it). Anti-rug resolves the pool from the factory when the intent
         // has none (poolForTrade); a failed resolve alerts once and is retried each block like any arming step.
         if (!hasExitMonitorTimer(ctx.chain.name, row.token, positionKey(ref))) {
-            const balance: bigint = await new Contract(row.token, ERC20_ABI, ctx.httpProvider).balanceOf(ctx.wallet.address);
+            const balance = await readContract(ctx, {
+                address: row.token,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.httpProvider,
+                role: 'held',
+            });
             await startExitMonitor(ctx, dex, row.token, intentFeeTier(row), ctx.chain.snipeAmount, ref, balance);
         }
         if (!getRegisteredPositions(ctx.chain.name).some((p) => positionKey(p.ref) === positionKey(ref))) {
