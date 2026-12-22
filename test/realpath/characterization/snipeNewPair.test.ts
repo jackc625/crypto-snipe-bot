@@ -34,19 +34,20 @@ import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from
 import { driveChain } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { msgLogged, opEntries, settleApproveAtBuy, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 import { secondLaunch } from '../triage/fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 const CHECKER = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)', 'error BuyFailed(string reason)']);
 const GET_AMOUNTS_OUT = 'getAmountsOut(uint256,address[])';
 const SAFETY_PASSED = 'All safety checks passed, buying';
 
 async function world(overrides?: Record<string, string>): Promise<Scenario<'v2'>> {
-    return (await createScenario({ chain: 'eth', dexType: 'v2', overrides })) as Scenario<'v2'>;
+    return await createScenario({ chain: 'eth', dexType: 'v2', overrides });
 }
 
 /** Mine a launch and return its PairCreated token0 and token1. */
 async function launch(fire: () => Promise<{ log: { topics: string[] } }>): Promise<[string, string]> {
     const l = await fire();
-    return [getAddress('0x' + l.log.topics[1].slice(26)), getAddress('0x' + l.log.topics[2].slice(26))];
+    return [getAddress('0x' + must(l.log.topics[1], 'l.log.topics[1]').slice(26)), getAddress('0x' + must(l.log.topics[2], 'l.log.topics[2]').slice(26))];
 }
 
 /** The bot's V2 handler on the scenario launch, as the listener calls it. */
@@ -79,13 +80,13 @@ function intentStates(sc: Scenario): string[] {
 function alerts(from: number): string[] {
     return recordedAlerts()
         .slice(from)
-        .map((a) => String(a.message));
+        .map((a) => a.message);
 }
 
 /** Let the handler's bundle land one slot after it reached the relay, and return the handler's outcome. */
 async function landBuy(sc: Scenario<'v2'>, p: Promise<string>, nth = 1): Promise<string> {
     await stepUntilTrue(() => bundles(sc) === nth, { what: 'the buy bundle reaching the relay', maxSteps: 20_000 });
-    const buy = sc.node.submitted.filter((s) => s.route === 'bundle').at(-1)!;
+    const buy = must(sc.node.submitted.filter((s) => s.route === 'bundle').at(-1), "sc.node.submitted.filter((s) => s.route === 'bundle').at(-1)");
     await stepFor(12_000);
     sc.node.mine({ include: [buy.hash] });
     return stepUntil(p, { maxSteps: 20_000 });
@@ -103,7 +104,9 @@ describe('snipeNewPair characterization (src/execution/snipeV2.ts 57-472)', () =
             expect(await landBuy(sc, handle(sc, t0, t1))).toBe('evaluated');
             await waitAntiRugArmed(sc);
             const rows = buyRows(sc);
-            expect(rows).toEqual([expect.objectContaining({ token: sc.token.toLowerCase(), tx_hash: sc.node.submitted[0].hash, status: 'pending' })]);
+            expect(rows).toEqual([
+                expect.objectContaining({ token: sc.token.toLowerCase(), tx_hash: must(sc.node.submitted[0], 'sc.node.submitted[0]').hash, status: 'pending' }),
+            ]);
             expect(intentStates(sc)).toEqual(['landed']);
             expect(alerts(fromAlert).some((m) => m.startsWith('*New Token Detected!*'))).toBe(true);
             expect(alerts(fromAlert).some((m) => m.startsWith('*Buy TX sent via flashbots*'))).toBe(true);
@@ -279,7 +282,7 @@ describe('snipeNewPair characterization (src/execution/snipeV2.ts 57-472)', () =
             pause(sc, 'characterization cp3');
             expect(await landBuy(sc, p)).toBe('evaluated');
             expect(opEntries('killswitch.cp3', fromLog)).toEqual([expect.objectContaining({ token: t0, reason: 'global-pause-after-submit' })]);
-            expect(buyRows(sc)).toEqual([expect.objectContaining({ tx_hash: sc.node.submitted[0].hash, status: 'pending' })]);
+            expect(buyRows(sc)).toEqual([expect.objectContaining({ tx_hash: must(sc.node.submitted[0], 'sc.node.submitted[0]').hash, status: 'pending' })]);
             expect(intentStates(sc)).toEqual(['landed']);
             await waitAntiRugArmed(sc);
         },
@@ -312,8 +315,8 @@ describe('snipeNewPair characterization (src/execution/snipeV2.ts 57-472)', () =
             const fromLog = recordedLogs().length;
             expect(await landBuy(sc, handle(sc, t0, t1))).toBe('evaluated');
             const rows = buyRows(sc);
-            expect(rows).toEqual([expect.objectContaining({ tx_hash: sc.node.submitted[0].hash, status: 'pending' })]);
-            expect(opEntries('buy.outcome.bookkeeping-error', fromLog)).toEqual([expect.objectContaining({ tradeId: rows[0].id, token: t0 })]);
+            expect(rows).toEqual([expect.objectContaining({ tx_hash: must(sc.node.submitted[0], 'sc.node.submitted[0]').hash, status: 'pending' })]);
+            expect(opEntries('buy.outcome.bookkeeping-error', fromLog)).toEqual([expect.objectContaining({ tradeId: must(rows[0], 'rows[0]').id, token: t0 })]);
             await waitAntiRugArmed(sc);
         },
     );

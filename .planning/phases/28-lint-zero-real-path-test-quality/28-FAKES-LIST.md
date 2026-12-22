@@ -108,15 +108,15 @@ Files the gate holds in `PENDING` only for the D-10 cast rule (a hand-built obje
 | test/integration/rails/notifierRefusalIntegration.test.ts | 1 | 28-41 | pending | – |
 | test/realpath/buyClaim.test.ts | 1 | 28-39 | pending | – |
 | test/realpath/buyIntentKillPoints.test.ts | 1 | 28-39 | pending | – |
-| test/realpath/characterization/deliberateBuyBody.test.ts | 1 | 28-39 | pending | – |
-| test/realpath/env/envMatrix.test.ts | 1 | 28-39 | pending | – |
-| test/realpath/fixtures/buyKillChild.ts | 2 | 28-39 | pending | – |
-| test/realpath/fixtures/globalRejectionChild.ts | 1 | 28-39 | pending | – |
+| test/realpath/characterization/deliberateBuyBody.test.ts | 1 | 28-39 | cast removed | the `RUG as never` on triggerAntiRugExit's signal dropped: the signal object already has the parameter's type (no-unnecessary-type-assertion); the PENDING entry removed |
+| test/realpath/env/envMatrix.test.ts | 1 | 28-39 | cast removed | the process.exit spy's function literal (records nothing, throws ExitCalled) already has process.exit's type, so its never cast was dropped (no-unnecessary-type-assertion); the env proxy's get and has traps became named functions passed to the read recorder as themselves (no `handler.get as never`); the PENDING entry removed |
+| test/realpath/fixtures/buyKillChild.ts | 2 | 28-39 | cast removed | the forwarded axios answer is built as an `AxiosResponse` (the shape axios' own adapters return: data, status, statusText, headers, config, request), so the adapter returns it and AxiosError takes it with no cast; the PENDING entry removed |
+| test/realpath/fixtures/globalRejectionChild.ts | 1 | 28-39 | cast removed | the hand-built dashboard client cast to never replaced by a real ws WebSocket built as ws's own server builds one (`new WebSocket(null, undefined, options)`, no connection), marked open, whose send prints the BROADCAST line synchronously as before (the dashboard's browser is outside the bot); the PENDING entry removed |
 | test/realpath/harness/world.ts | 1 | 28-39 | cast removed | the fake-timer list cast to never is typed as vitest's own `FakeTimersConfig['toFake']`, so `useFakeTimers` takes it with no cast (the same eight names); the PENDING entry removed |
 | test/realpath/harnessAlertFail.test.ts | 1 | 28-39 | pending | – |
 | test/realpath/harnessAlertHold.test.ts | 1 | 28-39 | pending | – |
-| test/realpath/operator/seededDashboard.serve.ts | 3 | 28-39 | pending | – |
-| test/realpath/ordering/boot.test.ts | 1 | 28-39 | pending | – |
+| test/realpath/operator/seededDashboard.serve.ts | 3 | 28-39 | cast removed | the fake-timer list typed as vitest's own `FakeTimersConfig['toFake']`; the startApiServer callback and its onRestart already have the parameter types, so both never casts were dropped (no-unnecessary-type-assertion); the PENDING entry removed |
+| test/realpath/ordering/boot.test.ts | 1 | 28-39 | cast removed | the process.exit spy's function literal is no longer cast to never: it records the code and returns `undefined as never`, a no-op that returns, as before (process.exit is typed never, so only the returned undefined is cast; a plainly wrong literal, not a hand-built stand-in); the PENDING entry removed |
 | test/realpath/triage/AUD-ANTIRUG-037.test.ts | 1 | 28-37 | cast removed | the `as typeof sc.ctx` on the stub context dropped: the spread of the real context already has that type (no-unnecessary-type-assertion); the context still carries the Proxy around the real HTTP provider whose on('block') rejects, the finding's fault injection, which the gate does not list without the cast; the PENDING entry removed |
 | test/realpath/triage/AUD-API-004.test.ts | 1 | 28-38 | cast removed | the `as never` on sellQuoteForFloor's position dropped: the literal (dex, tokenAddress, feeTier, ref) is a SellQuotePosition as the bot builds it (src/exit/sellFloor.ts), so it type-checks with no cast; the PENDING entry removed |
 | test/realpath/triage/AUD-BUY-030.test.ts | 1 | 28-37 | cast removed | the `RUG as never` on triggerAntiRugExit's signal dropped: the signal object already has the parameter's type (no-unnecessary-type-assertion); the PENDING entry removed |

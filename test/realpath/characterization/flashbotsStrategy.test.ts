@@ -27,6 +27,7 @@ import { parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 type TxManagerModule = typeof import('../../../src/submission/txManager.ts');
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
@@ -34,7 +35,6 @@ type TxSettleModule = typeof import('../../../src/submission/txSettle.ts');
 type SellTxModule = typeof import('../../../src/exit/sellTx.ts');
 type FlashbotsModule = typeof import('../../../src/submission/mev/flashbots.ts');
 type Takeover = NonNullable<ReturnType<TxSettleModule['currentTakeover']>>;
-type PrivateSell = Awaited<ReturnType<TxManagerModule['escalatePrivateSell']>>;
 
 const GWEI = 1_000_000_000n;
 const DEAD = '0x000000000000000000000000000000000000dEaD';
@@ -53,20 +53,21 @@ async function graphModules(): Promise<{ tx: TxManagerModule; lock: NonceAuthori
     };
 }
 
-interface Run<T> {
+interface Run {
     done(): boolean;
-    value(): T | Error | undefined;
+    /** The resolved value, or the rejection reason (unknown: a rejection can be any value). */
+    value(): unknown;
 }
 
-function track<T>(p: Promise<T>): Run<T> {
+function track(p: Promise<unknown>): Run {
     let done = false;
-    let value: T | Error | undefined;
+    let value: unknown;
     p.then(
         (v) => {
             done = true;
             value = v;
         },
-        (e: Error) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -75,7 +76,7 @@ function track<T>(p: Promise<T>): Run<T> {
 }
 
 /** The real private sell escalation (escalatePrivateSell), inside the wallet's routine lock as the exit's sell holds it. */
-async function privateSell(sc: Scenario, attempts: number, gasMultiplier?: number): Promise<Run<PrivateSell>> {
+async function privateSell(sc: Scenario, attempts: number, gasMultiplier?: number): Promise<Run> {
     const { tx, lock } = await graphModules();
     return track(
         lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, () => tx.escalatePrivateSell(async () => ({ ...SELL }), sc.ctx, attempts, gasMultiplier), {
@@ -85,9 +86,9 @@ async function privateSell(sc: Scenario, attempts: number, gasMultiplier?: numbe
 }
 
 /** A direct strategy call with no broadcast handle (maxRetries 0: one attempt), inside the wallet's routine lock. */
-async function directSend(sc: Scenario): Promise<Run<string>> {
+async function directSend(sc: Scenario): Promise<Run> {
     const { fb, lock } = await graphModules();
-    const strategy = new fb.FlashbotsMevStrategy(sc.ctx.chain.mevConfig as Record<string, string>, sc.ctx.chain);
+    const strategy = new fb.FlashbotsMevStrategy(sc.ctx.chain.mevConfig, sc.ctx.chain);
     return track(
         lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, () => strategy.sendTransaction({ ...SELL }, sc.ctx.wallet, sc.ctx.httpProvider, 0), {
             op: 'exit.sell',
@@ -99,7 +100,7 @@ async function directSend(sc: Scenario): Promise<Run<string>> {
 async function lender(
     sc: Scenario,
     fee: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint },
-): Promise<{ run: Run<unknown>; sent: TransactionResponse }> {
+): Promise<{ run: Run; sent: TransactionResponse }> {
     const { settle, lock } = await graphModules();
     let sent!: TransactionResponse;
     const before = sc.node.submitted.length;
@@ -127,7 +128,7 @@ async function taker(
     sc: Scenario,
     attempts: number,
     opts: { before?: (t: Takeover) => Promise<void>; gasMultiplier?: number; seen?: (t: Takeover) => void } = {},
-): Promise<Run<unknown>> {
+): Promise<Run> {
     const { lock, settle, tx, sellTx } = await graphModules();
     const r = track(
         lock.withNonceLock(
@@ -182,11 +183,12 @@ function relayCalls(sc: Scenario, method: string): number {
 function ops(op: string): Array<Record<string, unknown>> {
     return recordedLogs()
         .filter((l) => l.obj?.op === op)
-        .map((l) => l.obj!);
+        .map((l) => must(l.obj, 'l.obj'));
 }
 
 function errText(o: Record<string, unknown>): string {
-    const e = o.err as { message?: string } | string | undefined;
+    const e = o.err as { message?: unknown } | string | undefined;
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
     return typeof e === 'string' ? e : String(e?.message ?? '');
 }
 
@@ -217,7 +219,10 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 () => false,
             );
             const [h] = bundles(sc);
-            const signedTx = sc.node.submitted.find((s) => s.hash === h)!.tx;
+            const signedTx = must(
+                sc.node.submitted.find((s) => s.hash === h),
+                'sc.node.submitted.find((s) => s.hash === h)',
+            ).tx;
             // Priced by one gas price and no type field: ethers signs a gas-price-only request as type 1 (EIP-2930, an
             // empty access list), with no EIP-1559 fee field.
             expect(signedTx.type).toBe(1);
@@ -232,9 +237,9 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 hash: h,
                 maxFeePerGas: null,
                 maxPriorityFeePerGas: null,
-                gasPrice: signedTx.gasPrice!.toString(),
+                gasPrice: must(signedTx.gasPrice, 'signedTx.gasPrice').toString(),
             });
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => take.done() && lend.run.done(), 'the taker and the lender ending');
             expect(take.value()).toEqual({ landed: true, txHash: h });
             expect(lend.run.value()).toMatchObject({ kind: 'preempted-by-antirug', takeoverHash: h });
@@ -259,12 +264,15 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 () => false,
             );
             const [h] = bundles(sc);
-            const signedTx = sc.node.submitted.find((s) => s.hash === h)!.tx;
+            const signedTx = must(
+                sc.node.submitted.find((s) => s.hash === h),
+                'sc.node.submitted.find((s) => s.hash === h)',
+            ).tx;
             expect(signedTx.type).toBe(2);
             // maxFeePerGas = 2 x the zero base fee + the tip.
             expect(signedTx.maxPriorityFeePerGas).toBe(GWEI);
             expect(signedTx.maxFeePerGas).toBe(GWEI);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(sell.value()).toEqual({ landed: true, txHash: h });
         },
@@ -279,7 +287,12 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
             const take = await taker(sc, 1);
             await drive(sc, () => relayCalls(sc, 'flashbots_getBundleStatsV2') > 0, "the taker's attempt returning");
             const [h] = bundles(sc);
-            expect(sc.node.submitted.find((s) => s.hash === h)!.targetBlocks).toContain(sc.node.mine({ include: [h] }));
+            expect(
+                must(
+                    sc.node.submitted.find((s) => s.hash === h),
+                    'sc.node.submitted.find((s) => s.hash === h)',
+                ).targetBlocks,
+            ).toContain(sc.node.mine({ include: [must(h, 'h')] }));
             await drive(sc, () => take.done() && lend.run.done(), 'the taker and the lender ending');
             expect(ops('tx.takeover.landed-late').map((o) => o.hash)).toEqual([h]);
             expect(take.value()).toEqual({ landed: true, txHash: h });
@@ -324,8 +337,13 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 () => false,
             );
             const [h] = bundles(sc);
-            expect(sc.node.submitted.find((s) => s.hash === h)!.tx.nonce).toBe(n0);
-            sc.node.mine({ include: [h] });
+            expect(
+                must(
+                    sc.node.submitted.find((s) => s.hash === h),
+                    'sc.node.submitted.find((s) => s.hash === h)',
+                ).tx.nonce,
+            ).toBe(n0);
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(
                 sc,
                 () => take.done(),
@@ -348,7 +366,7 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
         async () => {
             const sc = await funded();
             sc.node.setRelay('eth_callBundle', (params) => {
-                const txs = ((params as Array<{ txs?: string[] }>)[0]?.txs ?? []) as string[];
+                const txs = (params as Array<{ txs?: string[] }>)[0]?.txs ?? [];
                 return {
                     result: {
                         bundleGasPrice: '0',
@@ -374,9 +392,9 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
             );
             const [signed] = ops('tx.takeover.signed');
             const [sim] = ops('flashbots.simulate.revert');
-            expect(errText(sim)).toBe('Flashbots simulate: tx would revert (0xdeadbeef)');
-            expect(ops('tx.takeover.withdrawn').map((o) => o.hash)).toEqual([signed.hash]);
-            expect(grant.payload.hashes).not.toContain(signed.hash);
+            expect(errText(must(sim, 'sim'))).toBe('Flashbots simulate: tx would revert (0xdeadbeef)');
+            expect(ops('tx.takeover.withdrawn').map((o) => o.hash)).toEqual([must(signed, 'signed').hash]);
+            expect(grant.payload.hashes).not.toContain(must(signed, 'signed').hash);
             expect(relayCalls(sc, 'eth_sendBundle')).toBe(0);
             expect(take.value()).toMatchObject({ landed: false, lastSignedHash: undefined });
             sc.node.mine({ include: [lend.sent.hash] });
@@ -408,8 +426,8 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 () => false,
             );
             const [h] = bundles(sc);
-            expect(ops('flashbots.send.relay-timeout')[0].signedTxHash).toBe(h);
-            sc.node.mine({ include: [h] });
+            expect(must(ops('flashbots.send.relay-timeout')[0], "ops('flashbots.send.relay-timeout')[0]").signedTxHash).toBe(h);
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => send.done(), 'the send ending');
             expect(send.value()).toBe(h);
         },
@@ -438,7 +456,7 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 () => false,
             );
             const [h] = bundles(sc);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(relayCalls(sc, 'eth_sendBundle')).toBe(1);
             expect(sell.value()).toEqual({ landed: true, txHash: h });
@@ -469,7 +487,7 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 () => false,
             );
             const [h] = bundles(sc);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => take.done() && lend.run.done(), 'the taker and the lender ending');
             expect(take.value()).toEqual({ landed: true, txHash: h });
             expect(lend.run.value()).toMatchObject({ kind: 'preempted-by-antirug', takeoverHash: h });
@@ -511,8 +529,8 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
             () => false,
         );
         const [signed] = ops('tx.takeover.signed');
-        expect(ops('tx.takeover.withdrawn').map((o) => o.hash)).toEqual([signed.hash]);
-        expect(grant.payload.hashes).not.toContain(signed.hash);
+        expect(ops('tx.takeover.withdrawn').map((o) => o.hash)).toEqual([must(signed, 'signed').hash]);
+        expect(grant.payload.hashes).not.toContain(must(signed, 'signed').hash);
         expect(ops('exit.private.not-landed').map((o) => o.err)).toEqual([expect.stringContaining('Flashbots error: bundle refused')]);
         sc.node.mine({ include: [lend.sent.hash] });
         await drive(sc, () => lend.run.done(), 'the lender ending');
@@ -542,7 +560,7 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 () => false,
             );
             const [h] = bundles(sc);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(ops('flashbots.fanout.relay-timeout')).toHaveLength(1);
             expect(sell.value()).toEqual({ landed: true, txHash: h });
@@ -573,7 +591,7 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
             const sell = await privateSell(sc, 1);
             await drive(sc, () => relayCalls(sc, 'flashbots_getBundleStatsV2') > 0, "the attempt's stats call");
             const [h] = bundles(sc);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(ops('flashbots.bundle.stats')).toHaveLength(0);
             expect(ops('flashbots.bundle.stats.error')).toHaveLength(0);
@@ -619,14 +637,17 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 () => false,
             );
             const [h] = bundles(sc);
-            const sub = sc.node.submitted.find((s) => s.hash === h)!;
+            const sub = must(
+                sc.node.submitted.find((s) => s.hash === h),
+                'sc.node.submitted.find((s) => s.hash === h)',
+            );
             expect(sub.tx.gasLimit).toBe(sc.ctx.chain.gas.maxGasLimit);
             expect(sub.tx.value).toBe(0n);
             expect(sub.tx.maxFeePerGas).toBeNull();
             // The 10 gwei gas price plus the 1 gwei tip floor: no multiplier, so no competitive floor above the gas price.
             expect(sub.tx.gasPrice).toBe(11n * GWEI);
             expect(reported).toEqual([{ hash: h, nonce: sub.tx.nonce, lastTargetBlock: Math.max(...sub.targetBlocks) }]);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(sell.value()).toEqual({ landed: true, txHash: h });
         },
@@ -652,12 +673,17 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 () => false,
             );
             const [h] = bundles(sc);
-            expect(sc.node.submitted.find((s) => s.hash === h)!.tx.nonce).toBe(lend.sent.nonce + 1);
+            expect(
+                must(
+                    sc.node.submitted.find((s) => s.hash === h),
+                    'sc.node.submitted.find((s) => s.hash === h)',
+                ).tx.nonce,
+            ).toBe(lend.sent.nonce + 1);
             expect(ops('tx.takeover.lost-race')).toEqual([
                 expect.objectContaining({ nonce: lend.sent.nonce, latest: lend.sent.nonce + 1, prior: [{ hash: lend.sent.hash }] }),
             ]);
             expect(ops('tx.takeover.signed')).toHaveLength(0);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => take.done() && lend.run.done(), 'the taker and the lender ending');
             expect(take.value()).toEqual({ landed: true, txHash: h });
             expect(lend.run.value()).toMatchObject({ kind: 'mined', hash: lend.sent.hash });
@@ -681,8 +707,13 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
                 120_000,
                 () => false,
             );
-            const h1 = bundles(sc)[1];
-            expect(sc.node.submitted.find((s) => s.hash === h1)!.tx.nonce).toBe(lend.sent.nonce + 1);
+            const h1 = must(bundles(sc)[1], 'bundles(sc)[1]');
+            expect(
+                must(
+                    sc.node.submitted.find((s) => s.hash === h1),
+                    'sc.node.submitted.find((s) => s.hash === h1)',
+                ).tx.nonce,
+            ).toBe(lend.sent.nonce + 1);
             expect(ops('tx.takeover.lost-race')).toEqual([expect.objectContaining({ nonce: lend.sent.nonce, hash: h0, minedPriorHash: lend.sent.hash })]);
             sc.node.mine({ include: [h1] });
             await drive(sc, () => take.done() && lend.run.done(), 'the taker and the lender ending');
@@ -725,7 +756,12 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
         const sell = await privateSell(sc, 1);
         await drive(sc, () => sell.done(), 'the sell ending');
         const [h] = bundles(sc);
-        const target = Math.min(...sc.node.submitted.find((s) => s.hash === h)!.targetBlocks);
+        const target = Math.min(
+            ...must(
+                sc.node.submitted.find((s) => s.hash === h),
+                'sc.node.submitted.find((s) => s.hash === h)',
+            ).targetBlocks,
+        );
         expect(ops('exit.private.not-landed').map((o) => o.err)).toEqual([
             expect.stringContaining(`Flashbots eth_sendBundle error (block ${String(target)}): builder refused`),
         ]);
@@ -763,7 +799,7 @@ describe('FlashbotsMevStrategy.sendTransaction / signAndSubmit characterization 
             expect(relayCalls(sc, 'eth_sendBundle')).toBe(4);
             expect(relayCalls(sc, 'flashbots_getBundleStatsV2')).toBe(0);
             expect(bundles(sc)).toEqual([]);
-            expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: expect.stringMatching(/^0x[0-9a-f]{64}$/) });
+            expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: expect.stringMatching(/^0x[0-9a-f]{64}$/) as unknown });
         },
     );
 });

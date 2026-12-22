@@ -50,20 +50,30 @@ import type { AddressInfo } from 'node:net';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { randomBytes } from 'node:crypto';
-import { it, vi } from 'vitest';
+import { it, vi, type FakeTimersConfig } from 'vitest';
 import { Interface, Wallet, getAddress, id, parseEther, parseUnits, type Transaction } from 'ethers';
 import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, type Submitted } from '../harness/chain.ts';
 import { createScenario, createTempDbFile, disposeScenarios, v2AmountOut, type Scenario } from '../harness/world.ts';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from '../triage/fixtures/AUD-BUY-011-dashboard.ts';
 import { decodeSellRaw } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { ERC20, V2_ROUTER } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 vi.unmock('../../../src/infra/broadcast.ts');
 
 // Real timers, captured when this module loads, before the scenario installs the fake clock.
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
 const realSleep = (ms: number): Promise<void> => new Promise<void>((resolve) => REAL_SET_TIMEOUT(resolve, ms));
-const TO_FAKE = ['Date', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'setImmediate', 'clearImmediate', 'performance'];
+const TO_FAKE: FakeTimersConfig['toFake'] = [
+    'Date',
+    'setTimeout',
+    'clearTimeout',
+    'setInterval',
+    'clearInterval',
+    'setImmediate',
+    'clearImmediate',
+    'performance',
+];
 
 const OWNER_FILE = 'seeded-dashboard.owner.json';
 const TEMP_DB_PREFIX = 'csb-realpath-db-';
@@ -71,7 +81,7 @@ const STATES = ['connected', 'armed-no-positions', 'reconnecting', 'disconnected
 type AntiRugState = (typeof STATES)[number];
 const WETH9 = new Interface(['event Withdrawal(address indexed src, uint256 wad)']);
 const V2_SELLS = ['swapExactTokensForETH', 'swapExactTokensForETHSupportingFeeOnTransferTokens'] as const;
-const APPROVE = ERC20.getFunction('approve')!.selector;
+const APPROVE = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 const ERC20_SELECTORS = ['06fdde03', '95d89b41', '313ce567', '18160ddd', '70a08231', 'a9059cbb', '095ea7b3', 'dd62ed3e', '23b872dd'];
 
 const say = (text: string): void => void process.stdout.write(`[seeded dashboard] ${text}\n`);
@@ -156,10 +166,10 @@ function installTokenSide(sc: Scenario, tokens: TokenSpec[], positions: SeedPosi
 
     node.setRead(router, 'getAmountsOut(uint256,address[])', ({ args }) => {
         const amountIn = args[0] as bigint;
-        const p = (args[1] as string[]).map((a) => String(a).toLowerCase());
+        const p = (args[1] as unknown[]).map((a) => String(a).toLowerCase());
         if (p.length !== 2) return REVERT_EMPTY;
         const wethLc = weth.toLowerCase();
-        const t = byAddress.get(p[0] === wethLc ? p[1] : p[0]);
+        const t = byAddress.get(must(p[0] === wethLc ? p[1] : p[0], 'p[0] === wethLc ? p[1] : p[0]'));
         if (!t || !t.reserves || (p[0] !== wethLc && p[1] !== wethLc)) return REVERT_EMPTY;
         const out = p[0] === wethLc ? v2AmountOut(amountIn, t.reserves.weth, t.reserves.token) : v2AmountOut(amountIn, t.reserves.token, t.reserves.weth);
         return encodeResult(['uint256[]'], [[amountIn, out]]);
@@ -202,7 +212,7 @@ function installTokenSide(sc: Scenario, tokens: TokenSpec[], positions: SeedPosi
     }
 
     for (const name of V2_SELLS) {
-        node.setReceiptLogs({ to: router, selector: V2_ROUTER.getFunction(name)!.selector }, (tx: Transaction) => {
+        node.setReceiptLogs({ to: router, selector: must(V2_ROUTER.getFunction(name), 'V2_ROUTER.getFunction(name)').selector }, (tx: Transaction) => {
             for (const t of tokens) {
                 const d = decodeSellRaw(tx.serialized, router, t.address);
                 if (!d || !t.reserves) continue;
@@ -226,7 +236,7 @@ function driveStep(sc: Scenario, senders: Set<string>, slotStart: Map<string, nu
     if (publicTxs.length > 0) node.mine({ include: publicTxs });
     const bundled = waiting.filter((s) => s.route === 'bundle');
     for (const s of bundled) if (!slotStart.has(s.hash)) slotStart.set(s.hash, Date.now());
-    const due = bundled.filter((s) => Date.now() - slotStart.get(s.hash)! >= 12_000);
+    const due = bundled.filter((s) => Date.now() - must(slotStart.get(s.hash), 'slotStart.get(s.hash)') >= 12_000);
     if (due.length === 0) return;
     const next = node.head + 1;
     const byNonce = new Map<string, Submitted>();
@@ -247,19 +257,19 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
 
     // The fake clock at wall-clock time (the harness's scenario clock is a fixed 2026-01-01 otherwise); it is moved
     // with the wall clock below.
-    vi.useFakeTimers({ now: Date.now(), toFake: TO_FAKE as never });
+    vi.useFakeTimers({ now: Date.now(), toFake: TO_FAKE });
     const apiKey = randomBytes(24).toString('hex');
     const dbFile = createTempDbFile();
     fs.writeFileSync(
         path.join(path.dirname(dbFile), OWNER_FILE),
         JSON.stringify({ pid: process.pid, what: 'test/realpath/operator/seededDashboard.serve.ts' }),
     );
-    const sc = (await createScenario({
+    const sc = await createScenario({
         chain: 'eth',
         dexType: 'v2',
         db: { file: dbFile },
         overrides: { ...LOOPBACK_DASHBOARD_ENV, DASHBOARD_API_KEY: apiKey },
-    })) as Scenario<'v2'>;
+    });
     const { graph, node } = sc;
     const db = graph.db;
     const schema = db.pragma('user_version', { simple: true }) as number;
@@ -446,23 +456,31 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
             { name: 'destination-not-allowlisted', value: labelAddress(`seeded.dry.destination.${k}`).toLowerCase() },
             { name: 'v2-reserve-pct-below', value: 18.75 },
         ]);
-    dry('eth', 1, tradeIds[0], tokenA, signals(93.4, 1), 190, {
+    dry('eth', 1, must(tradeIds[0], 'tradeIds[0]'), tokenA, signals(93.4, 1), 190, {
         position: 'held',
         price_1h_wei: '24000000000000',
         change_pct: -41.46,
         measured_at: Date.now() - 130 * 60_000,
         late_ms: 2_000,
     });
-    dry('eth', 2, tradeIds[1], tokenA, JSON.stringify({ 'lp-removed-pct': 88.1, note: 'a stored signals value that is not an array' }), 150, {
-        position: 'held',
-        price_1h_wei: '39000000000000',
-        change_pct: -4.88,
-        measured_at: Date.now() - 90 * 60_000,
-        late_ms: 0,
-    });
-    dry('eth', 3, tradeIds[2], tokenC, signals(71.2, 3), 95, '{"position":"gone","note":"an outcome of an unknown shape"}');
-    dry('eth', 4, tradeIds[0], tokenA, signals(64.9, 4), 20, undefined);
-    dry('bsc', 1, tradeIds[3], tokenB, signals(97.3, 5), 240, {
+    dry(
+        'eth',
+        2,
+        must(tradeIds[1], 'tradeIds[1]'),
+        tokenA,
+        JSON.stringify({ 'lp-removed-pct': 88.1, note: 'a stored signals value that is not an array' }),
+        150,
+        {
+            position: 'held',
+            price_1h_wei: '39000000000000',
+            change_pct: -4.88,
+            measured_at: Date.now() - 90 * 60_000,
+            late_ms: 0,
+        },
+    );
+    dry('eth', 3, must(tradeIds[2], 'tradeIds[2]'), tokenC, signals(71.2, 3), 95, '{"position":"gone","note":"an outcome of an unknown shape"}');
+    dry('eth', 4, must(tradeIds[0], 'tradeIds[0]'), tokenA, signals(64.9, 4), 20, undefined);
+    dry('bsc', 1, must(tradeIds[3], 'tradeIds[3]'), tokenB, signals(97.3, 5), 240, {
         position: 'sold',
         sold_at: nowSec - 3 * 3600,
         price_1h_wei: '0',
@@ -470,7 +488,7 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
         measured_at: Date.now() - 180 * 60_000,
         late_ms: 7 * 60_000,
     });
-    dry('bsc', 2, tradeIds[4], tokenD, signals(81.6, 6), 200, {
+    dry('bsc', 2, must(tradeIds[4], 'tradeIds[4]'), tokenD, signals(81.6, 6), 200, {
         position: 'held',
         status: 'price-unavailable',
         reason: 'no quote for the probe amount',
@@ -506,7 +524,7 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
         if (ctx.wsOwner) await ctx.wsOwner.resume('dex');
         return { warnings: [] };
     };
-    const dash: Dashboard = await startDashboard(((ctxs: never[]) => startApiServer(ctxs, onRestart as never)) as never, contexts);
+    const dash: Dashboard = await startDashboard((ctxs: never[]) => startApiServer(ctxs, onRestart), contexts);
     const port = Number(new URL(dash.baseUrl).port);
     if (port === 8080) throw new Error('seeded dashboard: the OS gave port 8080, which this machine reserves for Docker Desktop');
 
@@ -535,7 +553,7 @@ it('seeded dashboard: serves the rebuilt dashboard on a seeded temp database unt
 <h2>Seeded dashboard controls</h2><p>Dashboard: <a href="${dash.baseUrl}/" target="_blank">${dash.baseUrl}/</a>. Each button pushes that state to the dashboard now (and every 30 s after, as the bot's heartbeat does).</p>
 ${positionTable}<hr>
 ${rows}<hr>
-<form method="post" action="/${secret}/trip/bsc"><button>Trip the BSC circuit breaker again</button> (after a reset on the dashboard; tripped now: <code>${breaker.isCircuitBreakerTripped('bsc')}</code>)</form><hr>
+<form method="post" action="/${secret}/trip/bsc"><button>Trip the BSC circuit breaker again</button> (after a reset on the dashboard; tripped now: <code>${String(breaker.isCircuitBreakerTripped('bsc'))}</code>)</form><hr>
 <form method="post" action="/${secret}/refuse-pause/${refusingPause ? 'off' : 'on'}"><button>${refusingPause ? 'Let pause writes succeed again' : 'Make pause writes fail'}</button> (now: pause writes <b>${refusingPause ? 'fail' : 'succeed'}</b>)</form><hr>
 <form method="post" action="/${secret}/stop"><button>Stop the seeded dashboard</button> (the same as Ctrl+C: the servers close and the temp database is deleted)</form>
 </body>`;
@@ -563,9 +581,9 @@ ${rows}<hr>
                 if (parts[1] === 'antirug' && contexts.some((c) => c.chain.name === parts[2])) {
                     const state = new URLSearchParams(body).get('state');
                     if (!STATES.includes(state as AntiRugState)) throw new Error(`unknown state ${String(state)}`);
-                    antiRug.set(parts[2], state as AntiRugState);
-                    pushState(parts[2]);
-                    say(`control: ${parts[2]} anti-rug state set to ${state} (pushed)`);
+                    antiRug.set(must(parts[2], 'parts[2]'), state as AntiRugState);
+                    pushState(must(parts[2], 'parts[2]'));
+                    say(`control: ${parts[2]} anti-rug state set to ${String(state)} (pushed)`);
                 } else if (parts[1] === 'trip' && parts[2] === 'bsc') {
                     if (breaker.isCircuitBreakerTripped('bsc')) say('control: the bsc breaker is already tripped');
                     else {
@@ -594,7 +612,9 @@ ${rows}<hr>
     });
     await new Promise<void>((resolve, reject) => {
         control.once('error', reject);
-        control.listen(0, '127.0.0.1', () => resolve());
+        control.listen(0, '127.0.0.1', () => {
+            resolve();
+        });
     });
     const controlUrl = `http://127.0.0.1:${(control.address() as AddressInfo).port}/${secret}/`;
 
@@ -634,8 +654,9 @@ ${rows}<hr>
         }
         const st = harnessState();
         for (; logIndex < st.logs.length; logIndex++) {
-            const l = st.logs[logIndex];
+            const l = must(st.logs[logIndex], 'st.logs[logIndex]');
             if (l.level !== 'warn' && l.level !== 'error' && l.level !== 'fatal') continue;
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
             const line = `bot log ${l.level}: ${String(l.obj?.op ?? '')} ${l.msg ?? ''}`.trim();
             // A failed-held position is retried on every exit poll: a line seen in the last 5 minutes is not repeated.
             const seenAt = lastShown.get(line);
@@ -651,7 +672,11 @@ ${rows}<hr>
 
     // --- Teardown -----------------------------------------------------------------------------------------------
     say('stopping: closing the servers and the database.');
-    await new Promise<void>((resolve) => control.close(() => resolve()));
+    await new Promise<void>((resolve) =>
+        control.close(() => {
+            resolve();
+        }),
+    );
     const tempDir = path.dirname(dbFile);
     await disposeScenarios();
     vi.useRealTimers();

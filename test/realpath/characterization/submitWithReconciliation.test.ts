@@ -32,6 +32,7 @@ import { Interface, parseEther, type TransactionResponse } from 'ethers';
 import { REVERT_EMPTY, encodeResult, labelAddress } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 type TxManagerModule = typeof import('../../../src/submission/txManager.ts');
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
@@ -55,20 +56,21 @@ async function graphModules(): Promise<{ tx: TxManagerModule; lock: NonceAuthori
     };
 }
 
-interface Run<T> {
+interface Run {
     done(): boolean;
-    value(): T | Error | undefined;
+    /** The resolved value, or the rejection reason (unknown: a rejection can be any value). */
+    value(): unknown;
 }
 
-function track<T>(p: Promise<T>): Run<T> {
+function track(p: Promise<unknown>): Run {
     let done = false;
-    let value: T | Error | undefined;
+    let value: unknown;
     p.then(
         (v) => {
             done = true;
             value = v;
         },
-        (e: Error) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -77,11 +79,7 @@ function track<T>(p: Promise<T>): Run<T> {
 }
 
 /** The real private sell escalation (escalatePrivateSell), inside the wallet's routine lock as the exit's sell holds it. */
-async function privateSell(
-    sc: Scenario,
-    attempts: number,
-    opts: { upgradeRequested?: () => boolean; tx?: typeof SELL } = {},
-): Promise<Run<Awaited<ReturnType<TxManagerModule['escalatePrivateSell']>>>> {
+async function privateSell(sc: Scenario, attempts: number, opts: { upgradeRequested?: () => boolean; tx?: typeof SELL } = {}): Promise<Run> {
     const { tx, lock } = await graphModules();
     const req = opts.tx ?? SELL;
     return track(
@@ -95,7 +93,7 @@ async function privateSell(
 }
 
 /** The real private buy escalation (escalatePrivateBuy), inside the wallet's routine lock. */
-async function privateBuy(sc: Scenario, attempts: number): Promise<Run<Awaited<ReturnType<TxManagerModule['escalatePrivateBuy']>>>> {
+async function privateBuy(sc: Scenario, attempts: number): Promise<Run> {
     const { tx, lock } = await graphModules();
     return track(
         lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, () => tx.escalatePrivateBuy(async () => ({ ...BUY }), sc.ctx, attempts), {
@@ -105,7 +103,7 @@ async function privateBuy(sc: Scenario, attempts: number): Promise<Run<Awaited<R
 }
 
 /** A priority waiter on the bot wallet, queued now through the graph's real withNonceLock. */
-async function queueWaiter(sc: Scenario, op: string, body: () => Promise<unknown> = async () => 'ran', signal?: AbortSignal): Promise<Run<unknown>> {
+async function queueWaiter(sc: Scenario, op: string, body: () => Promise<unknown> = async () => 'ran', signal?: AbortSignal): Promise<Run> {
     const { lock } = await graphModules();
     const r = track(lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, body, { lane: 'priority', op, ...(signal ? { signal } : {}) }));
     await stepFor(0, 1);
@@ -139,7 +137,7 @@ function attemptReturned(sc: Scenario, n: number): boolean {
 function ops(op: string): Array<Record<string, unknown>> {
     return recordedLogs()
         .filter((l) => l.obj?.op === op)
-        .map((l) => l.obj!);
+        .map((l) => must(l.obj, 'l.obj'));
 }
 
 /** The bundle transaction lands in the next block (one of its target blocks), and a reorg takes that block out at once. */
@@ -187,10 +185,10 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             const sell = await privateSell(sc, 2);
             await drive(sc, () => attemptReturned(sc, 0), "the sell's first attempt returning to the helper");
             const [h0] = bundles(sc);
-            landAndReorgOut(sc, h0);
+            landAndReorgOut(sc, must(h0, 'h0'));
             const waiter = await queueWaiter(sc, 'antirug.sell', async () => {
                 // The reorged-out bundle transaction is mined again while the sell has stepped aside.
-                sc.node.mine({ include: [h0] });
+                sc.node.mine({ include: [must(h0, 'h0')] });
                 await new Promise((r) => setTimeout(r, 1_000));
                 return 'ran';
             });
@@ -212,7 +210,7 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             const waiter = await queueWaiter(sc, 'antirug.sell');
             nonceRead.release();
             await drive(sc, () => bundles(sc).length === 2, "the sell's second attempt");
-            sc.node.mine({ include: [bundles(sc)[1]] });
+            sc.node.mine({ include: [must(bundles(sc)[1], 'bundles(sc)[1]')] });
             await drive(sc, () => sell.done() && waiter.done(), 'the sell ending');
             expect(ops('mev.escalation.step-aside').map((o) => o.attempt)).toEqual([0]);
             expect(ops('mev.escalation.resumed').map((o) => o.attempt)).toEqual([0]);
@@ -229,10 +227,10 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             const sell = await privateSell(sc, 2);
             await drive(sc, () => attemptReturned(sc, 0), "the sell's first attempt returning to the helper");
             const [h0] = bundles(sc);
-            landAndReorgOut(sc, h0);
+            landAndReorgOut(sc, must(h0, 'h0'));
             const nonceRead = await parkNext(sc, 'eth_getTransactionCount', () => ops('mev.reconcile.not-landed').length > 0, "the next attempt's nonce read");
             const waiter = await queueWaiter(sc, 'antirug.sell', async () => {
-                sc.node.mine({ include: [h0] });
+                sc.node.mine({ include: [must(h0, 'h0')] });
                 await new Promise((r) => setTimeout(r, 1_000));
                 return 'ran';
             });
@@ -253,7 +251,7 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             const sell = await privateSell(sc, 2, { upgradeRequested: () => upgraded });
             await drive(sc, () => attemptReturned(sc, 0), "the sell's first attempt returning to the helper");
             const [h0] = bundles(sc);
-            landAndReorgOut(sc, h0);
+            landAndReorgOut(sc, must(h0, 'h0'));
             const nonceRead = await parkNext(sc, 'eth_getTransactionCount', () => ops('mev.reconcile.not-landed').length > 0, "the next attempt's nonce read");
             upgraded = true;
             let released = false;
@@ -262,7 +260,7 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             // The boundary's head read is parked past ethers' request cache while the attempt is mined again.
             const head = await parkNext(sc, 'eth_blockNumber', () => released, "the boundary's head read");
             await stepFor(300, 50);
-            sc.node.mine({ include: [h0] });
+            sc.node.mine({ include: [must(h0, 'h0')] });
             head.release();
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(ops('mev.escalation.upgraded')).toHaveLength(0);
@@ -279,9 +277,9 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             const sell = await privateSell(sc, 2);
             await drive(sc, () => attemptReturned(sc, 0), "the sell's first attempt returning to the helper");
             const [h0] = bundles(sc);
-            landAndReorgOut(sc, h0);
+            landAndReorgOut(sc, must(h0, 'h0'));
             const nonceRead = await parkNext(sc, 'eth_getTransactionCount', () => ops('mev.reconcile.not-landed').length > 0, "the next attempt's nonce read");
-            sc.node.mine({ include: [h0] });
+            sc.node.mine({ include: [must(h0, 'h0')] });
             nonceRead.release();
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(ops('mev.reconcile.nonce-advanced').map((o) => o.attempt)).toEqual([1]);
@@ -355,13 +353,13 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             const buy = await privateBuy(sc, 2);
             await drive(sc, () => attemptReturned(sc, 0), "the buy's first attempt returning to the helper");
             const [h0] = bundles(sc);
-            landAndReorgOut(sc, h0);
+            landAndReorgOut(sc, must(h0, 'h0'));
             let queued = false;
             const waiter = await queueWaiter(sc, 'antirug.sell');
             queued = true;
             const head = await parkNext(sc, 'eth_blockNumber', () => queued, "the yield's head read");
             await stepFor(300, 50);
-            sc.node.mine({ include: [h0] });
+            sc.node.mine({ include: [must(h0, 'h0')] });
             head.release();
             await drive(sc, () => buy.done() && waiter.done(), 'the buy ending');
             expect(ops('mev.escalation.preempted')).toHaveLength(0);
@@ -378,7 +376,7 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             const buy = await privateBuy(sc, 2);
             await drive(sc, () => attemptReturned(sc, 0), "the buy's first attempt returning to the helper");
             const [h0] = bundles(sc);
-            landAndReorgOut(sc, h0);
+            landAndReorgOut(sc, must(h0, 'h0'));
             const nonceRead = await parkNext(sc, 'eth_getTransactionCount', () => ops('mev.reconcile.not-landed').length > 0, "the next attempt's nonce read");
             const waiter = await queueWaiter(sc, 'antirug.sell');
             let released = false;
@@ -386,7 +384,7 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             released = true;
             const head = await parkNext(sc, 'eth_blockNumber', () => released, "the boundary's head read");
             await stepFor(300, 50);
-            sc.node.mine({ include: [h0] });
+            sc.node.mine({ include: [must(h0, 'h0')] });
             head.release();
             await drive(sc, () => buy.done() && waiter.done(), 'the buy ending');
             expect(ops('mev.escalation.preempted')).toHaveLength(0);
@@ -405,10 +403,10 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             const [h0] = bundles(sc);
             // In its first target block, so the strategy confirms it natively; the helper's own receipt read (after
             // the stats call, held past ethers' request cache) answers null.
-            sc.node.mine({ include: [h0] });
+            sc.node.mine({ include: [must(h0, 'h0')] });
             const stats = await parkNext(sc, 'flashbots_getBundleStatsV2', () => true, 'the stats call');
             await stepFor(300, 50);
-            const hidden = sc.node.hideReceipt(h0, 1);
+            const hidden = sc.node.hideReceipt(must(h0, 'h0'), 1);
             stats.release();
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(hidden.hidden).toBe(1);
@@ -429,9 +427,9 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             await drive(sc, () => attemptReturned(sc, 0), "the sell's first attempt returning to the helper");
             const [h0] = bundles(sc);
             dead = true;
-            sc.node.mine({ include: [h0] });
+            sc.node.mine({ include: [must(h0, 'h0')] });
             await drive(sc, () => sell.done(), 'the sell ending');
-            expect(sc.node.succeeded(h0)).toBe(false);
+            expect(sc.node.succeeded(must(h0, 'h0'))).toBe(false);
             expect(ops('mev.reconcile.mined-but-reverted').map((o) => o.signedTxHash)).toEqual([h0]);
             expect(bundles(sc)).toEqual([h0]);
             expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: h0 });
@@ -511,7 +509,7 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             sc.node.mine({ include: [sent.hash] });
             nonceRead.release();
             await drive(sc, () => bundles(sc).length === 2, "the taker's attempt on the next nonce");
-            const h1 = bundles(sc)[1];
+            const h1 = must(bundles(sc)[1], 'bundles(sc)[1]');
             sc.node.mine({ include: [h1] });
             await drive(sc, () => taker.done() && lender.done(), 'the taker and the lender ending');
             expect(ops('mev.reconcile.lost-race').map((o) => ({ attempt: o.attempt, minedPriorHash: o.minedPriorHash }))).toEqual([
@@ -585,8 +583,13 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             });
             await drive(sc, () => bundles(sc).length === 2, "the sell's attempt on the next nonce");
             const [h0, h1] = bundles(sc);
-            expect(sc.node.submitted.find((x) => x.hash === h1)!.tx.nonce).toBe(n0 + 1);
-            sc.node.mine({ include: [h1] });
+            expect(
+                must(
+                    sc.node.submitted.find((x) => x.hash === h1),
+                    'sc.node.submitted.find((x) => x.hash === h1)',
+                ).tx.nonce,
+            ).toBe(n0 + 1);
+            sc.node.mine({ include: [must(h1, 'h1')] });
             await drive(sc, () => sell.done() && waiter.done(), 'the sell ending');
             expect(ops('mev.escalation.step-aside').map((o) => o.attempt)).toEqual([0]);
             expect(ops('mev.escalation.resumed').map((o) => ({ attempt: o.attempt, nonce: o.nonce }))).toEqual([{ attempt: 0, nonce: n0 + 1 }]);
@@ -652,9 +655,9 @@ describe('submitWithReconciliation characterization (27-24, AC-16)', () => {
             await stepUntilTrue(() => publicSends().length === 1, { what: "the strategy's public send", maxSteps: 20_000 });
             const [h0] = publicSends();
             dead = true;
-            sc.node.mine({ include: [h0] });
+            sc.node.mine({ include: [must(h0, 'h0')] });
             await drive(sc, () => sell.done(), 'the sell ending');
-            expect(sc.node.succeeded(h0)).toBe(false);
+            expect(sc.node.succeeded(must(h0, 'h0'))).toBe(false);
             expect(ops('mev.reconcile.mined-but-reverted').map((o) => ({ signedTxHash: o.signedTxHash, minedTxHash: o.minedTxHash }))).toEqual([
                 { signedTxHash: h0, minedTxHash: h0 },
             ]);

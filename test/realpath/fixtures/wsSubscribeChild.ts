@@ -18,6 +18,7 @@
 
 import * as fs from 'fs';
 import { WebSocketProvider, type Log } from 'ethers';
+import { must } from '../../helpers/must.ts';
 
 const DEADLINE_MS = 20_000;
 
@@ -53,7 +54,7 @@ async function main(): Promise<void> {
         await provider.destroy();
         process.exit(0);
     };
-    await provider.on({ address: [address], topics: [[topicA, topicB]] }, (log: Log) => {
+    await provider.on({ address: [must(address, 'address')], topics: [[must(topicA, 'topicA'), must(topicB, 'topicB')]] }, (log: Log) => {
         say(`CHILD_WS_LOG ${log.address.toLowerCase()} ${log.topics[0]}`);
         sawLog = true;
         void finish();

@@ -53,9 +53,15 @@ function runEntry(): void {
 
     const shutdown = createTwoStageShutdown({
         log: {
-            info: (obj, msg) => logLine('INFO', obj, msg),
-            warn: (obj, msg) => logLine('WARN', obj, msg),
-            error: (obj, msg) => logLine('ERROR', obj, msg),
+            info: (obj, msg) => {
+                logLine('INFO', obj, msg);
+            },
+            warn: (obj, msg) => {
+                logLine('WARN', obj, msg);
+            },
+            error: (obj, msg) => {
+                logLine('ERROR', obj, msg);
+            },
         },
         graceMs: GRACE_MS,
         cleanup: async (begin) => {

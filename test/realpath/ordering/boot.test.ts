@@ -60,6 +60,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { createScenario, createTempDbFile, restartGraph, stepUntil, stepUntilTrue, useFixedClock, stepFor, type Scenario } from '../harness/world.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { buyAndMine, listen, subscribedTo, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -177,7 +178,9 @@ function connectOutcome(port: number): Promise<string> {
                 s.destroy();
                 resolve('connected');
             });
-            s.once('error', (e: NodeJS.ErrnoException) => resolve(e.code ?? e.message));
+            s.once('error', (e: NodeJS.ErrnoException) => {
+                resolve(e.code ?? e.message);
+            });
         }),
         `connect 127.0.0.1:${port}`,
     );
@@ -213,7 +216,10 @@ async function withInProcessBoot(sc: Scenario, body: (run: BootRun) => Promise<v
     dc.subscribe(LISTEN_START, onStart);
     dc.subscribe(LISTEN_END, onEnd);
     const exitCalls: unknown[] = [];
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => void exitCalls.push(code)) as never);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((code?: unknown) => {
+        exitCalls.push(code);
+        return undefined as never;
+    });
     const fromLog = recordedLogs().length;
     const fromCall = sc.node.callLog.length;
     try {
@@ -231,7 +237,7 @@ async function withInProcessBoot(sc: Scenario, body: (run: BootRun) => Promise<v
 
         // Open Question 3: one listen, asked for port 0 on 127.0.0.1, bound to a real free port there.
         expect(bound, 'servers that started listening during the boot').toHaveLength(1);
-        const server = bound[0];
+        const server = must(bound[0], 'bound[0]');
         expect(listenOptions.get(server)).toEqual({ port: 0, host: '127.0.0.1' });
         const addr = server.address() as net.AddressInfo;
         expect(addr.address).toBe('127.0.0.1');
@@ -242,7 +248,7 @@ async function withInProcessBoot(sc: Scenario, body: (run: BootRun) => Promise<v
         expect(exitCalls, 'process.exit calls during the boot').toEqual([]);
 
         try {
-            await body({ server, port: addr.port, exitCalls, sigint: addedSigint[0] as () => void, fromLog, fromCall });
+            await body({ server: must(server, 'server'), port: addr.port, exitCalls, sigint: addedSigint[0] as () => void, fromLog, fromCall });
         } catch (e) {
             // A body that failed before its SIGINT may leave a subscription request in flight (the
             // resume's AUD-ANTIRUG-025 re-subscribe); let it reach the node first, so the failure
@@ -290,9 +296,9 @@ async function pinShutdown(sc: Scenario, run: BootRun, armedToken?: string): Pro
         'op:shutdown.complete',
     ]);
     // The one armed force-exit timer: 8 s, the SIGINT_GRACE_MS default. It is a fake timer here.
-    expect(lines[0].obj).toEqual({ signal: 'SIGINT', graceMs: 8000 });
+    expect(must(lines[0], 'lines[0]').obj).toEqual({ signal: 'SIGINT', graceMs: 8000 });
     // The cleanup completed: it closed the boot's database and called exit(0), once.
-    expect(lines[6].obj).toEqual({ op: 'shutdown.complete', exitCode: 0 });
+    expect(must(lines[6], 'lines[6]').obj).toEqual({ op: 'shutdown.complete', exitCode: 0 });
     expect(run.exitCalls).toEqual([0]);
     expect(sc.graph.db.open).toBe(false);
     // The API server stopped: not listening, and a new connection to its port is refused.
@@ -474,11 +480,13 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 expect(subscribes).toHaveLength(3);
                 expect(allowlistReads).toHaveLength(allowlist.size);
                 expect(checkerRead, "preflight's read of the HoneypotChecker code").toBeDefined();
-                expect(checkerRead!.seq).toBeLessThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
-                expect(subscribes[0].seq).toBeGreaterThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
-                expect(subscribes[0].seq).toBeGreaterThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
-                expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(subscribes[0].seq);
-                expect(allowlistReads[allowlistReads.length - 1].seq).toBeLessThan(
+                expect(must(checkerRead, 'checkerRead').seq).toBeLessThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
+                expect(must(subscribes[0], 'subscribes[0]').seq).toBeGreaterThan(seqOf(byMsg('Preflight passed'), 'Preflight passed'));
+                expect(must(subscribes[0], 'subscribes[0]').seq).toBeGreaterThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
+                expect(must(allowlistReads[allowlistReads.length - 1], 'allowlistReads[allowlistReads.length - 1]').seq).toBeLessThan(
+                    must(subscribes[0], 'subscribes[0]').seq,
+                );
+                expect(must(allowlistReads[allowlistReads.length - 1], 'allowlistReads[allowlistReads.length - 1]').seq).toBeLessThan(
                     seqOf(byMsg('Anti-rug allowlist verified at startup'), 'the allowlist line'),
                 );
                 // Plan 24-25 (AUD-BUY-058): each listener says it listens once the node acknowledged its
@@ -487,7 +495,7 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                     .slice(run.fromLog)
                     .filter((l) => LISTENING_LINES.includes(l.msg ?? ''));
                 expect(listening.map(label).sort()).toEqual([...LISTENING_LINES].sort());
-                for (const l of listening) expect(l.seq).toBeGreaterThan(subscribes[0].seq);
+                for (const l of listening) expect(l.seq).toBeGreaterThan(must(subscribes[0], 'subscribes[0]').seq);
                 // Subscriptions held by the node after the boot: one per DEX and the WebSocket
                 // owner's newHeads health subscription, nothing else (was: 3, before the owner).
                 expectDexSubscriptions(sc);
@@ -549,7 +557,7 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 // Invocation order: the exit-monitor resume is called first, before the listeners (plan 24-25
                 // Task 3, AUD-BUY-050: the DEX listeners start after the resume; was: after the listeners).
                 expect(resumeCall.seq).toBeLessThan(seqOf(byMsg('Chain listeners started'), 'Chain listeners started'));
-                expect(resumeCall.seq).toBeLessThan(firstAllowlistRead!.seq);
+                expect(resumeCall.seq).toBeLessThan(must(firstAllowlistRead, 'firstAllowlistRead').seq);
                 // closes-finding: AUD-BUY-038
                 // The boot awaits the exit-monitor resume to completion before the anti-rug resume
                 // starts (D-52): the exit monitor is re-armed before the first allowlist read reaches
@@ -558,13 +566,14 @@ describe('boot ordering: a real in-process startMultiChainBot on the fake chain'
                 fixedBug(ctx, 'AUD-BUY-038', {
                     claim: 'antirug-resume-before-exit-rearmed',
                     correct: { exitResumedBeforeFirstAllowlistRead: true },
+                    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     actual: { exitResumedBeforeFirstAllowlistRead: resumed < firstAllowlistRead!.seq },
                 });
                 // The new order on the shared sequence counter (was: the first allowlist read before
                 // the balance read, and the balance read before exit.monitor.resumed): the balance
                 // read, then exit.monitor.resumed, then the first allowlist read.
-                expect(balanceRead!.seq).toBeLessThan(resumed);
-                expect(resumed).toBeLessThan(firstAllowlistRead!.seq);
+                expect(must(balanceRead, 'balanceRead').seq).toBeLessThan(resumed);
+                expect(resumed).toBeLessThan(must(firstAllowlistRead, 'firstAllowlistRead').seq);
 
                 // Completion order: the exit timer is re-armed before the allowlist check even
                 // starts, so before it finishes.
@@ -692,7 +701,7 @@ function expectArmOrder(sc: Scenario, fromTimeline: number, fromLog: number, fro
     // Plan 24-24 Task 3 (AUD-ANTIRUG-031, WR-18): the subscription counts only once the node acknowledged
     // the eth_subscribe, so antirug.listener.subscribed is logged after it (was: logged first, before
     // ethers sent the call).
-    expect(pairSubscribes[0].seq).toBeLessThan(subscribed.seq);
+    expect(must(pairSubscribes[0], 'pairSubscribes[0]').seq).toBeLessThan(subscribed.seq);
     expect(subscribedTo(sc, sc.pair)).toBe(true);
 }
 

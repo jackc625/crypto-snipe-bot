@@ -66,6 +66,7 @@
 
 import * as fs from 'fs';
 import { JsonRpcProvider, Network } from 'ethers';
+import { WebSocket } from 'ws';
 import { loadBotModules } from '../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../rails/initChild.ts';
 
@@ -88,6 +89,27 @@ const SECOND_FAULT_MS = 50;
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
+}
+
+// ws builds a server-side socket as new WebSocket(null, undefined, options) (lib/websocket-server.js); @types/ws
+// lists only the one-argument form, which the installed ws cannot run (it reads options.autoPong). This is the
+// same constructor, typed with the arguments ws's own server passes.
+const ServerSideWebSocket: new (address: null, protocols: undefined, options: { autoPong?: boolean }) => WebSocket = WebSocket;
+
+/**
+ * The dashboard client the real broadcaster sends to: a real ws WebSocket, built as ws's server builds one
+ * (no connection), marked open and printing each frame it is sent as a BROADCAST line. The dashboard's
+ * browser is outside the bot; the print is synchronous, so a broadcast made just before process.exit is kept.
+ */
+class PrintingDashboardClient extends ServerSideWebSocket {
+    constructor() {
+        super(null, undefined, {});
+        Object.defineProperty(this, 'readyState', { value: WebSocket.OPEN });
+    }
+
+    override send(data: unknown): void {
+        say(`BROADCAST ${String(data)}`);
+    }
 }
 
 function fail(code: number, reason: string): never {
@@ -126,8 +148,7 @@ async function main(): Promise<void> {
     process.env.DASHBOARD_PORT = '0';
     process.env.DASHBOARD_API_KEY = 'realpath-global-rejection-key1';
 
-    const bound = setTimeout(() => fail(9, `no exit within ${EXIT_BOUND_MS} ms`), EXIT_BOUND_MS);
-    void bound;
+    setTimeout(() => fail(9, `no exit within ${EXIT_BOUND_MS} ms`), EXIT_BOUND_MS);
 
     say(`UNHANDLED_LISTENERS_BEFORE ${process.listenerCount('unhandledRejection')}`);
     say(`UNCAUGHT_LISTENERS_BEFORE ${process.listenerCount('uncaughtException')}`);
@@ -152,7 +173,7 @@ async function main(): Promise<void> {
     // cached object, so its state can be read at exit.
     const ws = providers.getWsProvider('eth', wsUrl, 1);
     if (!ws) fail(2, 'getWsProvider returned no provider for the loopback ETH_WS_URL');
-    broadcaster.addClient({ readyState: 1, send: (m: string) => say(`BROADCAST ${m}`), on: () => undefined } as never);
+    broadcaster.addClient(new PrintingDashboardClient());
     process.on('exit', (code) => {
         say(
             `EXIT_STATE ${JSON.stringify({
@@ -169,8 +190,12 @@ async function main(): Promise<void> {
         const head = new JsonRpcProvider(rpc, Network.from(1), { staticNetwork: true, cacheTimeout: -1 });
         const start = await head.getBlockNumber();
         bot.startMultiChainBot().then(
-            () => say('BOOTED'),
-            (e: unknown) => say(`BOOT_REJECTED ${e instanceof Error ? e.message : String(e)}`),
+            () => {
+                say('BOOTED');
+            },
+            (e: unknown) => {
+                say(`BOOT_REJECTED ${e instanceof Error ? e.message : String(e)}`);
+            },
         );
         for (;;) {
             await sleep(25);

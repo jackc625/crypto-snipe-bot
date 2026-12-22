@@ -30,6 +30,7 @@ import { Interface, parseEther, type TransactionResponse } from 'ethers';
 import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, type HttpReply, type HttpRequestInfo } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 type TxManagerModule = typeof import('../../../src/submission/txManager.ts');
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
@@ -37,7 +38,6 @@ type TxSettleModule = typeof import('../../../src/submission/txSettle.ts');
 type SellTxModule = typeof import('../../../src/exit/sellTx.ts');
 type BloxrouteModule = typeof import('../../../src/submission/mev/bloxroute.ts');
 type Takeover = NonNullable<ReturnType<TxSettleModule['currentTakeover']>>;
-type PrivateSell = Awaited<ReturnType<TxManagerModule['escalatePrivateSell']>>;
 
 const GWEI = 1_000_000_000n;
 const DEAD = '0x000000000000000000000000000000000000dEaD';
@@ -63,20 +63,21 @@ async function graphModules(): Promise<{ tx: TxManagerModule; lock: NonceAuthori
     };
 }
 
-interface Run<T> {
+interface Run {
     done(): boolean;
-    value(): T | Error | undefined;
+    /** The resolved value, or the rejection reason (unknown: a rejection can be any value). */
+    value(): unknown;
 }
 
-function track<T>(p: Promise<T>): Run<T> {
+function track(p: Promise<unknown>): Run {
     let done = false;
-    let value: T | Error | undefined;
+    let value: unknown;
     p.then(
         (v) => {
             done = true;
             value = v;
         },
-        (e: Error) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -85,7 +86,7 @@ function track<T>(p: Promise<T>): Run<T> {
 }
 
 /** The real private sell escalation (escalatePrivateSell, the bloXroute route on BSC), inside the wallet's routine lock. */
-async function privateSell(sc: Scenario, attempts: number): Promise<Run<PrivateSell>> {
+async function privateSell(sc: Scenario, attempts: number): Promise<Run> {
     const { tx, lock } = await graphModules();
     return track(
         lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, () => tx.escalatePrivateSell(async () => ({ ...SELL }), sc.ctx, attempts), {
@@ -95,13 +96,9 @@ async function privateSell(sc: Scenario, attempts: number): Promise<Run<PrivateS
 }
 
 /** A direct strategy call with no broadcast handle (maxRetries 0: one attempt), inside the wallet's routine lock. */
-async function directSend(
-    sc: Scenario,
-    req: { to: string; data: string; value?: bigint; gasLimit?: bigint } = SELL,
-    gasMultiplier?: number,
-): Promise<Run<string>> {
+async function directSend(sc: Scenario, req: { to: string; data: string; value?: bigint; gasLimit?: bigint } = SELL, gasMultiplier?: number): Promise<Run> {
     const { bx, lock } = await graphModules();
-    const strategy = new bx.BloxrouteMevStrategy(sc.ctx.chain.mevConfig as Record<string, string>, sc.ctx.chain);
+    const strategy = new bx.BloxrouteMevStrategy(sc.ctx.chain.mevConfig, sc.ctx.chain);
     return track(
         lock.withNonceLock(
             sc.ctx.chain.name,
@@ -115,7 +112,7 @@ async function directSend(
 }
 
 /** A public transaction of the bot wallet settling inside its real wallet lock (the lender of a takeover). */
-async function lender(sc: Scenario): Promise<{ run: Run<unknown>; sent: TransactionResponse }> {
+async function lender(sc: Scenario): Promise<{ run: Run; sent: TransactionResponse }> {
     const { settle, lock } = await graphModules();
     let sent!: TransactionResponse;
     const before = sc.node.submitted.length;
@@ -136,7 +133,7 @@ async function lender(sc: Scenario): Promise<{ run: Run<unknown>; sent: Transact
 async function taker(
     sc: Scenario,
     opts: { before?: (t: Takeover) => Promise<void>; seen?: (t: Takeover) => void; onSigned?: (s: { hash: string; nonce: number }) => void } = {},
-): Promise<Run<unknown>> {
+): Promise<Run> {
     const { lock, settle, tx, sellTx } = await graphModules();
     const r = track(
         lock.withNonceLock(
@@ -171,7 +168,7 @@ async function taker(
  * answer (`accept()`, which records the relay acceptance at the node) and returns the reply sent instead.
  */
 function relayAnswers(sc: Scenario, answer: (req: HttpRequestInfo, accept: () => Promise<HttpReply>) => Promise<HttpReply>): void {
-    const endpoint = (sc.ctx.chain.mevConfig as Record<string, string>).endpoint;
+    const endpoint = sc.ctx.chain.mevConfig.endpoint;
     const route = harnessState().httpRoutes.find((r) => r.prefix === endpoint);
     if (!route) throw new Error('relayAnswers: the scenario has no bloXroute route');
     const original = route.handler;
@@ -210,13 +207,16 @@ function cancels(sc: Scenario): string[] {
 }
 
 function txOf(sc: Scenario, hash: string): NonNullable<ReturnType<typeof sc.node.submitted.find>>['tx'] {
-    return sc.node.submitted.find((s) => s.hash === hash)!.tx;
+    return must(
+        sc.node.submitted.find((s) => s.hash === hash),
+        'sc.node.submitted.find((s) => s.hash === hash)',
+    ).tx;
 }
 
 function ops(op: string): Array<Record<string, unknown>> {
     return recordedLogs()
         .filter((l) => l.obj?.op === op)
-        .map((l) => l.obj!);
+        .map((l) => must(l.obj, 'l.obj'));
 }
 
 async function funded(): Promise<Scenario> {
@@ -237,9 +237,11 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             await drive(sc, () => cancels(sc).length > 0, 'the cancel transfer', 120_000);
             const [h] = relayed(sc);
             const [c] = cancels(sc);
-            expect(txOf(sc, c).nonce).toBe(txOf(sc, h).nonce);
-            expect(ops('bloxroute.cancel.start')).toEqual([expect.objectContaining({ nonce: txOf(sc, h).nonce, leg: 'buy', relayed: [{ hash: h }] })]);
-            sc.node.mine({ include: [c] });
+            expect(txOf(sc, must(c, 'c')).nonce).toBe(txOf(sc, must(h, 'h')).nonce);
+            expect(ops('bloxroute.cancel.start')).toEqual([
+                expect.objectContaining({ nonce: txOf(sc, must(h, 'h')).nonce, leg: 'buy', relayed: [{ hash: h }] }),
+            ]);
+            sc.node.mine({ include: [must(c, 'c')] });
             await drive(sc, () => send.done(), 'the send ending');
             expect(ops('bloxroute.cancel.mined')).toEqual([expect.objectContaining({ hash: c, cancelled: [{ hash: h }] })]);
             expect(send.value()).toBeInstanceOf(Error);
@@ -254,9 +256,9 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             const send = await directSend(sc);
             await drive(sc, () => cancels(sc).length > 0, 'the cancel transfer', 120_000);
             const [h] = relayed(sc);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => send.done(), 'the send ending');
-            expect(ops('bloxroute.cancel.relayed-landed')).toEqual([expect.objectContaining({ hash: h, nonce: txOf(sc, h).nonce })]);
+            expect(ops('bloxroute.cancel.relayed-landed')).toEqual([expect.objectContaining({ hash: h, nonce: txOf(sc, must(h, 'h')).nonce })]);
             expect(send.value()).toBe(h);
         },
     );
@@ -269,7 +271,7 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             const sell = await privateSell(sc, 1);
             await drive(sc, () => cancels(sc).length > 0, 'the cancel transfer', 120_000);
             const [h] = relayed(sc);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(ops('bloxroute.cancel.relayed-landed').map((o) => o.hash)).toEqual([h]);
             expect(sell.value()).toEqual({ landed: true, txHash: h });
@@ -284,8 +286,8 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             const sell = await privateSell(sc, 2);
             await drive(sc, () => cancels(sc).length > 0, 'the cancel transfer', 240_000);
             const [h0, h1] = relayed(sc);
-            expect(txOf(sc, h1).nonce).toBe(txOf(sc, h0).nonce);
-            sc.node.mine({ include: [h0] });
+            expect(txOf(sc, must(h1, 'h1')).nonce).toBe(txOf(sc, must(h0, 'h0')).nonce);
+            sc.node.mine({ include: [must(h0, 'h0')] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(ops('bloxroute.cancel.relayed-landed').map((o) => o.hash)).toEqual([h0]);
             expect(sell.value()).toEqual({ landed: true, txHash: h0 });
@@ -301,11 +303,11 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             await drive(sc, () => cancels(sc).length > 0, 'the cancel transfer', 240_000);
             const [h0] = relayed(sc);
             targetReverts = true;
-            sc.node.mine({ include: [h0] });
+            sc.node.mine({ include: [must(h0, 'h0')] });
             await drive(sc, () => sell.done(), 'the sell ending');
-            expect(sc.node.succeeded(h0)).toBe(false);
+            expect(sc.node.succeeded(must(h0, 'h0'))).toBe(false);
             expect(ops('bloxroute.cancel.relayed-reverted').map((o) => o.hash)).toEqual([h0]);
-            expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: h0, lastNonce: txOf(sc, h0).nonce });
+            expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: h0, lastNonce: txOf(sc, must(h0, 'h0')).nonce });
         },
     );
 
@@ -318,11 +320,11 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             await drive(sc, () => cancels(sc).length > 0, 'the cancel transfer', 120_000);
             const [h] = relayed(sc);
             targetReverts = true;
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => sell.done(), 'the sell ending');
-            expect(sc.node.succeeded(h)).toBe(false);
+            expect(sc.node.succeeded(must(h, 'h'))).toBe(false);
             expect(ops('bloxroute.cancel.relayed-reverted').map((o) => o.hash)).toEqual([h]);
-            expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: h, lastNonce: txOf(sc, h).nonce });
+            expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: h, lastNonce: txOf(sc, must(h, 'h')).nonce });
         },
     );
 
@@ -360,8 +362,8 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             () => false,
         );
         const [signed] = ops('tx.takeover.signed');
-        expect(ops('tx.takeover.withdrawn').map((o) => o.hash)).toEqual([signed.hash]);
-        expect(grant.payload.hashes).not.toContain(signed.hash);
+        expect(ops('tx.takeover.withdrawn').map((o) => o.hash)).toEqual([must(signed, 'signed').hash]);
+        expect(grant.payload.hashes).not.toContain(must(signed, 'signed').hash);
         expect(ops('exit.private.not-landed').map((o) => o.err)).toEqual([expect.stringContaining('bloXroute error: tx refused')]);
         sc.node.mine({ include: [lend.sent.hash] });
         await drive(sc, () => lend.run.done(), 'the lender ending');
@@ -386,10 +388,12 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
                 () => false,
             );
             const [h] = relayed(sc);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(ops('bloxroute.relay.timeout')).toEqual([expect.objectContaining({ signedTxHash: h })]);
-            expect(String((ops('bloxroute.relay.timeout')[0].err as { message?: string }).message)).toContain('Request failed with status code 502');
+            expect(String((must(ops('bloxroute.relay.timeout')[0], "ops('bloxroute.relay.timeout')[0]").err as { message?: string }).message)).toContain(
+                'Request failed with status code 502',
+            );
             expect(sell.value()).toEqual({ landed: true, txHash: h });
         },
     );
@@ -409,10 +413,10 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
                 () => false,
             );
             const [h0] = relayed(sc);
-            expect(txOf(sc, h0).nonce).toBe(lend.sent.nonce);
+            expect(txOf(sc, must(h0, 'h0')).nonce).toBe(lend.sent.nonce);
             sc.node.mine({ include: [lend.sent.hash] });
             await drive(sc, () => relayed(sc).length === 2, "the taker's attempt on the next nonce", 60_000);
-            const h1 = relayed(sc)[1];
+            const h1 = must(relayed(sc)[1], 'relayed(sc)[1]');
             expect(txOf(sc, h1).nonce).toBe(lend.sent.nonce + 1);
             expect(ops('tx.takeover.lost-race')).toEqual([expect.objectContaining({ nonce: lend.sent.nonce, hash: h0, minedPriorHash: lend.sent.hash })]);
             sc.node.mine({ include: [h1] });
@@ -457,8 +461,8 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
                 () => false,
             );
             const [h] = relayed(sc);
-            expect(txOf(sc, h).nonce).toBe(n0);
-            sc.node.mine({ include: [h] });
+            expect(txOf(sc, must(h, 'h')).nonce).toBe(n0);
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(
                 sc,
                 () => take.done(),
@@ -489,13 +493,13 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
                 () => false,
             );
             const [h] = relayed(sc);
-            const t = txOf(sc, h);
+            const t = txOf(sc, must(h, 'h'));
             // The node's 1 gwei gas price plus the 3x multiplier's competitive floor (3 - 1 = 2 gwei), above
             // BSC_PRIORITY_FEE_FLOOR_GWEI (0.1 in test/.env.test).
             expect(t.gasPrice).toBe(3n * GWEI);
             expect(t.gasLimit).toBe(sc.ctx.chain.gas.maxGasLimit);
             expect(t.value).toBe(0n);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => send.done(), 'the send ending');
             expect(send.value()).toBe(h);
         },
@@ -518,7 +522,7 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             );
             const [h] = relayed(sc);
             expect(signed).toEqual([{ hash: h, nonce: lend.sent.nonce }]);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => take.done() && lend.run.done(), 'the taker and the lender ending');
             expect(ops('tx.takeover.not-landed')).toHaveLength(0);
             expect(take.value()).toEqual({ landed: true, txHash: h });
@@ -565,11 +569,11 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
                 () => false,
             );
             const [h] = relayed(sc);
-            expect(txOf(sc, h).nonce).toBe(lend.sent.nonce + 1);
+            expect(txOf(sc, must(h, 'h')).nonce).toBe(lend.sent.nonce + 1);
             expect(ops('tx.takeover.lost-race')).toEqual([
                 expect.objectContaining({ nonce: lend.sent.nonce, latest: lend.sent.nonce + 1, prior: [{ hash: lend.sent.hash }] }),
             ]);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => take.done() && lend.run.done(), 'the taker and the lender ending');
             expect(take.value()).toEqual({ landed: true, txHash: h });
             expect(lend.run.value()).toMatchObject({ kind: 'mined', hash: lend.sent.hash });
@@ -584,7 +588,7 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             const sell = await privateSell(sc, 1);
             await drive(sc, () => cancels(sc).length > 0, 'the cancel transfer', 120_000);
             const [c] = cancels(sc);
-            sc.node.mine({ include: [c] });
+            sc.node.mine({ include: [must(c, 'c')] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(ops('bloxroute.cancel.mined').map((o) => o.hash)).toEqual([c]);
             expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: undefined, lastNonce: undefined });
@@ -614,7 +618,7 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
                 60_000,
                 () => false,
             );
-            const takeoverHash = relayed(sc)[1];
+            const takeoverHash = must(relayed(sc)[1], 'relayed(sc)[1]');
             sc.node.mine({ include: [takeoverHash] });
             await drive(sc, () => take.done() && sell.done(), 'the taker and the sell ending');
             expect(take.value()).toEqual({ landed: true, txHash: takeoverHash });
@@ -640,7 +644,7 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
                 60_000,
                 () => false,
             );
-            const takeoverHash = relayed(sc)[1];
+            const takeoverHash = must(relayed(sc)[1], 'relayed(sc)[1]');
             sc.node.mine({ include: [takeoverHash] });
             await drive(sc, () => take.done() && send.done(), 'the taker and the send ending');
             const err = send.value() as Error & { code?: string };
@@ -660,7 +664,7 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             const raw = await sc.wallet.signTransaction({
                 type: 0,
                 chainId: 56n,
-                nonce: txOf(sc, h).nonce,
+                nonce: txOf(sc, must(h, 'h')).nonce,
                 to: labelAddress('char-bx.other-tool'),
                 data: '0x',
                 value: 1n,
@@ -670,8 +674,8 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             const other = sc.node.addForeignTransaction(raw);
             sc.node.mine({ include: [other] });
             await drive(sc, () => sell.done(), 'the sell ending');
-            expect(ops('bloxroute.cancel.nonce-consumed')).toEqual([expect.objectContaining({ nonce: txOf(sc, h).nonce, hash: other })]);
-            expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: h, lastNonce: txOf(sc, h).nonce });
+            expect(ops('bloxroute.cancel.nonce-consumed')).toEqual([expect.objectContaining({ nonce: txOf(sc, must(h, 'h')).nonce, hash: other })]);
+            expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: h, lastNonce: txOf(sc, must(h, 'h')).nonce });
         },
     );
 
@@ -687,7 +691,7 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             const raw = await sc.wallet.signTransaction({
                 type: 0,
                 chainId: 56n,
-                nonce: txOf(sc, h).nonce,
+                nonce: txOf(sc, must(h, 'h')).nonce,
                 to: labelAddress('char-bx.other-tool'),
                 data: '0x',
                 value: 1n,
@@ -698,7 +702,7 @@ describe('BloxrouteMevStrategy.sendTransaction / settleOpenNonce characterizatio
             // Past the scan window before the settle's next check (a node that caught up many blocks at once).
             for (let i = 0; i < settle.MAX_SCAN_BLOCKS + 4; i++) sc.node.mine({ include: [] });
             await drive(sc, () => sell.done(), 'the sell ending');
-            expect(ops('bloxroute.cancel.nonce-consumed')).toEqual([expect.objectContaining({ nonce: txOf(sc, h).nonce, hash: null })]);
+            expect(ops('bloxroute.cancel.nonce-consumed')).toEqual([expect.objectContaining({ nonce: txOf(sc, must(h, 'h')).nonce, hash: null })]);
             expect(recordedLogs().find((l) => l.obj?.op === 'bloxroute.cancel.nonce-consumed')?.msg).toContain('was consumed by a transaction not found');
             expect(sell.value()).toMatchObject({ landed: false, lastSignedHash: h });
         },

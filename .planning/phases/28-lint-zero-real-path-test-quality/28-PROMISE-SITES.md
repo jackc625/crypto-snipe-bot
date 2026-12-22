@@ -80,10 +80,10 @@ the file's rewrite, D-10).
 | # | Site | Kind | Class | Fix | Plan |
 |---|------|------|-------|-----|------|
 | 31 | test/integration/anti-rug/wsReconnectBackfill.test.ts:880 | misused | async mock implementation | removed with the fake by the rewrite | 28-22 |
-| 32 | test/realpath/characterization/pollExitStrategy.test.ts:126 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error | 28-39 |
+| 32 | test/realpath/characterization/pollExitStrategy.test.ts:126 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error; done in 28-39: `.catch` records the error and an onTestFinished check asserts none was recorded | 28-39 |
 | 33 | test/realpath/exitAttemptKillPoints.test.ts:213 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error | 28-39 |
 | 34 | test/realpath/exitAttemptKillPoints.test.ts:762 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error | 28-39 |
-| 35 | test/realpath/fixtures/exitKillChild.ts:64 | floating | un-awaited entry point (`resumeMultiChainMonitoring` in the kill-point child) | await, or `.catch` reporting the error to the parent | 28-39 |
+| 35 | test/realpath/fixtures/exitKillChild.ts:64 | floating | un-awaited entry point (`resumeMultiChainMonitoring` in the kill-point child) | await, or `.catch` reporting the error to the parent; done in 28-39: `.catch` prints CHILD_ERROR with the reason and exits 1 (the code an unhandled rejection exits with) | 28-39 |
 | 36 | test/realpath/harnessRestart.test.ts:123 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error | 28-39 |
 | 37 | test/realpath/triage/AUD-ANTIRUG-018.test.ts:89 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error; done in 28-37: `.catch` records the error and an onTestFinished check asserts none was recorded | 28-37 |
 | 38 | test/realpath/triage/AUD-ANTIRUG-025.test.ts:121 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error; done in 28-37: `.catch` records the error and the test asserts none was recorded | 28-37 |

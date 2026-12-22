@@ -48,6 +48,7 @@ import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/infra/db/dbS
 import { R9_ASSERTIONS, R9_PRE_FACTS, exitStateProbeFacts, tableFacts, tiersLegacyFacts } from '../../../scripts/check-real-db-migration.ts';
 import { applyV4Schema } from './fixtures/v4Schema.ts';
 import { V11_EXIT_STATE, V11_EXPECTED_LINKS, V11_EXPECTED_TOTALS, V11_TRADES } from './fixtures/v11-backfill.ts';
+import { must } from '../../helpers/must.ts';
 
 const RECORDING = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'schema-v18.json');
 
@@ -85,7 +86,7 @@ function normalizeSql(sql: string | null): string | null {
     let out = '';
     let i = 0;
     while (i < sql.length) {
-        const c = sql[i];
+        const c = must(sql[i], 'sql[i]');
         if (c === "'") {
             let j = i + 1;
             while (j < sql.length) {
@@ -187,6 +188,11 @@ function describeSchema(db: Database.Database): SchemaDescription {
 }
 
 /** Every row of every table, in rowid order. */
+/** Every table's rows except `table`'s. */
+function withoutTable(rows: Record<string, Row[]>, table: string): Record<string, Row[]> {
+    return Object.fromEntries(Object.entries(rows).filter(([name]) => name !== table));
+}
+
 function allRows(db: Database.Database): Record<string, Row[]> {
     const out: Record<string, Row[]> = {};
     const names = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all() as Array<{ name: string }>;
@@ -275,7 +281,12 @@ const V13_NULLS: Row = { probe_amount_raw: null, token_decimals: null, sell_tax_
  * list, and tiers_legacy 1 exactly when the row's legacy index list is not '[]'.
  */
 function v14(r: Row): Row {
-    return { ...r, partial_tiers_completed_targets: null, tiers_legacy: String(r.partial_tiers_completed ?? '[]').trim() !== '[]' ? 1 : 0 };
+    return {
+        ...r,
+        partial_tiers_completed_targets: null,
+        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a SQLite column of any type: String() reads the stored tier text as the migration does
+        tiers_legacy: String(r.partial_tiers_completed ?? '[]').trim() !== '[]' ? 1 : 0,
+    };
 }
 
 function insertRow(db: Database.Database, table: string, row: Row): void {
@@ -355,7 +366,7 @@ describe('real migrations, golden schema (CHAR-05)', () => {
         );
         // The failed-held and pause columns production has, which the old hand-written helper
         // did not (AUD-TESTI-001, RC-28).
-        const cols = (t: string): unknown[] => rec.tables[t].columns.map((c) => c.name);
+        const cols = (t: string): unknown[] => must(rec.tables[t], 'rec.tables[t]').columns.map((c) => c.name);
         expect(cols('exit_state')).toEqual(expect.arrayContaining(['exit_failure_count', 'exit_status']));
         expect(cols('pause_state')).toEqual(['id', 'paused', 'paused_at', 'paused_by', 'reason']);
         expect(cols('chain_state')).toContain('antirug_dry_run_started');
@@ -428,9 +439,15 @@ describe('real migrations, golden schema (CHAR-05)', () => {
             // byte-identical.
             const v11 = [{ position_token_units: V4_EXIT_STATE.original_token_amount }, {}];
             expect(after.trades).toEqual(V4_TRADES.map((r, i) => atCurrent(r, v11[i])));
-            expect(after.trades).toEqual(before.trades.map((r, i) => atCurrent(r, v11[i])));
-            expect(after.trades[0].amount_in).toBe('50000000000000000');
-            expect(after.trades[1]).toEqual({ ...V4_TRADES[1], close_kind: null, buy_gas_wei: null, position_token_units: null, buy_trade_id: null });
+            expect(after.trades).toEqual(must(before.trades, 'before.trades').map((r, i) => atCurrent(r, v11[i])));
+            expect(must(must(after.trades, 'after.trades')[0], "must(after.trades, 'after.trades')[0]").amount_in).toBe('50000000000000000');
+            expect(must(after.trades, 'after.trades')[1]).toEqual({
+                ...V4_TRADES[1],
+                close_kind: null,
+                buy_gas_wei: null,
+                position_token_units: null,
+                buy_trade_id: null,
+            });
             // The seeded exit_state row keeps its values; the columns added at version 7 hold
             // their defaults (exit_failure_count 0, exit_status NULL) and those added at version 13
             // (D-29, D-30) are NULL.
@@ -521,7 +538,7 @@ describe('version 9 status lifecycle (Phase 24 plan 24-09 Task 6, D-23, AUD-DB-0
 
             expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
             const rows = allRows(db);
-            expect(rows.trades.map((r) => [r.id, r.action, r.status, r.close_kind])).toEqual([
+            expect(must(rows.trades, 'rows.trades').map((r) => [r.id, r.action, r.status, r.close_kind])).toEqual([
                 [1, 'buy', 'pending', null],
                 [2, 'sell', 'sold', null],
                 [3, 'buy', 'pending', null],
@@ -530,13 +547,15 @@ describe('version 9 status lifecycle (Phase 24 plan 24-09 Task 6, D-23, AUD-DB-0
             // Every other value of the two added rows is unchanged (their native amount_in is wei from
             // version 10, as every buy row's is).
             // (version 11 gives the landed one its exit_state total; the failed one keeps NULL).
-            expect(rows.trades[2]).toEqual(
+            expect(must(rows.trades, 'rows.trades')[2]).toEqual(
                 atCurrent(
                     { ...V4_TRADES[0], id: 3, token: '0x5555555555555555555555555555555555555555', status: 'pending' },
                     { position_token_units: V4_EXIT_STATE.original_token_amount },
                 ),
             );
-            expect(rows.trades[3]).toEqual(atCurrent({ ...V4_TRADES[0], id: 4, token: '0x6666666666666666666666666666666666666666', status: 'failed' }));
+            expect(must(rows.trades, 'rows.trades')[3]).toEqual(
+                atCurrent({ ...V4_TRADES[0], id: 4, token: '0x6666666666666666666666666666666666666666', status: 'failed' }),
+            );
             // The column refuses any close kind but the zero-balance close.
             expect(() => db.prepare("UPDATE trades SET close_kind = 'other' WHERE id = 1").run()).toThrow(/CHECK constraint failed/);
         } finally {
@@ -591,7 +610,7 @@ describe('version 10 wei units (Phase 24 plan 24-09 Task 8, D-21, AUD-DB-002)', 
         try {
             migrateSchema(db);
             expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
-            const after = allRows(db).trades;
+            const after = must(allRows(db).trades, 'allRows(db).trades');
             expect(after.map((r) => [r.id, r.action, r.amount_in])).toEqual([
                 [1, 'buy', '1000000000000000000'],
                 [2, 'buy', '10000000000000000'],
@@ -603,7 +622,7 @@ describe('version 10 wei units (Phase 24 plan 24-09 Task 8, D-21, AUD-DB-002)', 
             ]);
             // Every sell-side row is byte-identical, and no other column of any row changed.
             for (const i of [2, 3, 6]) expect(after[i]).toEqual(rows[i]);
-            for (const i of [0, 1, 4, 5]) expect({ ...after[i], amount_in: rows[i].amount_in }).toEqual(rows[i]);
+            for (const i of [0, 1, 4, 5]) expect({ ...after[i], amount_in: must(rows[i], 'rows[i]').amount_in }).toEqual(rows[i]);
             // A second run changes nothing (the step ran once, at version 9).
             const once = allRows(db);
             migrateSchema(db);
@@ -617,7 +636,9 @@ describe('version 10 wei units (Phase 24 plan 24-09 Task 8, D-21, AUD-DB-002)', 
         const rows = [base(1, 'buy', '0.01'), base(2, 'buy', '1e-2')];
         const db = v9WithRows(rows);
         try {
-            expect(() => migrateSchema(db)).toThrow(/schema version 10 refused: trades row 2 \(buy\) has amount_in "1e-2"/);
+            expect(() => {
+                migrateSchema(db);
+            }).toThrow(/schema version 10 refused: trades row 2 \(buy\) has amount_in "1e-2"/);
             expect(userVersion(db)).toBe(9);
             expect(allRows(db).trades).toEqual(rows);
         } finally {
@@ -645,7 +666,7 @@ describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09
             const pre = R9_PRE_FACTS(db);
             migrateSchema(db);
             expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
-            const after = allRows(db).trades;
+            const after = must(allRows(db).trades, 'allRows(db).trades');
             expect(after).toHaveLength(V11_TRADES.length);
             // The backfilled links and totals, exactly the fixture's expected values.
             for (const [sell, buy] of Object.entries(V11_EXPECTED_LINKS)) expect([Number(sell), linkOf(db, Number(sell))]).toEqual([Number(sell), buy]);
@@ -657,7 +678,7 @@ describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09
             }
             // Every pre-existing column byte-identical; buy_gas_wei NULL on every row (old rows record no gas).
             for (let i = 0; i < V11_TRADES.length; i++) {
-                const r = V11_TRADES[i];
+                const r = must(V11_TRADES[i], 'V11_TRADES[i]');
                 const id = Number(r.id);
                 expect(after[i]).toEqual({ ...r, position_token_units: V11_EXPECTED_TOTALS[id] ?? null, buy_trade_id: V11_EXPECTED_LINKS[id] ?? null });
             }
@@ -670,7 +691,7 @@ describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09
             ).toEqual([16, 20]);
             expect(db.prepare("SELECT COUNT(*) AS n FROM trades WHERE action IN ('sell', 'partial_sell') AND buy_trade_id IS NULL").get()).toEqual({ n: 0 });
             // R9's independent recompute of the rule passes on the migrated fixture.
-            expect(R9_ASSERTIONS[11](db, pre, {})).toEqual([]);
+            expect(must(R9_ASSERTIONS[11], 'R9_ASSERTIONS[11]')(db, pre, {})).toEqual([]);
             // A second run changes nothing.
             const once = allRows(db);
             migrateSchema(db);
@@ -689,7 +710,7 @@ describe('version 11 buy gas, position totals and buy links (Phase 24 plan 24-09
             const pre = R9_PRE_FACTS(db);
             migrateSchema(db);
             db.prepare('UPDATE trades SET buy_trade_id = ? WHERE id = ?').run(wrongBuy, sellId);
-            const failures = R9_ASSERTIONS[11](db, pre, {});
+            const failures = must(R9_ASSERTIONS[11], 'R9_ASSERTIONS[11]')(db, pre, {});
             expect(failures.length).toBeGreaterThan(0);
             for (const f of failures) expect(f).toContain(`sell-side row ${sellId}`);
             expect(failures).toContain(`sell-side row ${sellId}: buy_trade_id ${wrongBuy}, expected ${V11_EXPECTED_LINKS[sellId]}`);
@@ -744,8 +765,7 @@ describe('version 12 buy intents (Phase 24 plan 24-10 Task 2, D-12, OD-18, OD-27
             expect(describeSchema(db)).toEqual(loadRecording());
             const after = allRows(db);
             expect(after.buy_intents).toEqual([]);
-            const { buy_intents: _intents, ...rest } = after;
-            expect(rest).toEqual(before);
+            expect(withoutTable(after, 'buy_intents')).toEqual(before);
         } finally {
             db.close();
         }
@@ -827,12 +847,10 @@ describe('version 13 exit_state rebuild (Phase 24 plan 24-17 Task 1, D-29, D-30,
             expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
             expect(describeSchema(db)).toEqual(loadRecording());
             const after = allRows(db);
-            expect(after.exit_state).toEqual(before.exit_state.map((r) => v14({ ...r, ...V13_NULLS })));
-            const { exit_state: _a, ...restAfter } = after;
-            const { exit_state: _b, ...restBefore } = before;
-            expect(restAfter).toEqual(restBefore);
+            expect(after.exit_state).toEqual(must(before.exit_state, 'before.exit_state').map((r) => v14({ ...r, ...V13_NULLS })));
+            expect(withoutTable(after, 'exit_state')).toEqual(withoutTable(before, 'exit_state'));
             // The R9 entry for this step agrees on the same copy, and reports the rows with no probe data.
-            expect(R9_ASSERTIONS[13](db, pre, preTables)).toEqual([]);
+            expect(must(R9_ASSERTIONS[13], 'R9_ASSERTIONS[13]')(db, pre, preTables)).toEqual([]);
             expect(exitStateProbeFacts(db)).toEqual({ rows: 2, rows_without_probe: 2, rows_without_sell_tax: 2 });
         } finally {
             db.close();
@@ -843,7 +861,7 @@ describe('version 13 exit_state rebuild (Phase 24 plan 24-17 Task 1, D-29, D-30,
         const db = new Database(':memory:');
         try {
             migrateSchema(db);
-            insertRow(db, 'trades', V4_TRADES[0]);
+            insertRow(db, 'trades', must(V4_TRADES[0], 'V4_TRADES[0]'));
             insertRow(db, 'exit_state', {
                 ...V4_EXIT_STATE,
                 entry_price: null,
@@ -859,9 +877,9 @@ describe('version 13 exit_state rebuild (Phase 24 plan 24-17 Task 1, D-29, D-30,
                 token_decimals: 18,
                 sell_tax_bps: 500,
             });
-            expect(() => insertRow(db, 'exit_state', { ...V4_EXIT_STATE, trade_id: 2, original_token_amount: null })).toThrow(
-                /NOT NULL constraint failed: exit_state.original_token_amount/,
-            );
+            expect(() => {
+                insertRow(db, 'exit_state', { ...V4_EXIT_STATE, trade_id: 2, original_token_amount: null });
+            }).toThrow(/NOT NULL constraint failed: exit_state.original_token_amount/);
         } finally {
             db.close();
         }
@@ -874,7 +892,7 @@ describe('version 13 exit_state rebuild (Phase 24 plan 24-17 Task 1, D-29, D-30,
             const preTables = tableFacts(db);
             migrateSchema(db);
             db.prepare('UPDATE exit_state SET high_water_mark = NULL WHERE trade_id = 3').run();
-            const failures = R9_ASSERTIONS[13](db, pre, preTables);
+            const failures = must(R9_ASSERTIONS[13], 'R9_ASSERTIONS[13]')(db, pre, preTables);
             expect(failures).toEqual(
                 expect.arrayContaining([
                     expect.stringContaining('exit_state row 3 column high_water_mark is null'),
@@ -892,7 +910,7 @@ describe('version 14 completed tiers by target value (Phase 24 plan 24-17 Task 9
     function v13Populated(): Database.Database {
         const db = new Database(':memory:');
         migrateSchema(db);
-        insertRow(db, 'trades', V4_TRADES[0]);
+        insertRow(db, 'trades', must(V4_TRADES[0], 'V4_TRADES[0]'));
         insertRow(db, 'trades', { ...V4_TRADES[0], id: 3, token: '0x7777777777777777777777777777777777777777', tx_hash: null });
         insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[1]' });
         insertRow(db, 'exit_state', { ...V4_EXIT_STATE, trade_id: 3, partial_tiers_completed: '[]' });
@@ -914,16 +932,14 @@ describe('version 14 completed tiers by target value (Phase 24 plan 24-17 Task 9
             expect(userVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
             expect(describeSchema(db)).toEqual(loadRecording());
             const after = allRows(db);
-            expect(after.exit_state).toEqual(before.exit_state.map((r) => v14(r)));
-            expect(after.exit_state.map((r) => [r.trade_id, r.partial_tiers_completed, r.tiers_legacy])).toEqual([
+            expect(after.exit_state).toEqual(must(before.exit_state, 'before.exit_state').map((r) => v14(r)));
+            expect(must(after.exit_state, 'after.exit_state').map((r) => [r.trade_id, r.partial_tiers_completed, r.tiers_legacy])).toEqual([
                 [1, '[1]', 1],
                 [3, '[]', 0],
             ]);
-            const { exit_state: _a, ...restAfter } = after;
-            const { exit_state: _b, ...restBefore } = before;
-            expect(restAfter).toEqual(restBefore);
+            expect(withoutTable(after, 'exit_state')).toEqual(withoutTable(before, 'exit_state'));
             // The R9 entry for this step agrees on the same copy, and reports the flagged row (held: its buy is pending).
-            expect(R9_ASSERTIONS[14](db, pre, preTables)).toEqual([]);
+            expect(must(R9_ASSERTIONS[14], 'R9_ASSERTIONS[14]')(db, pre, preTables)).toEqual([]);
             expect(tiersLegacyFacts(db)).toEqual({ tiers_legacy_rows: 1, tiers_legacy_held: 1 });
         } finally {
             db.close();
@@ -934,7 +950,7 @@ describe('version 14 completed tiers by target value (Phase 24 plan 24-17 Task 9
         const db = new Database(':memory:');
         try {
             migrateSchema(db);
-            insertRow(db, 'trades', V4_TRADES[0]);
+            insertRow(db, 'trades', must(V4_TRADES[0], 'V4_TRADES[0]'));
             insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[]', partial_tiers_completed_targets: '["2","1.5"]' });
             expect(db.prepare('SELECT partial_tiers_completed_targets AS t, tiers_legacy AS l FROM exit_state').get()).toEqual({ t: '["2","1.5"]', l: 0 });
             expect(() => db.prepare('UPDATE exit_state SET tiers_legacy = NULL').run()).toThrow(/NOT NULL constraint failed: exit_state.tiers_legacy/);
@@ -951,7 +967,7 @@ describe('version 14 completed tiers by target value (Phase 24 plan 24-17 Task 9
             migrateSchema(db);
             db.prepare("UPDATE exit_state SET partial_tiers_completed = '[0]' WHERE trade_id = 1").run();
             db.prepare('UPDATE exit_state SET tiers_legacy = 1 WHERE trade_id = 3').run();
-            const failures = R9_ASSERTIONS[14](db, pre, preTables);
+            const failures = must(R9_ASSERTIONS[14], 'R9_ASSERTIONS[14]')(db, pre, preTables);
             expect(failures).toEqual(
                 expect.arrayContaining([
                     expect.stringContaining('exit_state row 1 column partial_tiers_completed is "[0]"'),
@@ -969,7 +985,7 @@ describe('version 16 anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9,
     function v15Populated(): Database.Database {
         const db = new Database(':memory:');
         migrateSchema(db);
-        insertRow(db, 'trades', V4_TRADES[0]);
+        insertRow(db, 'trades', must(V4_TRADES[0], 'V4_TRADES[0]'));
         insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[]' });
         db.exec('DROP TABLE antirug_breaker');
         db.exec('DROP TABLE antirug_dryrun_events');
@@ -996,7 +1012,7 @@ describe('version 16 anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9,
             expect(dryRunRows).toEqual([]);
             expect(stopRows).toEqual([]);
             expect(restAfter).toEqual(before);
-            expect(R9_ASSERTIONS[16](db, pre, preTables)).toEqual([]);
+            expect(must(R9_ASSERTIONS[16], 'R9_ASSERTIONS[16]')(db, pre, preTables)).toEqual([]);
         } finally {
             db.close();
         }
@@ -1029,7 +1045,7 @@ describe('version 16 anti-rug circuit breaker state (Phase 24 plan 24-19 Task 9,
             migrateSchema(db);
             db.prepare('INSERT INTO antirug_breaker (chain, tripped_at) VALUES (?, ?)').run('eth', 1);
             db.prepare('UPDATE trades SET amount_in = ? WHERE id = 1').run('1');
-            const failures = R9_ASSERTIONS[16](db, pre, preTables);
+            const failures = must(R9_ASSERTIONS[16], 'R9_ASSERTIONS[16]')(db, pre, preTables);
             expect(failures).toEqual(
                 expect.arrayContaining([
                     expect.stringContaining('antirug_breaker holds 1 row(s)'),
@@ -1047,7 +1063,7 @@ describe('version 17 anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, D-4
     function v16Populated(): Database.Database {
         const db = new Database(':memory:');
         migrateSchema(db);
-        insertRow(db, 'trades', V4_TRADES[0]);
+        insertRow(db, 'trades', must(V4_TRADES[0], 'V4_TRADES[0]'));
         insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[]' });
         db.prepare('INSERT INTO antirug_breaker (chain, tripped_at) VALUES (?, ?)').run('eth', 1_700_000_000_000);
         db.exec('DROP TABLE antirug_dryrun_events');
@@ -1083,7 +1099,7 @@ describe('version 17 anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, D-4
             expect(dryRunRows).toEqual([]);
             expect(stopRows).toEqual([]);
             expect(restAfter).toEqual(before);
-            expect(R9_ASSERTIONS[17](db, pre, preTables)).toEqual([]);
+            expect(must(R9_ASSERTIONS[17], 'R9_ASSERTIONS[17]')(db, pre, preTables)).toEqual([]);
         } finally {
             db.close();
         }
@@ -1119,7 +1135,7 @@ describe('version 17 anti-rug dry-run evidence (Phase 24 plan 24-19 Task 10, D-4
             migrateSchema(db);
             insertDetection(db, 'trade:1@0xbbbb');
             db.prepare('UPDATE trades SET amount_in = ? WHERE id = 1').run('1');
-            const failures = R9_ASSERTIONS[17](db, pre, preTables);
+            const failures = must(R9_ASSERTIONS[17], 'R9_ASSERTIONS[17]')(db, pre, preTables);
             expect(failures).toEqual(
                 expect.arrayContaining([
                     expect.stringContaining('antirug_dryrun_events holds 1 row(s)'),
@@ -1137,7 +1153,7 @@ describe("version 18 each chain's dashboard Stop, saved (Phase 24 plan 24-28 Tas
     function v17Populated(): Database.Database {
         const db = new Database(':memory:');
         migrateSchema(db);
-        insertRow(db, 'trades', V4_TRADES[0]);
+        insertRow(db, 'trades', must(V4_TRADES[0], 'V4_TRADES[0]'));
         insertRow(db, 'exit_state', { ...V4_EXIT_STATE, partial_tiers_completed: '[]' });
         db.prepare('INSERT INTO antirug_breaker (chain, tripped_at) VALUES (?, ?)').run('eth', 1_700_000_000_000);
         db.prepare(
@@ -1165,7 +1181,7 @@ describe("version 18 each chain's dashboard Stop, saved (Phase 24 plan 24-28 Tas
             const { chain_stop: stopRows, ...restAfter } = allRows(db);
             expect(stopRows).toEqual([]);
             expect(restAfter).toEqual(before);
-            expect(R9_ASSERTIONS[18](db, pre, preTables)).toEqual([]);
+            expect(must(R9_ASSERTIONS[18], 'R9_ASSERTIONS[18]')(db, pre, preTables)).toEqual([]);
         } finally {
             db.close();
         }
@@ -1196,7 +1212,7 @@ describe("version 18 each chain's dashboard Stop, saved (Phase 24 plan 24-28 Tas
             migrateSchema(db);
             db.prepare('INSERT INTO chain_stop (chain, stopped_at) VALUES (?, ?)').run('eth', 1);
             db.prepare('UPDATE trades SET amount_in = ? WHERE id = 1').run('1');
-            const failures = R9_ASSERTIONS[18](db, pre, preTables);
+            const failures = must(R9_ASSERTIONS[18], 'R9_ASSERTIONS[18]')(db, pre, preTables);
             expect(failures).toEqual(
                 expect.arrayContaining([
                     expect.stringContaining('chain_stop holds 1 row(s)'),

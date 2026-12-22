@@ -28,6 +28,7 @@ import { Interface, parseEther, type TransactionResponse } from 'ethers';
 import { REVERT_EMPTY, encodeResult, labelAddress } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 type TxManagerModule = typeof import('../../../src/submission/txManager.ts');
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
@@ -36,7 +37,6 @@ type SellTxModule = typeof import('../../../src/exit/sellTx.ts');
 type ExitManagerModule = typeof import('../../../src/infra/concurrency/exitManager.ts');
 type PassthroughModule = typeof import('../../../src/submission/mev/passthrough.ts');
 type Takeover = NonNullable<ReturnType<TxSettleModule['currentTakeover']>>;
-type PrivateSell = Awaited<ReturnType<TxManagerModule['escalatePrivateSell']>>;
 
 const GWEI = 1_000_000_000n;
 const DEAD = '0x000000000000000000000000000000000000dEaD';
@@ -72,20 +72,21 @@ async function graphModules(): Promise<{
     };
 }
 
-interface Run<T> {
+interface Run {
     done(): boolean;
-    value(): T | Error | undefined;
+    /** The resolved value, or the rejection reason (unknown: a rejection can be any value). */
+    value(): unknown;
 }
 
-function track<T>(p: Promise<T>): Run<T> {
+function track(p: Promise<unknown>): Run {
     let done = false;
-    let value: T | Error | undefined;
+    let value: unknown;
     p.then(
         (v) => {
             done = true;
             value = v;
         },
-        (e: Error) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -94,7 +95,7 @@ function track<T>(p: Promise<T>): Run<T> {
 }
 
 /** The real private sell escalation (escalatePrivateSell, the passthrough route on Base), inside the wallet's routine lock. */
-async function privateSell(sc: Scenario, attempts: number, req: typeof SELL = SELL): Promise<Run<PrivateSell>> {
+async function privateSell(sc: Scenario, attempts: number, req: typeof SELL = SELL): Promise<Run> {
     const { tx, lock } = await graphModules();
     return track(
         lock.withNonceLock(sc.ctx.chain.name, sc.ctx.wallet.address, () => tx.escalatePrivateSell(async () => ({ ...req }), sc.ctx, attempts), {
@@ -107,7 +108,7 @@ async function privateSell(sc: Scenario, attempts: number, req: typeof SELL = SE
 async function lender(
     sc: Scenario,
     fee: { maxFeePerGas: bigint; maxPriorityFeePerGas: bigint } | { gasPrice: bigint } = LENDER_FEE,
-): Promise<{ run: Run<unknown>; sent: TransactionResponse }> {
+): Promise<{ run: Run; sent: TransactionResponse }> {
     const { settle, lock } = await graphModules();
     let sent!: TransactionResponse;
     const before = sc.node.submitted.length;
@@ -131,10 +132,7 @@ async function lender(
  * An anti-rug sell queued now on the priority lane: once the lender lends it the nonce, it runs `before(t)` and then the
  * real private escalation with the takeover grant (the passthrough taker).
  */
-async function taker(
-    sc: Scenario,
-    opts: { before?: (t: Takeover) => Promise<void>; req?: typeof SELL; seen?: (t: Takeover) => void } = {},
-): Promise<Run<unknown>> {
+async function taker(sc: Scenario, opts: { before?: (t: Takeover) => Promise<void>; req?: typeof SELL; seen?: (t: Takeover) => void } = {}): Promise<Run> {
     const { lock, settle, tx, sellTx } = await graphModules();
     const r = track(
         lock.withNonceLock(
@@ -168,7 +166,7 @@ async function taker(
  * A routine exit's public sell of TOKEN, settling through the real settleExitSend inside the wallet lock while the exit
  * holds the token's real sell lock with a run ticket; `upgrade()` has an anti-rug exit upgrade it (requestAntiRugUpgrade).
  */
-async function upgradableExit(sc: Scenario): Promise<{ run: Run<string>; sent: TransactionResponse; upgrade(): void }> {
+async function upgradableExit(sc: Scenario): Promise<{ run: Run; sent: TransactionResponse; upgrade(): void }> {
     const { lock, sellTx, exits } = await graphModules();
     exits.tryAcquireSellLock(sc.ctx.chain.name, TOKEN, { ticket: lock.createNonceLockTicket(), holder: 'exit' });
     let sent!: TransactionResponse;
@@ -215,13 +213,16 @@ function sends(sc: Scenario): string[] {
 }
 
 function txOf(sc: Scenario, hash: string): NonNullable<ReturnType<typeof sc.node.submitted.find>>['tx'] {
-    return sc.node.submitted.find((s) => s.hash === hash)!.tx;
+    return must(
+        sc.node.submitted.find((s) => s.hash === hash),
+        'sc.node.submitted.find((s) => s.hash === hash)',
+    ).tx;
 }
 
 function ops(op: string): Array<Record<string, unknown>> {
     return recordedLogs()
         .filter((l) => l.obj?.op === op)
-        .map((l) => l.obj!);
+        .map((l) => must(l.obj, 'l.obj'));
 }
 
 /** A transaction of the wallet signed by another tool at `nonce`, entering the public pool. */
@@ -266,10 +267,10 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
                 () => false,
             );
             const [h] = sends(sc);
-            const t = txOf(sc, h);
+            const t = txOf(sc, must(h, 'h'));
             // maxFeePerGas = 2 x the zero base fee + the tip.
             expect(t.maxFeePerGas).toBe(t.maxPriorityFeePerGas);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(sell.value()).toEqual({ landed: true, txHash: h });
         },
@@ -299,8 +300,8 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
             () => false,
         );
         const [signed] = ops('tx.takeover.signed');
-        expect(ops('tx.takeover.withdrawn').map((o) => o.hash)).toEqual([signed.hash]);
-        expect(grant.payload.hashes).not.toContain(signed.hash);
+        expect(ops('tx.takeover.withdrawn').map((o) => o.hash)).toEqual([must(signed, 'signed').hash]);
+        expect(grant.payload.hashes).not.toContain(must(signed, 'signed').hash);
         expect(ops('exit.private.not-landed').map((o) => o.err)).toEqual([expect.stringContaining('insufficient funds')]);
         sc.node.mine({ include: [lend.sent.hash] });
         await drive(sc, () => lend.run.done(), 'the lender ending');
@@ -326,7 +327,7 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
                 60_000,
                 () => false,
             );
-            const h = sends(sc)[1];
+            const h = must(sends(sc)[1], 'sends(sc)[1]');
             expect(txOf(sc, h).nonce).toBe(lend.sent.nonce + 1);
             expect(ops('tx.takeover.lost-race')).toEqual([
                 expect.objectContaining({ nonce: lend.sent.nonce, latest: lend.sent.nonce + 1, prior: [{ hash: lend.sent.hash }] }),
@@ -364,7 +365,7 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
                 60_000,
                 () => false,
             );
-            const h = sends(sc)[1];
+            const h = must(sends(sc)[1], 'sends(sc)[1]');
             expect(txOf(sc, h).nonce).toBe(n0);
             sc.node.mine({ include: [h] });
             await drive(
@@ -434,9 +435,9 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
             await drive(sc, () => ops('passthrough.send.unconfirmed').length > 0, 'the broadcast timing out', 60_000);
             broadcast.release();
             await drive(sc, () => exit.run.done(), 'the exit send ending');
-            expect(ops('passthrough.send.unconfirmed').map((o) => o.signedTxHash)).toEqual([signed.hash]);
+            expect(ops('passthrough.send.unconfirmed').map((o) => o.signedTxHash)).toEqual([must(signed, 'signed').hash]);
             expect(ops('tx.takeover.lost-race')).toEqual([
-                expect.objectContaining({ nonce: exit.sent.nonce, hash: signed.hash, minedPriorHash: exit.sent.hash }),
+                expect.objectContaining({ nonce: exit.sent.nonce, hash: must(signed, 'signed').hash, minedPriorHash: exit.sent.hash }),
                 expect.objectContaining({ token: TOKEN, nonce: exit.sent.nonce, what: 'sell', minedPriorHash: exit.sent.hash }),
             ]);
             expect(sends(sc)).toEqual([exit.sent.hash]);
@@ -460,15 +461,15 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
                 () => false,
             );
             const [signed] = ops('tx.takeover.signed');
-            expect(signed.nonce).toBe(lend.sent.nonce);
+            expect(must(signed, 'signed').nonce).toBe(lend.sent.nonce);
             sc.node.mine({ include: [lend.sent.hash] });
             await drive(sc, () => ops('passthrough.send.unconfirmed').length > 0, 'the broadcast timing out', 60_000);
             broadcast.release();
             await drive(sc, () => sends(sc).length === 2, "the taker's send on the next nonce", 60_000);
-            const h1 = sends(sc)[1];
+            const h1 = must(sends(sc)[1], 'sends(sc)[1]');
             expect(txOf(sc, h1).nonce).toBe(lend.sent.nonce + 1);
             expect(ops('tx.takeover.lost-race')).toEqual([
-                expect.objectContaining({ nonce: lend.sent.nonce, hash: signed.hash, minedPriorHash: lend.sent.hash }),
+                expect.objectContaining({ nonce: lend.sent.nonce, hash: must(signed, 'signed').hash, minedPriorHash: lend.sent.hash }),
             ]);
             sc.node.mine({ include: [h1] });
             await drive(sc, () => take.done() && lend.run.done(), 'the taker and the lender ending');
@@ -508,7 +509,7 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
                 60_000,
                 () => false,
             );
-            const takeoverHash = sends(sc)[1];
+            const takeoverHash = must(sends(sc)[1], 'sends(sc)[1]');
             targetReverts = true;
             sc.node.mine({ include: [takeoverHash] });
             await drive(sc, () => take.done() && routine.done(), 'the taker and the routine sell ending');
@@ -517,7 +518,9 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
             expect(take.value()).toMatchObject({ landed: false, lastSignedHash: takeoverHash });
             const err = routine.value() as Error & { code?: string; details?: Record<string, unknown> };
             expect(err.code).toBe('NONCE_LOCK_PREEMPTED');
-            expect(err.message).toContain(`The sell at nonce ${String(txOf(sc, routineHash).nonce)} was taken over by antirug.sell (${takeoverHash})`);
+            expect(err.message).toContain(
+                `The sell at nonce ${String(txOf(sc, must(routineHash, 'routineHash')).nonce)} was taken over by antirug.sell (${takeoverHash})`,
+            );
             expect(JSON.stringify(err)).toContain('"requestedBy":"sell"');
         },
     );
@@ -536,7 +539,7 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
                 () => false,
             );
             const [h] = sends(sc);
-            const other = await otherToolTx(sc, txOf(sc, h).nonce, 'char-pt.other-tool', { maxFeePerGas: GWEI, maxPriorityFeePerGas: GWEI / 2n });
+            const other = await otherToolTx(sc, txOf(sc, must(h, 'h')).nonce, 'char-pt.other-tool', { maxFeePerGas: GWEI, maxPriorityFeePerGas: GWEI / 2n });
             sc.node.mine({ include: [other] });
             await drive(sc, () => sell.done(), 'the sell ending');
             expect(ops('passthrough.nonce-consumed').map((o) => ({ txHash: o.txHash, consumedBy: o.consumedBy }))).toEqual([{ txHash: h, consumedBy: other }]);
@@ -570,14 +573,14 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
                 () => false,
             );
             const [h] = sends(sc);
-            const t = txOf(sc, h);
+            const t = txOf(sc, must(h, 'h'));
             expect(t.maxFeePerGas).toBeNull();
             // The 0.01 gwei gas price plus the 3x multiplier's competitive floor (0.03 - 0.01 = 0.02 gwei), above
             // BASE_PRIORITY_FEE_FLOOR_GWEI (0.01 in test/.env.test).
             expect(t.gasPrice).toBe(30_000_000n);
             expect(t.gasLimit).toBe(sc.ctx.chain.gas.maxGasLimit);
             expect(t.value).toBe(0n);
-            sc.node.mine({ include: [h] });
+            sc.node.mine({ include: [must(h, 'h')] });
             await drive(sc, () => send.done(), 'the send ending');
             expect(send.value()).toBe(h);
         },
@@ -599,11 +602,11 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
                 60_000,
                 () => false,
             );
-            const h = sends(sc)[1];
+            const h = must(sends(sc)[1], 'sends(sc)[1]');
             const t = txOf(sc, h);
             expect(t.nonce).toBe(lend.sent.nonce);
             expect(t.maxFeePerGas).toBeNull();
-            expect(t.gasPrice! >= 11_250_000n).toBe(true);
+            expect(must(t.gasPrice, 't.gasPrice') >= 11_250_000n).toBe(true);
             expect(ops('tx.takeover.signed')).toEqual([expect.objectContaining({ hash: h, bid: { gasPrice: t.gasPrice } })]);
             sc.node.mine({ include: [h] });
             await drive(sc, () => take.done() && lend.run.done(), 'the taker and the lender ending');
@@ -629,12 +632,12 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
             );
             await drive(sc, () => sends(sc).length === 2, 'the replacement', 120_000);
             const [h0, h1] = sends(sc);
-            expect(txOf(sc, h1).nonce).toBe(txOf(sc, h0).nonce);
+            expect(txOf(sc, must(h1, 'h1')).nonce).toBe(txOf(sc, must(h0, 'h0')).nonce);
             expect(signed).toEqual([
-                { hash: h0, nonce: txOf(sc, h0).nonce },
-                { hash: h1, nonce: txOf(sc, h0).nonce },
+                { hash: h0, nonce: txOf(sc, must(h0, 'h0')).nonce },
+                { hash: h1, nonce: txOf(sc, must(h0, 'h0')).nonce },
             ]);
-            sc.node.mine({ include: [h1] });
+            sc.node.mine({ include: [must(h1, 'h1')] });
             await drive(sc, () => buy.done(), 'the buy ending');
             expect(ops('passthrough.wait.repriced-landed')).toEqual([expect.objectContaining({ txHash: h0, replacementHash: h1 })]);
             expect(buy.value()).toEqual({ landed: true, txHash: h1 });
@@ -672,17 +675,17 @@ describe('PassthroughMevStrategy.sendTransaction / signAndSettle characterizatio
                 60_000,
                 () => false,
             );
-            const takeoverHash = sends(sc)[1];
+            const takeoverHash = must(sends(sc)[1], 'sends(sc)[1]');
             expect(signed).toEqual([
-                { hash: h0, nonce: txOf(sc, h0).nonce },
-                { hash: takeoverHash, nonce: txOf(sc, h0).nonce, takeover: { by: 'antirug.sell' } },
+                { hash: h0, nonce: txOf(sc, must(h0, 'h0')).nonce },
+                { hash: takeoverHash, nonce: txOf(sc, must(h0, 'h0')).nonce, takeover: { by: 'antirug.sell' } },
             ]);
             sc.node.mine({ include: [takeoverHash] });
             await drive(sc, () => take.done() && buy.done(), 'the taker and the buy ending');
             expect(take.value()).toEqual({ landed: true, txHash: takeoverHash });
             const err = buy.value() as Error & { code?: string };
             expect(err.code).toBe('NONCE_LOCK_PREEMPTED');
-            expect(err.message).toContain(`The buy at nonce ${String(txOf(sc, h0).nonce)} was taken over by antirug.sell (${takeoverHash})`);
+            expect(err.message).toContain(`The buy at nonce ${String(txOf(sc, must(h0, 'h0')).nonce)} was taken over by antirug.sell (${takeoverHash})`);
             expect(JSON.stringify(err)).toContain('"requestedBy":"buy.snipe"');
         },
     );

@@ -18,7 +18,7 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything. Faults are the node's own
 // answers (a failed decimals read, a router quote of 0, a held quote) and the chain's own moves.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { Interface } from 'ethers';
 import { encodeResult, type HoldHandle } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
@@ -26,13 +26,14 @@ import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntilTrue,
 import { heldPosition, type HeldPosition } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { foreignTrade } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, opEntries } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const ROUTER = new Interface([
     'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
 ]);
 
 async function held(overrides: Record<string, string> = {}, file = false): Promise<{ sc: Scenario<'v2'>; pos: HeldPosition }> {
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides, ...(file ? { db: { file: createTempDbFile() } } : {}) })) as Scenario<'v2'>;
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides, ...(file ? { db: { file: createTempDbFile() } } : {}) });
     const pos = await heldPosition(sc);
     return { sc, pos };
 }
@@ -66,7 +67,7 @@ describe('pollExitStrategy characterization (src/exit/pollStrategy.ts 189-405)',
             await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
             await stepUntilTrue(() => opEntries('exit.trigger.trailing-stop', fromLog).length > 0, { what: 'the trailing stop firing' });
             expect(opEntries('exit.trigger.stop-loss', fromLog)).toEqual([]);
-            expect(opEntries('exit.trigger.trailing-stop', fromLog)[0].detail).toMatch(
+            expect(must(opEntries('exit.trigger.trailing-stop', fromLog)[0], "opEntries('exit.trigger.trailing-stop', fromLog)[0]").detail).toMatch(
                 /^Trailing stop: peak \d+, pullback [\d.]+% \(threshold [\d.]+%\) \| [\d.]+x \(\+[\d.]+%\)$/,
             );
         },
@@ -77,19 +78,23 @@ describe('pollExitStrategy characterization (src/exit/pollStrategy.ts 189-405)',
         const fromLog = recordedLogs().length;
         await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
         await stepUntilTrue(() => opEntries('exit.trigger.stop-loss', fromLog).length > 0, { what: 'the stop-loss firing' });
-        expect(opEntries('exit.trigger.stop-loss', fromLog)[0].detail).toMatch(/^Fixed stop-loss at 0\.\d+x \(-[\d.]+%\)$/);
+        expect(must(opEntries('exit.trigger.stop-loss', fromLog)[0], "opEntries('exit.trigger.stop-loss', fromLog)[0]").detail).toMatch(
+            /^Fixed stop-loss at 0\.\d+x \(-[\d.]+%\)$/,
+        );
         expect(opEntries('exit.trailing.activated', fromLog)).toEqual([]);
     });
 
     it('pins 356:8 (true arm): with a flat price, 30 minutes after the buy the urgency exit is enqueued', { timeout: 180_000 }, async () => {
-        const { sc } = await held();
+        await held();
         const fromLog = recordedLogs().length;
         await stepUntilTrue(() => opEntries('exit.trigger.urgency', fromLog).length > 0, {
             what: 'the urgency exit at 30 minutes',
             stepMs: 1_000,
             maxSteps: 1_900,
         });
-        expect(opEntries('exit.trigger.urgency', fromLog)[0].detail).toMatch(/^Urgency market sell at 30min deadline \| [\d.]+x \([+-]?[\d.]+%\)$/);
+        expect(must(opEntries('exit.trigger.urgency', fromLog)[0], "opEntries('exit.trigger.urgency', fromLog)[0]").detail).toMatch(
+            /^Urgency market sell at 30min deadline \| [\d.]+x \([+-]?[\d.]+%\)$/,
+        );
         expect(opEntries('exit.trigger.stop-loss', fromLog)).toEqual([]);
     });
 
@@ -123,7 +128,11 @@ describe('pollExitStrategy characterization (src/exit/pollStrategy.ts 189-405)',
             routerQuote(sc, () => zero);
             const decimalsFault = sc.node.failNext('eth_call', { to: sc.token, selector: 'decimals()', times: 1 });
             const fromLog = recordedLogs().length;
-            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+            const resumeErrors: unknown[] = [];
+            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+            onTestFinished(() => {
+                expect(resumeErrors).toEqual([]);
+            });
             await stepUntilTrue(() => opEntries('exit.monitor.legacy-rebaselined', fromLog).length > 0, { what: 'the legacy row re-baselined' });
             await stepUntilTrue(() => opEntries('exit.baseline.rejected', fromLog).length > 0, { what: 'a 0 quote rejected' });
             expect(decimalsFault.fired).toBe(1);

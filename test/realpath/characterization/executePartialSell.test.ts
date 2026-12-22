@@ -38,17 +38,18 @@ import { approvalsSubmitted, decodeSellRaw, foreignTrade, installSellPath, sellR
 import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 import { graphWithNonceLock } from '../triage/fixtures/AUD-TX-002-lock.ts';
 import { dispatchExit, driveWallet, heldT, heldU, TAKEOVER_WINDOW_MS } from '../triage/fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
 const ERC20 = new Interface(['function approve(address spender, uint256 amount) returns (bool)']);
-const APPROVE = ERC20.getFunction('approve')!.selector;
+const APPROVE = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 
 /** A real ETH position with one 2x:50 tier, bought and armed by the running bot (its exit poll running). */
 async function held<D extends 'v2' | 'v3'>(dexType: D, overrides: Record<string, string> = {}): Promise<{ sc: Scenario<D>; pos: HeldPosition }> {
-    const sc = (await createScenario({
+    const sc = await createScenario({
         chain: 'eth',
         dexType,
         overrides: { PARTIAL_SELL_TARGETS: '2x:50', ETH_ANTIRUG_LIVE_EXECUTE: 'true', ...overrides },
-    })) as Scenario<D>;
+    });
     const pos = await heldPosition(sc);
     return { sc, pos };
 }
@@ -117,8 +118,11 @@ async function partialEnds(sc: Scenario, fromLog: number, done: () => boolean = 
 }
 
 function landedPartial(sc: Scenario, fromSubmit: number): { hash: string; block: number; targets: number[] } {
-    const s = sc.node.submitted.slice(fromSubmit).find((x) => x.status === 'mined' && decodeSellRaw(x.raw, sellRouterOf(sc), sc.token) !== null)!;
-    return { hash: s.hash, block: s.block!, targets: s.targetBlocks };
+    const s = must(
+        sc.node.submitted.slice(fromSubmit).find((x) => x.status === 'mined' && decodeSellRaw(x.raw, sellRouterOf(sc), sc.token) !== null),
+        "sc.node.submitted.slice(fromSubmit).find((x) => x.status === 'mined...",
+    );
+    return { hash: s.hash, block: must(s.block, 's.block'), targets: s.targetBlocks };
 }
 
 /** A real SQLite write error on every partial_sell row insert. */
@@ -146,7 +150,7 @@ function allowanceUntilApproved(sc: Scenario, fromSubmit: number, spender: strin
 function v2Quote(sc: Scenario<'v2'>, dead: () => boolean, probeMax: bigint): void {
     sc.node.setRead(sc.dex.routerAddress, 'getAmountsOut(uint256,address[])', ({ args }) => {
         const amountIn = args[0] as bigint;
-        const selling = String((args[1] as string[])[0]).toLowerCase() === sc.token.toLowerCase();
+        const selling = String((args[1] as unknown[])[0]).toLowerCase() === sc.token.toLowerCase();
         if (selling && amountIn > probeMax && dead()) return REVERT_EMPTY;
         const out = selling ? v2AmountOut(amountIn, sc.reserves.token, sc.reserves.weth) : v2AmountOut(amountIn, sc.reserves.weth, sc.reserves.token);
         return encodeResult(['uint256[]'], [[amountIn, out]]);
@@ -166,7 +170,13 @@ describe('executePartialSell characterization (src/exit/partialSell.ts 55-559)',
             await partialEnds(sc, fromLog);
             const sale = landedPartial(sc, fromSubmit);
             expect(partialRows(sc)).toEqual([
-                { id: expect.any(Number), tx_hash: sale.hash, block: sale.block, amount_in: (pos.bought / 2n).toString(), buy_trade_id: pos.tradeId },
+                {
+                    id: expect.any(Number) as unknown,
+                    tx_hash: sale.hash,
+                    block: sale.block,
+                    amount_in: (pos.bought / 2n).toString(),
+                    buy_trade_id: pos.tradeId,
+                },
             ]);
             expect(storedTargets(sc, pos.tradeId)).toEqual(['2']);
             expect(alertsSince(fromAlert).filter((m) => m.startsWith('*Partial sell'))).toEqual([
@@ -215,7 +225,9 @@ describe('executePartialSell characterization (src/exit/partialSell.ts 55-559)',
             extra = pos.bought / 4n;
             await emptyBlocks(sc, sc.ctx.chain.confirmDepth + 1);
             await stepUntilTrue(() => opLogged('exit.partial.held-at-depth', fromLog), { what: 'the held-at-depth restore', stepMs: 50 });
-            expect(opEntries('exit.partial.held-at-depth', fromLog)[0].held).toBe((pos.bought / 4n).toString());
+            expect(must(opEntries('exit.partial.held-at-depth', fromLog)[0], "opEntries('exit.partial.held-at-depth', fromLog)[0]").held).toBe(
+                (pos.bought / 4n).toString(),
+            );
             expect(buyRow(sc)?.status).toBe('pending');
         },
     );
@@ -435,7 +447,7 @@ describe('executePartialSell characterization (src/exit/partialSell.ts 55-559)',
 
     it('pins 254:8 (true arm): the floor quote of the amount sold fails: nothing is signed (no floor)', { timeout: 120_000 }, async () => {
         const { sc, pos } = await held('v2');
-        v2Quote(sc as Scenario<'v2'>, () => true, pos.bought / 100n);
+        v2Quote(sc, () => true, pos.bought / 100n);
         const fromLog = recordedLogs().length;
         await pump(sc);
         await stepUntilTrue(() => opEntries('exit.sell.no-floor', fromLog).length > 0, { what: 'the no-floor refusal', stepMs: 50, maxSteps: 2_000 });
@@ -469,7 +481,7 @@ describe('executePartialSell characterization (src/exit/partialSell.ts 55-559)',
         allowanceUntilApproved(sc, fromSubmit, sc.dex.routerAddress);
         const approved = (): boolean =>
             approvalsSubmitted(sc).some((a) => sc.node.submitted.findIndex((x) => x.hash === a.hash) >= fromSubmit && sc.node.isMined(a.hash));
-        v2Quote(sc as Scenario<'v2'>, approved, pos.bought / 100n);
+        v2Quote(sc, approved, pos.bought / 100n);
         const fromLog = recordedLogs().length;
         await pump(sc);
         await driveChain(sc, {
@@ -499,7 +511,7 @@ describe('executePartialSell characterization (src/exit/partialSell.ts 55-559)',
             const d = await dispatchExit(sc, sc.dex, sc.token, null, pos.tradeId);
             await stepUntilTrue(() => opLogged('exit.antirug.upgrade-requested', fromLog), { what: 'the upgrade request', stepMs: 10, maxSteps: 2_000 });
             balance.release();
-            await driveChain(sc, { mode: 'land', until: d.settled, what: 'the anti-rug exit ending' });
+            await driveChain(sc, { mode: 'land', until: () => d.settled(), what: 'the anti-rug exit ending' });
             expect(opEntries('exit.partial.yielded-to-antirug', fromLog).map((e) => e.stage)).toEqual(['floor']);
             expect(buyRow(sc)?.status).toBe('sold');
         },
@@ -526,7 +538,7 @@ describe('executePartialSell characterization (src/exit/partialSell.ts 55-559)',
             await stepUntilTrue(() => opLogged('nonce.lock.promoted', fromLog), { what: 'the queued approval promoted', stepMs: 10, maxSteps: 2_000 });
             open();
             await holder;
-            await driveChain(sc, { mode: 'land', until: d.settled, what: 'the anti-rug exit ending' });
+            await driveChain(sc, { mode: 'land', until: () => d.settled(), what: 'the anti-rug exit ending' });
             expect(opEntries('exit.partial.yielded-to-antirug', fromLog).map((e) => e.stage)).toEqual(['approve']);
         },
     );
@@ -549,7 +561,7 @@ describe('executePartialSell characterization (src/exit/partialSell.ts 55-559)',
         await stepUntilTrue(() => opLogged('nonce.lock.promoted', fromLog), { what: 'the queued approval promoted', stepMs: 10, maxSteps: 2_000 });
         open();
         await holder;
-        await driveChain(sc, { mode: 'land', until: d.settled, what: 'the anti-rug exit ending' });
+        await driveChain(sc, { mode: 'land', until: () => d.settled(), what: 'the anti-rug exit ending' });
         expect(opEntries('exit.partial.yielded-to-antirug', fromLog).map((e) => e.stage)).toEqual(['approve']);
     });
 
@@ -575,7 +587,7 @@ describe('executePartialSell characterization (src/exit/partialSell.ts 55-559)',
             await stepUntilTrue(() => opLogged('nonce.lock.promoted', fromLog), { what: 'the queued sell promoted', stepMs: 10, maxSteps: 2_000 });
             open();
             await holder;
-            await driveChain(sc, { mode: 'land', until: d.settled, what: 'the anti-rug exit ending' });
+            await driveChain(sc, { mode: 'land', until: () => d.settled(), what: 'the anti-rug exit ending' });
             expect(opEntries('exit.partial.yielded-to-antirug', fromLog).map((e) => e.stage)).toEqual(['sell']);
             expect(sc.graph.db.prepare("SELECT COUNT(*) AS n FROM exit_attempts WHERE trade_id = ? AND kind = 'partial'").get(pos.tradeId)).toEqual({ n: 0 });
         },
@@ -587,12 +599,15 @@ describe('executePartialSell characterization (src/exit/partialSell.ts 55-559)',
         async () => {
             const { sc, pos } = await held('v3');
             sc.graph.exitManager.clearAllTimersForToken(sc.chain, sc.token);
-            const state = sc.graph.exitEngine.liveExitState({ kind: 'trade', tradeId: pos.tradeId })!;
+            const state = must(
+                sc.graph.exitEngine.liveExitState({ kind: 'trade', tradeId: pos.tradeId }),
+                "sc.graph.exitEngine.liveExitState({ kind: 'trade', tradeId: pos.tra...",
+            );
             const tier = sc.graph.exitEngine.exitConfig.partialSellTiers[0];
             const fromLog = recordedLogs().length;
             const fromSubmit = sc.node.submitted.length;
             const ok = await stepUntil(
-                sc.graph.exitEngine.executePartialSell(sc.ctx, sc.dex, sc.token, null, pos.bought / 2n, [{ tier, index: 0 }], state, 2.2),
+                sc.graph.exitEngine.executePartialSell(sc.ctx, sc.dex, sc.token, null, pos.bought / 2n, [{ tier: must(tier, 'tier'), index: 0 }], state, 2.2),
             );
             expect(ok).toBe(false);
             expect(
@@ -627,11 +642,11 @@ describe('executePartialSell characterization (src/exit/partialSell.ts 55-559)',
 describe('executePartialSell characterization: an intent-identity position', () => {
     /** A real ETH V2 snipe whose buy row cannot be written (a real SQLite write error on buy-row inserts only). */
     async function intentHeld(): Promise<{ sc: Scenario<'v2'>; bought: bigint }> {
-        const sc = (await createScenario({
+        const sc = await createScenario({
             chain: 'eth',
             dexType: 'v2',
             overrides: { PARTIAL_SELL_TARGETS: '2x:50', ETH_CONFIRM_DEPTH: '2', MEV_BUY_TARGET_BLOCKS: '4' },
-        })) as Scenario<'v2'>;
+        });
         await listen(sc);
         sc.graph.db.exec(
             "CREATE TRIGGER csb_char_buy_row_fault BEFORE INSERT ON trades WHEN NEW.action = 'buy' BEGIN SELECT RAISE(ABORT, 'characterization: buy row write fault'); END;",
@@ -656,7 +671,7 @@ describe('executePartialSell characterization: an intent-identity position', () 
             await partialEnds(sc, fromLog);
             const sale = landedPartial(sc, fromSubmit);
             expect(partialRows(sc)).toEqual([
-                { id: expect.any(Number), tx_hash: sale.hash, block: sale.block, amount_in: (bought / 2n).toString(), buy_trade_id: null },
+                { id: expect.any(Number) as unknown, tx_hash: sale.hash, block: sale.block, amount_in: (bought / 2n).toString(), buy_trade_id: null },
             ]);
             expect(opLogged('exit.partial.closed-position', fromLog)).toBe(false);
         },
@@ -743,7 +758,7 @@ describe('executePartialSell characterization: a public approval taken over (Bas
             expect(opLogged('exit.partial.submitted', fromLog)).toBe(false);
             expect(partialRows(sc)).toEqual([]);
             expect(sc.graph.db.prepare("SELECT COUNT(*) AS n FROM exit_attempts WHERE trade_id = ? AND kind = 'partial'").get(tradeId)).toEqual({ n: 0 });
-            expect(sc.node.isMined([...held][0])).toBe(false);
+            expect(sc.node.isMined(must([...held][0], '[...held][0]'))).toBe(false);
         },
     );
 });

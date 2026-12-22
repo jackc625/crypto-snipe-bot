@@ -41,6 +41,7 @@ import { driveChain } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { listen, subscribedTo } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock.ts';
 import { secondLaunch, type SecondLaunch } from '../triage/fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 const V2_ROUTER = new Interface([
     'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',
@@ -121,7 +122,7 @@ function walletBuys(sc: Scenario): Array<{ hash: string; nonce: number; router: 
         const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
         if (!call || call.name !== 'swapExactETHForTokens') continue;
         const p = (call.args[1] as string[]).map((a) => getAddress(a));
-        out.push({ hash: s.hash, nonce: tx.nonce, router: getAddress(tx.to), token: p[p.length - 1] });
+        out.push({ hash: s.hash, nonce: tx.nonce, router: getAddress(tx.to), token: must(p[p.length - 1], 'p[p.length - 1]') });
     }
     return out;
 }
