@@ -1008,13 +1008,13 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 167 | `requestAntiRugUpgrade#if (entry === undefined \|\| entry.ticket === null)#0` | reachable (money): a second anti-rug exit arrives while an anti-rug exit of the token runs |
-| 173 | `requestAntiRugUpgrade#if (entry.upgrade.signal?.aborted === true && signal?.aborted !== true)#1` | reachable (money): a third anti-rug exit arrives while a second still waits to take the running exit over |
-| 223 | `whenAntiRugUpgradeRequested#if (antiRugUpgradeRequested(chainName, tokenAddress))#0` | reachable (money): an anti-rug exit asks for the takeover just before the running exit starts its wait |
-| 231 | `dispose#if (current === undefined)#0` | reachable (money): the running exit ends its wait after the takeover request already woke it |
-| 329 | `registerExitMonitor#if (previous)#0` | reachable (money): a position's exit monitor is started again while its old timer runs |
-| 336 | `` rebindExitMonitor#if (!key.startsWith(`${chainName}:`))#0 `` | reachable (money): a position held in memory moves to its trades row while another chain and another token are polled |
-| 338 | `rebindExitMonitor#if (!interval)#0` | reachable (money): a position held in memory moves to its trades row while another chain and another token are polled |
+| 167 | `requestAntiRugUpgrade#if (entry === undefined \|\| entry.ticket === null)#0` | reachable (money): a second anti-rug exit arrives while an anti-rug exit of the token runs. **Covered (28-53):** `modules/infra/exitManager.test.ts`, a second anti-rug exit arrives while an anti-rug exit runs |
+| 173 | `requestAntiRugUpgrade#if (entry.upgrade.signal?.aborted === true && signal?.aborted !== true)#1` | reachable (money): a third anti-rug exit arrives while a second still waits to take the running exit over. **Covered (28-53):** `modules/infra/exitManager.test.ts`, a third anti-rug exit arrives while a second still waits |
+| 223 | `whenAntiRugUpgradeRequested#if (antiRugUpgradeRequested(chainName, tokenAddress))#0` | reachable (money): an anti-rug exit asks for the takeover just before the running exit starts its wait. **Covered (28-53):** `modules/infra/exitManager.test.ts`, a running exit that starts its wait after the takeover was asked for |
+| 231 | `dispose#if (current === undefined)#0` | reachable (money): the running exit ends its wait after the takeover request already woke it. **Covered (28-53):** `modules/infra/exitManager.test.ts`, a running exit that starts its wait after the takeover was asked for |
+| 329 | `registerExitMonitor#if (previous)#0` | reachable (money): a position's exit monitor is started again while its old timer runs. **Covered (28-53):** `modules/infra/exitManager.test.ts`, starting a position's monitor again stops its old timer |
+| 336 | `` rebindExitMonitor#if (!key.startsWith(`${chainName}:`))#0 `` | reachable (money): a position held in memory moves to its trades row while another chain and another token are polled. **Covered (28-53):** `modules/infra/exitManager.test.ts`, starting a position's monitor again stops its old timer |
+| 338 | `rebindExitMonitor#if (!interval)#0` | reachable (money): a position held in memory moves to its trades row while another chain and another token are polled. **Covered (28-53):** `modules/infra/exitManager.test.ts`, starting a position's monitor again stops its old timer |
 | 233 | `dispose#if (i < 0)#0` | proposed unreachable: one exit per token waits at a time (the sell lock), so the list holds only its own wait |
 | 235 | `dispose#if (current.length === 0)#1` | proposed unreachable: one exit per token waits at a time (the sell lock), so the list holds only its own wait |
 | 243 | `markAntiRugAttempt#if (entry)#1` | proposed unreachable: the exit that calls this holds the sell lock (fullSell.steps.private.ts:42-49) |
@@ -1031,17 +1031,17 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 402 | `stepAsideFor#if (head === undefined)#0` | reachable (money): the anti-rug op gives up while the running sell waits for its last attempt to end |
-| 481 | `withNonceLock#locks.get(key)?.holder?.op ?? null#1` | reachable (money): a caller gives up in the moment it gets the wallet lock, with nobody else waiting |
-| 572 | `ticketLockWait#locks.get(q.key)?.holder?.op ?? null#1` | reachable: the Emergency Sell view asks who holds the wallet between two steps of an anti-rug exit |
-| 366 | `lendToPriorityFor#lock.priority.map((q) => q.op).join(', ') \|\| 'none'#1` | reachable: direct case on the real lock: a lend with no priority op waiting |
-| 359 | `lendToPriorityFor#if (!lock \|\| lock.holder !== holder \|\| !holder.active)#0` | reachable: direct case on the real lock: a scope is used after its op ended, or while its lock is lent |
-| 399 | `stepAsideFor#if (!lock \|\| lock.holder !== holder \|\| !holder.active \|\| holder.lane !== 'routine')#0` | reachable: direct case on the real lock: a scope is used after its op ended, or while its lock is lent |
-| 532 | `yieldRequested#if (!holder.active)#0` | reachable: direct case on the real lock: a scope is used after its op ended, or while its lock is lent |
-| 540 | `whenYieldRequested#if (!lock \|\| lock.holder !== holder)#0` | reachable: direct case on the real lock: a scope is used after its op ended, or while its lock is lent |
-| 546 | `priorityWaiterOps#lock === undefined \|\| lock.holder !== holder ? [] : lock.priority.map((w) => w.op)#0` | reachable: direct case on the real lock: a scope is used after its op ended, or while its lock is lent |
-| 525 | `currentNonceLockScope#holder === undefined ? undefined : heldTokens.get(holder)#0` | reachable: direct case on the real lock: the scope is asked for outside any lock |
-| 526 | `currentNonceLockScope#if (!holder \|\| !holder.active \|\| token === undefined)#0` | reachable: direct case on the real lock: the scope is asked for outside any lock |
+| 402 | `stepAsideFor#if (head === undefined)#0` | reachable (money): the anti-rug op gives up while the running sell waits for its last attempt to end. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, a lend with no priority op waiting throws and names none |
+| 481 | `withNonceLock#locks.get(key)?.holder?.op ?? null#1` | reachable (money): a caller gives up in the moment it gets the wallet lock, with nobody else waiting. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, a caller gives up in the moment it gets the free wallet |
+| 572 | `ticketLockWait#locks.get(q.key)?.holder?.op ?? null#1` | reachable: the Emergency Sell view asks who holds the wallet between two steps of an anti-rug exit. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, between two steps of an anti-rug exit |
+| 366 | `lendToPriorityFor#lock.priority.map((q) => q.op).join(', ') \|\| 'none'#1` | reachable: direct case on the real lock: a lend with no priority op waiting. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, a lend with no priority op waiting throws and names none |
+| 359 | `lendToPriorityFor#if (!lock \|\| lock.holder !== holder \|\| !holder.active)#0` | reachable: direct case on the real lock: a scope is used after its op ended, or while its lock is lent. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, after its op ended while another op holds the wallet; while its lock is lent |
+| 399 | `stepAsideFor#if (!lock \|\| lock.holder !== holder \|\| !holder.active \|\| holder.lane !== 'routine')#0` | reachable: direct case on the real lock: a scope is used after its op ended, or while its lock is lent. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, after its op ended while another op holds the wallet; while its lock is lent |
+| 532 | `yieldRequested#if (!holder.active)#0` | reachable: direct case on the real lock: a scope is used after its op ended, or while its lock is lent. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, after its op ended while another op holds the wallet; while its lock is lent |
+| 540 | `whenYieldRequested#if (!lock \|\| lock.holder !== holder)#0` | reachable: direct case on the real lock: a scope is used after its op ended, or while its lock is lent. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, after its op ended while another op holds the wallet; while its lock is lent |
+| 546 | `priorityWaiterOps#lock === undefined \|\| lock.holder !== holder ? [] : lock.priority.map((w) => w.op)#0` | reachable: direct case on the real lock: a scope is used after its op ended, or while its lock is lent. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, after its op ended while another op holds the wallet; while its lock is lent |
+| 525 | `currentNonceLockScope#holder === undefined ? undefined : heldTokens.get(holder)#0` | reachable: direct case on the real lock: the scope is asked for outside any lock. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, asked for outside any lock, there is no scope |
+| 526 | `currentNonceLockScope#if (!holder \|\| !holder.active \|\| token === undefined)#0` | reachable: direct case on the real lock: the scope is asked for outside any lock. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, asked for outside any lock, there is no scope |
 | 122 | `finish#if (t.finished)#0` | proposed unreachable: each exit run finishes its ticket once (fullSell.ts:185, 216, 264; partialSell.ts:111) |
 | 133 | `promote#if (!lock)#0` | proposed unreachable: checks that the caller still holds the lock; every caller is the holder at that moment (nonceAuthority.ts, one synchronous step) |
 | 203 | `release#if (!lock \|\| lock.holder !== holder)#0` | proposed unreachable: checks that the caller still holds the lock; every caller is the holder at that moment (nonceAuthority.ts, one synchronous step) |
@@ -1060,13 +1060,13 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 180 | `armTimer#lock.holder?.op ?? null#1` | reachable (money): a routine op's wait times out while the wallet is kept free for an anti-rug exit |
-| 181 | `armTimer#heldBy ?? 'nobody'#1` | reachable (money): a routine op's wait times out while the wallet is kept free for an anti-rug exit |
-| 197 | `armTimer#heldBy ?? 'nobody' [2]#1` | reachable (money): a routine op's wait times out while the wallet is kept free for an anti-rug exit |
-| 199 | `armTimer#heldBy ?? 'unknown'#1` | reachable (money): a routine op's wait times out while the wallet is kept free for an anti-rug exit |
-| 216 | `onAbort#lock.holder?.op ?? null#1` | reachable (money): a routine op gives up its wait while the wallet is kept free for an anti-rug exit |
-| 68 | `lockKey#if (typeof chain !== 'string' \|\| !/^[A-Za-z0-9_-]+$/.test(chain))#0` | reachable: direct case on the real lock: an empty chain name |
-| 70 | `lockKey#if (typeof walletAddress !== 'string' \|\| walletAddress === '')#0` | reachable: direct case on the real lock: an empty wallet address |
+| 180 | `armTimer#lock.holder?.op ?? null#1` | reachable (money): a routine op's wait times out while the wallet is kept free for an anti-rug exit. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, between two steps of an anti-rug exit |
+| 181 | `armTimer#heldBy ?? 'nobody'#1` | reachable (money): a routine op's wait times out while the wallet is kept free for an anti-rug exit. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, between two steps of an anti-rug exit |
+| 197 | `armTimer#heldBy ?? 'nobody' [2]#1` | reachable (money): a routine op's wait times out while the wallet is kept free for an anti-rug exit. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, between two steps of an anti-rug exit |
+| 199 | `armTimer#heldBy ?? 'unknown'#1` | reachable (money): a routine op's wait times out while the wallet is kept free for an anti-rug exit. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, between two steps of an anti-rug exit |
+| 216 | `onAbort#lock.holder?.op ?? null#1` | reachable (money): a routine op gives up its wait while the wallet is kept free for an anti-rug exit. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, between two steps of an anti-rug exit |
+| 68 | `lockKey#if (typeof chain !== 'string' \|\| !/^[A-Za-z0-9_-]+$/.test(chain))#0` | reachable: direct case on the real lock: an empty chain name. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, an empty chain name; an empty wallet address |
+| 70 | `lockKey#if (typeof walletAddress !== 'string' \|\| walletAddress === '')#0` | reachable: direct case on the real lock: an empty wallet address. **Covered (28-53):** `modules/infra/nonceLockGuards.test.ts`, an empty chain name; an empty wallet address |
 | 33 | `` promotedOp#op.startsWith('antirug.') ? op : `antirug.${op}`#1 `` | proposed unreachable: only exit.sell and exit.approve tickets are ever promoted (src/exit/sellPolicy.ts:58-68) |
 | 94 | `abortReason#if (r instanceof Error)#1` | proposed unreachable: every abort in the bot gives an Error as its reason (src/app/exitWatchdog.ts:76, src/infra/withTimeout.ts:51) |
 | 95 | `abortReason#r === undefined ? 'aborted' : reasonText(r)#0` | proposed unreachable: every abort in the bot gives an Error as its reason (src/app/exitWatchdog.ts:76, src/infra/withTimeout.ts:51) |
