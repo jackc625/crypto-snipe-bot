@@ -1343,8 +1343,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
         'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 12',
     'test/unit/exitEngine/partialSellDecoupled.test.ts':
         'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts, submission/txSettle.ts; cast: 2',
-    'test/unit/exitEngine/pollTelemetry.test.ts':
-        'fake: anti-rug/registry.ts, config/requiredEnv.ts, ethers, infra/concurrency/exitManager.ts, infra/concurrency/nonceAuthority.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts; cast: 5',
     'test/unit/exitEngine/sellNonceLock.test.ts':
         'fake: anti-rug/registry.ts, config/requiredEnv.ts, infra/db/index.ts, submission/receiptDecoder.ts, submission/txManager.ts; cast: 2',
     'test/unit/honeypotDispatch.test.ts': 'fake: safety/honeypot/checkerContract.ts, safety/honeypot/simulator.ts',
