@@ -56,7 +56,7 @@
     }
   ],
   "sibling_sites_checked": "Other tests of the watchdog and the anti-rug bound: bot/watchdog.test.ts Tests 1, 3, 4 exercise the real wrapper with a never-resolving op (correct for what they claim); exitEngine/exitWorker.test.ts and exitEngine/pollTelemetry.test.ts also substitute the executor; exitEngine/exitWorkerRealPath.test.ts drives the real executor but every wait() resolves immediately. No unit test combines a never-settling wait inside withNonceLock with a second same-wallet exit.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -84,5 +84,11 @@
     "antiRugBounded.test.ts: a STALLED anti-rug submit is FREED by the budget — triggerAntiRugExit resolves (does not hang)",
     "antiRugBounded.test.ts: a timed-out anti-rug exit still records toward the circuit breaker (a consumed trigger slot)"
   ],
-  "escaped_regression": "Today's code already escapes: an exit whose stx.wait() at src/exitEngine.ts:556 never settles keeps the wallet lock, and the next queued exit for that wallet never signs, while watchdog Test 2 stays green because its fake executor takes no lock. A concrete code change that also stays green: re-add an outer withNonceLock around realSellExecutor at src/exitEngine.ts:1281-1282 (the CR-01 shape, which deadlocks every worker exit): watchdog Test 2 never runs realSellExecutor."
+  "escaped_regression": "Today's code already escapes: an exit whose stx.wait() at src/exitEngine.ts:556 never settles keeps the wallet lock, and the next queued exit for that wallet never signs, while watchdog Test 2 stays green because its fake executor takes no lock. A concrete code change that also stays green: re-add an outer withNonceLock around realSellExecutor at src/exitEngine.ts:1281-1282 (the CR-01 shape, which deadlocks every worker exit): watchdog Test 2 never runs realSellExecutor.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "The watchdog and anti-rug bound run the real executeFullSell whose public fallback is never mined: abort at exitGiveUpMs, log, alert, position held, stuck sell still holding the wallet lock, next exit runs (test/realpath/modules/exit/watchdog.test.ts, antiRugBounded.test.ts)",
+    "fix_commit": "6da5b7879c8660235284480a4333e36564eca0fa"
+  }
 }
