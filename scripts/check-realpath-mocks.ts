@@ -1007,6 +1007,12 @@ function repoRel(file: string): string {
     return path.relative(REPO_ROOT, file).split(path.sep).join('/');
 }
 
+/**
+ * The projects that hold the test tree: the root one, and the dashboard render tests' own, which the root one excludes
+ * (test/unit/dashboard/tsconfig.json says why).
+ */
+const CAST_TSCONFIGS = ['tsconfig.json', 'test/unit/dashboard/tsconfig.json'];
+
 export interface CastScan {
     violations: RealpathViolation[];
     /** `as T` and `<T>x` expressions examined (the `as unknown` step of a double cast included). */
@@ -1071,25 +1077,41 @@ function handBuiltKind(e: ts.Expression, isVi: (n: ts.Expression) => boolean): s
  * type checker, so local type aliases and Parameters<typeof fn>[n] are followed. The operand is judged after
  * removing parentheses and an `as unknown` (or `as any`) step; a variable is judged by its initialiser, and a call
  * to a test-side function by what it returns. undefined, null and literals (a plainly wrong value proving a guard
- * refuses it) are not hand-built, so they pass. Only files under test/ are judged.
+ * refuses it) are not hand-built, so they pass. Only files under test/ are judged, each in the first program of
+ * CAST_TSCONFIGS that holds it; a TypeScript file under test/ that none holds throws (exit 2), so no file is
+ * skipped unseen (28-REVIEW WR-02).
  */
 export function checkStandInCasts(files: string[]): CastScan {
-    const configPath = path.join(REPO_ROOT, 'tsconfig.json');
-    const read = ts.readConfigFile(configPath, (f) => ts.sys.readFile(f));
-    if (read.error !== undefined) throw new Error(`cannot read ${configPath}`);
-    const cfg = ts.parseJsonConfigFileContent(read.config, ts.sys, REPO_ROOT);
-    const program = ts.createProgram(cfg.fileNames, cfg.options);
-    const checker = program.getTypeChecker();
-    const byPath = new Map(program.getSourceFiles().map((sf) => [canonical(sf.fileName), sf] as const));
     const testDir = canonical(path.join(REPO_ROOT, 'test')) + (process.platform === 'win32' ? '\\' : path.sep);
+    // Test code only: a script a test imports (scripts/revert-proof.ts) is code under test, like src/.
+    let waiting = files.filter((f) => canonical(f).startsWith(testDir));
+    const scan: CastScan = { violations: [], assertions: 0, files: 0 };
+    for (const config of CAST_TSCONFIGS) {
+        const configPath = path.join(REPO_ROOT, config);
+        const read = ts.readConfigFile(configPath, (f) => ts.sys.readFile(f));
+        if (read.error !== undefined) throw new Error(`cannot read ${configPath}`);
+        const cfg = ts.parseJsonConfigFileContent(read.config, ts.sys, path.dirname(configPath));
+        const program = ts.createProgram(cfg.fileNames, cfg.options);
+        const byPath = new Map(program.getSourceFiles().map((sf) => [canonical(sf.fileName), sf] as const));
+        const part = castsInProgram(
+            waiting.flatMap((f) => byPath.get(canonical(f)) ?? []),
+            program.getTypeChecker(),
+        );
+        scan.violations.push(...part.violations);
+        scan.assertions += part.assertions;
+        scan.files += part.files;
+        waiting = waiting.filter((f) => !byPath.has(canonical(f)));
+    }
+    const unseen = waiting.filter((f) => /\.[cm]?tsx?$/.test(f));
+    if (unseen.length > 0) throw new Error(`the stand-in cast rule cannot check ${unseen.map(repoRel).join(', ')}: in none of ${CAST_TSCONFIGS.join(', ')}`);
+    return scan;
+}
+
+/** The stand-in casts (checkStandInCasts) of `sources`, files of the program `checker` belongs to. */
+function castsInProgram(sources: ts.SourceFile[], checker: ts.TypeChecker): CastScan {
     const violations: RealpathViolation[] = [];
     let assertions = 0;
-    let held = 0;
-    for (const file of files) {
-        // Test code only: a script a test imports (scripts/revert-proof.ts) is code under test, like src/.
-        const sf = canonical(file).startsWith(testDir) ? byPath.get(canonical(file)) : undefined;
-        if (!sf) continue;
-        held += 1;
+    for (const sf of sources) {
         const bindings = collectViBindings(sf);
         const viNames = new Set([...bindings.direct, ...FREE_VI_NAMES]);
         const isVi = (n: ts.Expression): boolean =>
@@ -1152,7 +1174,7 @@ export function checkStandInCasts(files: string[]): CastScan {
         };
         visit(sf);
     }
-    return { violations, assertions, files: held };
+    return { violations, assertions, files: sources.length };
 }
 
 /** One scan of the four suites: their files, the four projects' and the companion's setup files, and every module they reach. */
