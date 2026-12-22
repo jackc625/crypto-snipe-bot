@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-24-PLAN.md
-last_updated: "2026-12-22T06:51:19.294Z"
+stopped_at: Completed 28-25-PLAN.md
+last_updated: "2026-12-22T07:16:14.662Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 8900bd3be6c7f064e8fc7cac979cf7738daf61d2
+state_head: 2b388aee74a1ef2e0b5669ca7692c4e6d017ea47
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 194
+  completed_plans: 195
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 25 of 56
+Plan: 26 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -334,11 +334,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P22 | 30min | 3 tasks | 16 files |
 | Phase 28 P23 | 12min | 3 tasks | 14 files |
 | Phase 28 P24 | 19min | 3 tasks | 16 files |
+| Phase 28 P25 | 23min | 3 tasks | 12 files |
 
 ## Session
 
-**Last session:** 2026-12-22T06:51:17.674Z
-**Stopped at:** Completed 28-24-PLAN.md
+**Last session:** 2026-12-22T07:16:13.126Z
+**Stopped at:** Completed 28-25-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -521,6 +522,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-23: the chains case whose onRestart rejects passes a rejecting callback to chainRoutes (the bot's own onRestart turns every failure into a warning); AUD-TESTI-007's failed-held and second-DEX rows are one sushiswap-v2 position; api.fixtures.ts left PENDING in 28-23, not 28-41
 - [Phase 28]: 28-24: AUD-API-042 (S4, owner phase 29) registered: the dashboard broadcast's bounded quotes share one JSON-RPC batch, so one quote the node never answers fails every quote batched with it (AC-37 holds); knownBug test test/realpath/triage/AUD-API-042.test.ts
 - [Phase 28]: 28-24: antiRug.test.ts's 8 dashboard source checks moved unchanged to test/unit/dashboard/antiRugPushTypes.test.ts; wsPush env through the scenario overrides
+- [Phase 28]: 28-25: the plan's '(paused, stopped, circuit breaker)' kill-switch checkpoints: only the pause checkpoints existed in the old file and are rewritten through the whole bot; the dashboard chain stop is pinned by triage/AUD-BUY-011, and the circuit breaker halts only anti-rug exits and deliberate buys (triage/AUD-SCRIPTS-004), never a snipe, so no case was added
+- [Phase 28]: 28-25: V3 CP1 is asserted as no quote after the checkpoint line (the V3 safety bank quotes the pool before CP1); pauseCli's broadcast case merged into the pauseFlow wiring test (the harness broadcaster), no broadcaster fake in the integration file
 
 ### Blockers
 None
