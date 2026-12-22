@@ -22,7 +22,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
+import { spawnRailedChildAsync, type CliResult } from '../rails/spawnRailedChild.ts';
 
 const CHILD = path.join(import.meta.dirname, 'fixtures', 'initLoggerChild.ts');
 const CHILD_TIMEOUT_MS = 60_000;
@@ -56,6 +56,30 @@ function expectInitError(fn: () => unknown, name: string, code: string, moduleNa
 async function freshLogger(): Promise<typeof import('../../src/infra/logger.ts')> {
     vi.resetModules();
     return import('../../src/infra/logger.ts');
+}
+
+/** Runs the logger child in `mode`, and lets it go on once its first line has arrived (see the fixture). */
+function runLoggerChild(mode: string, level: string): Promise<CliResult> {
+    return new Promise((resolve, reject) => {
+        const child = spawnRailedChildAsync(process.execPath, [CHILD, mode], {
+            withVitestEnv: false,
+            envOverrides: { LOG_LEVEL: level },
+            timeoutMs: CHILD_TIMEOUT_MS,
+        });
+        const stdin = must(child.stdin, 'the child stdin');
+        const out = must(child.stdout, 'the child stdout').setEncoding('utf8');
+        let stdout = '';
+        let stderr = '';
+        out.once('data', () => stdin.end('\n'));
+        out.on('data', (s: string) => (stdout += s));
+        must(child.stderr, 'the child stderr')
+            .setEncoding('utf8')
+            .on('data', (s: string) => (stderr += s));
+        child.once('error', reject);
+        child.once('close', (status) => {
+            resolve({ status, stdout, stderr });
+        });
+    });
 }
 
 /** stdout lines with the time field masked (each run has its own clock). */
@@ -278,11 +302,9 @@ describe('logger (D-15)', () => {
 
     it.each([['info'], ['debug'], ['warn']])(
         'LOG_LEVEL=%s: after initLogger, a child made at load writes the same lines as today, the exit flush included',
-        (level) => {
-            const run = (mode: string) =>
-                spawnRailedChild(process.execPath, [CHILD, mode], { withVitestEnv: false, envOverrides: { LOG_LEVEL: level }, timeoutMs: CHILD_TIMEOUT_MS });
-            const seam = run('seam');
-            const reference = run('reference');
+        async (level) => {
+            const seam = await runLoggerChild('seam', level);
+            const reference = await runLoggerChild('reference', level);
             expect(seam.status, seam.stderr.slice(-2000)).toBe(0);
             expect(reference.status, reference.stderr.slice(-2000)).toBe(0);
             const got = lines(seam.stdout);
