@@ -3,6 +3,7 @@
 // Used by the positions API route and any other consumer needing enriched position data.
 
 import type { ChainContext } from '../../chain/index.ts';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import { getPnL, getExitState } from '../../infra/db/index.ts';
 import { queryPrice, exitConfig, lastExitQuote } from '../../exit/exitEngine.ts';
 import type { ExitLastQuote, ExitStateRow } from '../../exit/exitEngine.ts';
@@ -135,7 +136,7 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[], opt
             let exitStatus: string | null = null;
             let exitFailureCount = 0;
 
-            if (tradeId !== null) {
+            if (mayBeMissing(tradeId) !== null) {
                 const row = getExitState.get(tradeId) as (ExitStateRow & { exit_status?: string | null; exit_failure_count?: number }) | undefined;
                 if (row) {
                     exitStatus = row.exit_status ?? null;
@@ -188,7 +189,7 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[], opt
             // that integer as text, and only the ETH figures (currentPrice, unrealizedPnl) are numbers.
             let quotedWei: bigint | null = null;
             let valueReason: LivePosition['valueReason'] = null;
-            const held = trade.held_token_units === null || trade.held_token_units === undefined ? null : BigInt(trade.held_token_units);
+            const held = trade.held_token_units == null ? null : BigInt(trade.held_token_units);
             if (held === null) {
                 valueReason = 'position-amount-unknown';
             } else if (held === 0n) {

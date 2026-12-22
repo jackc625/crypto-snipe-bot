@@ -70,9 +70,9 @@ async function handleTradeList(req: Request, res: Response): Promise<void> {
     // Post-filter by outcome
     let filtered = trades;
     if (outcome === 'profit') {
-        filtered = trades.filter((t) => t.realized_pnl !== null && t.realized_pnl > 0);
+        filtered = trades.filter((t) => t.realized_pnl > 0);
     } else if (outcome === 'loss') {
-        filtered = trades.filter((t) => t.realized_pnl !== null && t.realized_pnl < 0);
+        filtered = trades.filter((t) => t.realized_pnl < 0);
     }
 
     // Pagination
@@ -140,9 +140,9 @@ async function handleTradeExport(req: Request, res: Response): Promise<void> {
 
     let filtered = trades;
     if (outcome === 'profit') {
-        filtered = trades.filter((t) => t.realized_pnl !== null && t.realized_pnl > 0);
+        filtered = trades.filter((t) => t.realized_pnl > 0);
     } else if (outcome === 'loss') {
-        filtered = trades.filter((t) => t.realized_pnl !== null && t.realized_pnl < 0);
+        filtered = trades.filter((t) => t.realized_pnl < 0);
     }
 
     // CSV header
@@ -156,7 +156,7 @@ async function handleTradeExport(req: Request, res: Response): Promise<void> {
         return [
             escapeCsv(t.token),
             escapeCsv(t.chain),
-            escapeCsv(t.realized_pnl !== null ? t.realized_pnl : ''),
+            escapeCsv(t.realized_pnl),
             escapeCsv(t.sell_count), // D-02: sell count column
             escapeCsv(t.buy_cost ?? ''),
             escapeCsv(t.buy_gas ?? ''),
@@ -175,7 +175,7 @@ async function handleTradeExport(req: Request, res: Response): Promise<void> {
     // Set CSV headers
     const dateStr = new Date().toISOString().split('T')[0];
     res.setHeader('Content-Type', 'text/csv');
-    res.setHeader('Content-Disposition', `attachment; filename=trades-${dateStr}.csv`);
+    res.setHeader('Content-Disposition', `attachment; filename=trades-${String(dateStr)}.csv`);
     res.send(csv);
 }
 

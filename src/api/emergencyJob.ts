@@ -27,6 +27,7 @@
 // The job's status is finished only when no position is queued, waiting-for-wallet, blocked, selling or settling.
 
 import type { ChainContext } from '../chain/index.ts';
+import { readNow } from '../infra/guardReads.ts';
 import { executeFullSell, type FullSellReport } from '../exit/exitEngine.ts';
 import { createExitBudget, dashboardSellBudgetMs, type ExitBudget } from '../exit/exitBudget.ts';
 import { clearAllTimersForToken } from '../infra/concurrency/exitManager.ts';
@@ -230,8 +231,8 @@ async function runPosition(contexts: ChainContext[], job: Job, p: JobPosition): 
             log.error({ err, jobId: job.jobId, tradeId: t.id, op: 'operator.emergency.exit-threw' }, 'Emergency sell of a position threw');
         },
     );
-    while (!settled && !budget.expired()) await Promise.race([exit, sleep(BUDGET_TICK_MS)]);
-    if (settled) {
+    while (!readNow(() => settled) && !budget.expired()) await Promise.race([exit, sleep(BUDGET_TICK_MS)]);
+    if (readNow(() => settled)) {
         finish(p, result, report, false);
         return;
     }

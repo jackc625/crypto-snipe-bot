@@ -3,6 +3,7 @@
 // In-memory session store with TTL-based expiry.
 
 import type { Request, Response, NextFunction } from 'express';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import { randomUUID, timingSafeEqual } from 'crypto';
 import { logger } from '../../infra/logger.ts';
 import { readEnvText } from '../../config/envNumber.ts';
@@ -99,7 +100,7 @@ export function validateSession(token: string): boolean {
  * If invalid or expired, returns 401. Otherwise calls next().
  */
 export function authMiddleware(req: Request, res: Response, next: NextFunction): void {
-    const token = req.cookies?.session as string | undefined;
+    const token = mayBeMissing(req.cookies)?.session as string | undefined;
 
     if (!token || !validateSession(token)) {
         res.status(401).json({ error: 'Unauthorized' });
