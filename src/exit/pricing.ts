@@ -1,8 +1,8 @@
-import { Contract } from 'ethers';
 import { readEnvNumber } from '../config/envNumber.ts';
 import { withTimeout } from '../infra/withTimeout.ts';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ROUTER_ABI, V3_QUOTER_V2_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import { log } from './log.ts';
 
@@ -25,7 +25,6 @@ export async function queryPrice(
 ): Promise<bigint | null> {
     try {
         if (dex.dexType === 'v3' && feeTier != null) {
-            const quoter = new Contract(dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
             const quoteParams = {
                 tokenIn: tokenAddress,
                 tokenOut: ctx.chain.wethAddress,
@@ -33,12 +32,25 @@ export async function queryPrice(
                 fee: feeTier,
                 sqrtPriceLimitX96: 0n,
             };
-            const [amountOut] = await quoter.quoteExactInputSingle.staticCall(quoteParams);
-            return BigInt(amountOut);
+            const [amountOut] = await readContract(ctx, {
+                address: dex.quoterAddress,
+                abi: V3_QUOTER_V2_ABI,
+                fn: 'quoteExactInputSingle',
+                args: [quoteParams],
+                runner: ctx.httpProvider,
+                role: 'shared',
+            });
+            return amountOut;
         } else if (dex.dexType === 'v2') {
-            const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.httpProvider);
             const path = [tokenAddress, ctx.chain.wethAddress];
-            const amounts = await router.getAmountsOut(buyAmountWei, path);
+            const amounts = await readContract(ctx, {
+                address: dex.routerAddress,
+                abi: ROUTER_ABI,
+                fn: 'getAmountsOut',
+                args: [buyAmountWei, path],
+                runner: ctx.httpProvider,
+                role: 'shared',
+            });
             return BigInt(amounts[1]);
         }
         return null;
@@ -76,18 +88,24 @@ export async function probePricePerToken(
     try {
         let amountOut: bigint;
         if (dex.dexType === 'v3' && feeTier != null) {
-            const quoter = new Contract(dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
-            const [out] = await quoter.quoteExactInputSingle.staticCall({
-                tokenIn: tokenAddress,
-                tokenOut: ctx.chain.wethAddress,
-                amountIn: probeAmountRaw,
-                fee: feeTier,
-                sqrtPriceLimitX96: 0n,
+            const [out] = await readContract(ctx, {
+                address: dex.quoterAddress,
+                abi: V3_QUOTER_V2_ABI,
+                fn: 'quoteExactInputSingle',
+                args: [{ tokenIn: tokenAddress, tokenOut: ctx.chain.wethAddress, amountIn: probeAmountRaw, fee: feeTier, sqrtPriceLimitX96: 0n }],
+                runner: ctx.httpProvider,
+                role: 'shared',
             });
-            amountOut = BigInt(out);
+            amountOut = out;
         } else if (dex.dexType === 'v2') {
-            const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.httpProvider);
-            const amounts = await router.getAmountsOut(probeAmountRaw, [tokenAddress, ctx.chain.wethAddress]);
+            const amounts = await readContract(ctx, {
+                address: dex.routerAddress,
+                abi: ROUTER_ABI,
+                fn: 'getAmountsOut',
+                args: [probeAmountRaw, [tokenAddress, ctx.chain.wethAddress]],
+                runner: ctx.httpProvider,
+                role: 'shared',
+            });
             amountOut = BigInt(amounts[1]);
         } else {
             return null;

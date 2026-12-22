@@ -1,8 +1,8 @@
-import { Contract } from 'ethers';
 import { ROUTINE_SLIPPAGE_PERCENT, readEnvNumber } from '../config/envNumber.ts';
 import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ROUTER_ABI, V3_QUOTER_V2_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { NonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 import { positionKey, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import { alertNoWait } from './log.ts';
@@ -68,21 +68,27 @@ export async function sellQuoteForFloor(ctx: ChainContext, position: SellQuotePo
     try {
         let out: bigint;
         if (dex.dexType === 'v3' && feeTier != null) {
-            const quoter = new Contract(dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
-            const [amountOut] = await quoter.quoteExactInputSingle.staticCall({
-                tokenIn: tokenAddress,
-                tokenOut: ctx.chain.wethAddress,
-                amountIn: amount,
-                fee: feeTier,
-                sqrtPriceLimitX96: 0n,
+            const [amountOut] = await readContract(ctx, {
+                address: dex.quoterAddress,
+                abi: V3_QUOTER_V2_ABI,
+                fn: 'quoteExactInputSingle',
+                args: [{ tokenIn: tokenAddress, tokenOut: ctx.chain.wethAddress, amountIn: amount, fee: feeTier, sqrtPriceLimitX96: 0n }],
+                runner: ctx.httpProvider,
+                role: 'shared',
             });
-            out = BigInt(amountOut);
+            out = amountOut;
         } else if (dex.dexType === 'v2') {
             const taxBps = floorSellTaxBps(ctx, position);
             const net = (amount * BigInt(10_000 - taxBps)) / 10_000n;
             if (net <= 0n) return null;
-            const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.httpProvider);
-            const amounts: bigint[] = await router.getAmountsOut(net, [tokenAddress, ctx.chain.wethAddress]);
+            const amounts = await readContract(ctx, {
+                address: dex.routerAddress,
+                abi: ROUTER_ABI,
+                fn: 'getAmountsOut',
+                args: [net, [tokenAddress, ctx.chain.wethAddress]],
+                runner: ctx.httpProvider,
+                role: 'shared',
+            });
             out = BigInt(amounts[1]);
         } else {
             return null;
