@@ -48,7 +48,7 @@
     }
   ],
   "sibling_sites_checked": "The three operator-control test files (pause/resume CLI, preflight CLI, pause flow) and midRunWalletCheck (auto-pause wiring, sound). The CLI scripts themselves are SCRIPTS-slice scope.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -74,5 +74,11 @@
     "pauseCli Tests 1, 2, 3, 5",
     "preflightCli Test 3: subprocess prints honeypot-checker FAIL when getCode returns 0x",
     "pauseFlow D-PAUSED-RESTART positive observable"
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/integration/pauseCli.test.ts runs scripts/pause.ts and resume.ts as railed children against the bot's own routes on a temp database; test/integration/preflightCli.test.ts asserts FAIL honeypot-checker-code from a reachable stand-in RPC answering 0x; test/realpath/wiring/pauseFlow.test.ts restarts with a persisted pause row and asserts the listeners and the resumed exit monitor",
+    "fix_commit": "56b111a45687b4a951c6fdf1cddf82de6273f2ae"
+  }
 }

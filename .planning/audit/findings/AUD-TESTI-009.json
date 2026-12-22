@@ -41,7 +41,7 @@
     }
   ],
   "sibling_sites_checked": "All eight cases of the file and pauseFlow Test 9 (V2 CP1 only); v3HoneypotIntegration Test 4 shows the V3 buy path can reach sendTxWithRetry with equivalent mocks, so the hedging is not forced by the harness. No fork test exercises pause on a V3 buy.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -67,5 +67,11 @@
     "paused=1 ONLY at V3 CP3 (post-submit) → pino info { op: killswitch.cp3, feeTier } + insertTrade STILL called",
     "paused=0 throughout → no killswitch.* log fires on V3 path"
   ],
-  "escaped_regression": "Delete the CP2 pause read from handleNewV3PoolForChain: a V3 pool found just before a pause is still bought after the pause, and the V3 CP2 case stays green (its feeTier check is skipped and sendTxWithRetry not being called is not asserted against a reached CP2)."
+  "escaped_regression": "Delete the CP2 pause read from handleNewV3PoolForChain: a V3 pool found just before a pause is still bought after the pause, and the V3 CP2 case stays green (its feeTier check is skipped and sendTxWithRetry not being called is not asserted against a reached CP2).",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "Rewritten as test/realpath/wiring/killswitchCheckpoints.test.ts: CP1, CP2, CP3 and not paused on V2 and V3 through the whole bot, every V3 assertion unconditional (the fee tier on each checkpoint line, the quote asked for CP2, the trade recorded at CP3, the buy sent when not paused)",
+    "fix_commit": "68f3ba5748f472bf262204c8980f9b938f072e36"
+  }
 }
