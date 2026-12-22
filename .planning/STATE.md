@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-49-PLAN.md
-last_updated: "2026-12-22T18:37:14.597Z"
+stopped_at: Completed 28-50-PLAN.md
+last_updated: "2026-12-22T19:10:08.118Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 28 execution started
-state_head: 87c28df9f0a26883a2f6726d531cc6224bf2fcfb
+state_head: c9ea67dd1149a7df56cf79ff4557e667b841300d
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 219
+  completed_plans: 220
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 50 of 56
+Plan: 51 of 56
 Status: Ready to execute
 Last activity: 2026-12-22 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -359,11 +359,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P47 | 47 min | 3 tasks | 21 files |
 | Phase 28 P48 | 3 min | 3 tasks | 6 files |
 | Phase 28 P49 | 40 min | 3 tasks | 9 files |
+| Phase 28 P50 | 29min | 3 tasks | 12 files |
 
 ## Session
 
-**Last session:** 2026-12-22T18:37:13.225Z
-**Stopped at:** Completed 28-49-PLAN.md
+**Last session:** 2026-12-22T19:10:06.743Z
+**Stopped at:** Completed 28-50-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -601,6 +602,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-48: a listed case can catch a change that Stryker reports as survived when an earlier case already loaded the module; a static import of the module in a listed unit file makes Stryker run every listed case for it
 - [Phase 28]: 28-49: final mutation scores minOut 88.33, amounts 90.08, affordability 98.48, gasMath 92.70, strategyMath 98.33, sellFloor 92.82; every remaining survivor has a written reason in 28-MUTATION.md
 - [Phase 28]: 28-49: fee-market reads the real-path fake node cannot answer (negative or non-numeric gas price, no head block) are unit cases on a real JsonRpcProvider over the loopback node
+- [Phase 28]: 28-50: the coverage gate judges branch arms per money-path area from one merged report, matches branches to the source by type and order, and counts a file listed under two letter cases once
+- [Phase 28]: 28-50: measured branch coverage is buy 80.89, exit 88.80, anti-rug 75.26, nonce 81.99, submission 89.39 percent; 353 of 771 uncovered arms are reachable, 418 are proposed unreachable for the operator (28-51)
 
 ### Blockers
 None
