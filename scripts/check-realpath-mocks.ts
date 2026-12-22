@@ -671,9 +671,12 @@ function importSpecifiers(sf: ts.SourceFile): string[] {
             ts.isStringLiteral(node.moduleReference.expression)
         )
             out.push(node.moduleReference.expression.text);
-        else if (ts.isCallExpression(node) && node.arguments.length >= 1 && ts.isStringLiteralLike(node.arguments[0])) {
-            const callee = node.expression;
-            if ((ts.isIdentifier(callee) && callee.text === 'require') || callee.kind === ts.SyntaxKind.ImportKeyword) out.push(node.arguments[0].text);
+        else if (ts.isCallExpression(node)) {
+            const first = node.arguments[0];
+            if (first !== undefined && ts.isStringLiteralLike(first)) {
+                const callee = node.expression;
+                if ((ts.isIdentifier(callee) && callee.text === 'require') || callee.kind === ts.SyntaxKind.ImportKeyword) out.push(first.text);
+            }
         }
         ts.forEachChild(node, visit);
     };
