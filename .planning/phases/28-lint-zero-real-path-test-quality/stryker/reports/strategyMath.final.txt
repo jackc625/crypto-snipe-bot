@@ -1,0 +1,102 @@
+13:17:25 (5756) INFO ProjectReader Found 1 of 3686 file(s) to be mutated.
+13:17:25 (5756) INFO Instrumenter Instrumented 1 source file(s) with 180 mutant(s)
+13:17:26 (5756) INFO ConcurrencyTokenProvider Creating 6 test runner process(es).
+13:17:26 (5756) INFO Sandbox In place mode is enabled, Stryker will be overriding YOUR files. Find your backup at: .stryker-tmp\backup-sHVWuy
+13:17:27 (5756) INFO DryRunExecutor Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+13:17:47 (5756) INFO DryRunExecutor Initial test run succeeded. Ran 54 tests in 20 seconds (net 16176.27550000001 ms, overhead 3829.7244999999893 ms).
+
+All tests
+  realpath
+    modules/exit
+      exitEngineSell.test.ts
+        ~ executeFullSell: the sell row records the decoded receipt > a private sell that lands records the receipt amount out, gas cost and block on its sell row [line 97] (covered 57)
+        ~ executeFullSell: the sell row records the decoded receipt > a close with no new transaction (the guard re-reads 0 after the private sell missed, so no fallback) decodes nothing and records nulls [line 117] (covered 57)
+        ~ executePartialSell: the partial_sell row records the decoded receipt > a landed partial sell records the receipt amount out, gas cost and block, and returns true [line 148] (covered 134)
+      exitEngineZeroBalance.test.ts
+        ~ executeFullSell: a wallet that holds none of the token (FIX-08) > clears the exit monitor of the token: its timer is gone and no further exit-price poll reaches the node [line 22] (covered 70)
+    triage
+      AUD-EXIT-016.test.ts
+        ✘ AUD-EXIT-016: exit settings are not range-checked at boot > trailing-disabled-by-typo: TRAILING_STOP_PCT=abc refuses the load instead of turning the trailing stop off [line 31] (covered 0)
+        ✘ AUD-EXIT-016: exit settings are not range-checked at boot > meaningless-zero-accepted: STOP_LOSS_PCT=0 refuses the load instead of a stop-loss that sells at entry [line 48] (covered 0)
+      AUD-EXIT-023.test.ts
+        ~ AUD-EXIT-023: closing a trade does not cancel in-flight exit work > closed-trade-state-rewritten: an exit poll in flight across the teardown re-writes exit_state for the closed trade [line 45] (covered 57)
+      AUD-EXIT-025.test.ts
+        ✓ AUD-EXIT-025: completed partial-sell tiers are stored as array indices > tier-index-resold-after-targets-change: a completed 2x tier is sold again after the targets change from 2x,5x to 1.5x,2x,5x across a restart [line 108] (killed 57)
+        ✓ AUD-EXIT-025: completed partial-sell tiers are stored as array indices > legacy-tier-row-reinterpreted: a position whose stored completed-tier list predates the upgrade gets its partial tiers suspended with one alert after the targets change [line 138] (killed 3)
+  unit
+    properties/priceMultiple.property.test.ts
+      ✓ the exit monitor's price multiple and partial sells > the multiple is a finite number, never NaN, from the smallest price to the largest [line 70] (killed 1)
+      ~ the exit monitor's price multiple and partial sells > the tiers chosen are the reached ones not yet sold, and the partial sells never total more than the position [line 110] (covered 17)
+    exitEngine.test.ts
+      ✘ parsePartialSellTargets > parses "2x:50,5x:25" into sorted PartialTier array [line 41] (covered 0)
+      ✘ parsePartialSellTargets > returns empty array for empty string [line 49] (covered 0)
+      ✘ parsePartialSellTargets > returns empty array for undefined [line 53] (covered 0)
+      ✘ parsePartialSellTargets > throws on total percentage >= 100% [line 57] (covered 0)
+      ✘ parsePartialSellTargets > sorts tiers by multiple ascending [line 61] (covered 0)
+      ✘ parsePartialSellTargets > refuses a tier multiple of 1 or below (it would sell at the first tick) [line 68] (covered 0)
+      ✘ parsePartialSellTargets > refuses a malformed entry instead of reading its numeric prefix [line 73] (covered 0)
+      ~ computeUrgencyMultiplier > returns 1.0 at t=0 (urgencyStartTs === nowMs) [line 88] (covered 6)
+      ✓ computeUrgencyMultiplier > returns ~0.5 at half the urgency window [line 93] (killed 3)
+      ~ computeUrgencyMultiplier > returns 0.0 at the urgency window end [line 98] (covered 10)
+      ✓ computeUrgencyMultiplier > returns 0.0 past the urgency window [line 103] (killed 1)
+      ✓ computeUrgencyMultiplier > returns 1.0 when nowMs is before urgencyStartTs [line 108] (killed 1)
+      ✓ computeEffectiveTrailingPct > returns base pct when vol=1.0 and urgency=1.0 [line 118] (killed 3)
+      ✓ computeEffectiveTrailingPct > widens trailing stop with high volatility multiplier [line 123] (killed 1)
+      ✓ computeEffectiveTrailingPct > tightens trailing stop with low urgency multiplier [line 128] (killed 1)
+      ~ computeEffectiveTrailingPct > clamps to min pct [line 133] (covered 5)
+      ~ computeEffectiveTrailingPct > clamps to max pct [line 138] (covered 5)
+      ~ getUnfilledTiers > returns tiers reached by currentMultiple but not in completedIndices [line 150] (covered 12)
+      ~ getUnfilledTiers > returns empty when all tiers completed [line 157] (covered 9)
+      ~ getUnfilledTiers > returns all missed tiers on price gap (currentMultiple=6, both 2x and 5x) [line 162] (covered 12)
+      ~ getUnfilledTiers > excludes already-completed tiers [line 169] (covered 12)
+      ~ getUnfilledTiers > returns empty when price below all tiers [line 175] (covered 12)
+      ✓ getUnfilledTiers > returns a tier at exactly its multiple [line 180] (killed 1)
+      ~ calculatePartialSellAmount > calculates amount from original buy amount using BigInt math [line 189] (covered 5)
+      ~ calculatePartialSellAmount > combines percentages for multi-tier gap sell [line 196] (covered 5)
+      ~ calculatePartialSellAmount > returns 0n for empty tiers array [line 206] (covered 4)
+      ✓ VolatilityTracker > returns multiplier 1.0 with insufficient samples [line 217] (killed 2)
+      ✓ VolatilityTracker > returns > 1.0 for high volatility price sequence [line 223] (killed 15)
+      ✓ VolatilityTracker > returns ~1.0 for low volatility price sequence [line 232] (killed 4)
+      ✓ VolatilityTracker > respects maxSamples circular buffer limit [line 243] (killed 4)
+      ✓ VolatilityTracker > serializes to JSON and deserializes correctly [line 254] (killed 4)
+      ✓ VolatilityTracker > computes from exactly the minimum number of samples on, and gives 1.0 for prices of 0 [line 264] (killed 3)
+      ✓ VolatilityTracker > restores the newest samples up to the limit, and none from a stored value that is not a list [line 274] (killed 2)
+      ✓ State persistence > round-trips ExitStateData through serialize/deserialize [line 284] (killed 3)
+      ~ State persistence > handles empty completedTierIndices [line 343] (covered 51)
+      ~ State persistence > preserves BigInt originalTokenAmount [line 351] (covered 56)
+      ✓ State persistence > handles corrupt JSON gracefully in partial_tiers_completed [line 358] (killed 6)
+      ✓ State persistence > refuses to serialize a position known only by its buy intent [line 382] (killed 3)
+      ✓ State persistence > stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured [line 386] (killed 22)
+      ✓ State persistence > keeps a sold target that is no longer configured, both when stored and when restored [line 403] (killed 8)
+      ✓ State persistence > suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row [line 416] (killed 11)
+      ✓ State persistence > marks a sold target by its configured tier, and keeps one that is not configured once [line 432] (killed 18)
+      ✘ Fixtures > fixture factories produce valid objects [line 444] (covered 0)
+
+[Survived] ArrayDeclaration
+src/exit/strategyMath.ts:322:51
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
++           else if (!(state.extraCompletedTargets ?? ["Stryker was here"]).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:175:9
+-       if (ageMs <= 0) return 1.0;
++       if (ageMs < 0) return 1.0;
+Ran all tests for this mutant.
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:176:9
+-       if (ageMs >= windowMs) return 0.0;
++       if (ageMs > windowMs) return 0.0;
+Ran all tests for this mutant.
+
+Ran 5.12 tests per mutant on average.
+-----------------|------------------|----------|-----------|------------|----------|----------|
+                 | % Mutation score |          |           |            |          |          |
+File             |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+-----------------|--------|---------|----------|-----------|------------|----------|----------|
+All files        |  98.33 |   98.33 |      177 |         0 |          3 |        0 |        0 |
+ strategyMath.ts |  98.33 |   98.33 |      177 |         0 |          3 |        0 |        0 |
+-----------------|--------|---------|----------|-----------|------------|----------|----------|
+13:24:17 (5756) INFO JsonReporter Your report can be found at: file:///C:/Users/jackc/AppData/Local/Temp/csb-28-stryker/stryker/strategyMath.report.json
+13:24:17 (5756) INFO MutationTestExecutor Done in 6 minutes and 53 seconds.
+13:24:18 (5756) INFO Sandbox Resetting your original files from .stryker-tmp\backup-sHVWuy.

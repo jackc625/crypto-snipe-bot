@@ -1,0 +1,217 @@
+13:13:29 (22704) INFO ProjectReader Found 1 of 3684 file(s) to be mutated.
+13:13:29 (22704) INFO Instrumenter Instrumented 1 source file(s) with 274 mutant(s)
+13:13:30 (22704) INFO ConcurrencyTokenProvider Creating 6 test runner process(es).
+13:13:30 (22704) INFO Sandbox In place mode is enabled, Stryker will be overriding YOUR files. Find your backup at: .stryker-tmp\backup-6h62gK
+13:13:32 (22704) INFO DryRunExecutor Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+13:13:52 (22704) INFO DryRunExecutor Initial test run succeeded. Ran 78 tests in 19 seconds (net 14191.113400000006 ms, overhead 5639.886599999994 ms).
+
+All tests
+  realpath
+    modules
+      preflight/exitAffordability.test.ts
+        ✓ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 1 (refuse thin): balance below the floor REFUSES the snipe (passed:false) + structured payload [line 89] (killed 1)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 2 (pass affordable): balance at/above the floor PASSES (snipe proceeds) [line 105] (covered 22)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 3 (fail closed on RPC error): a balance fetch that throws REFUSES (does not proceed) [line 114] (covered 22)
+        ✓ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 3b (fail closed on RPC error): a fee read that throws REFUSES [line 125] (killed 5)
+        ✘ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 4 (public-exit math): worstCasePublicSellGas = maxGasLimit × (baseFee × EXIT_GATE_SELL_GAS_BUFFER) + approvalGas (normal-priced, NOT a high private priority fee) [line 139] (covered 0)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > refuses to load when EXIT_GATE_SELL_GAS_BUFFER has no numeric default (never a made-up multiplier) [line 150] (covered 4)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 4b (buffer is env-tunable): EXIT_GATE_SELL_GAS_BUFFER override flows into the gate floor [line 161] (covered 22)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > uses bigint precision (no float drift) — the floor is an exact wei BigInt [line 171] (covered 22)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > mode-aware public-BUY reserve (deliberate reserves, snipe exempt) > Test 5 (deliberate reserves / snipe exempt): SAME balance/fee PASSES snipe but FAILS deliberate (the extra reserve is real) [line 183] (covered 22)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > mode-aware public-BUY reserve (deliberate reserves, snipe exempt) > Test 6 (term surfaced): deliberate details.worstCasePublicBuyGas > 0, snipe term is 0 [line 198] (covered 22)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > mode-aware public-BUY reserve (deliberate reserves, snipe exempt) > Test 7 (buffer controls the reserve): a larger DELIBERATE_BUY_GAS_BUFFER raises the deliberate floor [line 213] (covered 22)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > mode-aware public-BUY reserve (deliberate reserves, snipe exempt) > Test 8 (no snipe regression): the snipe-mode floor is BYTE-FOR-BYTE the pre-21.3 floor (snipe + buyGas + publicSell + cushion) [line 231] (covered 22)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > mode-aware public-BUY reserve (deliberate reserves, snipe exempt) > Test 9 (fail-closed preserved in deliberate): a balance fetch that throws REFUSES in deliberate mode too [line 246] (covered 22)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > CR-01 — the gate prices the REAL buyValueWei (deliberate), not snipeAmount > Test 10 (CR-01 core): a deliberate buyValueWei > snipeAmount that the wallet covers at the SNIPE floor but NOT at the DELIBERATE floor is REFUSED [line 268] (covered 22)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > CR-01 — the gate prices the REAL buyValueWei (deliberate), not snipeAmount > Test 11 (CR-01 same wallet passes at the smaller snipe amount): the SAME wallet/fee PASSES when priced at the snipe amount [line 283] (covered 22)
+        ~ checkEntryExitAffordability (buy-time entry gate) on the real path > CR-01 — the gate prices the REAL buyValueWei (deliberate), not snipeAmount > Test 12 (CR-01 default unchanged): buyValueWei omitted defaults to parseEther(snipeAmount) — snipe floor byte-for-byte unchanged [line 294] (covered 22)
+      submission
+        exitL1Fee.test.ts
+          ✓ exitL1FeeWei on base > is what the oracle answers for a sell of the largest size the bot can send [line 22] (killed 21)
+          ✓ exitL1FeeWei on base > refuses with the oracle's own reason, cut to 160 characters, with or without an alert, also when the alert cannot be sent [line 39] (killed 11)
+        gasPriceCeiling.test.ts
+          ✓ publicFeeOverrides: the total gas-price ceiling on the public sends (AUD-TX-019) > below the ceiling it is the fee ethers would fill: 2 x base + the priority fee (eth, buy) [line 47] (killed 16)
+          ✓ publicFeeOverrides: the total gas-price ceiling on the public sends (AUD-TX-019) > 2 x base + the priority fee above the ceiling is clamped to it (eth routine sell, base 60 gwei: 122 -> 100) [line 56] (killed 2)
+          ✓ publicFeeOverrides: the total gas-price ceiling on the public sends (AUD-TX-019) > a base fee above the routine ceiling refuses the sell, logged and alerted naming ETH_MAX_GAS_PRICE_GWEI; the anti-rug leg is clamped to its own [line 62] (killed 35)
+          ✓ publicFeeOverrides: the total gas-price ceiling on the public sends (AUD-TX-019) > legacy (bsc): the gas price, refused above the ceiling, and a priority fee above the clamped maxFee never exceeds it [line 103] (killed 23)
+    scenarios/riskAndFees.test.ts
+      ~ golden master: the risk gate and the fee and gas computation (CHAR-02) > risk-gate-refused: with MAX_OPEN_POSITIONS open buys already recorded, a new ETH V2 pair is refused by the risk gate and nothing is sent [line 435] (covered 4)
+      ✓ golden master: the risk gate and the fee and gas computation (CHAR-02) > fee-gas-eth-v2: an ETH V2 Flashbots buy at a 30 gwei base fee and a 2 gwei priority fee is sent with the fee and gas fields the strategy computes [line 502] (killed 24)
+      ✓ golden master: the risk gate and the fee and gas computation (CHAR-02) > fee-gas-eth-v2-reserve-below: one wei below what the affordability clamp needs, the Flashbots strategy refuses the buy before submitting [line 560] (killed 13)
+      ~ golden master: the risk gate and the fee and gas computation (CHAR-02) > fee-gas-eth-v2-reserve-at: exactly at what the affordability clamp needs (zero headroom), the Flashbots strategy refuses the buy before submitting [line 564] (covered 91)
+      ~ golden master: the risk gate and the fee and gas computation (CHAR-02) > fee-gas-eth-v2-reserve-above: one wei above what the affordability clamp needs, the buy is sent with the priority fee the clamp leaves (zero) [line 568] (covered 104)
+      ✓ golden master: the risk gate and the fee and gas computation (CHAR-02) > fee-gas-eth-v2-legacy: on a legacy-fee node the ETH V2 Flashbots buy is a type-0 transaction priced by gasPrice, with no EIP-1559 fee field [line 572] (killed 11)
+    triage
+      AUD-BUY-029.test.ts
+        ✓ AUD-BUY-029: the deliberate public buy pays the node's priority fee, outside the buy leg's tip ceiling > deliberate-public-buy-default-fees: with the node suggesting a 50 gwei priority fee, the deliberate buy's public leg pays at most the buy leg's 25 gwei tip ceiling within the 100 gwei total ceiling [line 31] (killed 9)
+      AUD-TX-007.test.ts
+        ✓ AUD-TX-007: the base fee is doubled in the affordability and reserve math (RC-22) > entry-gate-uses-doubled-base-fee: a buy the wallet can afford at the real base fee is refused by the entry gate, which priced the exit at twice the base fee [line 94] (killed 1)
+        ~ AUD-TX-007: the base fee is doubled in the affordability and reserve math (RC-22) > strategy-reserve-uses-doubled-base-fee: the Flashbots strategy refuses as unaffordable a buy whose headroom is positive at the real base fee, because its reserve and gas terms use twice the base fee [line 142] (covered 104)
+        ✓ AUD-TX-007 fix: the fee market follows the chain configuration (latestFeeMarket) > eth: a failed latest-block read refuses the buy fail closed; nothing is sent, mev.fee.basefee-unavailable is logged and the refusal alerted [line 244] (killed 3)
+        ~ AUD-TX-007 fix: the fee market follows the chain configuration (latestFeeMarket) > bsc: a legacy chain whose blocks carry no baseFeePerGas prices its buy from eth_gasPrice and sends it (no fee-read refusal) [line 270] (covered 98)
+        ✓ AUD-TX-007 fix: the fee market follows the chain configuration (latestFeeMarket) > eth: a block with no baseFeePerGas on a chain configured eip1559 refuses the buy fail closed, logged and alerted; nothing is sent [line 300] (killed 4)
+      AUD-TX-019.test.ts
+        ✓ AUD-TX-019: no total ceiling on the gas price (OD-55, D-17) > base-fee-spike-uncapped: at a 400 gwei base fee a buy and a routine sell are sent, though the routine ceiling is 100 gwei [line 107] (killed 10)
+        ✓ AUD-TX-019: no total ceiling on the gas price (OD-55, D-17) > antirug-capped-by-routine-ceiling: at a 200 gwei base fee an anti-rug sell is sent above its own 300 gwei ceiling [line 135] (killed 2)
+        ✘ AUD-TX-019: no total ceiling on the gas price (OD-55, D-17) > the boot refuses an anti-rug ceiling below 1.125 x the routine one (89 with 80, and 80 with 80), naming both keys and the margin [line 164] (covered 0)
+        ~ AUD-TX-019: no total ceiling on the gas price (OD-55, D-17) > the boot accepts an anti-rug ceiling of exactly 1.125 x the routine one (90 with 80) [line 179] (covered 4)
+      AUD-TX-021.test.ts
+        ✓ AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55, D-17) > reserve-omits-priority-fee: on eth the strategy reserves the sell at base fee x 1.5 with no priority fee, and sends a buy that cannot also pay the sell tip [line 79] (killed 4)
+        ✓ AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55, D-17) > reserve-omits-l1-fee: on base the strategy reserves no L1 data fee for the sell, and sends a buy that cannot pay the L1 fee of its exit [line 117] (killed 6)
+        ✓ AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55, D-17) > a failed L1 data-fee read on base refuses the buy as unaffordable (fail closed): mev.fee.l1fee-unavailable logged and alerted, nothing sent (plain case) [line 157] (killed 5)
+      AUD-TX-027.test.ts
+        ~ AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18) > sell-reserve-at-buy-estimate: the Flashbots strategy reserves sell gas at the buy estimate (200 000), not the chain maxGasLimit (300 000) [line 71] (covered 81)
+        ~ AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18) > buy-gas-limit-uncapped: a V2 snipe whose node estimate (1 000 000 gas) exceeds the ETH maxGasLimit is sent with that gas limit, not skipped [line 134] (covered 22)
+        ~ AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18) > deliberate-buy-gas-limit-uncapped: a deliberate buy whose estimate (1 000 000 gas) exceeds the ETH maxGasLimit sends its private bundle with that gas limit [line 172] (covered 22)
+        ~ AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18) > the deliberate public leg is capped too: a public leg whose estimate exceeds the ETH maxGasLimit is skipped with an alert and nothing public is sent (plain case) [line 214] (covered 101)
+      AUD-TX-049.test.ts
+        ~ AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip is not capped by the leg's tip ceiling > bloxroute-signs-hardcoded-chainid: a bloXroute send through a chain-97 provider relays a transaction signed for chain 97 [line 36] (covered 98)
+        ✓ AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip is not capped by the leg's tip ceiling > public-tip-above-leg-tip-ceiling: with the node answering a 30 gwei priority fee, the public sell fee holds the tip at the 25 gwei sell tip ceiling [line 99] (killed 7)
+  unit
+    mevStrategies
+      gasMath.test.ts
+        ✓ gasPriceCeiling > refuses a chain whose ceiling is missing or 0, naming the key of the leg [line 31] (killed 7)
+        ✓ computeAffordablePriorityFee > holds the tip at the ceiling when the wallet could pay more, and refuses a buy with a gas limit of 0 [line 41] (killed 3)
+        ✓ latestFeeMarket > legacy: refuses and alerts when eth_gasPrice fails, is no number or is negative; a gas price of 0 is a price [line 60] (killed 18)
+        ✓ latestFeeMarket > eip1559: refuses when the node has no latest block, with or without an alert, also when the alert cannot be sent [line 80] (killed 9)
+      inclusionReconciliationConfig.test.ts
+        ~ MEV_CONFIRM_WINDOW_MS env var > controls the confirm-window the reconciliation polls before declaring not-landed (override) [line 117] (covered 4)
+        ~ MEV_CONFIRM_WINDOW_MS env var > defaults to 45000 when MEV_CONFIRM_WINDOW_MS is unset [line 123] (covered 4)
+        ~ MEV_CONFIRM_POLL_MS env var > controls the poll interval within the confirm-window (override) [line 131] (covered 4)
+        ~ MEV_CONFIRM_POLL_MS env var > defaults to 4000 when MEV_CONFIRM_POLL_MS is unset [line 137] (covered 4)
+        ~ Buy-leg priority-fee ceiling (default leg) > controls the hard ceiling (wei) on escalated maxPriorityFeePerGas (override via MEV_BUY_MAX_PRIORITY_FEE_GWEI) [line 149] (covered 4)
+        ~ Buy-leg priority-fee ceiling (default leg) > defaults to 25 gwei when MEV_BUY_MAX_PRIORITY_FEE_GWEI is unset (the 21.3 raised default) [line 157] (covered 4)
+        ~ <PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (per chain) > controls the chain's per-retry step and first-attempt tip (wei) (override), carried from chain.gas into the config [line 171] (covered 4)
+        ~ <PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (per chain) > defaults per chain when unset: ETH 1 / 1 gwei, BSC 0.1, Base and Arbitrum 0.01 [line 190] (covered 4)
+        ~ <PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (per chain) > refuses (throws) a chain with no tip schedule: never another chain's numbers [line 207] (covered 4)
+        ~ MEV_RESERVE_SELL_GAS env var > toggles the affordability sell-gas reserve OFF when set to "false" [line 220] (covered 4)
+        ~ MEV_RESERVE_SELL_GAS env var > defaults to true (reserve ON) when MEV_RESERVE_SELL_GAS is unset [line 226] (covered 4)
+        ~ MEV_SELL_MAX_PRIORITY_FEE_GWEI env var (Finding A — independent sell ceiling) > Test 1 — sell leg uses the SELL ceiling (25 gwei) when MEV_SELL_MAX_PRIORITY_FEE_GWEI=25 [line 248] (covered 4)
+        ~ MEV_SELL_MAX_PRIORITY_FEE_GWEI env var (Finding A — independent sell ceiling) > Test 5 — sell ceiling defaults to 25 gwei when MEV_SELL_MAX_PRIORITY_FEE_GWEI is unset [line 258] (covered 4)
+        ~ MEV_SELL_MAX_PRIORITY_FEE_GWEI env var (Finding A — independent sell ceiling) > respects an operator override of the sell ceiling (e.g. 40 gwei) [line 265] (covered 4)
+        ~ the leg rules (plan 24-12, AUD-TX-010, OD-55, D-17) > both sell legs read the sell ceiling and reserve no further sell; a buy reads the buy ceiling and reserves its exit [line 282] (covered 4)
+        ~ MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy ceiling) > (a) buy ceiling defaults to 25 gwei when MEV_BUY_MAX_PRIORITY_FEE_GWEI is unset [line 302] (covered 4)
+        ~ MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy ceiling) > (b) respects an operator override of the buy ceiling (MEV_BUY_MAX_PRIORITY_FEE_GWEI=40) [line 312] (covered 4)
+        ~ MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy ceiling) > (c) a malformed/negative MEV_BUY_MAX_PRIORITY_FEE_GWEI is refused, naming the key (never a silent 25) [line 325] (covered 4)
+        ~ MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy ceiling) > the default leg (no leg arg) is the BUY leg — the 3 existing strategy callers read the 25-gwei buy ceiling [line 338] (covered 4)
+        ~ MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy ceiling) > the buy ceiling is INDEPENDENT of the sell ceiling [line 346] (covered 4)
+        ~ (d) the affordability clamp STILL binds on a thin wallet (the buy raise is INPUT-only — CR-01 not regressed) > submitted fee = the affordability bound, NOT the raised 25-gwei buy ceiling [line 358] (covered 37)
+        ~ Test 3 — affordability bound STILL binds at a 10x market rate (try harder, never overspend) > clamps a 25-gwei sell ceiling down to the affordable 8-gwei bound [line 406] (covered 37)
+        ✓ Test 4 — the exit reserve: buffered base fee + the sell tip, + the buffered L1 data fee (AUD-TX-021) > computePublicExitReserveWei = sellGasLimit × (baseFee×buffer + sell tip) + L1 fee×buffer [line 462] (killed 1)
+        ✓ Test 4 — the exit reserve: buffered base fee + the sell tip, + the buffered L1 data fee (AUD-TX-021) > includes a one-time approval gas leg when approvalGasLimit is supplied (entry-gate use) [line 484] (killed 1)
+        ~ Test 4 — the exit reserve: buffered base fee + the sell tip, + the buffered L1 data fee (AUD-TX-021) > computeAffordablePriorityFee internally reserves the public-exit gas (more headroom than the old ceiling reserve) [line 502] (covered 37)
+    properties/feeCeiling.property.test.ts
+      ✓ the leg's total gas-price ceiling > capFeeToCeiling leaves a fee at or 1 wei below the ceiling unchanged and caps anything above it [line 24] (killed 1)
+      ✓ the leg's total gas-price ceiling > enforceGasPriceCeiling allows a market at or 1 wei below the ceiling and refuses it 1 wei above [line 48] (killed 1)
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:48:21
+-           this.name = 'GasPriceCeilingError';
++           this.name = "";
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:24:21
+-       readonly code = 'FEE_MARKET_UNAVAILABLE';
++       readonly code = "";
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:28:21
+-           this.name = 'FeeMarketUnavailableError';
++           this.name = "";
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:108:95
+-               sink.error({ op: 'mev.fee.total-ceiling', chain: ctx.chain.name, err: alertErr }, 'Gas-price ceiling refusal alert could not be sent');
++               sink.error({ op: 'mev.fee.total-ceiling', chain: ctx.chain.name, err: alertErr }, "");
+
+[Survived] EqualityOperator
+src/submission/mev/gasMath.ts:127:47
+-       if ('gasPrice' in fee) return { gasPrice: fee.gasPrice < ceilingWei ? fee.gasPrice : ceilingWei };
++       if ('gasPrice' in fee) return { gasPrice: fee.gasPrice <= ceilingWei ? fee.gasPrice : ceilingWei };
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:146:92
+-       const feeData = await withTimeout(() => ctx.httpProvider.getFeeData(), rpcTimeoutMs(), `fee data (${ctx.chain.name})`);
++       const feeData = await withTimeout(() => ctx.httpProvider.getFeeData(), rpcTimeoutMs(), ``);
+
+[Survived] EqualityOperator
+src/submission/mev/gasMath.ts:128:26
+-       const maxFeePerGas = fee.maxFeePerGas < ceilingWei ? fee.maxFeePerGas : ceilingWei;
++       const maxFeePerGas = fee.maxFeePerGas <= ceilingWei ? fee.maxFeePerGas : ceilingWei;
+
+[Survived] EqualityOperator
+src/submission/mev/gasMath.ts:151:22
+-       const priority = nodePriority < tipCeilingWei ? nodePriority : tipCeilingWei;
++       const priority = nodePriority <= tipCeilingWei ? nodePriority : tipCeilingWei;
+
+[Survived] EqualityOperator
+src/submission/mev/gasMath.ts:129:50
+-       return { maxFeePerGas, maxPriorityFeePerGas: fee.maxPriorityFeePerGas < maxFeePerGas ? fee.maxPriorityFeePerGas : maxFeePerGas };
++       return { maxFeePerGas, maxPriorityFeePerGas: fee.maxPriorityFeePerGas <= maxFeePerGas ? fee.maxPriorityFeePerGas : maxFeePerGas };
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:155:13
+-               "Public send: the node's suggested priority fee is above the leg's tip ceiling; capped to it",
++               "",
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:195:74
+-                   sink.error({ op, chain: ctx.chain.name, err: alertErr }, 'Fee-read refusal alert could not be sent');
++                   sink.error({ op, chain: ctx.chain.name, err: alertErr }, "");
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:203:97
+-               raw = await withTimeout(() => ctx.httpProvider.send('eth_gasPrice', []), timeoutMs, `eth_gasPrice (${ctx.chain.name})`);
++               raw = await withTimeout(() => ctx.httpProvider.send('eth_gasPrice', []), timeoutMs, ``);
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:251:18
+-       const addr = '0x' + 'ff'.repeat(20);
++       const addr = "" + 'ff'.repeat(20);
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:284:97
+-           const chainId = (await withTimeout(() => ctx.httpProvider.getNetwork(), rpcTimeoutMs(), `network (${ctx.chain.name})`)).chainId;
++           const chainId = (await withTimeout(() => ctx.httpProvider.getNetwork(), rpcTimeoutMs(), ``)).chainId;
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:218:89
+-           block = await withTimeout(() => ctx.httpProvider.getBlock('latest'), timeoutMs, `latest block base fee (${ctx.chain.name})`);
++           block = await withTimeout(() => ctx.httpProvider.getBlock('latest'), timeoutMs, ``);
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:286:106
+-           const raw = await withTimeout(() => ctx.httpProvider.call({ to: oracle, data }), rpcTimeoutMs(), `L1 data fee (${ctx.chain.name})`);
++           const raw = await withTimeout(() => ctx.httpProvider.call({ to: oracle, data }), rpcTimeoutMs(), ``);
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:290:94
+-               { address: oracle, abi: L1_FEE_ORACLE_ABI_TEXT, fn: 'getL1Fee', data: raw, role: 'shared' },
++               { address: oracle, abi: L1_FEE_ORACLE_ABI_TEXT, fn: 'getL1Fee', data: raw, role: "" },
+
+[Survived] StringLiteral
+src/submission/mev/gasMath.ts:303:103
+-                   sink.error({ op: 'mev.fee.l1fee-unavailable', chain: ctx.chain.name, err: alertErr }, 'L1-fee refusal alert could not be sent');
++                   sink.error({ op: 'mev.fee.l1fee-unavailable', chain: ctx.chain.name, err: alertErr }, "");
+
+[Survived] EqualityOperator
+src/submission/mev/gasMath.ts:436:28
+-       const ceilingClamped = desiredPriorityFeeWei > ceilingWei ? ceilingWei : desiredPriorityFeeWei;
++       const ceilingClamped = desiredPriorityFeeWei >= ceilingWei ? ceilingWei : desiredPriorityFeeWei;
+
+[Survived] EqualityOperator
+src/submission/mev/gasMath.ts:461:28
+-       const priorityFeeWei = ceilingClamped < affordabilityBoundWei ? ceilingClamped : affordabilityBoundWei;
++       const priorityFeeWei = ceilingClamped <= affordabilityBoundWei ? ceilingClamped : affordabilityBoundWei;
+
+Ran 3.24 tests per mutant on average.
+------------|------------------|----------|-----------|------------|----------|----------|
+            | % Mutation score |          |           |            |          |          |
+File        |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+------------|--------|---------|----------|-----------|------------|----------|----------|
+All files   |  92.70 |   92.70 |      254 |         0 |         20 |        0 |        0 |
+ gasMath.ts |  92.70 |   92.70 |      254 |         0 |         20 |        0 |        0 |
+------------|--------|---------|----------|-----------|------------|----------|----------|
+13:17:22 (22704) INFO JsonReporter Your report can be found at: file:///C:/Users/jackc/AppData/Local/Temp/csb-28-stryker/stryker/gasMath.report.json
+13:17:22 (22704) INFO MutationTestExecutor Done in 3 minutes and 53 seconds.
+13:17:22 (22704) INFO Sandbox Resetting your original files from .stryker-tmp\backup-6h62gK.

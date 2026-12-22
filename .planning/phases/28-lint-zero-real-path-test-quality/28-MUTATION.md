@@ -1,6 +1,6 @@
 # Phase 28: mutation results of the six calculation modules
 
-Stryker 10.2.0, run by `stryker/run.sh` in a throwaway clone (28-47, TEST-09, AC-32, AC-34). Full reports: `stryker/reports/`.
+Stryker 10.2.0, run by `stryker/run.sh` in a throwaway clone (28-47, TEST-09, AC-32, AC-34). Full reports: `stryker/reports/`. The module sections below list the first run; the last section holds the final scores.
 Each row below is one change no test noticed: "survived" (tests ran it and passed) or "no coverage" (no listed test runs it).
 
 Class: "needs a test" is the default, also in doubt. "cannot matter" gives its reason: the change is equivalent, or it touches only the wording of an error, log line or label. Wording the operator receives in an alert, and every log op, counts as "needs a test".
@@ -370,3 +370,20 @@ The `FloorRefused` message texts are "cannot matter" by the plan's own example, 
 | sellFloor.ts:278:103 | no coverage | StringLiteral | `'exit.fallback.public.upgrade-requote-failed'` → `""` | caught by `test/realpath/modules/exit/sellFloor.test.ts` › "a public fallback takes the anti-rug floor only for a promoted routine exit with a narrower slippage, and keeps its own floor when the requote fails" | 28-49 |
 | sellFloor.ts:279:13 | no coverage | StringLiteral | `'Public fallback upgraded to anti-rug, but its requote at the anti-rug slip … ed: the routine floor is kept'` → `""` | cannot matter: only the human wording of a log line; its op and fields are unchanged | 28-49 |
 | sellFloor.ts:293:9 | survived | StringLiteral | `'Public fallback upgraded to anti-rug by an anti-rug exit of the same token: anti-rug floor and leg'` → `""` | cannot matter: only the human wording of a log line; its op and fields are unchanged | 28-49 |
+
+## Final run
+
+One run of `stryker/run.sh` over the six modules at `a8518a0e` (28-49, 2026-12-22), after 28-48 and 28-49 closed the gaps. Reports: `stryker/reports/<module>.final.report.json` and `.final.txt`. Nothing runs in CI (OD-24).
+
+| Module | Mutants | Killed | Timeout | Survived | No coverage | Score, total | Score, covered |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| minOut | 60 | 53 | 0 | 7 | 0 | 88.33 | 88.33 |
+| amounts | 121 | 109 | 0 | 11 | 1 | 90.08 | 90.83 |
+| affordability | 66 | 65 | 0 | 1 | 0 | 98.48 | 98.48 |
+| gasMath | 274 | 254 | 0 | 20 | 0 | 92.70 | 92.70 |
+| strategyMath | 180 | 177 | 0 | 3 | 0 | 98.33 | 98.33 |
+| sellFloor | 195 | 181 | 0 | 14 | 0 | 92.82 | 92.82 |
+
+The first run marked 259 rows "needs a test". The final run kills 258 of them. The last one, sellFloor.ts:124:13 → `true`, still survives and has its reason in its row.
+
+All 57 changes the final run still lists were in the first run, and each has a "cannot matter" reason in its row above. No new one appeared.

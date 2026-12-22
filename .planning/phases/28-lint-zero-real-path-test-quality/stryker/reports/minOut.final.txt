@@ -1,0 +1,70 @@
+13:09:07 (5284) INFO ProjectReader Found 1 of 3678 file(s) to be mutated.
+13:09:07 (5284) INFO Instrumenter Instrumented 1 source file(s) with 60 mutant(s)
+13:09:07 (5284) INFO ConcurrencyTokenProvider Creating 6 test runner process(es).
+13:09:08 (5284) INFO Sandbox In place mode is enabled, Stryker will be overriding YOUR files. Find your backup at: .stryker-tmp\backup-sni7lh
+13:09:10 (5284) INFO DryRunExecutor Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+13:09:11 (5284) INFO DryRunExecutor Initial test run succeeded. Ran 13 tests in 0 seconds (net 42.41060000000016 ms, overhead 810.5893999999998 ms).
+
+All tests
+  properties/minOut.property.test.ts
+    ✓ the minimum output of a swap > floorFromQuote is the exact floor, above 0 and never above the quote, or refuses where documented [line 33] (killed 36)
+    ✓ the minimum output of a swap > pctToBps gives the nearest whole bp, from 0 to 10000, for a percent from 0 to 100 [line 57] (killed 6)
+    ✓ the minimum output of a swap > pctToBps refuses a value that is not a finite number [line 68] (killed 2)
+  minOut.test.ts
+    ~ floorFromQuote(quoteOut, slippageBps) > rounds down: quote 999 at 100 bps gives 989 (989.01 rounded down) [line 20] (covered 30)
+    ~ floorFromQuote(quoteOut, slippageBps) > is never above the quote, and keeps exactly (10000 - bps) / 10000 of it [line 24] (covered 30)
+    ✓ floorFromQuote(quoteOut, slippageBps) > refuses a quote of 0 or below (quote-zero) [line 38] (killed 2)
+    ~ floorFromQuote(quoteOut, slippageBps) > refuses 0 bps, 10000 bps and anything that is not an integer from 1 to 9999 (slippage-out-of-range) [line 44] (covered 29)
+    ~ floorFromQuote(quoteOut, slippageBps) > refuses a floor that rounds to 0 (floor-zero) [line 53] (covered 35)
+    ~ floorFromQuote(quoteOut, slippageBps) > is exact for very large quotes (BigInt, no float rounding) [line 59] (covered 30)
+    ✓ v2QuoteOut(amounts) > gives the amount out of a getAmountsOut answer, and refuses an answer without one (quote-zero) [line 68] (killed 5)
+    ~ pctToBps(pct) > converts a percent to the nearest integer basis point [line 75] (covered 9)
+    ✓ pctToBps(pct) > refuses NaN and infinities (slippage-out-of-range) [line 83] (killed 2)
+    ~ pctToBps(pct) > a 0% slippage setting never yields a 0 floor: floorFromQuote refuses its 0 bps [line 92] (covered 34)
+
+[Survived] StringLiteral
+src/submission/minOut.ts:33:46
+-           throw new FloorRefused('quote-zero', `no floor: the quote is ${String(quoteOut)} (it must be above 0)`);
++           throw new FloorRefused('quote-zero', ``);
+
+[Survived] StringLiteral
+src/submission/minOut.ts:36:57
+-           throw new FloorRefused('slippage-out-of-range', `no floor: slippage ${String(slippageBps)} bps is outside 1..${BPS - 1}`);
++           throw new FloorRefused('slippage-out-of-range', ``);
+
+[Survived] ArithmeticOperator
+src/submission/minOut.ts:36:120
+-           throw new FloorRefused('slippage-out-of-range', `no floor: slippage ${String(slippageBps)} bps is outside 1..${BPS - 1}`);
++           throw new FloorRefused('slippage-out-of-range', `no floor: slippage ${String(slippageBps)} bps is outside 1..${BPS + 1}`);
+
+[Survived] StringLiteral
+src/submission/minOut.ts:40:46
+-           throw new FloorRefused('floor-zero', `no floor: quote ${quoteOut} less ${slippageBps} bps rounds down to 0`);
++           throw new FloorRefused('floor-zero', ``);
+
+[Survived] StringLiteral
+src/submission/minOut.ts:52:65
+-       if (out === undefined) throw new FloorRefused('quote-zero', `no floor: the quote is ${String(out)} (it must be above 0)`);
++       if (out === undefined) throw new FloorRefused('quote-zero', ``);
+
+[Survived] ConditionalExpression
+src/submission/minOut.ts:61:9
+-       if (typeof pct !== 'number' || !Number.isFinite(pct)) {
++       if (false || !Number.isFinite(pct)) {
+
+[Survived] StringLiteral
+src/submission/minOut.ts:62:57
+-           throw new FloorRefused('slippage-out-of-range', `no floor: slippage ${String(pct)}% is not a finite number`);
++           throw new FloorRefused('slippage-out-of-range', ``);
+
+Ran 1.28 tests per mutant on average.
+-----------|------------------|----------|-----------|------------|----------|----------|
+           | % Mutation score |          |           |            |          |          |
+File       |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+-----------|--------|---------|----------|-----------|------------|----------|----------|
+All files  |  88.33 |   88.33 |       53 |         0 |          7 |        0 |        0 |
+ minOut.ts |  88.33 |   88.33 |       53 |         0 |          7 |        0 |        0 |
+-----------|--------|---------|----------|-----------|------------|----------|----------|
+13:09:17 (5284) INFO JsonReporter Your report can be found at: file:///C:/Users/jackc/AppData/Local/Temp/csb-28-stryker/stryker/minOut.report.json
+13:09:17 (5284) INFO MutationTestExecutor Done in 11 seconds.
+13:09:18 (5284) INFO Sandbox Resetting your original files from .stryker-tmp\backup-sni7lh.

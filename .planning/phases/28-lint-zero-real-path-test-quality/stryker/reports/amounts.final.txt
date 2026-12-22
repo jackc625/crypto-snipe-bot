@@ -1,0 +1,98 @@
+13:09:21 (4160) INFO ProjectReader Found 1 of 3680 file(s) to be mutated.
+13:09:21 (4160) INFO Instrumenter Instrumented 1 source file(s) with 121 mutant(s)
+13:09:22 (4160) INFO ConcurrencyTokenProvider Creating 6 test runner process(es).
+13:09:23 (4160) INFO Sandbox In place mode is enabled, Stryker will be overriding YOUR files. Find your backup at: .stryker-tmp\backup-XFsVUb
+13:09:25 (4160) INFO DryRunExecutor Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+13:09:47 (4160) INFO DryRunExecutor Initial test run succeeded. Ran 12 tests in 22 seconds (net 18156.608099999998 ms, overhead 3942.3919000000024 ms).
+
+All tests
+  realpath
+    triage
+      AUD-API-033.test.ts
+        ✓ AUD-API-033: the Total P&L card and the P&L series add ETH and BNB > total-pnl-card-sums-currencies: the positions carry no currency, and the Overview Total P&L card adds every position's P&L into one figure [line 103] (killed 2)
+        ~ AUD-API-033: the Total P&L card and the P&L series add ETH and BNB > pnl-series-sums-currencies: GET /api/risk/pnl publishes one running series over the ETH and the BNB sell events [line 131] (covered 96)
+      AUD-DB-002.test.ts
+        ✓ AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ETH with wei > ordinary-loss-not-counted: after a real buy and a real stop-loss sell at a loss above the daily limit, the loss is not counted and canSnipe still allows the next snipe [line 64] (killed 29)
+        ✓ AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ETH with wei > partial-sell-makes-exposure-negative: after a real buy and a real 2x partial sell of a quarter, total exposure is hugely negative and canSnipe allows a snipe the exposure cap should refuse [line 133] (killed 11)
+    amountReaders.test.ts
+      ✓ amount readers: every stored amount is read in its unit and reported in ETH (plan 24-09, D-21, AUD-DB-002) > the P&L query and the positions, trades (JSON and CSV), risk and health endpoints report the stored wei / 1e18 after a real buy and partial sell [line 81] (killed 12)
+      ~ amount readers: every stored amount is read in its unit and reported in ETH (plan 24-09, D-21, AUD-DB-002) > the share sold is soldTokenUnits / original_token_amount for an open position of a 18-decimal token [line 179] (covered 38)
+      ~ amount readers: every stored amount is read in its unit and reported in ETH (plan 24-09, D-21, AUD-DB-002) > the share sold is soldTokenUnits / original_token_amount for an open position of a 6-decimal token [line 179] (covered 38)
+      ✓ amount readers: every stored amount is read in its unit and reported in ETH (plan 24-09, D-21, AUD-DB-002) > the readers are action-specific: the sell readers read every sell-side kind and refuse a buy row; buyCostWei refuses a sell-side row [line 194] (killed 23)
+  unit/infra/amounts.test.ts
+    ✓ amount readers > buyCostWei reads a fail row that has an amount, and refuses a fail row or a buy row without one [line 24] (killed 6)
+    ✓ amount readers > an amount that was not recorded (NULL, or a projection without the column) reads as unknown, and gas as 0 [line 30] (killed 16)
+    ✓ amount readers > buyGasWei and positionTokenUnits refuse a row that is not a buy [line 37] (killed 4)
+    ✓ amount readers > ethNumberToWei gives 0 for 0, cuts decimals below 1 wei, and refuses a negative amount [line 42] (killed 6)
+
+[NoCoverage] StringLiteral
+src/infra/amounts.ts:43:76
+-       return row.id !== undefined ? `trades row ${row.id} (${row.action})` : `a ${row.action} row`;
++       return row.id !== undefined ? `trades row ${row.id} (${row.action})` : ``;
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:43:12
+-       return row.id !== undefined ? `trades row ${row.id} (${row.action})` : `a ${row.action} row`;
++       return true ? `trades row ${row.id} (${row.action})` : `a ${row.action} row`;
+
+[Survived] StringLiteral
+src/infra/amounts.ts:56:120
+-       if (!isSellSide(row)) throw new Error(`${reader}: ${rowName(row)} is not a sell-side row (${SELL_SIDE_ACTIONS.join(', ')})`);
++       if (!isSellSide(row)) throw new Error(`${reader}: ${rowName(row)} is not a sell-side row (${SELL_SIDE_ACTIONS.join("")})`);
+
+[Survived] StringLiteral
+src/infra/amounts.ts:73:26
+-       requireSellSide(row, 'sellProceedsWei');
++       requireSellSide(row, "");
+
+[Survived] StringLiteral
+src/infra/amounts.ts:75:28
+-       return parseUnits(row, 'amount_out', row.amount_out);
++       return parseUnits(row, "", row.amount_out);
+
+[Survived] StringLiteral
+src/infra/amounts.ts:80:26
+-       requireSellSide(row, 'soldTokenUnits');
++       requireSellSide(row, "");
+
+[Survived] StringLiteral
+src/infra/amounts.ts:82:28
+-       return parseUnits(row, 'amount_in', row.amount_in);
++       return parseUnits(row, "", row.amount_in);
+
+[Survived] StringLiteral
+src/infra/amounts.ts:87:26
+-       requireSellSide(row, 'gasWei');
++       requireSellSide(row, "");
+
+[Survived] StringLiteral
+src/infra/amounts.ts:89:28
+-       return parseUnits(row, 'gas_cost', row.gas_cost);
++       return parseUnits(row, "", row.gas_cost);
+
+[Survived] StringLiteral
+src/infra/amounts.ts:101:28
+-       return parseUnits(row, 'buy_gas_wei', row.buy_gas_wei);
++       return parseUnits(row, "", row.buy_gas_wei);
+
+[Survived] StringLiteral
+src/infra/amounts.ts:113:28
+-       return parseUnits(row, 'position_token_units', row.position_token_units);
++       return parseUnits(row, "", row.position_token_units);
+
+[Survived] StringLiteral
+src/infra/amounts.ts:136:71
+-       return ethers.parseEther(`${String(whole)}.${frac.slice(0, 18) || '0'}`);
++       return ethers.parseEther(`${String(whole)}.${frac.slice(0, 18) || ""}`);
+
+Ran 3.14 tests per mutant on average.
+------------|------------------|----------|-----------|------------|----------|----------|
+            | % Mutation score |          |           |            |          |          |
+File        |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+------------|--------|---------|----------|-----------|------------|----------|----------|
+All files   |  90.08 |   90.83 |      109 |         0 |         11 |        1 |        0 |
+ amounts.ts |  90.08 |   90.83 |      109 |         0 |         11 |        1 |        0 |
+------------|--------|---------|----------|-----------|------------|----------|----------|
+13:12:25 (4160) INFO JsonReporter Your report can be found at: file:///C:/Users/jackc/AppData/Local/Temp/csb-28-stryker/stryker/amounts.report.json
+13:12:25 (4160) INFO MutationTestExecutor Done in 3 minutes and 4 seconds.
+13:12:25 (4160) INFO Sandbox Resetting your original files from .stryker-tmp\backup-XFsVUb.
