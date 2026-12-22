@@ -28,14 +28,15 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/exitEngineSell.test.ts › submits sell tx and inserts a sell row when invoked with reason="stop-loss" | test/realpath/scenarios/flashbots-v2.test.ts › flashbots-v2-stop-loss: a V2 Flashbots buy falls about 41 percent, past the 25 percent stop-loss, and the private sell is mined (exit.full.executed with reason stop-loss, the private sell mined, its sell row with the receipt amount out) | 28-15 |
 | unit | test/unit/exitEngineSell.test.ts › insertTrade is called with action="partial_sell" and non-null amountOut from decodeReceipt | test/realpath/modules/exit/exitEngineSell.test.ts › a landed partial sell records the receipt amount out, gas cost and block, and returns true (the old file duplicated its own "executePartialSell — receipt decoding integration" case, rewritten there) | 28-15 |
 | unit | test/unit/exitEngine/exitWorker.test.ts › does NOT wrap the submit in an OUTER withNonceLock (the re-entrant-deadlock fix) | test/realpath/modules/exit/exitWorker.test.ts › a REAL worker→executeFullSell→approval exit RESOLVES (no deadlock) and releases the sell-lock (merged: with the real executor and the real wallet lock, the exit signs its approval and its sell through the worker and completes, which an outer worker-level lock would deadlock) | 28-15 |
+| unit | test/unit/exitEngine/sellNonceLock.test.ts › exposes submitPrivateSell (the nonce-locked sell-submit seam) | test/realpath/modules/exit/sellNonceLock.test.ts › submitPrivateSell returns the landed result of the sell it submitted (merged: that case calls the seam and checks its result) | 28-16 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 28 | 1307 |
+| unit | 1335 | 0 | 31 | 1304 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 19 | 0 | 1282 |
+| realpath | 1263 | 21 | 0 | 1284 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
