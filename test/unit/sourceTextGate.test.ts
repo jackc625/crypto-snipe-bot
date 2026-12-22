@@ -546,7 +546,6 @@ describe('AC-37 standing source-text gate (CHAR-06)', () => {
         const files = [
             'test/realpath/triage/fixtures/scriptsStatic.ts',
             'test/helpers/sourceGraph.ts',
-            'test/unit/exitEngine/antiRugReason.test.ts',
             'test/unit/chainRegistry/antiRugConfig.test.ts',
             'test/integration/processLock.test.ts',
             'test/integration/preflightCli.test.ts',

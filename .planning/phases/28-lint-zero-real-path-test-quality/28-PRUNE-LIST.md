@@ -37,14 +37,16 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/exitEngine/exitInclusionLadder.test.ts › Test 1 (LADYS no-double-sell — CANONICAL): private reported not-included but reconcileInclusion finds it INCLUDED → public fallback ABORTED | test/realpath/characterization/fullSellLocked.test.ts › pins 828:69, 886:23, 887:29, 949:12, 1154:20, 1154:58, 1176:54 — a private sell the strategy could not see (receipt index lagging) is found included by the guard once the receipt shows: no fallback, closed, watched on its own nonce (relanded, alerted, then final) | 28-16 |
 | unit | test/unit/exitEngine/exitInclusionLadder.test.ts › Test 3 (abort on zero balance): re-fetched balanceOf returns 0 → public fallback aborts (no swap submitted) | test/realpath/modules/exit/exitEngineSell.test.ts › a close with no new transaction (the guard re-reads 0 after the private sell missed, so no fallback) decodes nothing and records nulls (exit.fallback.aborted.zero-held, no fallback sent, true) | 28-16 |
 | unit | test/unit/exitEngine/exitInclusionLadder.test.ts › AUD-EXIT-024: with a reset-required token over a short non-zero allowance, the private-leg and the public-fallback approvals each reset to 0 first | test/realpath/triage/AUD-EXIT-024.test.ts › nonzero-allowance-replaced-directly (the exit-time approval resets to 0 first) and test/realpath/characterization/publicFallbackV2.test.ts › pins 151:27 (the else: reset first) (the fallback's approval resets to 0 first, settled, then approves) | 28-16 |
+| unit | test/unit/exitEngine/antiRugReason.test.ts › Test 1: the reason parameter type includes 'anti-rug' | test/realpath/modules/exit/antiRugReason.test.ts › an anti-rug private sell is signed at ETH_ANTIRUG_GAS_MULTIPLIER times the priority fee (2.0 and 3.5), and its attempt row is an anti-rug attempt (merged: its typed executeFullSell(..., 'anti-rug', ...) calls compile under npm run typecheck and run; the old case's temp-directory check of its own type query is not kept) | 28-16 |
+| unit | test/unit/exitEngine/antiRugReason.test.ts › Test 3b: gasMultiplier is threaded into the private escalation (Gap-1 closure + Finding A) | test/realpath/modules/exit/antiRugReason.test.ts › an anti-rug private sell is signed at ETH_ANTIRUG_GAS_MULTIPLIER times the priority fee (2.0 and 3.5), and its attempt row is an anti-rug attempt (merged: the multiplier is read off the signed private sell's fees, on the anti-rug leg's attempt row) | 28-16 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 47 | 1288 |
+| unit | 1335 | 0 | 57 | 1278 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 30 | 0 | 1293 |
+| realpath | 1263 | 38 | 0 | 1301 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
