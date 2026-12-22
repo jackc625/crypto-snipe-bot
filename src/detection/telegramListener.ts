@@ -184,7 +184,7 @@ export async function startTelegramListener(contexts: ChainContext[], opts: Tele
         await client.connect();
 
         // D-16, D-17: Event handler with multi-chain routing
-        client.addEventHandler(async (event: NewMessageEvent) => {
+        const onNewMessage = async (event: NewMessageEvent): Promise<void> => {
             // --- Allowlist check: the explicit mode (D-10); an empty list the mode uses denies ---
             const senderId = event.message.senderId?.toString();
             const chatId = event.chatId?.toString();
@@ -278,6 +278,14 @@ export async function startTelegramListener(contexts: ChainContext[], opts: Tele
                     if (!routingStarted) inFlight.delete(address);
                 }
             }
+        };
+        // Plan 28-09 (QUAL-02, AC-7): the client is given a listener that returns nothing. A rejection of the
+        // handler is logged with its op; before, the client caught it (its update dispatch awaits the
+        // handler inside a try) and printed it, so a rejection never reached the process either way.
+        client.addEventHandler((event: NewMessageEvent): void => {
+            onNewMessage(event).catch((err: unknown) => {
+                log.error({ err, op: 'telegram.handler-failed' }, 'Telegram message handler failed');
+            });
         }, new NewMessage({}));
 
         log.info('Telegram listener connected and listening');
