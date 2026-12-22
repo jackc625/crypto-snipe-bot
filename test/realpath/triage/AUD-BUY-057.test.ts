@@ -22,6 +22,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 function walletBundles(sc: Scenario<'v2'>): number {
     const wallet = sc.wallet.address.toLowerCase();
@@ -33,14 +34,16 @@ describe('AUD-BUY-057: the fail-clean snipe log hard-codes four attempts', () =>
         'fail-clean-attempts-hard-coded: a snipe whose escalation ended after one signed attempt is logged as four attempts',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const launch = await sc.fireNewPair();
-            const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+            const token0 = getAddress('0x' + must(launch.log.topics[1], 'the token0 topic').slice(26));
+            const token1 = getAddress('0x' + must(launch.log.topics[2], 'the token1 topic').slice(26));
             let settled = false;
-            sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).finally(() => (settled = true));
+            const snipe = sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).finally(() => (settled = true));
             await stepUntilTrue(() => walletBundles(sc) === 1, { what: 'the first buy attempt reaching the relay', maxSteps: 20_000 });
             sc.graph.dbModule.setPauseState.run(Math.floor(Date.now() / 1000), 'manual', 'aud-buy-057 pause while the snipe escalates');
             await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the snipe settling', maxVirtualMs: 600_000 });
+            await snipe;
             await stepUntilTrue(() => opEntries('buy.snipe.fail-clean').length === 1, { what: 'the fail-clean line', maxSteps: 20_000 });
             // Setup fact: one attempt was signed and sent.
             expect(walletBundles(sc)).toBe(1);

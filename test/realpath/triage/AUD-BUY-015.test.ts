@@ -38,13 +38,14 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 const V3_QUOTER = new Interface([
     'function quoteExactInputSingle(tuple(address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96) params) returns (uint256 amountOut, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)',
     'function quoteExactOutputSingle(tuple(address tokenIn, address tokenOut, uint256 amount, uint24 fee, uint160 sqrtPriceLimitX96) params) returns (uint256 amountIn, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)',
 ]);
-const QUOTE_SELECTOR = V3_QUOTER.getFunction('quoteExactInputSingle')!.selector;
-const QUOTE_OUT_SELECTOR = V3_QUOTER.getFunction('quoteExactOutputSingle')!.selector;
+const QUOTE_SELECTOR = must(V3_QUOTER.getFunction('quoteExactInputSingle'), "V3_QUOTER.getFunction('quoteExactInputSingle')").selector;
+const QUOTE_OUT_SELECTOR = must(V3_QUOTER.getFunction('quoteExactOutputSingle'), "V3_QUOTER.getFunction('quoteExactOutputSingle')").selector;
 const ZERO = '0x0000000000000000000000000000000000000000';
 
 /** The scenario's pool made thin (0.001 ETH : 200 tokens, the ordinary pool's price) before the launch. */
@@ -122,7 +123,7 @@ describe('AUD-BUY-015: the V3 minimum-liquidity gate only proves the quoter did 
             .filter((c) => c.method === 'eth_call' && c.to === dex.quoterAddress.toLowerCase() && c.selector === QUOTE_OUT_SELECTOR)
             .map(
                 (c) =>
-                    V3_QUOTER.decodeFunctionData('quoteExactOutputSingle', c.data!)[0] as unknown as {
+                    V3_QUOTER.decodeFunctionData('quoteExactOutputSingle', must(c.data, 'c.data'))[0] as unknown as {
                         tokenIn: string;
                         tokenOut: string;
                         amount: bigint;
@@ -134,7 +135,7 @@ describe('AUD-BUY-015: the V3 minimum-liquidity gate only proves the quoter did 
         ]);
         const inQuotes = node.callLog
             .filter((c) => c.method === 'eth_call' && c.to === dex.quoterAddress.toLowerCase() && c.selector === QUOTE_SELECTOR)
-            .map((c) => V3_QUOTER.decodeFunctionData('quoteExactInputSingle', c.data!)[0] as unknown as { tokenIn: string; amountIn: bigint });
+            .map((c) => V3_QUOTER.decodeFunctionData('quoteExactInputSingle', must(c.data, 'c.data'))[0] as unknown as { tokenIn: string; amountIn: bigint });
         expect(inQuotes.filter((q) => getAddress(q.tokenIn) === getAddress(sc.weth) && q.amountIn === threshold)).toHaveLength(0);
         const skip = recordedLogs().filter((l) => l.msg === 'V3 pool below min liquidity threshold, skipping');
         expect(skip.map((l) => ({ reason: l.obj?.reason, measured: l.obj?.measured, threshold: l.obj?.threshold }))).toEqual([

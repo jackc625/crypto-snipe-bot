@@ -59,7 +59,7 @@ function factorySubscriptions(sc: Scenario): number {
 /** The wallet's buys sent to the node (transactions that spend ETH). */
 function walletBuys(sc: Scenario): number {
     const wallet = sc.wallet.address.toLowerCase();
-    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && BigInt(s.tx.value ?? 0) > 0n).length;
+    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && (s.tx.value ?? 0) > 0n).length;
 }
 
 /**
@@ -72,7 +72,7 @@ async function withHeldBoot(sc: Scenario, whileHeld: (added: { sigint: number; s
     deployContracts(sc);
     const sigintBefore = process.listeners('SIGINT');
     const sigtermBefore = process.listeners('SIGTERM');
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     let heldPhase = true;
     const held = sc.node.hold('eth_getCode', { to: allowlist(sc)[0], after: () => heldPhase });
     try {

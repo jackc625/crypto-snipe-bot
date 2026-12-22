@@ -29,7 +29,7 @@ import { encodeResult, REVERT_EMPTY } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram.ts';
-import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor, stepUntil } from '../harness/world.ts';
 
 const SENDER = '111222333';
 const CHAT = '-1009876543210';
@@ -40,11 +40,11 @@ async function send(text: string): Promise<void> {
 
 describe('AUD-BUY-056: an alpha address refused for a transient reason is marked processed', () => {
     it('transient-refusal-marked-processed: an alpha drop the risk cooldown refused is never routed again', async (ctx) => {
-        const sc = (await createScenario({
+        const sc = await createScenario({
             chain: 'eth',
             dexType: 'v2',
             overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: SENDER, TELEGRAM_ALLOWED_CHANNELS: '', SNIPE_COOLDOWN_MS: '30000' },
-        })) as Scenario<'v2'>;
+        });
         await sc.fireNewPair();
         sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
         sc.node.setRead(sc.checker, 'checkV2(address,address,uint256)', REVERT_EMPTY);

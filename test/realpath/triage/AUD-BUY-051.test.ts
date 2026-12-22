@@ -26,6 +26,7 @@ import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
 import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
+import { must } from '../../helpers/must.ts';
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
@@ -36,7 +37,9 @@ const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 function tempFolder(label: string): string {
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `csb-aud-buy-051-${label}-`)));
-    harnessState().disposers.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
     return dir;
 }
 
@@ -44,7 +47,9 @@ let caseCounter = 0;
 function newCaseId(label: string): string {
     caseCounter += 1;
     const id = `case-realpath-buy051-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`;
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true });
+    });
     return id;
 }
 
@@ -72,7 +77,7 @@ function expectRailedLoopbackOnly(runId: string): void {
 }
 
 function describeRun(r: CliResult): string {
-    return `status ${r.status}\nstdout (tail):\n${r.stdout.slice(-3000)}\nstderr (tail):\n${r.stderr.slice(-2000)}`;
+    return `status ${String(r.status)}\nstdout (tail):\n${r.stdout.slice(-3000)}\nstderr (tail):\n${r.stderr.slice(-2000)}`;
 }
 
 describe('AUD-BUY-051: the GoPlus lock read has no wall-clock bound', () => {
@@ -92,7 +97,7 @@ describe('AUD-BUY-051: the GoPlus lock read has no wall-clock bound', () => {
         expect(run.status, 'the child exited 0').toBe(0);
         const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('GOPLUS_DONE '));
         expect(done, 'the child printed GOPLUS_DONE').toBeDefined();
-        const out = JSON.parse(done!.slice('GOPLUS_DONE '.length)) as {
+        const out = JSON.parse(must(done, 'done').slice('GOPLUS_DONE '.length)) as {
             boundMs: number;
             settled: boolean;
             elapsedMs: number | null;
@@ -135,7 +140,7 @@ describe('AUD-BUY-051: the GoPlus lock read has no wall-clock bound', () => {
             expect(run.status, 'the child exited 0').toBe(0);
             const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('MUDRA_DONE '));
             expect(done, 'the child printed MUDRA_DONE').toBeDefined();
-            const out = JSON.parse(done!.slice('MUDRA_DONE '.length)) as {
+            const out = JSON.parse(must(done, 'done').slice('MUDRA_DONE '.length)) as {
                 boundMs: number;
                 settled: boolean;
                 elapsedMs: number | null;

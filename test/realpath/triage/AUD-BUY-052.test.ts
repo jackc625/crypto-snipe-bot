@@ -27,7 +27,7 @@ import { encodeResult, labelAddress, REVERT_EMPTY } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram.ts';
-import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor, stepUntil } from '../harness/world.ts';
 
 const SENDER = '111222333';
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -36,12 +36,12 @@ const DUST_FEE = 500;
 
 describe('AUD-BUY-052: a V3 alpha drop gives up at the first fee tier below the minimum', () => {
     it("dust-tier-hides-pool: a dust 0.05% pool stops the routing, and the token's live 1% pool is never routed", async (ctx) => {
-        const sc = (await createScenario({
+        const sc = await createScenario({
             chain: 'eth',
             dexType: 'v3',
             feeTier: LIVE_FEE,
             overrides: { TELEGRAM_ALLOW_MODE: 'sender', TELEGRAM_ALLOWED_SENDERS: SENDER, TELEGRAM_ALLOWED_CHANNELS: '' },
-        })) as Scenario<'v3'>;
+        });
         await sc.fireNewPool();
         for (let i = 0; i < 5; i++) sc.node.mine({});
         const dustPool = labelAddress('AUD-BUY-052.dust-pool');

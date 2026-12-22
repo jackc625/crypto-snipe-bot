@@ -25,6 +25,7 @@ import { encodeResult } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { must } from '../../helpers/must.ts';
 
 function walletBundles(sc: Scenario<'v2'>): number {
     const wallet = sc.wallet.address.toLowerCase();
@@ -42,14 +43,16 @@ function pause(sc: Scenario<'v2'>, why: string): void {
 
 describe('AUD-BUY-047: buy escalation attempts after the first are signed without re-checking pause', () => {
     it('snipe-attempts-after-pause: Pause pressed while a snipe escalates does not stop its further attempts', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const launch = await sc.fireNewPair();
-        const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+        const token0 = getAddress('0x' + must(launch.log.topics[1], 'the token0 topic').slice(26));
+        const token1 = getAddress('0x' + must(launch.log.topics[2], 'the token1 topic').slice(26));
         let settled = false;
-        sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).finally(() => (settled = true));
+        const snipe = sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).finally(() => (settled = true));
         await stepUntilTrue(() => walletBundles(sc) === 1, { what: 'the first buy attempt reaching the relay', maxSteps: 20_000 });
         pause(sc, 'aud-buy-047 pause while the snipe escalates');
         await driveChain(sc, { mode: 'miss', until: () => settled, what: 'the snipe settling', maxVirtualMs: 600_000 });
+        await snipe;
         // closes-finding: AUD-BUY-047
         fixedBug(ctx, 'AUD-BUY-047', {
             claim: 'snipe-attempts-after-pause',
@@ -64,7 +67,7 @@ describe('AUD-BUY-047: buy escalation attempts after the first are signed withou
         "deliberate-attempt-after-pause: Pause pressed during the deliberate buy's first private attempt does not stop its second",
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MEV_CONFIRM_WINDOW_MS: '5000' } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MEV_CONFIRM_WINDOW_MS: '5000' } });
             sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
             let settled = false;
             sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex).then(

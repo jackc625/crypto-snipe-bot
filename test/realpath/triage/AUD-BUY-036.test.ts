@@ -46,6 +46,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { FREE_TIER_LOG_RANGE, limitLogRange, logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit.ts';
+import { must } from '../../helpers/must.ts';
 
 function logged(msg: string, from = 0): Array<Record<string, unknown> | undefined> {
     return recordedLogs()
@@ -114,7 +115,7 @@ describe('AUD-BUY-036: the HTTP DEX poller never recovers from an outage longer 
         const queries = logQueriesFor(sc.node, sc.dex.factoryAddress, fromCall);
         expect(queries.length).toBeGreaterThanOrEqual(2);
         expect(queries.every((q) => q.span <= FREE_TIER_LOG_RANGE)).toBe(true);
-        expect(queries[0].from).toBe(startBlock + 1);
+        expect(must(queries[0], 'queries[0]').from).toBe(startBlock + 1);
         expect(limit.fired).toBe(0);
         expect(logged('HTTP polling error', fromLog)).toEqual([]);
         expect(logged('New pair detected', fromLog).map((o) => String(o?.pair).toLowerCase())).toEqual([sc.pair.toLowerCase()]);

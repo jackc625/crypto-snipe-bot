@@ -35,6 +35,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { botAlphaDropHandlers, deliverTelegramMessage, telegramHandlerCount } from '../harness/telegram.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { bootRefusal } from './fixtures/AUD-DB-001-limits.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A sender and a chat that are on no allowlist in any case below. */
 const STRANGER = { senderId: 987654321, chatId: '-1009876543210' };
@@ -137,12 +138,14 @@ function applyEnv(overrides: Record<string, string | undefined>): () => void {
     const saved = Object.fromEntries(Object.keys(overrides).map((k) => [k, process.env[k]]));
     const set = (values: Record<string, string | undefined>): void => {
         for (const [k, v] of Object.entries(values)) {
-            if (v === undefined) delete process.env[k];
+            if (v === undefined) Reflect.deleteProperty(process.env, k);
             else process.env[k] = v;
         }
     };
     set(overrides);
-    return () => set(saved);
+    return () => {
+        set(saved);
+    };
 }
 
 /**
@@ -170,13 +173,18 @@ async function expectRefusal(overrides: Record<string, string | undefined>, mess
             (e: unknown) => e,
         )) as { name?: string; code?: string; key?: string; message?: string } | null;
         expect(bootErr, 'the in-process boot refused').not.toBeNull();
-        expect({ name: bootErr!.name, code: bootErr!.code, key: bootErr!.key, message: bootErr!.message }).toEqual({
+        expect({
+            name: must(bootErr, 'bootErr').name,
+            code: must(bootErr, 'bootErr').code,
+            key: must(bootErr, 'bootErr').key,
+            message: must(bootErr, 'bootErr').message,
+        }).toEqual({
             name: 'EnvRuleError',
             code: 'ENV_RULE_INVALID',
             key: 'TELEGRAM_ALLOW_MODE',
             message,
         });
-        for (const v of ['sender', 'channel', 'both', 'either']) expect(bootErr!.message).toContain(v);
+        for (const v of ['sender', 'channel', 'both', 'either']) expect(must(bootErr, 'bootErr').message).toContain(v);
         // Before preflight: no chain was asked anything.
         expect(recordedLogs().some((l) => /preflight/i.test(l.msg ?? ''))).toBe(false);
         expect(sc.node.callLog).toHaveLength(0);
@@ -307,7 +315,9 @@ describe('AUD-BUY-006: the Telegram allowlist accepts every source unless both l
             // The boot's own rule check (assertEnvRules, run by startMultiChainBot before preflight) passes,
             // and so does the settings validation's schema check for the key.
             const { assertEnvRules, invalidSettings, settingsEnv } = await import('../../../src/config/envNumber.ts');
-            expect(() => assertEnvRules(process.env)).not.toThrow();
+            expect(() => {
+                assertEnvRules(process.env);
+            }).not.toThrow();
             expect(invalidSettings(settingsEnv()).filter((m) => m.includes('TELEGRAM_ALLOW_MODE'))).toEqual([]);
             const handle = await sc.graph.telegramListener.startTelegramListener([sc.ctx], { alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
             expect(handle).toEqual({ client: null, connected: false });

@@ -34,6 +34,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 function buyRows(sc: Scenario): Array<{ id: number; tx_hash: string; timestamp: number }> {
     return sc.graph.db
@@ -54,7 +55,7 @@ describe('AUD-BUY-020: the buy bookkeeping links by the latest pending row, not 
         'link-by-latest-pending-row: a second buy of a held token (the clock stepped back between them) seeds its exit_state and registers its anti-rug position under the first trade',
         { timeout: 60_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             // The token's pair launches on chain (no listener runs, so nothing snipes it); the factory answers
             // getPair for it, as the real one does, for the deliberate buy's record-and-arm step.
             await sc.fireNewPair();
@@ -97,9 +98,11 @@ describe('AUD-BUY-020: the buy bookkeeping links by the latest pending row, not 
                     feeTier: null,
                     dexName: sc.dex.name,
                 },
-                (tradeId) => persistLpBaseline(tradeId, baseline),
+                (tradeId) => {
+                    persistLpBaseline(tradeId, baseline);
+                },
             );
-            const [first] = buyRows(sc);
+            const first = must(buyRows(sc)[0], 'the first buy row');
             expect(first).toBeDefined();
             expect(exitStateIds(sc)).toEqual([]);
             vi.setSystemTime(Date.now() - 60_000);
@@ -112,7 +115,7 @@ describe('AUD-BUY-020: the buy bookkeeping links by the latest pending row, not 
             // older timestamp (the clock stepped back).
             const rows = buyRows(sc);
             expect(rows).toHaveLength(2);
-            const second = rows[1];
+            const second = must(rows[1], 'second');
             expect(second.tx_hash).toBe(hash);
             expect(second.timestamp).toBeLessThan(first.timestamp);
 

@@ -23,6 +23,7 @@ import { labelAddress } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
 import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The scenario's plain ERC-20 dispatcher prefix and its implemented selectors (test/realpath/harness/world.ts). */
 const DISPATCHER_PREFIX = '0x608060405234801561001057600080fd5b50600436106100a95760003560e01c';
@@ -48,7 +49,7 @@ async function launchAndWatch(sc: Scenario): Promise<{ bought: boolean; skippedC
         .slice(fromLog)
         .find((l) => l.msg === 'Safety checks failed, skipping');
     if (bought) {
-        sc.node.mine({ include: [sc.node.submitted[0].hash] });
+        sc.node.mine({ include: [must(sc.node.submitted[0], 'sc.node.submitted[0]').hash] });
         await waitAntiRugArmed(sc);
     }
     return { bought, skippedChecks: skipped?.obj?.checks as Record<string, unknown> | undefined };

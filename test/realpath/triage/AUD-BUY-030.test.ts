@@ -38,10 +38,11 @@ import { Interface, MaxUint256, Transaction, getAddress, parseEther } from 'ethe
 import { encodeResult, revertReason, type Submitted } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
@@ -71,8 +72,8 @@ function opCount(op: string): number {
 function decode(raw: string): { nonce: number; name: string; to: string; value: bigint } {
     const tx = Transaction.from(raw);
     const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
-    if (!call) throw new Error(`decode: ${tx.hash} is not a router swap`);
-    return { nonce: tx.nonce, name: call.name, to: getAddress(tx.to!), value: tx.value };
+    if (!call) throw new Error(`decode: ${String(tx.hash)} is not a router swap`);
+    return { nonce: tx.nonce, name: call.name, to: getAddress(must(tx.to, 'tx.to')), value: tx.value };
 }
 
 describe('AUD-BUY-030: the deliberate public buy is pinned to the private attempt nonce', () => {
@@ -114,13 +115,13 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
 
             // Private attempt 0 (nonce N), not included at its first target block.
             await stepUntilTrue(() => node.submitted.length === 1, { what: 'private attempt 0' });
-            const p0 = node.submitted[0];
+            const p0 = must(node.submitted[0], 'p0');
             expect(p0.route).toBe('bundle');
             await stepFor(12_000);
             expect(node.mine({ include: [] })).toBe(head + 1);
             // Private attempt 1 at the same nonce after the confirm window, not included either.
             await stepUntilTrue(() => node.submitted.length === 2, { what: 'private attempt 1', maxSteps: 20_000 });
-            const p1 = node.submitted[1];
+            const p1 = must(node.submitted[1], 'p1');
             expect(p1.route).toBe('bundle');
             expect(decode(p1.raw).nonce).toBe(decode(p0.raw).nonce);
             expect(p1.targetBlocks).toEqual([head + 2, head + 3, head + 4]);
@@ -182,7 +183,7 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
             );
             // The two decoded nonces: the private buy and the public buy both at N (the public leg pinned).
             const priv = decode(p1.raw);
-            const pub = decode(publicSends()[0]);
+            const pub = decode(must(publicSends()[0], 'publicSends()[0]'));
             expect(priv).toMatchObject({ nonce: startNonce, name: 'swapExactETHForTokens', to: getAddress(dex.routerAddress), value: amountIn });
             expect(pub).toMatchObject({
                 nonce: startNonce,
@@ -194,7 +195,7 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
             expect(buyError).toBeUndefined();
             expect(buyResult).toBe(p1.hash);
             expect(opCount('buy.fallback.aborted.chain-truth')).toBe(0);
-            expect(recordedAlerts().some((a) => String(a.message).startsWith('*[DELIBERATE BUY → PUBLIC]*'))).toBe(true);
+            expect(recordedAlerts().some((a) => a.message.startsWith('*[DELIBERATE BUY → PUBLIC]*'))).toBe(true);
             // The private landing's trades row is the only one, linked to the deliberate buy's intent.
             const rows = sc.graph.db.prepare('SELECT id, tx_hash FROM trades WHERE token = ?').all(sc.token.toLowerCase()) as Array<{
                 id: number;
@@ -202,7 +203,7 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
             }>;
             expect(rows.map((r) => r.tx_hash)).toEqual([p1.hash]);
             expect(sc.graph.db.prepare("SELECT state, trade_id AS tradeId FROM buy_intents WHERE source = 'deliberate'").all()).toEqual([
-                { state: 'landed', tradeId: rows[0].id },
+                { state: 'landed', tradeId: must(rows[0], 'rows[0]').id },
             ]);
         },
     );
@@ -213,11 +214,11 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
         async (ctx) => {
             // One private attempt and 5 s reconcile windows, so the held private attempt's landing still comes
             // within its 60 s swap deadline (a real buy, status 1).
-            const sc = (await createScenario({
+            const sc = await createScenario({
                 chain: 'eth',
                 dexType: 'v2',
                 overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true', MEV_CONFIRM_WINDOW_MS: '5000', DELIBERATE_BUY_PRIVATE_ATTEMPTS: '1' },
-            })) as Scenario<'v2'>;
+            });
             const { node } = sc;
             expect(sc.ctx.chain.mevStrategy).toBe('flashbots');
             const pos = await heldPosition(sc);
@@ -231,7 +232,7 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
             node.setRead(b.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [b.pair]));
             node.setRead(b.dex.routerAddress, 'swapExactETHForTokensSupportingFeeOnTransferTokens(uint256,address[],address,uint256)', ({ args, value }) => {
                 const p = args[1] as string[];
-                if (p.length !== 2 || p[0].toLowerCase() !== sc.weth.toLowerCase() || p[1].toLowerCase() !== b.token.toLowerCase())
+                if (p.length !== 2 || must(p[0], 'p[0]').toLowerCase() !== sc.weth.toLowerCase() || must(p[1], 'p[1]').toLowerCase() !== b.token.toLowerCase())
                     return revertReason('UniswapV2Router: INVALID_PATH');
                 if ((args[3] as bigint) < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
                 const out = (value * 997n * b.reserves.token) / (b.reserves.weth * 1000n + value * 997n);
@@ -247,21 +248,21 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
             const publicSends = (): Submitted[] =>
                 node.submitted.slice(fromSubmit).filter((s) => s.route === 'public' && (s.tx.from ?? '').toLowerCase() === wallet);
 
-            let buyResult: string | null | 'threw' | undefined;
+            let buyResult: string | null | undefined;
             sc.graph.bot.executeDeliberateBuy(sc.ctx, b.token, parseEther('0.01'), b.dex).then(
                 (v: string | null) => (buyResult = v),
                 () => (buyResult = 'threw'),
             );
             // The one private attempt at nonce N, not included at its first target block.
             await stepUntilTrue(() => bBundles().length === 1, { what: 'the private attempt', maxSteps: 20_000 });
-            const p1 = bBundles()[0];
+            const p1 = must(bBundles()[0], 'p1');
             expect(p1.tx.nonce).toBe(pinned);
             await stepFor(12_000);
             node.mine({ include: [] });
             // The public leg is sent and left unmined (settling).
             await stepUntilTrue(() => publicSends().length > 0 || buyResult !== undefined, { what: 'the deliberate public send', maxSteps: 30_000 });
             expect(publicSends()).toHaveLength(1);
-            const publicSend = publicSends()[0];
+            const publicSend = must(publicSends()[0], 'publicSend');
 
             // T's anti-rug exit through the real dispatch; it is lent the settling nonce (D-58).
             const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
@@ -269,7 +270,7 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
             const relayFrom = node.relay.length;
             const dispatchFrom = node.submitted.length;
             let exitResult: boolean | 'threw' | undefined;
-            triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: pos.tradeId }, RUG as never).then(
+            triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: pos.tradeId }, RUG).then(
                 (v: boolean) => (exitResult = v),
                 () => (exitResult = 'threw'),
             );
@@ -296,7 +297,7 @@ describe('AUD-BUY-030: the deliberate public buy is pinned to the private attemp
             const sells = sellsSince(sc, dispatchFrom).filter((s) => node.statusOf(s.hash) === 'mined');
             const alerts = recordedAlerts()
                 .slice(alertFrom)
-                .map((a) => String(a.message));
+                .map((a) => a.message);
             // closes-finding: AUD-BUY-030
             fixedBug(ctx, 'AUD-BUY-030', {
                 claim: 'late-private-landing-beats-antirug-takeover',

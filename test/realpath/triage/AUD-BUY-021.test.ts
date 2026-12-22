@@ -123,7 +123,12 @@ describe('AUD-BUY-021: one global Telegram cooldown, processed before routing, a
 
     it('processed-set-unbounded: with the processed set bounded (cap 3 here, 10 000 in production), the oldest routed address leaves it and can be routed again', async (ctx) => {
         const sc = await intakeScenario();
-        const addrs = ['lru.1', 'lru.2', 'lru.3', 'lru.4'].map((l) => alphaAddress(sc, l));
+        const addrs: [string, string, string, string] = [
+            alphaAddress(sc, 'lru.1'),
+            alphaAddress(sc, 'lru.2'),
+            alphaAddress(sc, 'lru.3'),
+            alphaAddress(sc, 'lru.4'),
+        ];
         // The cap is a function parameter (a test seam no env var reaches); the bot's default is 10 000.
         await sc.graph.telegramListener.startTelegramListener([sc.ctx], { processedCap: 3, alphaDropHandlers: botAlphaDropHandlers(sc.graph) });
 

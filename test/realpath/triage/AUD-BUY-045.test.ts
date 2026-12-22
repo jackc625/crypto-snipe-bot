@@ -35,6 +35,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Runtime code for a deployed contract (the checker and the allowlist lockers are contracts). */
@@ -51,7 +52,7 @@ function deployContracts(sc: Scenario): void {
 /** The wallet's buys sent to the node (transactions that spend ETH; an approval spends none). */
 function walletBuys(sc: Scenario): number {
     const wallet = sc.wallet.address.toLowerCase();
-    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && BigInt(s.tx.value ?? 0) > 0n).length;
+    return sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet && (s.tx.value ?? 0) > 0n).length;
 }
 
 function logged(msg: string): number {
@@ -66,7 +67,7 @@ async function withBoot(sc: Scenario, body: () => Promise<void>): Promise<void> 
     deployContracts(sc);
     const sigintBefore = process.listeners('SIGINT');
     const sigtermBefore = process.listeners('SIGTERM');
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     try {
         const from = recordedLogs().length;
         await stepUntil(sc.graph.bot.startMultiChainBot(), { maxSteps: 20_000 });
@@ -136,7 +137,8 @@ describe('AUD-BUY-045: a new buy is signed after a shutdown begins', () => {
                 });
                 await stepUntilTrue(() => entered, { what: 'the test taking the wallet nonce lock' });
                 const launch = await sc.fireNewPair();
-                const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+                const token0 = getAddress('0x' + must(launch.log.topics[1], 'the token0 topic').slice(26));
+                const token1 = getAddress('0x' + must(launch.log.topics[2], 'the token1 topic').slice(26));
                 sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).catch(() => undefined);
                 await stepUntilTrue(() => logged('All safety checks passed, buying') >= 1, { what: 'the buy passing its gates', maxSteps: 20_000 });
                 await stepFor(5_000);

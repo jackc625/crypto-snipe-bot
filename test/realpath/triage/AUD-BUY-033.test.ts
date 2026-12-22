@@ -35,6 +35,7 @@ import { Interface, Transaction, getAddress, parseEther } from 'ethers';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 /** SwapRouter02's published functions the bot could put in its batch (Uniswap swap-router-contracts). */
 const SWAP_ROUTER_02 = new Interface([
@@ -67,15 +68,15 @@ describe('AUD-BUY-033: a V3 snipe sends the whole amount as ETH value and never 
         await listen(sc);
         const launch = await sc.fireNewPool();
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its V3 buy bundle' });
-        const buy = node.submitted[0];
+        const buy = must(node.submitted[0], 'buy');
         expect(buy.route).toBe('bundle');
 
         // Decode with real ethers: the outer call, then every call in the batch, by name.
         const tx = Transaction.from(buy.raw);
-        expect(getAddress(tx.to!)).toBe(getAddress(dex.swapRouterAddress));
+        expect(getAddress(must(tx.to, 'tx.to'))).toBe(getAddress(dex.swapRouterAddress));
         const outer = SWAP_ROUTER_02.parseTransaction({ data: tx.data, value: tx.value });
         expect(outer?.name).toBe('multicall');
-        const inner = (outer!.args[1] as string[]).map(
+        const inner = (must(outer, 'outer').args[1] as string[]).map(
             (d) => SWAP_ROUTER_02.parseTransaction({ data: d, value: tx.value })?.name ?? `unknown ${d.slice(0, 10)}`,
         );
 
@@ -89,8 +90,11 @@ describe('AUD-BUY-033: a V3 snipe sends the whole amount as ETH value and never 
         // [exactInputSingle, refundETH], refundETH last and with no arguments; the swap still has no
         // price limit and is paid with the whole amount.
         expect(inner).toEqual(['exactInputSingle', 'refundETH']);
-        expect((outer!.args[1] as string[])[1]).toBe(SWAP_ROUTER_02.encodeFunctionData('refundETH', []));
-        const swap = SWAP_ROUTER_02.parseTransaction({ data: (outer!.args[1] as string[])[0], value: tx.value })!;
+        expect((must(outer, 'outer').args[1] as string[])[1]).toBe(SWAP_ROUTER_02.encodeFunctionData('refundETH', []));
+        const swap = must(
+            SWAP_ROUTER_02.parseTransaction({ data: must((must(outer, 'outer').args[1] as string[])[0], 'the inner call data'), value: tx.value }),
+            'SWAP_ROUTER_02.parseTransaction({ data: (outer.args[1] as string[])[0], value: tx.value })',
+        );
         const p = swap.args[0] as unknown as { amountIn: bigint; sqrtPriceLimitX96: bigint; recipient: string };
         expect(tx.value).toBe(parseEther(sc.ctx.chain.snipeAmount));
         expect(p.amountIn).toBe(tx.value);

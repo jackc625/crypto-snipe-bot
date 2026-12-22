@@ -23,6 +23,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, stepFor, type Scenario, type ScenarioChain } from '../harness/world.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const AMOUNT = parseEther('0.01');
 const NOT_LANDED = 'buy.private.not-landed';
@@ -34,11 +35,11 @@ interface Buy {
 }
 
 async function world(overrides: Record<string, string> = {}, chain: ScenarioChain = 'eth'): Promise<Scenario<'v2'>> {
-    const sc = (await createScenario({
+    const sc = await createScenario({
         chain,
         dexType: 'v2',
         overrides: { MEV_CONFIRM_WINDOW_MS: '5000', DELIBERATE_BUY_PRIVATE_ATTEMPTS: '1', ...overrides },
-    })) as Scenario<'v2'>;
+    });
     sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
     return sc;
 }
@@ -100,7 +101,7 @@ describe('AUD-BUY-069: the BSC deliberate buy after a cancelled private nonce', 
             }
         }
         expect(cancels()).toHaveLength(1);
-        const cancel = cancels()[0];
+        const cancel = must(cancels()[0], 'cancel');
         expect(sc.node.statusOf(cancel.hash)).toBe('mined');
         const row = sc.graph.db.prepare("SELECT state, resolution_reason, signed_hashes FROM buy_intents WHERE source = 'deliberate'").get() as {
             state: string;

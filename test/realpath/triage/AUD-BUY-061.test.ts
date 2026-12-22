@@ -131,7 +131,7 @@ describe('AUD-BUY-061: a resumed position registered on a retry during the resum
             expect(opEntries('antirug.resume.register-retried', fromLog).map((o) => o.armedLate)).toEqual([true]);
             expect(
                 recordedAlerts()
-                    .map((a) => String(a.message))
+                    .map((a) => a.message)
                     .filter((m) => m.includes('[ANTI-RUG ARMED LATE]') && m.includes(`trade ${tradeId}`)),
             ).toHaveLength(1);
         },

@@ -23,6 +23,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil } from '../harness/world.ts';
 import { BOOT_OVERRIDES, chainRoute, deployBootContracts, withRealBoot } from './fixtures/AUD-API-002-restart.ts';
+import { must } from '../../helpers/must.ts';
 
 describe('AUD-BUY-042: Start on a WebSocket chain whose owner holds no provider starts HTTP DEX pollers', () => {
     it(
@@ -36,7 +37,7 @@ describe('AUD-BUY-042: Start on a WebSocket chain whose owner holds no provider 
                 sc,
                 async ({ dash, cookie }) => {
                     expect(await chainRoute(dash, cookie, 'eth', 'stop')).toEqual({ ok: true, chain: 'eth', status: 'stopped' });
-                    const owner = sc.ctx.wsOwner!;
+                    const owner = must(sc.ctx.wsOwner, 'sc.ctx.wsOwner');
                     await stepUntil(owner.destroy());
                     expect(owner.current).toBeNull();
 

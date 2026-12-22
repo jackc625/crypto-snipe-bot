@@ -21,11 +21,12 @@ import { getAddress } from 'ethers';
 import { recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { msgLogged, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** Land the handler's bundle with the gas read and the balance read after the trades row each failing once. */
 async function landWithTwoFailedReads(sc: Scenario, p: Promise<string>, baselineRead: string, rowLogged: string): Promise<void> {
     await stepUntilTrue(() => sc.node.submitted.length === 1, { what: 'the buy bundle reaching the relay', maxSteps: 20_000 });
-    const buy = sc.node.submitted[0];
+    const buy = must(sc.node.submitted[0], 'buy');
     const baseline = sc.node.hold('eth_call', { to: sc.pair, selector: baselineRead, after: () => sc.node.isMined(buy.hash) });
     let released = false;
     const gasRead = sc.node.failNext('eth_getTransactionReceipt', { after: () => released });
@@ -48,26 +49,31 @@ async function landWithTwoFailedReads(sc: Scenario, p: Promise<string>, baseline
     expect([gasRead.fired, balanceRead.fired]).toEqual([1, 1]);
     expect(opEntries('buy.gas.unrecorded', fromLog)).toEqual([expect.objectContaining({ hash: buy.hash, reason: 'receipt-read-failed' })]);
     expect(opEntries('buy.outcome.bookkeeping-error', fromLog)).toHaveLength(1);
-    const receipt = (await stepUntil(sc.ctx.httpProvider.getTransactionReceipt(buy.hash), { maxSteps: 2_000 }))!;
+    const receipt = must(
+        await stepUntil(sc.ctx.httpProvider.getTransactionReceipt(buy.hash), { maxSteps: 2_000 }),
+        '(await stepUntil(sc.ctx.httpProvider.getTransactionReceipt(buy.hash), { maxSteps: 2_000 }))',
+    );
     const row = sc.graph.db.prepare("SELECT tx_hash, status, buy_gas_wei FROM trades WHERE action = 'buy'").get();
     expect(row).toEqual({ tx_hash: buy.hash, status: 'pending', buy_gas_wei: (receipt.gasUsed * receipt.gasPrice).toString() });
 }
 
 describe('AUD-BUY-072: the buy gas of a landed snipe whose bookkeeping failed is recorded by the retry (OD-87)', () => {
     it('v2: the gas read and the balance read each fail once; the retry writes buy_gas_wei', { timeout: 120_000 }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const l = await sc.fireNewPair();
-        const [t0, t1] = [l.log.topics[1], l.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+        const t0 = getAddress('0x' + must(l.log.topics[1], 'the token0 topic').slice(26));
+        const t1 = getAddress('0x' + must(l.log.topics[2], 'the token1 topic').slice(26));
         const p = sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, t0, t1, sc.pair);
         await landWithTwoFailedReads(sc, p, 'totalSupply()', 'MEV bundle submitted');
     });
 
     it('v3 twin: the gas read and the balance read each fail once; the retry writes buy_gas_wei', { timeout: 120_000 }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
         const l = await sc.fireNewPool();
         const topics = l.poolCreated.topics;
-        const [t0, t1] = [topics[1], topics[2]].map((t) => getAddress('0x' + t.slice(26)));
-        const p = sc.graph.bot.handleNewV3PoolForChain(sc.ctx, sc.dex, t0, t1, Number(BigInt(topics[3])), sc.pair, l.block);
+        const t0 = getAddress('0x' + must(topics[1], 'the token0 topic').slice(26));
+        const t1 = getAddress('0x' + must(topics[2], 'the token1 topic').slice(26));
+        const p = sc.graph.bot.handleNewV3PoolForChain(sc.ctx, sc.dex, t0, t1, Number(BigInt(must(topics[3], 'topics[3]'))), sc.pair, l.block);
         await landWithTwoFailedReads(sc, p, 'liquidity()', 'V3 MEV bundle submitted');
     });
 });

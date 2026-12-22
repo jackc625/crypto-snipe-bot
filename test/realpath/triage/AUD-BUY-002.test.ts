@@ -79,6 +79,7 @@ import { foreignTrade, installSellPath, sellsSubmitted } from './fixtures/AUD-EX
 import { afterExitPoll, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 import { driveSlots } from '../scenarios/driver.ts';
+import { must } from '../../helpers/must.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
@@ -101,7 +102,7 @@ function opEntries(op: string, from = 0): Array<Record<string, unknown>> {
     return recordedLogs()
         .slice(from)
         .filter((l) => l.obj?.op === op)
-        .map((l) => l.obj!);
+        .map((l) => must(l.obj, 'l.obj'));
 }
 
 /** Start the real listener and wait for its factory subscription (PairCreated or PoolCreated). */
@@ -137,17 +138,17 @@ function tradeRows(sc: Scenario): TradeRow[] {
 /** The alert text the bot sends to say the buy failed, if it sent one after the buy-sent alert (V2 or V3). */
 function failAlertAfterBuySent(): string | null {
     const alerts = recordedAlerts();
-    const sent = alerts.findIndex((a) => /^\*(V3 )?Buy TX sent via/.test(String(a.message)));
+    const sent = alerts.findIndex((a) => /^\*(V3 )?Buy TX sent via/.test(a.message));
     const after = sent >= 0 ? alerts.slice(sent + 1) : alerts;
-    const failed = after.find((a) => /TX failed/.test(String(a.message)));
-    return failed ? String(failed.message) : null;
+    const failed = after.find((a) => /TX failed/.test(a.message));
+    return failed ? failed.message : null;
 }
 
 /** Alerts since `from` whose text names the injected write fault. */
 function writeFaultAlerts(from = 0): number {
     return recordedAlerts()
         .slice(from)
-        .filter((a) => String(a.message).includes(WRITE_FAULT)).length;
+        .filter((a) => a.message.includes(WRITE_FAULT)).length;
 }
 
 /** True once any log line since `from` carries the injected write fault (its message or error). */
@@ -163,14 +164,14 @@ function writeFaultLogged(from = 0): boolean {
 /** The wallet's token balance, read through the bot's own provider (a real eth_call). */
 async function heldTokens(sc: Scenario): Promise<bigint> {
     const token = new Contract(sc.token, ERC20, sc.ctx.httpProvider);
-    return (await stepUntil(token.balanceOf(sc.wallet.address) as Promise<bigint>)) as bigint;
+    return await stepUntil(token.getFunction('balanceOf')(sc.wallet.address) as Promise<bigint>);
 }
 
 function decodeBuy(sub: Submitted): { nonce: number; maxPriorityFeePerGas: bigint; amountOutMin: bigint; to: string } {
     const tx = Transaction.from(sub.raw);
     const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
     if (!call || call.name !== 'swapExactETHForTokens') throw new Error(`decodeBuy: ${sub.hash} is not swapExactETHForTokens`);
-    return { nonce: tx.nonce, maxPriorityFeePerGas: tx.maxPriorityFeePerGas ?? 0n, amountOutMin: call.args[0] as bigint, to: getAddress(tx.to!) };
+    return { nonce: tx.nonce, maxPriorityFeePerGas: tx.maxPriorityFeePerGas ?? 0n, amountOutMin: call.args[0] as bigint, to: getAddress(must(tx.to, 'tx.to')) };
 }
 
 /** The exit monitor timer and the anti-rug registration of the scenario's position. */
@@ -253,7 +254,7 @@ async function balanceFaultBuy(dexType: 'v2' | 'v3'): Promise<BalanceFaultBuy> {
     await listen(sc);
     const launched = await launch(sc);
     await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });
-    const buy = node.submitted[0];
+    const buy = must(node.submitted[0], 'buy');
     expect(buy.route).toBe('bundle');
     if (dexType === 'v2') expect(decodeBuy(buy).to).toBe(getAddress(v2Dex(sc.dex).routerAddress));
 
@@ -281,14 +282,18 @@ async function balanceFaultBuy(dexType: 'v2' | 'v3'): Promise<BalanceFaultBuy> {
     // Setup facts, true whether or not the bug is fixed: the fault fired, after the buy was
     // recorded and announced, and the tokens are held (the bot's own provider reads them).
     expect(balanceRead.fired).toBeGreaterThanOrEqual(1);
-    expect(recordedAlerts().some((a) => /^\*(V3 )?Buy TX sent via flashbots\*/.test(String(a.message)))).toBe(true);
+    expect(recordedAlerts().some((a) => /^\*(V3 )?Buy TX sent via flashbots\*/.test(a.message))).toBe(true);
     expect(await heldTokens(sc)).toBeGreaterThan(0n);
     const rows = tradeRows(sc);
     expect(rows).toHaveLength(1);
-    expect(rows[0].tx_hash).toBe(buy.hash);
+    expect(must(rows[0], 'rows[0]').tx_hash).toBe(buy.hash);
     // Monitored means a live exit-monitor timer in the bot's real registry (review WR-15): an
     // exit_state row alone protects nothing in the running process.
-    const actual = { status: rows[0].status, monitored: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token), alertText: failAlertAfterBuySent() };
+    const actual = {
+        status: must(rows[0], 'rows[0]').status,
+        monitored: sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token),
+        alertText: failAlertAfterBuySent(),
+    };
     return { sc, buy, rows, actual };
 }
 
@@ -301,7 +306,7 @@ function expectBalanceOfBookkeepingError(sc: Scenario): void {
     expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
     const failClean = opEntries('buy.outcome.bookkeeping-error');
     expect(failClean).toHaveLength(1);
-    const reason = String(failClean[0].reason);
+    const reason = String(must(failClean[0], 'failClean[0]').reason);
     expect(reason).toContain('code=CALL_EXCEPTION');
     expect(reason).toContain(`"data": "${ERC20.encodeFunctionData('balanceOf', [sc.wallet.address])}"`);
     expect(reason).toContain(`"to": "${getAddress(sc.token)}"`);
@@ -320,7 +325,7 @@ async function faultedBuy(
     const fromAlert = recordedAlerts().length;
     const launched = await launch(sc);
     await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });
-    const buy = node.submitted[0];
+    const buy = must(node.submitted[0], 'buy');
     await stepFor(12_000);
     expect(node.mine({ include: [buy.hash] })).toBe(launched.block + 1);
     await stepUntilTrue(() => writeFaultLogged(fromLog), { what: 'the trades insert failing on the injected write fault', maxSteps: 20_000 });
@@ -363,15 +368,17 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         const { sc, rows } = await balanceFaultBuy('v2');
         // After a restart the held position is not re-armed: the resume set (trades pending, or an
         // exit_failed_held exit_state row) is selected synchronously by resumeMultiChainMonitoring.
-        const tradeId = rows[0].id;
+        const tradeId = must(rows[0], 'rows[0]').id;
         await restartGraph(sc);
         const statusAfterRestart = sc.graph.db.prepare('SELECT status FROM trades WHERE id = ?').get(tradeId);
         const fromLog = recordedLogs().length;
-        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+        const resumeErrors: unknown[] = [];
+        sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
         const resumedAt = recordedLogs()
             .slice(fromLog)
             .filter((l) => l.msg === 'Resuming exit monitor for pending token' && l.obj?.tradeId === tradeId);
         await stepFor(5_000);
+        expect(resumeErrors).toEqual([]);
 
         // The resume is read two ways, so a fix that resumes failed-but-held buys reads "looks fixed"
         // whichever line it logs (review WR-11): the resume selection's line, or the exit monitor's
@@ -408,7 +415,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         await listen(sc);
         const launched = await sc.fireNewPair();
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting attempt 0' });
-        const attempt0 = node.submitted[0];
+        const attempt0 = must(node.submitted[0], 'attempt0');
         const a0 = decodeBuy(attempt0);
         expect(attempt0.targetBlocks).toEqual([launched.block + 1, launched.block + 2, launched.block + 3]);
 
@@ -418,7 +425,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         expect(node.minedCount(wallet.address)).toBe(a0.nonce);
         // The bot's 45 s confirm window passes with no block, then attempt 1 signs at the same nonce.
         await stepUntilTrue(() => node.submitted.length === 2, { what: 'the bot submitting attempt 1', maxSteps: 20_000 });
-        const attempt1 = node.submitted[1];
+        const attempt1 = must(node.submitted[1], 'attempt1');
         const a1 = decodeBuy(attempt1);
         expect(attempt1.hash).not.toBe(attempt0.hash);
         expect(a1.nonce).toBe(a0.nonce);
@@ -471,7 +478,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         const launched = await sc.fireNewPair();
         await stepUntilTrue(() => third.fired === 1, { what: 'the relay refusing the fanout send for the second target block' });
         expect(node.submitted).toHaveLength(1);
-        const buy = node.submitted[0];
+        const buy = must(node.submitted[0], 'buy');
         // The relay accepted the bundle for the first target block only.
         expect(buy.targetBlocks).toEqual([launched.block + 1]);
 
@@ -519,7 +526,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
             maxSteps: 2_000,
         }).catch(() => undefined);
         expect(node.submitted).toHaveLength(1);
-        const last = node.submitted[0];
+        const last = must(node.submitted[0], 'last');
         // Setup facts: the relay accepted the bundle for the first two target blocks; it misses the
         // first (an empty block), and a builder includes it at the second, inside its swap deadline.
         expect(last.targetBlocks).toEqual([launched.block + 1, launched.block + 2]);
@@ -551,7 +558,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
     });
 
     it('v2-db-write-error-after-landing: the buy lands, its trades insert meets a real SQLite write error (dropped once logged), and the landed buy is never recorded or armed', async (ctx) => {
-        const { sc, actual } = await transientWriteFault('v2');
+        const { actual } = await transientWriteFault('v2');
         // closes-finding: AUD-BUY-002
         fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v2-db-write-error-after-landing',
@@ -561,11 +568,11 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         // Counterparts (old: one fail-clean naming the write fault): no fail-clean; the outcome routine
         // names the write fault.
         expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
-        expect(String(opEntries('buy.outcome.deciding')[0].reason)).toContain(WRITE_FAULT);
+        expect(String(must(opEntries('buy.outcome.deciding')[0], "opEntries('buy.outcome.deciding')[0]").reason)).toContain(WRITE_FAULT);
     });
 
     it('v3-db-write-error-after-landing: through the V3 handler, the buy lands, its trades insert meets a real SQLite write error (dropped once logged), and the landed buy is never recorded or armed', async (ctx) => {
-        const { sc, actual } = await transientWriteFault('v3');
+        const { actual } = await transientWriteFault('v3');
         // closes-finding: AUD-BUY-002
         fixedBug(ctx, 'AUD-BUY-002', {
             claim: 'v3-db-write-error-after-landing',
@@ -575,7 +582,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         // Counterparts (old: one fail-clean naming the write fault): no fail-clean; the outcome routine
         // names the write fault.
         expect(opEntries('buy.snipe.fail-clean')).toHaveLength(0);
-        expect(String(opEntries('buy.outcome.deciding')[0].reason)).toContain(WRITE_FAULT);
+        expect(String(must(opEntries('buy.outcome.deciding')[0], "opEntries('buy.outcome.deciding')[0]").reason)).toContain(WRITE_FAULT);
     });
 
     it('v2-db-write-error-persistent: every trades insert fails for the whole window; the landed position is not monitored while the fault lasts, and nothing is recorded once it is gone', async (ctx) => {
@@ -691,7 +698,6 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
         await emptyBlocks(sc, 2);
         expect(sc.node.isMined(buy.hash)).toBe(true);
         installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
-        const fromSubmit = sc.node.submitted.length;
         await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
         // The routine sell lands and the position closes (bounded: today nothing sells).
         const intentId = intentRows(sc)[0]?.id ?? -1;
@@ -739,7 +745,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
             await stepUntilOrFor(() => armed(sc).antiRugRegistered, 5_000);
             await emptyBlocks(sc, 1);
             expect(armed(sc)).toEqual({ monitorArmed: true, antiRugRegistered: true });
-            const [intent] = intentRows(sc);
+            const intent = must(intentRows(sc)[0], 'the intent row');
             expect(intent.state).toBe('signed');
             // The process is replaced; the trigger lives in the database file, so the fault still holds.
             await restartGraph(sc);
@@ -783,7 +789,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
             // The state a kill at this moment leaves: the intent landed closed-before-row, no trade_id, no
             // trades rows (the fault still holds, so the closed-record writer has not succeeded). The
             // process is replaced; the fault is gone at the next start.
-            const [closedIntent] = intentRows(sc);
+            const closedIntent = must(intentRows(sc)[0], 'the intent row');
             expect(closedIntent).toMatchObject({ state: 'landed', trade_id: null });
             expect(tradeRows(sc)).toEqual([]);
             await restartGraph(sc);
@@ -806,7 +812,7 @@ describe('AUD-BUY-002: a landed buy recorded as failed or not at all (RC-01)', (
                 buyRowStatus: buyRowOf?.status ?? null,
                 buyHash: buyRowOf?.tx_hash ?? null,
                 sellRowsLinked: buyRowOf ? rows.filter((r) => r.action === 'sell' && r.buy_trade_id === buyRowOf.id && r.tx_hash === sellHash).length : 0,
-                intentTradeId: intentRows(sc)[0].trade_id === buyRowOf?.id,
+                intentTradeId: must(intentRows(sc)[0], 'intentRows(sc)[0]').trade_id === buyRowOf?.id,
                 counted: intentCounted(sc, closedIntent.id),
             }).toEqual({ pendingRows: 0, buyRowStatus: 'sold', buyHash: buy.hash, sellRowsLinked: 1, intentTradeId: true, counted: false });
             expect(opEntries('buy.intent.landed-not-ours')).toHaveLength(0);

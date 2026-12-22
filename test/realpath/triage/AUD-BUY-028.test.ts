@@ -41,6 +41,7 @@ import { encodeResult, harnessState, type HttpReply, type HttpRequestInfo } from
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 const UNICRYPT = 'https://api.unicrypt.network/api/v2/locker/pair/';
 const MUDRA = 'https://api.mudra.website/api/v1/locker/pair/';
@@ -63,7 +64,7 @@ async function lpSupply(sc: Scenario<'v2'>): Promise<bigint> {
     const reply = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_call', params: [{ to: sc.pair, data: '0x18160ddd' }, 'latest'] })) as {
         result?: string;
     };
-    return BigInt(reply.result!);
+    return BigInt(must(reply.result, 'reply.result'));
 }
 
 /** Basis points of the LP supply, in base units, rounded up (so a case of X percent holds at least X percent). */
@@ -117,7 +118,7 @@ async function programLocks(sc: Scenario<'v2'>, c: LockCase): Promise<bigint> {
             const entry = result[sc.token.toLowerCase()];
             if (!entry) return reply;
             const copy = JSON.parse(JSON.stringify(reply.data)) as { result: Record<string, Record<string, unknown>> };
-            copy.result[sc.token.toLowerCase()].lp_holders = holders.map((h) => {
+            must(copy.result[sc.token.toLowerCase()], 'copy.result[sc.token.toLowerCase()]').lp_holders = holders.map((h) => {
                 const amount = formatUnits(share(supply, h.bps), 18);
                 return {
                     address: h.holder.toLowerCase(),
@@ -155,7 +156,7 @@ async function lockOnePercent(
     const full = await original({ method: 'get', url: probeUrl, data: undefined, config: {} });
     const fullLocks = locksOf(full.data);
     expect(fullLocks).toHaveLength(1);
-    const fullAmount = BigInt(String(fullLocks[0].amount));
+    const fullAmount = BigInt(String(must(fullLocks[0], 'fullLocks[0]').amount));
     route.handler = async (req: HttpRequestInfo): Promise<HttpReply> => {
         const reply = await original(req);
         if (reply.status !== undefined && reply.status >= 400) return reply;
@@ -179,13 +180,13 @@ async function lockOnePercent(
         };
     }
     const after = locksOf((await route.handler({ method: 'get', url: probeUrl, data: undefined, config: {} })).data);
-    return { full: fullAmount, answered: BigInt(String(after[0].amount)) };
+    return { full: fullAmount, answered: BigInt(String(must(after[0], 'after[0]').amount)) };
 }
 
 /** A decimal LP-token amount in base units (18 decimals). */
 function parseLp(text: string): bigint {
     const [whole, frac = ''] = text.split('.');
-    return BigInt(whole) * 10n ** 18n + BigInt((frac + '0'.repeat(18)).slice(0, 18));
+    return BigInt(must(whole, 'the whole part')) * 10n ** 18n + BigInt((frac + '0'.repeat(18)).slice(0, 18));
 }
 
 interface Decision {
@@ -241,7 +242,7 @@ function measuredShareBps(): number | null {
 async function finishBuy(sc: Scenario<'v2'>): Promise<void> {
     const { node, graph } = sc;
     await stepFor(12_000);
-    node.mine({ include: [node.submitted[0].hash] });
+    node.mine({ include: [must(node.submitted[0], 'node.submitted[0]').hash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row', maxSteps: 20_000 });
     const cursor = (): number | undefined =>
         (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
@@ -256,7 +257,7 @@ async function finishBuy(sc: Scenario<'v2'>): Promise<void> {
 
 describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT of the LP supply is locked or burned', () => {
     it('unicrypt-one-percent-lock-passes: on ETH, a Unicrypt lock of 1 percent of the LP supply passes the lock gate and the bot buys', async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         expect(sc.ctx.chain.safetyApis.liquidityLock).toBe('unicrypt');
         const { full, answered } = await lockOnePercent(sc, UNICRYPT, (d) => (d as { locks?: Array<Record<string, unknown>> }).locks ?? []);
         expect(answered * 100n).toBe(full - (full % 100n));
@@ -276,7 +277,7 @@ describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT o
     });
 
     it('mudra-one-percent-lock-passes: on BSC, a Mudra lock of 1 percent of the LP supply passes the lock gate and the bot buys', async (ctx) => {
-        const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
         expect(sc.ctx.chain.safetyApis.liquidityLock).toBe('mudra');
         const { full, answered } = await lockOnePercent(sc, MUDRA, (d) => (d as { data?: { locks?: Array<Record<string, unknown>> } }).data?.locks ?? []);
         expect(answered * 100n).toBe(full - (full % 100n));
@@ -297,7 +298,7 @@ describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT o
     });
 
     it('double-reported-lock-counted-twice: on ETH, GoPlus lists the Unicrypt locker as a locked holder of 45 percent and Unicrypt reports the same 45 percent lock; the share is 45 percent, not 90, and the token is refused', async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const locker = sc.lpLockCustodian;
         // The locker holds the whole LP supply, so only the cross-provider rule (not the custody cap) decides.
         await programLocks(sc, {
@@ -317,7 +318,7 @@ describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT o
     });
 
     it('expired-allocations-counted-as-locked: on ETH, the Unicrypt locker holds 90 percent of the LP but only 60 percent is in an unexpired lock and 30 percent in a lock whose unlock time has passed; the share is 60 percent and the token is refused', async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const locker = sc.lpLockCustodian;
         await programLocks(sc, {
             unicrypt: [
@@ -341,7 +342,7 @@ describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT o
     });
 
     it('79 percent: on ETH, an active Unicrypt lock of 79 percent of the LP supply (the locker holding it) is refused by the 80 percent minimum', async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const locker = sc.lpLockCustodian;
         await programLocks(sc, { unicrypt: [{ id: 1, bps: 7900, unlockInS: 30 * DAY }], goplus: [], custody: { [locker]: 7900 } });
         const result = await launchAndDecide(sc, `${UNICRYPT}${sc.pair.toLowerCase()}`);
@@ -352,7 +353,7 @@ describe('AUD-BUY-028: the lock gate passes only when at least LP_LOCK_MIN_PCT o
     });
 
     it('80 percent: on ETH, an active Unicrypt lock of exactly 80 percent of the LP supply passes the lock gate and the bot buys', async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const locker = sc.lpLockCustodian;
         await programLocks(sc, { unicrypt: [{ id: 1, bps: 8000, unlockInS: 30 * DAY }], goplus: [], custody: { [locker]: 8000 } });
         const result = await launchAndDecide(sc, `${UNICRYPT}${sc.pair.toLowerCase()}`);

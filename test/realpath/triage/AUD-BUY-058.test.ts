@@ -79,7 +79,7 @@ describe('AUD-BUY-058: the WebSocket DEX listener subscribes through ethers Cont
             const subscribeFailed = opEntries('dex.ws.subscribe-failed', fromLog).some((o) => o.dex === sc.dex.name);
             const alerted = recordedAlerts()
                 .slice(fromAlert)
-                .some((a) => String(a.message).includes('[DEX NOT LISTENING]'));
+                .some((a) => a.message.includes('[DEX NOT LISTENING]'));
             const listening = recordedLogs()
                 .slice(fromLog)
                 .some((l) => l.msg === 'Listening for PairCreated events via WebSocket');

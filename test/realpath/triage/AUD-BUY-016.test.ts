@@ -39,6 +39,7 @@ import { harnessState, type HttpReply, type HttpRequestInfo } from '../harness/c
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 const UNICRYPT = 'https://api.unicrypt.network/api/v2/locker/pair/';
 const MUDRA = 'https://api.mudra.website/api/v1/locker/pair/';
@@ -92,7 +93,7 @@ async function finishBuy(sc: Scenario<'v2'>): Promise<void> {
     const { node, graph } = sc;
     await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot sending its buy', maxSteps: 20_000 });
     await stepFor(12_000);
-    node.mine({ include: [node.submitted[0].hash] });
+    node.mine({ include: [must(node.submitted[0], 'node.submitted[0]').hash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row', maxSteps: 20_000 });
     const cursor = (): number | undefined =>
         (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
@@ -127,8 +128,7 @@ function goplusAsked(sc: Scenario<'v2'>): string[] {
 
 describe('AUD-BUY-016: the lock providers are bounded and GoPlus is asked about the token', () => {
     it('unicrypt-call-unbounded: on ETH, a Unicrypt lock request that is never answered keeps the V2 safety bank from deciding for 120 s of fake time', async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
-        const { node } = sc;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         expect(sc.ctx.chain.safetyApis.liquidityLock).toBe('unicrypt');
         const held = holdUnicrypt();
         await startListener(sc);
@@ -162,7 +162,7 @@ describe('AUD-BUY-016: the lock providers are bounded and GoPlus is asked about 
     });
 
     it('mudra-fallback-asks-goplus-about-pair: on BSC, when Mudra fails, the GoPlus fallback is asked about the token and reads its LP lock, and the bot buys', async (ctx) => {
-        const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
         const { node } = sc;
         expect(sc.ctx.chain.safetyApis.liquidityLock).toBe('mudra');
         const route = harnessState().httpRoutes.find((r) => r.prefix === MUDRA);
@@ -186,6 +186,6 @@ describe('AUD-BUY-016: the lock providers are bounded and GoPlus is asked about 
             actual: { goplusAskedAbout: asked, lockGatePassed },
         });
         expect(node.submitted).toHaveLength(1);
-        expect(node.submitted[0].route).toBe('bloxroute');
+        expect(must(node.submitted[0], 'node.submitted[0]').route).toBe('bloxroute');
     });
 });

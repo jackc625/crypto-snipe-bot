@@ -57,12 +57,14 @@ import { driveChain, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sel
 import { listen, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
 ]);
 
 function tokenMsgCount(msg: string, token: string): number {
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
     return recordedLogs().filter((l) => l.msg === msg && String(l.obj?.token ?? '').toLowerCase() === token.toLowerCase()).length;
 }
 
@@ -80,7 +82,14 @@ function walletBuys(sc: Scenario): Array<{ sub: Submitted; nonce: number; router
         }
         if (!call || call.name !== 'swapExactETHForTokens') continue;
         const path = (call.args[1] as string[]).map((a) => getAddress(a));
-        out.push({ sub: s, nonce: tx.nonce, router: getAddress(tx.to), token: path[path.length - 1], to: getAddress(call.args[2] as string), value: tx.value });
+        out.push({
+            sub: s,
+            nonce: tx.nonce,
+            router: getAddress(tx.to),
+            token: must(path[path.length - 1], "the path's last token"),
+            to: getAddress(call.args[2] as string),
+            value: tx.value,
+        });
     }
     return out;
 }
@@ -133,6 +142,7 @@ describe('AUD-BUY-010: risk limits are checked long before the snipe is recorded
         const landed = walletBuys(sc).filter((x) => node.statusOf(x.sub.hash) === 'mined');
         // Which risk rule refused B, read from the bot's own refusal line (null: nothing refused it).
         const bRefusal = recordedLogs().find(
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
             (l) => l.msg === 'Risk check failed, skipping snipe' && String(l.obj?.token ?? '').toLowerCase() === b.token.toLowerCase(),
         );
         const bRefusedBy = bRefusal === undefined ? null : String(bRefusal.obj?.reason);
@@ -161,7 +171,7 @@ describe('AUD-BUY-010: risk limits are checked long before the snipe is recorded
             status: string;
             tx_hash: string;
         }>;
-        expect(rows).toEqual([{ token: sc.token.toLowerCase(), status: 'pending', tx_hash: buys[0].sub.hash }]);
+        expect(rows).toEqual([{ token: sc.token.toLowerCase(), status: 'pending', tx_hash: must(buys[0], 'buys[0]').sub.hash }]);
         expect(openPositions()).toBe(1);
         expect(Number(process.env.MAX_OPEN_POSITIONS)).toBe(1);
     });

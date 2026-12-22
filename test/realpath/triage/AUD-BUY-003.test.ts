@@ -49,6 +49,7 @@ import { encodeResult } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
@@ -59,11 +60,11 @@ const V3_ROUTER = new Interface([
     'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)',
 ]);
 const V2_QUOTE = new Interface(['function getAmountsOut(uint256 amountIn, address[] path) view returns (uint256[] amounts)']);
-const V2_QUOTE_SELECTOR = V2_QUOTE.getFunction('getAmountsOut')!.selector;
+const V2_QUOTE_SELECTOR = must(V2_QUOTE.getFunction('getAmountsOut'), "V2_QUOTE.getFunction('getAmountsOut')").selector;
 const V3_QUOTER = new Interface([
     'function quoteExactInputSingle(tuple(address tokenIn, address tokenOut, uint256 amountIn, uint24 fee, uint160 sqrtPriceLimitX96) params) returns (uint256 amountOut, uint160 sqrtPriceX96After, uint32 initializedTicksCrossed, uint256 gasEstimate)',
 ]);
-const V3_QUOTE_SELECTOR = V3_QUOTER.getFunction('quoteExactInputSingle')!.selector;
+const V3_QUOTE_SELECTOR = must(V3_QUOTER.getFunction('quoteExactInputSingle'), "V3_QUOTER.getFunction('quoteExactInputSingle')").selector;
 
 /** The floor a swap of `quote` must keep: the quote less the configured 5 percent slippage. */
 function quoteFloor(quote: bigint): bigint {
@@ -86,22 +87,6 @@ async function listen(sc: Scenario): Promise<void> {
                 (s) => s.kind === 'logs' && String((s.filter as { address?: string }).address).toLowerCase() === sc.dex.factoryAddress.toLowerCase(),
             ),
         { what: 'the listener subscribing to the factory' },
-    );
-}
-
-/** Let the buy finish (mined, recorded, armed) so the handler is done before teardown. */
-async function mineAndArm(sc: Scenario, hash: string, block: number): Promise<void> {
-    await stepFor(12_000);
-    expect(sc.node.mine({ include: [hash] })).toBe(block);
-    await stepUntilTrue(() => sc.graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the buy', maxSteps: 20_000 });
-    const cursor = (): number | undefined =>
-        (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
-    await stepUntilTrue(
-        () =>
-            opLogged('exit.monitor.started') &&
-            sc.node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(sc.pair.toLowerCase())) &&
-            cursor() === sc.node.head,
-        { what: 'the position being armed' },
     );
 }
 
@@ -132,17 +117,18 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         decisionWindow = false;
 
         // Setup facts: the failed read was the snipe-size quote on [WETH, token].
-        const failed = node.callLog
-            .filter((c) => c.method === 'eth_call' && c.to === dex.routerAddress.toLowerCase() && c.selector === V2_QUOTE_SELECTOR)
-            .at(-1)!;
-        const quoted = V2_QUOTE.decodeFunctionData('getAmountsOut', failed.data!);
+        const failed = must(
+            node.callLog.filter((c) => c.method === 'eth_call' && c.to === dex.routerAddress.toLowerCase() && c.selector === V2_QUOTE_SELECTOR).at(-1),
+            "node.callLog.filter((c) => c.method === 'eth_call' && c.to === dex.routerAddress.toLowerCase() && c.selector === V2_QUOTE_SELECTOR).at(-1)",
+        );
+        const quoted = V2_QUOTE.decodeFunctionData('getAmountsOut', must(failed.data, 'failed.data'));
         expect(quoted[0]).toBe(parseEther(sc.ctx.chain.snipeAmount));
         expect((quoted[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(sc.weth), getAddress(sc.token)]);
 
         const sent = node.submitted.filter((s) => s.tx.to?.toLowerCase() === dex.routerAddress.toLowerCase());
         const decoded = sent.map((s) => {
             const tx = Transaction.from(s.raw);
-            const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
+            const call = must(V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value }), 'V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value })');
             expect(call.name).toBe('swapExactETHForTokens');
             return { amountOutMin: call.args[0] as bigint, value: tx.value, hash: s.hash };
         });
@@ -164,7 +150,7 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
                 .filter((l) => l.obj?.op === 'buy.skip.no-floor')
                 .map((l) => ({ route: l.obj?.route, reason: l.obj?.reason, token: l.obj?.token })),
         ).toEqual([{ route: 'v2', reason: 'quote-failed', token: sc.token }]);
-        expect(recordedAlerts().some((a) => String(a.message).includes('*Buy skipped: no price floor* (v2, quote-failed)'))).toBe(true);
+        expect(recordedAlerts().some((a) => a.message.includes('*Buy skipped: no price floor* (v2, quote-failed)'))).toBe(true);
         expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
         expect(launch.block).toBe(node.head);
     });
@@ -189,10 +175,11 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         decisionWindow = false;
 
         // Setup facts: the failed read was the snipe-size quote of WETH for the token at the pool's fee.
-        const failed = node.callLog
-            .filter((c) => c.method === 'eth_call' && c.to === dex.quoterAddress.toLowerCase() && c.selector === V3_QUOTE_SELECTOR)
-            .at(-1)!;
-        const q = V3_QUOTER.decodeFunctionData('quoteExactInputSingle', failed.data!)[0] as unknown as {
+        const failed = must(
+            node.callLog.filter((c) => c.method === 'eth_call' && c.to === dex.quoterAddress.toLowerCase() && c.selector === V3_QUOTE_SELECTOR).at(-1),
+            "node.callLog.filter((c) => c.method === 'eth_call' && c.to === dex.quoterAddress.toLowerCase() && c.selector === V3_QUOTE_SELECTOR).at(-1)",
+        );
+        const q = V3_QUOTER.decodeFunctionData('quoteExactInputSingle', must(failed.data, 'failed.data'))[0] as unknown as {
             tokenIn: string;
             tokenOut: string;
             amountIn: bigint;
@@ -208,15 +195,23 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
         const sent = node.submitted.filter((s) => s.tx.to?.toLowerCase() === dex.swapRouterAddress.toLowerCase());
         const decoded = sent.map((s) => {
             const tx = Transaction.from(s.raw);
-            const outer = V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
+            const outer = must(
+                V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value }),
+                'V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value })',
+            );
             expect(outer.name).toBe('multicall');
-            const inner = (outer.args[1] as string[]).map((d) => V3_ROUTER.parseTransaction({ data: d, value: tx.value })!);
-            const swap = inner.find((c) => c.name === 'exactInputSingle')!;
+            const inner = (outer.args[1] as string[]).map((d) =>
+                must(V3_ROUTER.parseTransaction({ data: d, value: tx.value }), 'V3_ROUTER.parseTransaction({ data: d, value: tx.value })'),
+            );
+            const swap = must(
+                inner.find((c) => c.name === 'exactInputSingle'),
+                "inner.find((c) => c.name === 'exactInputSingle')",
+            );
             const p = swap.args[0] as unknown as { amountIn: bigint; amountOutMinimum: bigint };
             return { amountOutMin: p.amountOutMinimum, amountIn: p.amountIn, value: tx.value, hash: s.hash };
         });
         // The quoter's own answer for the snipe at the pool's reserves of the moment (nothing moved them).
-        const v3Quote = v3AmountOut(parseEther(sc.ctx.chain.snipeAmount), sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+        const v3Quote = v3AmountOut(parseEther(sc.ctx.chain.snipeAmount), sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier'));
         // closes-finding: AUD-BUY-003
         fixedBug(ctx, 'AUD-BUY-003', {
             claim: 'v3-quote-failure-sends-zero-amount-out-minimum',
@@ -234,7 +229,7 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
                 .filter((l) => l.obj?.op === 'buy.skip.no-floor')
                 .map((l) => ({ route: l.obj?.route, reason: l.obj?.reason, token: l.obj?.token })),
         ).toEqual([{ route: 'v3', reason: 'quote-failed', token: sc.token }]);
-        expect(recordedAlerts().some((a) => String(a.message).includes('*Buy skipped: no price floor* (v3, quote-failed)'))).toBe(true);
+        expect(recordedAlerts().some((a) => a.message.includes('*Buy skipped: no price floor* (v3, quote-failed)'))).toBe(true);
         expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
         expect(launch.block).toBe(node.head);
     });
@@ -355,7 +350,7 @@ describe('AUD-BUY-003: the snipe buy minOut fails open when the quote fails (RC-
                 .filter((l) => l.obj?.op === 'buy.fallback.floor-refused')
                 .map((l) => ({ reason: l.obj?.reason, expectedOut: l.obj?.expectedOut })),
         ).toEqual([{ reason: 'quote-zero', expectedOut: '0' }]);
-        expect(recordedAlerts().some((a) => String(a.message).includes('public buy NOT broadcast: quote 0 gives no floor'))).toBe(true);
+        expect(recordedAlerts().some((a) => a.message.includes('public buy NOT broadcast: quote 0 gives no floor'))).toBe(true);
         expect(sc.graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
     });
 });

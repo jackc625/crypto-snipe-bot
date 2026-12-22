@@ -33,11 +33,12 @@ import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 /** Stop the eth chain through the real dashboard route (logged in). */
 async function pressStop(sc: Scenario<'v2'>): Promise<void> {
     const { startApiServer } = await import('../../../src/api/server.ts');
-    const dash = await startDashboard(startApiServer as never, [sc.ctx]);
+    const dash = await startDashboard(startApiServer, [sc.ctx]);
     const cookie = await dash.login();
     const stop = await dash.request('POST', '/api/chains/eth/stop', { cookie });
     expect(stop.status).toBe(200);
@@ -54,11 +55,13 @@ function scriptedIo(): {
     let count = 0;
     return {
         io: {
-            write: (_t: string): void => undefined,
+            write: (): void => undefined,
             sleep: (ms: number): Promise<void> => new Promise<void>((resolve) => setTimeout(resolve, ms)),
             readLine: (): Promise<string | null> => {
                 count += 1;
-                return lines.length > 0 ? Promise.resolve(lines.shift()!) : new Promise<string | null>((resolve) => waiters.push(resolve));
+                return lines.length > 0
+                    ? Promise.resolve(must(lines.shift(), 'lines.shift()'))
+                    : new Promise<string | null>((resolve) => waiters.push(resolve));
             },
         },
         feed: (line: string): void => {
@@ -84,7 +87,7 @@ async function deliberateStep(sc: Scenario<'v2'>, stopWhileWaiting: boolean): Pr
     const verdict = sc.graph.bot.checkDeliberateBuyGuards(sc.ctx, instruction);
     let authorization: unknown;
     let confirmed = false;
-    sc.graph.bot.confirmDeliberateBuy(t.io as never, sc.ctx, sc.dex, instruction, verdict as never).then((v: unknown) => {
+    const confirming = sc.graph.bot.confirmDeliberateBuy(t.io, sc.ctx, sc.dex, instruction, verdict).then((v: unknown) => {
         authorization = v;
         confirmed = true;
     });
@@ -94,6 +97,7 @@ async function deliberateStep(sc: Scenario<'v2'>, stopWhileWaiting: boolean): Pr
         t.feed(`BUY 0.01 eth ${sc.token}`);
         await driveChain(sc, { mode: 'land', until: () => confirmed, what: 'the confirmation', maxVirtualMs: 60_000 });
     }
+    await confirming;
     const wallet = sc.wallet.address.toLowerCase();
     if (authorization) {
         let done = false;
@@ -103,7 +107,7 @@ async function deliberateStep(sc: Scenario<'v2'>, stopWhileWaiting: boolean): Pr
         );
         await driveChain(sc, { mode: 'land', until: () => done, what: 'the deliberate buy settling', maxVirtualMs: 300_000 });
     }
-    sc.graph.bot.releaseDeliberateHold(verdict as never);
+    sc.graph.bot.releaseDeliberateHold(verdict);
     const sends = sc.node.submitted.filter((s) => (s.tx.from ?? '').toLowerCase() === wallet).length;
     if (sends > 0) await settleAntiRugArming(sc, 1);
     const g = opEntries('deliberate.refused.at-sign')[0]?.guards;
@@ -115,7 +119,7 @@ describe('AUD-BUY-048: the deliberate buy ignores the dashboard Stop', () => {
         'stopped-chain-claim-ignored: with the chain stopped from the dashboard, the deliberate step passes its guards and buys',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             await pressStop(sc);
             const r = await deliberateStep(sc, false);
             // closes-finding: AUD-BUY-048
@@ -131,7 +135,7 @@ describe('AUD-BUY-048: the deliberate buy ignores the dashboard Stop', () => {
         'stop-during-confirmation: Stop pressed on the dashboard while the bot waits for the typed BUY line does not stop the deliberate buy',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const r = await deliberateStep(sc, true);
             expect(r.refusals).toEqual([]);
             // closes-finding: AUD-BUY-048

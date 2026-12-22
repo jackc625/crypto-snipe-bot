@@ -90,10 +90,10 @@ the file's rewrite, D-10).
 | 39 | test/realpath/triage/AUD-ANTIRUG-035.test.ts:50 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error | 28-37 |
 | 40 | test/realpath/triage/AUD-ANTIRUG-037.test.ts:56 | floating | thenable stand-in (`Object.defineProperty(p, 'then', ...)`) | `void` with a reason, or the helper's handled path | 28-37 |
 | 41 | test/realpath/triage/AUD-ANTIRUG-037.test.ts:68 | floating | thenable stand-in (`nativeThen(undefined, ...)`) | `void` with a reason, or the helper's handled path | 28-37 |
-| 42 | test/realpath/triage/AUD-BUY-002.test.ts:370 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error | 28-37 |
-| 43 | test/realpath/triage/AUD-BUY-047.test.ts:49 | floating | observed in-flight call (`handleNewPairForChain(...).finally`) | keep the promise and await it, or `.catch` failing the test | 28-37 |
-| 44 | test/realpath/triage/AUD-BUY-048.test.ts:87 | floating | observed in-flight call (`confirmDeliberateBuy(...).then`) | keep the promise and await it, or `.catch` failing the test | 28-37 |
-| 45 | test/realpath/triage/AUD-BUY-057.test.ts:40 | floating | observed in-flight call (`handleNewPairForChain(...).finally`) | keep the promise and await it, or `.catch` failing the test | 28-37 |
+| 42 | test/realpath/triage/AUD-BUY-002.test.ts:370 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error; done in 28-37: `.catch` records the error and the test asserts none was recorded | 28-37 |
+| 43 | test/realpath/triage/AUD-BUY-047.test.ts:49 | floating | observed in-flight call (`handleNewPairForChain(...).finally`) | keep the promise and await it, or `.catch` failing the test; done in 28-37: kept as `snipe` and awaited once the snipe has settled | 28-37 |
+| 44 | test/realpath/triage/AUD-BUY-048.test.ts:87 | floating | observed in-flight call (`confirmDeliberateBuy(...).then`) | keep the promise and await it, or `.catch` failing the test; done in 28-37: kept as `confirming` and awaited once the confirmation has settled | 28-37 |
+| 45 | test/realpath/triage/AUD-BUY-057.test.ts:40 | floating | observed in-flight call (`handleNewPairForChain(...).finally`) | keep the promise and await it, or `.catch` failing the test; done in 28-37: kept as `snipe` and awaited once the snipe has settled | 28-37 |
 | 46 | test/realpath/triage/AUD-EXIT-013.test.ts:91 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error | 28-38 |
 | 47 | test/realpath/triage/AUD-EXIT-013.test.ts:205 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error | 28-38 |
 | 48 | test/realpath/triage/AUD-EXIT-015.test.ts:119 | floating | un-awaited entry point (`resumeMultiChainMonitoring`) | await, or `.catch` recording the error | 28-38 |

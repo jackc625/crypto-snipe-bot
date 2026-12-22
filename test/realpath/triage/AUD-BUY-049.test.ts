@@ -38,7 +38,7 @@ function pendingBuy(sc: Scenario): { id: number } | undefined {
 
 describe('AUD-BUY-049: arming a landed buy skips the exit monitor when its intent recorded no pool', () => {
     it('no-pool-no-exit-monitor: a landed deliberate buy whose pair read failed is never given an exit monitor', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         // The factory knows the pair (as AUD-BUY-047 answers it); the fault below fails its read meanwhile.
         node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
@@ -91,9 +91,7 @@ describe('AUD-BUY-049: arming a landed buy skips the exit monitor when its inten
         // Anti-rug waits for the pool: one alert says the position has none yet; once the factory answers
         // again, a later block's retry resolves the pair and registers the position.
         expect(
-            recordedAlerts().filter(
-                (a) => String(a.message).includes('[ANTI-RUG NOT ARMED]') && String(a.message).toLowerCase().includes(sc.token.toLowerCase()),
-            ),
+            recordedAlerts().filter((a) => a.message.includes('[ANTI-RUG NOT ARMED]') && a.message.toLowerCase().includes(sc.token.toLowerCase())),
         ).toHaveLength(1);
         expect(sc.graph.registry.getRegisteredPositions(sc.chain)).toEqual([]);
         pairReadFails = false;

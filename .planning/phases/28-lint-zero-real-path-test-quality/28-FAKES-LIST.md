@@ -119,11 +119,11 @@ Files the gate holds in `PENDING` only for the D-10 cast rule (a hand-built obje
 | test/realpath/ordering/boot.test.ts | 1 | 28-39 | pending | – |
 | test/realpath/triage/AUD-ANTIRUG-037.test.ts | 1 | 28-37 | pending | – |
 | test/realpath/triage/AUD-API-004.test.ts | 1 | 28-38 | pending | – |
-| test/realpath/triage/AUD-BUY-030.test.ts | 1 | 28-37 | pending | – |
-| test/realpath/triage/AUD-BUY-043.test.ts | 1 | 28-37 | pending | – |
-| test/realpath/triage/AUD-BUY-045.test.ts | 1 | 28-37 | pending | – |
-| test/realpath/triage/AUD-BUY-050.test.ts | 1 | 28-37 | pending | – |
-| test/realpath/triage/AUD-BUY-054.test.ts | 1 | 28-37 | pending | – |
+| test/realpath/triage/AUD-BUY-030.test.ts | 1 | 28-37 | cast removed | the `RUG as never` on triggerAntiRugExit's signal dropped: the signal object already has the parameter's type (no-unnecessary-type-assertion); the PENDING entry removed |
+| test/realpath/triage/AUD-BUY-043.test.ts | 1 | 28-37 | cast removed | the process.exit spy's function literal is no longer cast to never: `mockImplementation(() => undefined as never)` keeps the spy a no-op that returns, as before (process.exit is typed never, so only the returned undefined is cast; a plainly wrong literal, not a hand-built stand-in); the PENDING entry removed |
+| test/realpath/triage/AUD-BUY-045.test.ts | 1 | 28-37 | cast removed | the process.exit spy's function literal is no longer cast to never: `mockImplementation(() => undefined as never)` keeps the spy a no-op that returns, as before (process.exit is typed never, so only the returned undefined is cast; a plainly wrong literal, not a hand-built stand-in); the PENDING entry removed |
+| test/realpath/triage/AUD-BUY-050.test.ts | 1 | 28-37 | cast removed | the process.exit spy's function literal is no longer cast to never: `mockImplementation(() => undefined as never)` keeps the spy a no-op that returns, as before (process.exit is typed never, so only the returned undefined is cast; a plainly wrong literal, not a hand-built stand-in); the PENDING entry removed |
+| test/realpath/triage/AUD-BUY-054.test.ts | 1 | 28-37 | cast removed | the `{ ...sc.ctx, wsProvider: before } as ChainContext` cast replaced by a type annotation: the stale context is the scenario's real context with its real, replaced provider, and type-checks as ChainContext without a cast; the PENDING entry removed |
 | test/realpath/triage/AUD-DASH-003.test.ts | 1 | 28-38 | pending | – |
 | test/realpath/triage/AUD-DB-001.test.ts | 1 | 28-38 | pending | – |
 | test/realpath/triage/AUD-DB-033.test.ts | 1 | 28-38 | pending | – |
