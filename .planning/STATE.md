@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-39-PLAN.md
-last_updated: "2026-12-22T13:47:06.304Z"
+stopped_at: Completed 28-40-PLAN.md
+last_updated: "2026-12-22T14:25:29.327Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: b2ed99b2c1ff583ef3eae1ddb8315e34cf112106
+state_head: 0374f9a235a99d1b9044212a6062582d0cfc30bd
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 209
+  completed_plans: 210
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 40 of 56
+Plan: 41 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -349,11 +349,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P37 | 85 min | 3 tasks | 117 files |
 | Phase 28 P38 | 150min | 3 tasks | 179 files |
 | Phase 28 P39 | 37 min | 3 tasks | 77 files |
+| Phase 28 P40 | 3h | 3 tasks | 72 files |
 
 ## Session
 
-**Last session:** 2026-12-22T13:47:04.619Z
-**Stopped at:** Completed 28-39-PLAN.md
+**Last session:** 2026-12-22T14:25:27.627Z
+**Stopped at:** Completed 28-40-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -571,6 +572,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-38: fixtures/scriptsStatic.ts mirrors the signing census's getFunction('m')(...) and .send forms (28-36 moved recover-sell-ladys to them; AUD-SCRIPTS-002 was failing)
 - [Phase 28]: 28-39: globalRejectionChild's dashboard client is a real ws WebSocket built as ws's server builds one (no connection), its send printing BROADCAST synchronously; buyKillChild's forwarded axios answer is an AxiosResponse literal
 - [Phase 28]: 28-39: fixedBug proof text stays byte-identical (ordering/boot AUD-BUY-038 keeps its ! under a named disable); the 4 triage index lines in proof text remain for 28-41
+- [Phase 28]: 28-40: test/unit stand-in casts replaced by real values (real chain context, real JsonRpcProvider on test/helpers/loopbackRpc.ts, or the real-path harness); 14 cases needing a signing wallet or fee market moved to test/realpath/modules/
+- [Phase 28]: 28-40: AUD-TX-077 (S4, owner phase 29) registered: decodeReceipt's null-gas-price guard never fires through ethers (a missing gas price reads 0n); knownBug test test/realpath/triage/AUD-TX-077.test.ts
 
 ### Blockers
 None
