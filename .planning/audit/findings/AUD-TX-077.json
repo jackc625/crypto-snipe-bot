@@ -1,0 +1,59 @@
+{
+  "id": "AUD-TX-077",
+  "title": "decodeReceipt's guard for a receipt with no gas price never fires through ethers: ethers fills a missing gas price with 0n, so the gas cost is recorded as \"0\" with no warning instead of null",
+  "kind": "finding",
+  "area": "src",
+  "slice": "TX",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C09"
+  ],
+  "files": [
+    "src/submission/receiptDecoder.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/submission/receiptDecoder.ts:70-74@8ad6336a167539a3384ac3fd4a031c426fa160eb",
+      "note": "a receipt whose gasPrice is null or undefined is meant to record gasCost null with a warning; otherwise gasCost is gasUsed x gasPrice"
+    },
+    {
+      "type": "code",
+      "ref": "node_modules/ethers/lib.esm/providers/provider.js:684-690@8ad6336a167539a3384ac3fd4a031c426fa160eb",
+      "note": "ethers 6.17 TransactionReceipt starts gasPrice at 0n and takes effectiveGasPrice or gasPrice only when present, so receipt.gasPrice is never null; AbstractProvider.getTransactionReceipt first looks the transaction up for a missing effectiveGasPrice"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-TX-077.test.ts (28-40, Node 26.15.0, the realpath harness)",
+      "note": "the node answers the receipt with no effectiveGasPrice and the transaction with no gasPrice; decodeReceipt returns gasCost \"0\" and logs no warning (knownBug missing-gas-price-recorded-as-zero)"
+    }
+  ],
+  "sibling_sites_checked": "Other receipt readers in src/ (the settle and reconciliation paths) read status and block, not the gas price; the gas cost of a trade row is written only from decodeReceipt's result. The unit case test/unit/receiptDecoder.test.ts \"records gasCost null and warns when receipt.gasPrice is missing\" passed only on a hand-built provider returning a receipt object with gasPrice null; it moved to the triage test in 28-40.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 28-40 executor under the operator's standing instruction not to interrupt for grading. It needs a node that omits effectiveGasPrice from the receipt and gasPrice from the mined transaction, which a mainnet node does not do; then a trade row's gas cost reads 0 instead of unknown. No send, nonce or amount depends on it.",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: read the raw receipt's effective gas price (or the transaction's gas price) before ethers defaults it, or treat a 0 gas price as unknown, so the null-and-warn path is the one that runs; the knownBug test asserts the null gas cost and the warning.",
+  "reported_by": [
+    "claude (28-40 executor)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "8ad6336a167539a3384ac3fd4a031c426fa160eb",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-40, NAC-7); knownBug missing-gas-price-recorded-as-zero in test/realpath/triage/AUD-TX-077.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-API-042); owner phase 29",
+    "test_id": "AUD-TX-077"
+  }
+}
