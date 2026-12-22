@@ -1232,7 +1232,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
         'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
     'test/integration/midRunWalletCheck.test.ts':
         'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts; cast: 1',
-    'test/integration/pauseCli.test.ts': 'fake: exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts',
     'test/integration/pauseFlow.test.ts':
         'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
     'test/integration/rails/notifierRefusalIntegration.test.ts': 'cast: 1',
