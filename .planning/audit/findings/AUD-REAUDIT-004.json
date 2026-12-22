@@ -19,7 +19,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "re-audit",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S4 hygiene: it is a test-code option, not an env var or flag, so it is not a bypass under NAC-05. A fork-mode child's env is still sentinels, its .env and data blocks and DB tripwire are still installed, and Telegram is still denied. It could reach the general network only if a test passed a real URL literally.",
   "area": "test",
   "slice": "REAUDIT",
@@ -47,5 +47,11 @@
     }
   ],
   "sibling_sites_checked": "Every other spawnRailedChild option was checked in judgment-reviews.json (inheritedEnv, envOverrides, homeOverride, nodeOptions, ledgerRunId, cwd, withVitestEnv). This is the only option that changes which rail mode a child gets. The module header names it (\"which rails entry preloads\") but does not list it as a limit.",
-  "recommendation": "Extend the spawn-site gate so railsEntry: setup-fork is accepted only in the rail proof test files, in the same way the computed-require allowance is limited."
+  "recommendation": "Extend the spawn-site gate so railsEntry: setup-fork is accepted only in the rail proof test files, in the same way the computed-require allowance is limited.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "The spawn-site gate (test/unit/rails/spawnSites.test.ts) accepts a railsEntry other than 'preload' only in the two rail proof test files.",
+    "fix_commit": "701bcbf79a55c38c5a8cf6dc62dd73ca2f68ba05"
+  }
 }
