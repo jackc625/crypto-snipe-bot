@@ -42,7 +42,7 @@ export async function closeRecordedSale(
     receipt: ethers.TransactionReceipt,
     sellRowId: number,
 ): Promise<ExitAttemptDecision> {
-    const depth = ctx.chain.confirmDepth ?? 3;
+    const depth = ctx.chain.confirmDepth;
     const head = await ctx.httpProvider.getBlockNumber();
     if (head - receipt.blockNumber + 1 >= depth) {
         teardownGenuineClose(ctx, tokenAddress, ref);
@@ -58,7 +58,7 @@ export async function closeRecordedSale(
         lastTargetBlock: null,
         wallet: ctx.wallet,
         provider: ctx.httpProvider,
-        finality: { depth, blockTimeMs: ctx.chain.blockTimeMs ?? 12_000, alert: (m: string) => sendCtxAlert(ctx, m) },
+        finality: { depth, blockTimeMs: ctx.chain.blockTimeMs, alert: (m: string) => sendCtxAlert(ctx, m) },
         onFinality: async (outcome, info) => {
             if (outcome.kind === 'relanded') {
                 updateTradeBlockById.run(outcome.blockNumber, sellRowId);

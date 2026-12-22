@@ -130,7 +130,7 @@ export function watchExitAttempt(ctx: ChainContext, id: number): void {
     const tick = (): void => {
         once(
             'exit.attempt-watch',
-            ctx.chain.blockTimeMs ?? 12_000,
+            ctx.chain.blockTimeMs,
             () => {
                 void (async () => {
                     const row = selectUnresolvedExitAttempts().find((r) => r.id === id);

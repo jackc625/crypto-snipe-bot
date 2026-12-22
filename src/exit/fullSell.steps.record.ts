@@ -191,8 +191,8 @@ export async function closeAfterSell(
                         wallet: ctx.wallet,
                         provider: ctx.httpProvider,
                         finality: {
-                            depth: ctx.chain.confirmDepth ?? 3,
-                            blockTimeMs: ctx.chain.blockTimeMs ?? 12_000,
+                            depth: ctx.chain.confirmDepth,
+                            blockTimeMs: ctx.chain.blockTimeMs,
                             alert: (m: string) => sendCtxAlert(ctx, m),
                         },
                         onFinality: onSellFinality,

@@ -1,4 +1,5 @@
 import { positionKey, tradeRef, type PositionRef } from '../chain/positionRef.ts';
+import { mayBeMissing } from '../infra/guardReads.ts';
 import { type PartialTier, tierTargetKey, exitConfig } from './config.ts';
 
 export interface ExitStateData {
@@ -268,7 +269,7 @@ export function deserializeExitState(row: ExitStateRow): ExitStateData {
     // (extraCompletedTargets). A legacy index list is never read as indices: a row flagged tiers_legacy (or
     // one with a non-empty list and no target list, as only a pre-schema-14 row can be) has its partial
     // tiers suspended (tiersLegacy) and its list kept byte for byte.
-    const legacyTierList = row.partial_tiers_completed ?? '[]';
+    const legacyTierList = mayBeMissing(row.partial_tiers_completed) ?? '[]';
     const storedTargets: string[] = [];
     try {
         const parsed: unknown = row.partial_tiers_completed_targets ? JSON.parse(row.partial_tiers_completed_targets) : [];

@@ -47,7 +47,7 @@ export async function settleReorgedSell(
         const state = await reorgedSellState(ctx, outcome, info, deadlineSec);
         if (state !== 'can-land') return state;
         if (Date.now() >= end) return 'cannot-land';
-        await delay('exit.reorg-watch', ctx.chain.blockTimeMs ?? 12_000);
+        await delay('exit.reorg-watch', ctx.chain.blockTimeMs);
     }
 }
 
