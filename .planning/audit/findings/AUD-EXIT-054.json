@@ -1,0 +1,71 @@
+{
+  "id": "AUD-EXIT-054",
+  "title": "The V2 public fallback signs its swap on its own approval's nonce when the approval's receipt is seen within 250 ms: ethers answers the swap's 'pending' nonce read from its request cache, the node refuses the swap (nonce too low) and the exit fails held",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C07",
+    "C06"
+  ],
+  "files": [
+    "src/exit/publicFallbackV2.steps.ts",
+    "src/submission/txSettle.ts",
+    "src/exit/publicFallbackV3.steps.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exit/publicFallbackV2.steps.ts:182@6da5b7879c8660235284480a4333e36564eca0fa",
+      "note": "the fallback approval is sent with Contract.send: ethers populates its nonce from eth_getTransactionCount(wallet, 'pending')"
+    },
+    {
+      "type": "code",
+      "ref": "src/submission/txSettle.ts:131-133@6da5b7879c8660235284480a4333e36564eca0fa",
+      "note": "the settle loop reads the latest nonce and the receipt at once, before any poll delay, so an approval mined at once is settled within the same moment"
+    },
+    {
+      "type": "code",
+      "ref": "src/exit/publicFallbackV2.steps.ts:258@6da5b7879c8660235284480a4333e36564eca0fa",
+      "note": "the swap is populated with ctx.wallet.populateTransaction, the same 'pending' count request; ethers 6.17.0 AbstractProvider keeps an identical request's answer for cacheTimeout 250 ms (node_modules/ethers/lib.esm/providers/abstract-provider.js #perform)"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-EXIT-054.test.ts (28-16, Node 26.15.0, the realpath harness)",
+      "note": "ETH V2 trailing-stop exit, private attempts missed, allowance gone at the fallback, the approval mined in the next 50 ms step: the node log shows one 'pending' nonce read for the approval and the swap; the swap is signed on the approval's nonce, refused 'nonce too low: next nonce 3, tx nonce 2', exit.full.failed NONCE_EXPIRED, exit.failed.held (knownBug fallback-swap-signed-on-approval-nonce)"
+    }
+  ],
+  "sibling_sites_checked": "Searched src/exit and src/submission for Contract.send / wallet.populateTransaction pairs on one wallet: the V2 fallback's reset-first path (publicFallbackV2.steps.ts:165 approve(router, 0) then :182 approve(router, held)) and the V3 fallback (publicFallbackV3.steps.ts:218 swap populate after its approval) have the same shape and are not reproduced here. The private strategies sign on a helper-supplied re-fetched 'latest' nonce read after the settle's own 'latest' read, so they were not seen to repeat a nonce. Not checked on the fork.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, capital STRAND, graded by the 28-16 executor under the operator's standing instruction not to interrupt for grading. Effect: the public fallback sell fails (refused, nothing double-sent) and the position stays held until the next exit cycle, which finds the allowance in place and sells. Condition: the fallback approval's receipt is seen within 250 ms of its own nonce read, which a sequencer chain with fast receipts (Arbitrum, 250 ms blocks) can meet; on ETH (12 s blocks) it cannot. During a rug the anti-rug escape's fallback would lose one attempt.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-024",
+    "AUD-TESTU-003"
+  ],
+  "tags": [
+    "phase-28",
+    "capital"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: read the swap's nonce outside the provider request cache (a nonce the settle helper already read as consumed plus one, or a provider with cacheTimeout -1 for nonce reads), and check the same for the V2 reset-first approvals and the V3 fallback.",
+  "reported_by": [
+    "claude (28-16 executor)"
+  ],
+  "found_date": "2026-12-21",
+  "audited_sha": "6da5b7879c8660235284480a4333e36564eca0fa",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-16, NAC-7); knownBug fallback-swap-signed-on-approval-nonce in test/realpath/triage/AUD-EXIT-054.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-BUY-069); owner phase 29",
+    "test_id": "AUD-EXIT-054"
+  }
+}
