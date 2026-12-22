@@ -1,0 +1,64 @@
+{
+  "id": "AUD-BUY-074",
+  "title": "A landed buy that is recorded late is never armed with anti-rug when its pair could not be read at the first arming: the held position has no rug protection until the next start, while the [BUY RECORDED] alert says anti-rug continues on it",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/execution/intentArm.ts",
+    "src/anti-rug/registry.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/execution/intentArm.ts:218-279@e3fa28ff4788412014620073db98866d10d4cc40",
+      "note": "armUnderIntent: a failed baseline read alerts [ANTI-RUG NOT ARMED] once and skips registerAntiRugPosition; no retry of the read is scheduled"
+    },
+    {
+      "type": "code",
+      "ref": "src/execution/intentArm.ts:289-305@e3fa28ff4788412014620073db98866d10d4cc40",
+      "note": "when the trades row is written, rebindIntentPosition finds no registration to move (antiRug false in its log) and stops there; its alert still says \"exit monitor and anti-rug continue on it\""
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-BUY-074.test.ts (28-53, Node 26.15.0, the realpath harness)",
+      "note": "a snipe whose buy row a trigger refuses and whose getReserves read fails; both work again and 5 blocks pass; knownBug no-antirug-after-late-record"
+    }
+  ],
+  "sibling_sites_checked": "The path of a landed buy whose trades row was written at once is right: ensureArmedWithRetry (intentArm.ts:312-373) reads the baseline and registers again each block until both hold. The restart is right too: resumeAntiRugMonitoring re-baselines an open trade with no lp_baseline row (AUD-ANTIRUG-027).",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, STRAND, graded by the 28-53 executor under the operator's standing instruction not to interrupt for grading. The wallet holds the position without rug protection for the life of the process. It takes two failures at the same moment (the database refuses the trades row twice and the pair read fails), the operator is told once that anti-rug is not armed (and then, wrongly, that it continues), and the exit monitor keeps running with its stop-loss, so it is below S1.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-002",
+    "AUD-BUY-049",
+    "AUD-ANTIRUG-027"
+  ],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: after the rebind, when no registration moved, arm the trade through ensureArmedWithRetry (it already keeps the running exit monitor), and let the [BUY RECORDED] alert say what is really armed. While the row is still refused, retry the baseline read each block with the row.",
+  "reported_by": [
+    "claude (28-53 executor)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "e3fa28ff4788412014620073db98866d10d4cc40",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-53, NAC-7); knownBug test in test/realpath/triage/AUD-BUY-074.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-API-042); owner phase 29",
+    "test_id": "AUD-BUY-074"
+  }
+}

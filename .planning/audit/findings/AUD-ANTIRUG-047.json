@@ -1,0 +1,70 @@
+{
+  "id": "AUD-ANTIRUG-047",
+  "title": "A checkpoint write the database refuses during the backfill after a reconnect ends that backfill for good: the rest of the missed blocks is not read and nothing alerts, until the next reconnect, registration or restart",
+  "kind": "finding",
+  "area": "src",
+  "slice": "ANTIRUG",
+  "severity": "S2",
+  "capital_impact": "STRAND",
+  "classes": [
+    "C10",
+    "C13"
+  ],
+  "files": [
+    "src/anti-rug/backfill.ts",
+    "src/anti-rug/lifecycle.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/anti-rug/backfill.ts:272-287@e3fa28ff4788412014620073db98866d10d4cc40",
+      "note": "the chunk loop: only a failed getLogs goes to backfillFailed (cp.failed, alert); a writeCheckpoint that throws rejects the whole run"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/lifecycle.ts:153-158@e3fa28ff4788412014620073db98866d10d4cc40",
+      "note": "the reconnect only logs that rejection"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/backfill.ts:30-45@e3fa28ff4788412014620073db98866d10d4cc40",
+      "note": "a heartbeat with the gap open retries only when cp.failed is set; otherwise it returns, so the gap stays open and unread"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-ANTIRUG-047.test.ts (28-53, Node 26.15.0, the realpath harness)",
+      "note": "a 90 percent pull in the second chunk of the missed blocks is never judged after one refused write; knownBug missed-blocks-never-read"
+    }
+  ],
+  "sibling_sites_checked": "The other callers recover: the retry of a failed read keeps cp.failed, the proving read of a new subscription and the HTTP catch-up of uncovered blocks run again on every heartbeat (test/realpath/modules/anti-rug/checkpointGaps.test.ts), a registration rethrows to its caller, and the restart resume retries its arm each block. The HTTP poller counts a throwing poll as failed and reads the range again.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S2, STRAND, graded by the 28-53 executor under the operator's standing instruction not to interrupt for grading. A rug mined while the socket was down is not acted on by anti-rug, and the operator is not told. It needs a database write refused past the 5 s busy timeout at that one moment and a rug in a later chunk (over 10 blocks missed on ETH); live logs are judged again after the reconnect and the exit monitor keeps running, so it is below S1.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-ANTIRUG-005",
+    "AUD-ANTIRUG-029",
+    "AUD-ANTIRUG-031"
+  ],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: treat any error of runBackfill as a failed backfill (backfillFailed: cp.failed, one alert, retried on the next heartbeat), not only a failed getLogs or head read.",
+  "reported_by": [
+    "claude (28-53 executor)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "e3fa28ff4788412014620073db98866d10d4cc40",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-53, NAC-7); knownBug test in test/realpath/triage/AUD-ANTIRUG-047.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-API-042); owner phase 29",
+    "test_id": "AUD-ANTIRUG-047"
+  }
+}
