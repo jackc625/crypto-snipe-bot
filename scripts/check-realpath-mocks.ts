@@ -1310,8 +1310,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/unit/app/periodicChecks.test.ts': 'fake: infra/db/index.ts, ops/preflight/index.ts, submission/txManager.ts; cast: 1',
     'test/unit/bot/exitFailedHeldResume.test.ts':
         'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, app/exitWatchdog.ts, chain/index.ts, config/requiredEnv.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 6',
-    'test/unit/bot/noDoubleBuyReconcile.test.ts':
-        'fake: anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, submission/mev/reconciliation.ts, submission/txSettle.ts; cast: 26',
     'test/unit/bot/snipeFailClean.test.ts':
         'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/mev/reconciliation.ts, submission/txManager.ts',
     'test/unit/bot/twoStageSigint.test.ts':

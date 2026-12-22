@@ -57,14 +57,20 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/bot/buyNonceLock.test.ts › exposes submitBuyTx (the nonce-locked buy-submit seam) | test/realpath/modules/buy/buyNonceLock.test.ts › a snipe signs and records nothing while another op holds the wallet lock, then signs one buy after the release and records the hash it signed (merged: the snipe's submit is submitBuyTx, run on the real lock) | 28-18 |
 | unit | test/unit/bot/buyNonceLock.test.ts › submitBuyTx returns the real hash from sendTxWithRetry | test/realpath/modules/buy/buyNonceLock.test.ts › a snipe signs and records nothing while another op holds the wallet lock, then signs one buy after the release and records the hash it signed (merged: the buy row records the hash submitBuyTx returned, equal to the one signed buy's hash) | 28-18 |
 | unit | test/unit/bot/deliberateBuyAffordability.test.ts › HI-01: when gas stays calm the pre-broadcast re-check passes and the public buy broadcasts exactly once | test/realpath/characterization/deliberateBuyBody.test.ts › pins 253:4 (false arm), 462:125 and 462:143 (the unpinned arm), 463:56 (true arm) and 523:137 (false arm), with the public-mined path (...): at the scenario's calm fees the live re-check passes and the one public buy is mined, recorded and returned | 28-18 |
+| unit | test/unit/bot/noDoubleBuyReconcile.test.ts › REAL-PATH: the guard reconciles the hash the strategy ACTUALLY broadcast (BroadcastHandle.signedTxHash) — HASH EQUALITY, never a pre-signed phantom | test/realpath/characterization/deliberateBuyBody.test.ts › pins 256:8 (true arm), 259:31, 272:12 (true arm) and 277:29: ... the guard's reconciliation sees it (buy.fallback.aborted.late-land names the broadcast hash) and › pins 253:4 (true arm), 256:8 and 288:8 (false arms), 338:4 (true arm, second operand), 346:32 and 355:95 (the guard's submittedNonce is the broadcast attempt's nonce) | 28-18 |
+| unit | test/unit/bot/noDoubleBuyReconcile.test.ts › reconcile outcome included -> ABORT the public buy (private landed late), record the real hash | test/realpath/characterization/deliberateBuyBody.test.ts › pins 256:8 (true arm), 259:31, 272:12 (true arm) and 277:29: the private attempt was mined but the node's receipt index lagged through the strategy's reads; the guard's reconciliation sees it: the public buy is aborted and the late landing recorded and re-checked | 28-18 |
+| unit | test/unit/bot/noDoubleBuyReconcile.test.ts › reconcile outcome landed-not-ours -> FAIL-CLOSED, do NOT broadcast the public buy | test/realpath/characterization/deliberateBuyBody.test.ts › pins 288:8 (true arm): ... the guard reads landed-not-ours and fails closed (no public buy), and test/realpath/modules/buy/deliberateBuyArmMonitoring.test.ts › (d2) inconclusive (another transaction of the wallet used the nonce: landed-not-ours, no public buy) | 28-18 |
+| unit | test/unit/bot/noDoubleBuyReconcile.test.ts › not-landed + nonce consumed -> ABORT (stricter than the sell guard: a same-nonce tx landed) | test/realpath/characterization/deliberateBuyBody.test.ts › pins 253:4 (true arm), 256:8 and 288:8 (false arms), 338:4 (true arm, second operand), 346:32 and 355:95: the private attempt missed and reconciled not landed; another transaction of the wallet then used its nonce: the chain-truth guard aborts the public buy | 28-18 |
+| unit | test/unit/bot/noDoubleBuyReconcile.test.ts › the deliberate path requests mode=deliberate on the affordability gate (D-BUY-AFFORDABILITY-EXTEND) | test/realpath/modules/buy/deliberateBuyAffordability.test.ts › CR-01: a 0.05 deliberate buy (above the 0.01 snipe amount) on a wallet 1 wei short of its own floor is refused at the entry gate (the refusal's details carry mode 'deliberate') | 28-18 |
+| unit | test/unit/bot/noDoubleBuyReconcile.test.ts › a public getAmountsOut that returns a SHORT array (length < 2) fails closed (no swap, returns null) | test/realpath/characterization/deliberateBuyBody.test.ts › pins 407:8 (true arm) and 408:114: the public quote answers a one-element array: aborted, nothing broadcast | 28-18 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 98 | 1237 |
+| unit | 1335 | 0 | 111 | 1224 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 79 | 0 | 1342 |
+| realpath | 1263 | 86 | 0 | 1349 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
