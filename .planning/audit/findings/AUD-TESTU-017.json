@@ -57,7 +57,7 @@
     }
   ],
   "sibling_sites_checked": "Every unit test of risk, P&L and exposure: db.test.ts (copies of getPnL, getTotalExposure, getDeployedCapitalByChain, getDailyRealizedLoss, getPnLChartData at :170-282), riskManager.test.ts (statements mocked, getPortfolioExposure fed decimal deployed values), positionsHelper.test.ts (getPnL mocked). bot/* tests mock riskManager entirely. No unit test inserts a row the way bot.ts (decimal amount_in) and exitEngine.ts (wei amount_out from receiptDecoder) do and then runs the real statement.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -87,5 +87,11 @@
     "riskManager.test.ts: returns {allowed:false, reason:\"daily_loss_limit\"} when daily loss exceeded",
     "riskManager.test.ts: returns {allowed:false, reason:\"exposure_cap\"} when total exposure exceeded"
   ],
-  "escaped_regression": "Today's code already escapes (AUD-DB-002): a sell row stores the WETH wad in wei, so the daily loss computed by db.ts:441-459 is a huge positive number and the breaker never fires, while every case stays green. A concrete change that also stays green: edit getDailyRealizedLoss at src/utils/db.ts:441-459 in any way (for example drop the \"< 0\" filter); the copy in db.test.ts:238 is what runs."
+  "escaped_regression": "Today's code already escapes (AUD-DB-002): a sell row stores the WETH wad in wei, so the daily loss computed by db.ts:441-459 is a huge positive number and the breaker never fires, while every case stays green. A concrete change that also stays green: edit getDailyRealizedLoss at src/utils/db.ts:441-459 in any way (for example drop the \"< 0\" filter); the copy in db.test.ts:238 is what runs.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "db.test.ts and riskManager.test.ts run the real getPnL, dailyRealizedLossWei, pnlEvents and canSnipe statements on positions the bot's own write paths store in wei; the SQL copies and the statement fakes are gone",
+    "fix_commit": "68a1d4e72b0fca6be2ac5f703b854eac8f44e192"
+  }
 }
