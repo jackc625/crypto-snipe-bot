@@ -805,11 +805,6 @@
         "status": "approved"
     },
     {
-        "key": "src/anti-rug/detector.ts#startChainAntiRugListener#if (rawWs && typeof rawWs.on === 'function')#1",
-        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
-        "status": "approved"
-    },
-    {
         "key": "src/anti-rug/registry.ts#rebindAntiRugPosition#if (tradeId !== null)#1",
         "reason": "the only caller passes a trade id (intentArm.ts:292)",
         "status": "approved"
@@ -1020,17 +1015,7 @@
         "status": "approved"
     },
     {
-        "key": "src/anti-rug/escape.ts#_getPendingEscapeForTesting#pendingEscapes.get(chain)?.values() ?? []#0",
-        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
-        "status": "approved"
-    },
-    {
         "key": "src/anti-rug/escape.ts#_getPendingEscapeForTesting#pendingEscapes.get(chain)?.values() ?? []#1",
-        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
-        "status": "approved"
-    },
-    {
-        "key": "src/anti-rug/escape.ts#_getPendingEscapeForTesting#if (positionKey(p.position.ref) === key)#0",
         "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
         "status": "approved"
     },
@@ -1062,11 +1047,6 @@
     {
         "key": "src/anti-rug/eventState.ts#holdForGate#if (eventBlock === undefined)#0",
         "reason": "a gate always gets the block number of its log (evaluate.ts:113-122, 200-209)",
-        "status": "approved"
-    },
-    {
-        "key": "src/anti-rug/eventState.ts#releaseGateHold#if (!perChain)#0",
-        "reason": "each gate is released once, by the one path that ends it (confirmGate.ts:66, 83, 153)",
         "status": "approved"
     },
     {
@@ -1285,11 +1265,6 @@
         "status": "approved"
     },
     {
-        "key": "src/anti-rug/signals/evaluate.ts#evaluateV3MultiSignal#if (event)#1",
-        "reason": "the only callers pass the event (src/anti-rug/dispatch.ts, evaluate.ts:457-476)",
-        "status": "approved"
-    },
-    {
         "key": "src/anti-rug/signals/evaluate.ts#evaluateRugSignals#decodeDestination(logEvent) ?? ''#1",
         "reason": "the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code)",
         "status": "approved"
@@ -1327,11 +1302,6 @@
     {
         "key": "src/anti-rug/signals/rules.ts#evaluateV2Signals#if (!position.baseline.v2LpTotalSupply || !position.baseline.v2Token0Reserve)#0",
         "reason": "a V2 baseline is stored with its supply and reserve or not at all (src/anti-rug/lpBaseline.ts:131-140)",
-        "status": "approved"
-    },
-    {
-        "key": "src/anti-rug/signals/rules.ts#v3Signal3ReferenceAmount#heldRaw > 0n ? 1n : 0n#1",
-        "reason": "a held amount of 0 is handled just before (rules.ts:309)",
         "status": "approved"
     },
     {
@@ -1517,11 +1487,6 @@
     {
         "key": "src/infra/concurrency/nonceLockTypes.ts#NonceLockError.constructor#fields.chain ?? null#1",
         "reason": "every caller passes the chain (idsOf)",
-        "status": "approved"
-    },
-    {
-        "key": "src/submission/privateApproval.ts#approvePrivatelyLocked#opts.caller ?? 'unnamed caller'#1",
-        "reason": "every caller gives its name (armPosition.ts:121, sellTx.ts:381)",
         "status": "approved"
     },
     {

@@ -32,6 +32,20 @@ Measured once by merging the 28-52 blobs into the run above (no file under `src/
 
 Each buy and exit row below names its test under `test/realpath/` and the start of its case name. The 8 rows no real path reaches say **not reached** with the reason; they are not on the approved list and wait for the operator. No approved arm turned out to be covered.
 
+### After 28-53
+
+Measured once by merging the 28-53 blobs into the same run (no file under `src/` changed since). `scripts/check-coverage-floors.ts` exits 0.
+
+| Area | Arms | Covered | Percent | Reachable rows closed (28-53) | Not reached (28-53) |
+|---|---:|---:|---:|---:|---:|
+| buy | 831 | 828 | 99.6390% | (28-52) | |
+| exit | 1357 | 1352 | 99.6315% | (28-52) | |
+| anti-rug | 839 | 830 | 98.9273% | 109 of 118 | 9 |
+| nonce | 289 | 289 | 100.0000% | 25 of 25 | 0 |
+| submission | 1275 | 1271 | 99.6863% | 49 of 53 | 4 |
+
+All 22 rows the operator sent back are covered. The 13 rows no real path reaches say **not reached (28-53)** with the reason; they are not on the approved list and wait for the operator. Seven approved arms turned out to be covered by the new tests: their entries left `scripts/coverage-unreachable.json` (389 of the 396 stay), and their rows say so.
+
 ## Adding new tests to this measurement (28-52, 28-53)
 
 The blobs are in `C:/Users/jackc/AppData/Local/Temp/csb-28-coverage/blobs/` (`unit.json`, `integration.json`, `realpath.json`) and the merged report is in `C:/Users/jackc/AppData/Local/Temp/csb-28-coverage/merged/coverage-final.json`. Run only the new test files, each run with its own blob name:
@@ -51,7 +65,7 @@ The merge exits 1 while `unit.json` holds the two timed-out cases; `--coverage.r
 
 ## Classification of the 771 uncovered arms
 
-One row per arm below. **reachable** means a real-path test can run it: 28-52 writes the buy and exit tests, 28-53 the anti-rug, nonce and submission tests. In doubt an arm is reachable. Rows with the same scenario stand together, and one test case covers them. **(money)** marks the scenarios nearest to money: a buy or sell signed twice, not at all, at the wrong price, or a held position left without protection. **proposed unreachable** marks the 396 arms the operator approved on 2026-12-22 (D-25); `scripts/coverage-unreachable.json` holds the same 396 keys with status `approved`, which the gate leaves out of the count. The operator sent 22 other proposals back to be tested: 12 for a refused block listener of the rug watcher and 10 wallet-lock guards. Their rows are **reachable** now and belong to 28-53.
+One row per arm below. **reachable** means a real-path test can run it: 28-52 writes the buy and exit tests, 28-53 the anti-rug, nonce and submission tests. In doubt an arm is reachable. Rows with the same scenario stand together, and one test case covers them. **(money)** marks the scenarios nearest to money: a buy or sell signed twice, not at all, at the wrong price, or a held position left without protection. **proposed unreachable** marks the 396 arms the operator approved on 2026-12-22 (D-25); `scripts/coverage-unreachable.json` holds these keys with status `approved`, which the gate leaves out of the count (396 as approved; 389 since 28-53, see "After 28-53"). The operator sent 22 other proposals back to be tested: 12 for a refused block listener of the rug watcher and 10 wallet-lock guards. Their rows are **reachable** now and belong to 28-53.
 
 How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` already makes `on('block')` reject for the confirm gate, and the V3 grace watcher, the escape ticker and the rug-event ticker install their listener the same way. The lock guards are direct cases on the real `withNonceLock`, as in `test/realpath/nonceLock.test.ts`.
 
@@ -745,7 +759,7 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 | 209 | `registerAntiRugPosition#memoryBaseline ? { ...memoryBaseline, tradeId: 0 } : null#1` | proposed unreachable: an intent position is registered only with a baseline in hand (intentArm.ts:278) |
 | 374 | `startChainAntiRugListener#ctx.wsOwner ?? null#1` | proposed unreachable: a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30) |
 | 376 | `startChainAntiRugListener#if (owner)#1` | proposed unreachable: a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30) |
-| 422 | `startChainAntiRugListener#if (rawWs && typeof rawWs.on === 'function')#1` | proposed unreachable: a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests |
+| 422 | `startChainAntiRugListener#if (rawWs && typeof rawWs.on === 'function')#1` | proposed unreachable: a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests. **Covered (28-53)**, so it left the approved list: `modules/anti-rug/subscriptionGaps.test.ts`, never comes and the bot shuts its socket down while it waits |
 
 ### src/anti-rug/detectorLog.ts
 
@@ -797,9 +811,9 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 | 110 | `onEscapeBlock#if (pending.lastBlock !== null && block <= pending.lastBlock)#0` | reachable (money): the node's block number goes back by one and comes forward again. **Covered (28-53):** `modules/anti-rug/escapeGaps.test.ts`, is retried once per block |
 | 120 | `onEscapeBlock#if (pending.blocksSeen > retryBlocks)#0` | reachable (money): an anti-rug exit keeps failing until its retry window ends. **Covered (28-53):** `modules/anti-rug/escapeGaps.test.ts`, is retried once per block |
 | 174 | `logEscapeTickerFailed#err instanceof Error ? err.message : String(err)#0` | reachable (money): an anti-rug exit fails and the block-listener install for its retry is refused. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, a live anti-rug exit fails and the listener for its retries is refused |
-| 188 | `_getPendingEscapeForTesting#pendingEscapes.get(chain)?.values() ?? []#0` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
+| 188 | `_getPendingEscapeForTesting#pendingEscapes.get(chain)?.values() ?? []#0` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting). **Covered (28-53)**, so it left the approved list: `modules/anti-rug/escapeGaps.test.ts`, waits for the next block when a second rug (it reads the pending exit through this hook) |
 | 188 | `_getPendingEscapeForTesting#pendingEscapes.get(chain)?.values() ?? []#1` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
-| 189 | `_getPendingEscapeForTesting#if (positionKey(p.position.ref) === key)#0` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
+| 189 | `_getPendingEscapeForTesting#if (positionKey(p.position.ref) === key)#0` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting). **Covered (28-53)**, so it left the approved list: `modules/anti-rug/escapeGaps.test.ts`, waits for the next block when a second rug (it reads the pending exit through this hook) |
 | 189 | `_getPendingEscapeForTesting#if (positionKey(p.position.ref) === key)#1` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
 | 61 | `attemptAntiRugEscape#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 174 | `logEscapeTickerFailed#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
@@ -820,7 +834,7 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 | 88 | `v3PositionKey#t[3] ?? ''#1` | proposed unreachable: a pool's Burn and Collect logs always carry three indexed values (Uniswap V3 pool code) |
 | 129 | `release#if (ev.status === 'unsafe')#1` | proposed unreachable: only an evaluation that took the event gives it back (evaluate.ts:149, 233) |
 | 171 | `holdForGate#if (eventBlock === undefined)#0` | proposed unreachable: a gate always gets the block number of its log (evaluate.ts:113-122, 200-209) |
-| 182 | `releaseGateHold#if (!perChain)#0` | proposed unreachable: each gate is released once, by the one path that ends it (confirmGate.ts:66, 83, 153) |
+| 182 | `releaseGateHold#if (!perChain)#0` | proposed unreachable: each gate is released once, by the one path that ends it (confirmGate.ts:66, 83, 153). **Covered (28-53)**, so it left the approved list: `modules/anti-rug/escapeGaps.test.ts`, of a rug whose confirm gate lost its block listener |
 
 ### src/anti-rug/events.ts
 
@@ -947,7 +961,7 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 | 175 | `evaluateV3MultiSignal#if (!destination)#0` | proposed unreachable: the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code) |
 | 463 | `evaluateRugSignals#decodeDestination(logEvent) ?? ''#1` | proposed unreachable: the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code) |
 | 92 | `evaluateV2MultiSignal#sig.lockerName ?? ''#1` | proposed unreachable: every allowlist entry has a name (src/anti-rug/allowlist.ts:72-76) |
-| 232 | `evaluateV3MultiSignal#if (event)#1` | proposed unreachable: the only callers pass the event (src/anti-rug/dispatch.ts, evaluate.ts:457-476) |
+| 232 | `evaluateV3MultiSignal#if (event)#1` | proposed unreachable: the only callers pass the event (src/anti-rug/dispatch.ts, evaluate.ts:457-476). **Covered (28-53)**, so it left the approved list: `modules/anti-rug/signalRules.test.ts`, a price quote the node does not answer (called with no rug event) |
 | 475 | `evaluateRugSignals#if (topic0 === POOL_COLLECT_TOPIC)#1` | proposed unreachable: the subscription asks only for these four events (subscription.ts, httpPoll.ts:128) |
 
 ### src/anti-rug/signals/rules.ts
@@ -973,7 +987,7 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 | 95 | `decodeDestination#if (topic0 === POOL_COLLECT_TOPIC)#1` | proposed unreachable: the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code) |
 | 101 | `decodeDestination#if (indexed === undefined) [4]#0` | proposed unreachable: the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code) |
 | 124 | `evaluateV2Signals#if (!position.baseline.v2LpTotalSupply \|\| !position.baseline.v2Token0Reserve)#0` | proposed unreachable: a V2 baseline is stored with its supply and reserve or not at all (src/anti-rug/lpBaseline.ts:131-140) |
-| 208 | `v3Signal3ReferenceAmount#heldRaw > 0n ? 1n : 0n#1` | proposed unreachable: a held amount of 0 is handled just before (rules.ts:309) |
+| 208 | `v3Signal3ReferenceAmount#heldRaw > 0n ? 1n : 0n#1` | proposed unreachable: a held amount of 0 is handled just before (rules.ts:309). **Covered (28-53)**, so it left the approved list: `modules/anti-rug/signalRules.test.ts`, holding 999 raw units, then 1, then 0 (called with 0) |
 | 246 | `evaluateV3Signals#if (!position.baseline.v3ActiveLiquidity)#0` | proposed unreachable: a V3 baseline is stored with its liquidity or not at all (src/anti-rug/lpBaseline.ts:149-155) |
 | 289 | `evaluateV3Signals#if (v3Dex.dexType !== 'v3')#0` | proposed unreachable: a V3 position is registered with its V3 DEX (detector.ts:241) |
 | 314 | `evaluateV3Signals#position.feeTier ?? position.baseline.v3FeeTier ?? 3000#2` | proposed unreachable: a V3 baseline always stores the fee tier (src/anti-rug/lpBaseline.ts:149-155) |
@@ -1269,7 +1283,7 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 | 224 | `sendOneApproval#switch (outcome.kind)#3` | reachable (money): the nonce of a public approval after a buy is used by another transaction, found and not found. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, whose nonce another transaction used (found on chain; too far back to be found) |
 | 239 | `sendOneApproval#outcome.hash ?? 'a transaction the bot could not find'#0` | reachable (money): the nonce of a public approval after a buy is used by another transaction, found and not found. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, whose nonce another transaction used (found on chain; too far back to be found) |
 | 239 | `sendOneApproval#outcome.hash ?? 'a transaction the bot could not find'#1` | reachable (money): the nonce of a public approval after a buy is used by another transaction, found and not found. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, whose nonce another transaction used (found on chain; too far back to be found) |
-| 135 | `approvePrivatelyLocked#opts.caller ?? 'unnamed caller'#1` | proposed unreachable: every caller gives its name (armPosition.ts:121, sellTx.ts:381) |
+| 135 | `approvePrivatelyLocked#opts.caller ?? 'unnamed caller'#1` | proposed unreachable: every caller gives its name (armPosition.ts:121, sellTx.ts:381). **Covered (28-53)**, so it left the approved list: `modules/submission/settleGaps.test.ts`, that mines but reverts is an error (called with no caller name) |
 | 136 | `approvePrivatelyLocked#if (currentNonceLockScope(ctx.chain.name, ctx.wallet.address) === null)#0` | proposed unreachable: every caller holds the wallet lock (sellTx.ts:381, privateApproval.ts:267) |
 | 170 | `approvePrivatelyLocked#opts.currentAllowance === undefined ? 'unknown' : opts.currentAllowance.toString()#0` | proposed unreachable: a lent nonce reaches only exit approvals, which pass the allowance they read (sellTx.ts:381-385) |
 | 224 | `sendOneApproval#switch (outcome.kind)#4` | proposed unreachable: this settle is given no upgrade signal and no earlier hashes, so no other outcome exists |
