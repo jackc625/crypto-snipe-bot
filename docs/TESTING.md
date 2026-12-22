@@ -1,5 +1,4 @@
 <!-- generated-by: gsd-doc-writer -->
-
 # Testing
 
 ## Test Framework and Setup
@@ -8,12 +7,12 @@
 
 The Vitest configuration in `vitest.config.ts` declares **four independent test projects**:
 
-| Project       | Source path                     | `testTimeout` | Notes                                                                   |
-| ------------- | ------------------------------- | ------------- | ----------------------------------------------------------------------- |
-| `unit`        | `test/unit/**/*.test.ts`        | 5000 ms       | `mockReset: true`, Node environment                                     |
-| `integration` | `test/integration/**/*.test.ts` | 15000 ms      | `mockReset: true`, Node environment                                     |
-| `realpath`    | `test/realpath/**/*.test.ts`    | 15000 ms      | The real bot modules on a fake chain (`test/realpath/harness/setup.ts`) |
-| `fork`        | `test/fork/**/*.test.ts`        | 120000 ms     | Spawns a forked Hardhat node via `test/fork/setup.ts`                   |
+| Project | Source path | `testTimeout` | Notes |
+|---------|-------------|---------------|-------|
+| `unit` | `test/unit/**/*.test.ts` | 5000 ms | `mockReset: true`, Node environment |
+| `integration` | `test/integration/**/*.test.ts` | 15000 ms | `mockReset: true`, Node environment |
+| `realpath` | `test/realpath/**/*.test.ts` | 15000 ms | The real bot modules on a fake chain (`test/realpath/harness/setup.ts`) |
+| `fork` | `test/fork/**/*.test.ts` | 120000 ms | Spawns a forked Hardhat node via `test/fork/setup.ts` |
 
 Tests never load `.env`. Every project runs the SAFE-02 test rails first (`test/rails/setup.cjs`, or `test/rails/setup-fork.cjs` for `fork`): they delete the app keys from the environment, load the committed inert sentinels in `test/.env.test`, and block any read of the real `.env`, the live `data/` folder and the network. The fork project takes only `ETH_FORK_RPC_URL` and `ALLOW_REAL_MAINNET` from the shell. No additional setup is required beyond installing dependencies:
 
@@ -67,9 +66,9 @@ npx vitest --project unit
 
 - Every test file ends in `.test.ts` (the only pattern matched by `vitest.config.ts`).
 - Place files under the project directory that matches their scope:
-    - `test/unit/` — pure-function and isolated-class tests with no network or filesystem dependencies.
-    - `test/integration/` — multi-module flows that may use `express`/`ws` test servers; subdirectory `test/integration/api/` covers the dashboard API surface (`auth`, `chains`, `controls`, `health`, `positions`, `risk`, `trades`, `wsPush`).
-    - `test/fork/` — end-to-end scenarios that interact with the spawned Hardhat fork (e.g. `snipeLifecycle.test.ts`).
+  - `test/unit/` — pure-function and isolated-class tests with no network or filesystem dependencies.
+  - `test/integration/` — multi-module flows that may use `express`/`ws` test servers; subdirectory `test/integration/api/` covers the dashboard API surface (`auth`, `chains`, `controls`, `health`, `positions`, `risk`, `trades`, `wsPush`).
+  - `test/fork/` — end-to-end scenarios that interact with the spawned Hardhat fork (e.g. `snipeLifecycle.test.ts`).
 
 ### Test helpers
 
@@ -82,12 +81,12 @@ Two shared helpers under `test/helpers/` are reused throughout the suite:
 
 Reusable test inputs live in `test/fixtures/`:
 
-| File                      | Purpose                                                  |
-| ------------------------- | -------------------------------------------------------- |
-| `api.fixtures.ts`         | Sample request/response payloads for dashboard API tests |
-| `exitEngine.fixtures.ts`  | Position/exit-state inputs for the exit engine           |
-| `receipt.fixtures.ts`     | Synthetic transaction receipts for the receipt decoder   |
-| `tokenSafety.fixtures.ts` | Honeypot/safety-provider response fixtures               |
+| File | Purpose |
+|------|---------|
+| `api.fixtures.ts` | Sample request/response payloads for dashboard API tests |
+| `exitEngine.fixtures.ts` | Position/exit-state inputs for the exit engine |
+| `receipt.fixtures.ts` | Synthetic transaction receipts for the receipt decoder |
+| `tokenSafety.fixtures.ts` | Honeypot/safety-provider response fixtures |
 
 ### Conventions
 
@@ -99,12 +98,12 @@ Reusable test inputs live in `test/fixtures/`:
 
 `vitest.config.ts` configures the v8 coverage provider with the following thresholds. All four must be met for `npm run test:coverage` to exit 0:
 
-| Type       | Threshold |
-| ---------- | --------- |
-| Lines      | 70%       |
-| Functions  | 70%       |
-| Branches   | 70%       |
-| Statements | 70%       |
+| Type | Threshold |
+|------|-----------|
+| Lines | 70% |
+| Functions | 70% |
+| Branches | 70% |
+| Statements | 70% |
 
 Coverage is collected from `src/**/*.ts` with `src/dashboard/**` and any `*.d.ts` files excluded. Reports are written to `./coverage/` in `text`, `html`, and `json-summary` formats; open `coverage/index.html` in a browser for the per-file breakdown.
 
