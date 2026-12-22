@@ -44,7 +44,11 @@ interface PendingV3Burn {
     // (the new evaluator's chain didn't have access to the prior burn's
     // blockHandler), causing it to tick forever once its `pending` entry
     // no longer matched its burnBlockNumber.
-    blockHandler: (currentBlock: number) => void | Promise<void>;
+    // Plan 28-09 (QUAL-02, AC-6): the listener given to on('block') and off('block'). It starts
+    // `runTimeout` and returns nothing.
+    blockHandler: (currentBlock: number) => void;
+    /** Plan 28-09: the grace timeout's work, which the rug-event closer runs itself when watcherFailed. */
+    runTimeout: (currentBlock: number) => Promise<void>;
     /** Plan 24-19 Task 1 (D-40): the Burn's rug event, claimed by a grace-timeout unsafe verdict. */
     event?: RugEventHandle;
     /**

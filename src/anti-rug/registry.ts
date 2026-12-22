@@ -22,6 +22,7 @@ import type { ChainContext, DexConfig } from '../chain/index.ts';
 import type { LpBaselineRow, RugEvaluation } from './types.ts';
 import { asTradeId, positionKey, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import { logger } from '../infra/logger.ts';
+import { offBlockListener } from './detectorLog.ts';
 import { EPOCH } from '../infra/epoch.ts';
 import { registerSingleton } from '../infra/singleton.ts';
 
@@ -190,7 +191,7 @@ export function stopEscapeTickerIfIdle(chainName: string): void {
     pendingEscapes.delete(chainName);
     const ticker = escapeTickers.get(chainName);
     if (!ticker) return;
-    ticker.provider.off('block', ticker.handler);
+    offBlockListener(ticker.provider, ticker.handler, chainName, 'antirug.escape.ticker-off-failed');
     escapeTickers.delete(chainName);
 }
 
@@ -301,7 +302,7 @@ export function getRegisteredPositions(chain: string): RegisteredPosition[] {
 export function _resetRegistryStateForTesting(): void {
     positionRegistry.clear();
     rugEvents.clear();
-    for (const t of escapeTickers.values()) t.provider.off('block', t.handler);
+    for (const [chain, t] of escapeTickers) offBlockListener(t.provider, t.handler, chain, 'antirug.escape.ticker-off-failed');
     escapeTickers.clear();
     pendingEscapes.clear();
 }

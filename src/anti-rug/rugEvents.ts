@@ -4,7 +4,7 @@ import { PAIR_BURN_TOPIC, rugEventIdOf } from './events.ts';
 import { positionKey, positionLabel, positionLogFields } from '../chain/positionRef.ts';
 import type { RugEvaluation } from './types.ts';
 import { rugEvents, type RegisteredPosition, type RugEventState } from './registry.ts';
-import { log, alertQuietly } from './detectorLog.ts';
+import { log, alertQuietly, offBlockListener } from './detectorLog.ts';
 import { pendingV3Burn, rugEventHandle } from './eventState.ts';
 import { markInFlight } from './checkpoints.ts';
 import { evaluateV2MultiSignal } from './signals/evaluate.ts';
@@ -69,7 +69,7 @@ export function closeCompleteRugEvents(ctx: ChainContext, block: number, opts: {
     for (const p of [...pendingV3Burn.values()]) {
         if (p.watcherFailed && p.position.chain === chainName && block >= p.timeoutBlockNumber) {
             void Promise.resolve()
-                .then(() => p.blockHandler(block))
+                .then(() => p.runTimeout(block))
                 .catch((err: unknown) => logTickerFailed(ctx, err));
         }
     }
@@ -107,7 +107,7 @@ export function closeCompleteRugEvents(ctx: ChainContext, block: number, opts: {
         rugEvents.delete(chainName);
         const ticker = rugEventTickers.get(chainName);
         if (ticker) {
-            ticker.provider.off('block', ticker.handler);
+            offBlockListener(ticker.provider, ticker.handler, chainName, 'antirug.rug-events.ticker-off-failed');
             rugEventTickers.delete(chainName);
         }
     }
