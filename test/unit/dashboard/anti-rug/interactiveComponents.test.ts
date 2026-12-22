@@ -1,8 +1,11 @@
+// @vitest-environment jsdom
 // test/unit/dashboard/anti-rug/interactiveComponents.test.ts
-// Phase 19 / Plan 19-06 Task 2b — Interactive component + wiring source guards.
+// Phase 19 / Plan 19-06 Task 2b — the interactive anti-rug components and their wiring, rendered.
 //
-// Same source-grep pattern as Task 2a (no @testing-library/react in
-// dashboard/package.json). Tests cover:
+// Plan 28-32 (D-20, AUD-TESTU-022): these were source-text checks; they now render each component with
+// @testing-library/react, type and click with @testing-library/user-event, and check what the screen shows. Every
+// API answer comes from a test HTTP and WebSocket server on 127.0.0.1 (test/helpers/dashboardServer.ts) that the
+// components reach through their normal request path.
 //
 //   CircuitBreakerResetModal (Tests 19-27)
 //     - Modal title verbatim per UI-SPEC
@@ -15,7 +18,7 @@
 //
 //   CircuitBreakerBanner (Tests 28-33)
 //     - "ANTI-RUG HALTED ON {CHAIN}" headline
-//     - bg-loss full-bleed strip
+//     - the card-idiom red alert (plan 20-10; it replaced the full-bleed bg-loss strip)
 //     - "Click to review and reset" CTA in accent
 //     - No dismiss control (banner only hides on successful reset)
 //     - Per-chain chip rendering
@@ -31,76 +34,150 @@
 //
 //   PositionTable wiring (Tests 52-53)
 //     - Anti-Rug column header between Exit Mode and Time Held
-//     - AntiRugStateBadge imported
+//     - AntiRugStateBadge per row
 //
 //   Overview mounting (Tests 54-56)
-//     - CircuitBreakerBanner imported + mounted at top
-//     - AntiRugMonitorTile imported + mounted in grid
-//     - FrontrunDistributionPanel imported + mounted
-//     - GapDetectedBanner imported + mounted per chain
+//     - CircuitBreakerBanner mounted at top
+//     - AntiRugMonitorTile mounted in grid
+//     - FrontrunDistributionPanel mounted
+//     - GapDetectedBanner mounted per chain
 
-import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent, { type UserEvent } from '@testing-library/user-event';
+import { CircuitBreakerResetModal } from '../../../../dashboard/src/components/anti-rug/CircuitBreakerResetModal.tsx';
+import { CircuitBreakerBanner } from '../../../../dashboard/src/components/anti-rug/CircuitBreakerBanner.tsx';
+import { AntiRugExitDetailModal } from '../../../../dashboard/src/components/anti-rug/AntiRugExitDetailModal.tsx';
+import { PositionTable } from '../../../../dashboard/src/components/PositionTable.tsx';
+import { Overview } from '../../../../dashboard/src/pages/Overview.tsx';
+import { WebSocketProvider } from '../../../../dashboard/src/hooks/WebSocketContext.tsx';
+import type { CbTrippedPayload, Position, RugSignals, TriggerEvent } from '../../../../dashboard/src/types/api.ts';
+import { pointPageAt, startDashboardServer, type DashboardServer } from '../../../helpers/dashboardServer.ts';
+import { must } from '../../../helpers/must.ts';
 
-function readDashboardSrc(relPath: string): string {
-    const p = resolve(import.meta.dirname, '../../../../dashboard/src', relPath);
-    if (!existsSync(p)) return '';
-    return readFileSync(p, 'utf-8').replace(/\r\n/g, '\n');
-}
+const SIGNALS: RugSignals = {
+    lpRemovedPct: 92,
+    destination: '0x3333333333333333333333333333333333333333',
+    allowlistHit: 'unsafe',
+    sellSimSlippagePct: 48,
+    v2ReservePctBelow: null,
+};
+
+const TRIGGERS: TriggerEvent[] = [1, 2].map((n) => ({
+    token: `0x${String(n).repeat(40)}`,
+    pair: `0x${String(n + 4).repeat(40)}`,
+    signals: SIGNALS,
+    outcome: 'dry-run-would-have-sold',
+    timestamp: Date.now() - n * 60_000,
+    chain: 'eth',
+}));
+
+const trip = (chain: string): CbTrippedPayload => ({ chain, triggers: TRIGGERS, windowHours: 1, triggerCount: 2, trippedAt: Date.now() - 600_000 });
+
+let server: DashboardServer;
+let restorePage: () => void;
+
+beforeEach(async () => {
+    server = await startDashboardServer();
+    restorePage = pointPageAt(server.url);
+});
+
+afterEach(async () => {
+    cleanup();
+    restorePage();
+    await server.close();
+});
+
+const disabled = (el: HTMLElement): boolean => el.hasAttribute('disabled');
 
 // ---------------------------------------------------------------------------
 // CircuitBreakerResetModal — highest-stakes interaction
 // ---------------------------------------------------------------------------
 
 describe('Phase 19 — CircuitBreakerResetModal', () => {
-    const src = readDashboardSrc('components/anti-rug/CircuitBreakerResetModal.tsx');
+    const RESET_PATH = '/api/anti-rug/circuit-breaker/eth/reset';
 
-    it('exists at the expected location', () => {
-        expect(src.length).toBeGreaterThan(0);
+    function renderModal() {
+        const onConfirmed = vi.fn();
+        const onDismiss = vi.fn();
+        render(createElement(CircuitBreakerResetModal, { open: true, chain: 'eth', triggers: TRIGGERS, windowHours: 1, onConfirmed, onDismiss }));
+        return { onConfirmed, onDismiss };
+    }
+
+    async function acknowledgeAndType(user: UserEvent, text: string): Promise<void> {
+        for (const box of screen.getAllByRole('checkbox', { name: 'I have reviewed this trigger' })) await user.click(box);
+        await user.type(screen.getByRole('textbox'), text);
+    }
+
+    it('Test 19/27: the modal title is the verbatim UI-SPEC string, with one section per trigger', () => {
+        renderModal();
+        expect(screen.getByRole('heading', { name: 'Review and Reset Anti-Rug Circuit Breaker — ETH' })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: /^Trigger 1 of 2 — fired at / })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: /^Trigger 2 of 2 — fired at / })).toBeTruthy();
     });
 
-    it('Test 19/27: modal title is the verbatim UI-SPEC string', () => {
-        // UI-SPEC §"CB-reset modal" — `Review and Reset Anti-Rug Circuit Breaker — {CHAIN}`
-        expect(src).toContain('Review and Reset Anti-Rug Circuit Breaker');
+    it('Test 20/21/22/23/24: Reset Circuit Breaker stays disabled until every trigger is acknowledged and "Type RESET to confirm" holds exactly RESET', async () => {
+        const user = userEvent.setup();
+        renderModal();
+        const confirm = screen.getByRole('button', { name: 'Reset Circuit Breaker' });
+        const boxes = screen.getAllByRole('checkbox', { name: 'I have reviewed this trigger' });
+        expect(boxes).toHaveLength(2);
+        expect(disabled(confirm)).toBe(true);
+        expect(screen.queryByText('Type RESET to confirm')).toBeNull();
+
+        // One of two acknowledged: still no RESET box.
+        await user.click(must(boxes[0], 'the first acknowledge box'));
+        expect(screen.queryByText('Type RESET to confirm')).toBeNull();
+        expect(disabled(confirm)).toBe(true);
+        await user.click(must(boxes[1], 'the second acknowledge box'));
+        expect(screen.getByText('Type RESET to confirm')).toBeTruthy();
+
+        // Anything but RESET keeps it disabled; RESET enables it.
+        const input = screen.getByRole('textbox');
+        for (const wrong of ['reset', 'RESE', 'RESET ']) {
+            await user.clear(input);
+            await user.type(input, wrong);
+            expect(disabled(confirm), `typed ${JSON.stringify(wrong)}`).toBe(true);
+            expect(screen.getByText('You must type RESET exactly to proceed.')).toBeTruthy();
+        }
+        await user.clear(input);
+        await user.type(input, 'RESET');
+        expect(disabled(confirm)).toBe(false);
+
+        // Un-acknowledging a trigger disables it again.
+        await user.click(must(boxes[0], 'the first acknowledge box'));
+        expect(disabled(confirm)).toBe(true);
     });
 
-    it('Test 20: per-trigger acknowledge checkbox label verbatim', () => {
-        expect(src).toContain('I have reviewed this trigger');
+    it('Test 25: the confirmed reset POSTs /api/anti-rug/circuit-breaker/{chain}/reset', async () => {
+        server.answer('POST', RESET_PATH, { status: 200, body: { ok: true, chain: 'eth' } });
+        const user = userEvent.setup();
+        const { onConfirmed } = renderModal();
+        await acknowledgeAndType(user, 'RESET');
+        await user.click(screen.getByRole('button', { name: 'Reset Circuit Breaker' }));
+        await waitFor(() => {
+            expect(onConfirmed).toHaveBeenCalledTimes(1);
+        });
+        expect(server.requests.filter((r) => r.method === 'POST' && r.path === RESET_PATH)).toHaveLength(1);
     });
 
-    it('Test 21/23: RESET-text gate via ConfirmDialog requireConfirmText machinery', () => {
-        // Either composes ConfirmDialog with requireConfirmText="RESET", OR
-        // inlines an input whose validation is `=== 'RESET'`.
-        expect(src).toMatch(/['"]RESET['"]/);
+    it('Test 25b: a failed reset renders the inline "Reset failed" error per UI-SPEC step 7', async () => {
+        server.answer('POST', RESET_PATH, { status: 500, body: { error: 'Reset failed: database write refused' } });
+        const user = userEvent.setup();
+        const { onConfirmed } = renderModal();
+        await acknowledgeAndType(user, 'RESET');
+        await user.click(screen.getByRole('button', { name: 'Reset Circuit Breaker' }));
+        expect(await screen.findByText(/^Reset failed: .*database write refused\. The circuit breaker is still tripped\. Check the bot logs\.$/)).toBeTruthy();
+        expect(onConfirmed).not.toHaveBeenCalled();
     });
 
-    it('Test 22: "Type RESET to confirm" input label verbatim', () => {
-        expect(src).toContain('Type RESET to confirm');
-    });
-
-    it('Test 25: POST /api/anti-rug/circuit-breaker/{chain}/reset endpoint', () => {
-        expect(src).toMatch(/\/api\/anti-rug\/circuit-breaker\//);
-        expect(src).toMatch(/method:\s*['"]POST['"]/);
-    });
-
-    it('Test 25b: renders inline error on POST failure per UI-SPEC step 7', () => {
-        // UI-SPEC: "Reset failed: {error}"
-        expect(src).toContain('Reset failed');
-    });
-
-    it('Test 21b: Reset button text is "Reset Circuit Breaker"', () => {
-        expect(src).toContain('Reset Circuit Breaker');
-    });
-
-    it('Test 21c: dismiss label "Close without resetting"', () => {
-        expect(src).toContain('Close without resetting');
-    });
-
-    it('Test 24: includes acknowledge-state machinery (Set tracking)', () => {
-        // N acknowledge checkboxes require a Set<number> or equivalent state.
-        expect(src).toMatch(/useState/);
-        expect(src).toMatch(/Set</);
+    it('Test 21c: "Close without resetting" dismisses without a request', async () => {
+        const user = userEvent.setup();
+        const { onDismiss } = renderModal();
+        await user.click(screen.getByRole('button', { name: 'Close without resetting' }));
+        expect(onDismiss).toHaveBeenCalledTimes(1);
+        expect(server.requests).toHaveLength(0);
     });
 });
 
@@ -109,41 +186,33 @@ describe('Phase 19 — CircuitBreakerResetModal', () => {
 // ---------------------------------------------------------------------------
 
 describe('Phase 19 — CircuitBreakerBanner', () => {
-    const src = readDashboardSrc('components/anti-rug/CircuitBreakerBanner.tsx');
-
-    it('exists at the expected location', () => {
-        expect(src.length).toBeGreaterThan(0);
+    it('Test 31: the banner headline reads "ANTI-RUG HALTED ON" the chain', () => {
+        render(createElement(CircuitBreakerBanner, { trips: { eth: trip('eth') }, onResetClick: vi.fn() }));
+        expect(screen.getByRole('heading', { name: 'ANTI-RUG HALTED ON ETH — 2 triggers within 1 h when it tripped' })).toBeTruthy();
     });
 
-    it('Test 31: banner headline includes "ANTI-RUG HALTED ON"', () => {
-        // Plan 24-28 (AUD-DASH-017): the headline comes from dashboard/src/lib/antiRugSurfaces.ts breakerHeadline.
-        expect(src).toContain('breakerHeadline(trips)');
-        expect(readDashboardSrc('lib/antiRugSurfaces.ts')).toContain('ANTI-RUG HALTED ON');
+    it('Test 29: a card-idiom red alert (plan 20-10), with an AlertOctagon lucide icon', () => {
+        const { container } = render(createElement(CircuitBreakerBanner, { trips: { eth: trip('eth') }, onResetClick: vi.fn() }));
+        const card = must(container.firstElementChild, 'the banner card');
+        for (const cls of ['border-loss', 'border-l-4', 'bg-surface-light', 'rounded-lg']) expect(card.classList.contains(cls), cls).toBe(true);
+        expect(card.querySelector('svg.lucide')).not.toBeNull();
     });
 
-    it('Test 29: uses bg-loss full-bleed strip', () => {
-        expect(src).toContain('bg-loss');
+    it('Test 32/32b: the CTA is the verbatim "Click to review and reset", in the accent colour', () => {
+        render(createElement(CircuitBreakerBanner, { trips: { eth: trip('eth') }, onResetClick: vi.fn() }));
+        expect(screen.getByText('Click to review and reset').classList.contains('text-accent')).toBe(true);
     });
 
-    it('Test 32: CTA text is the verbatim "Click to review and reset"', () => {
-        expect(src).toContain('Click to review and reset');
-    });
-
-    it('Test 32b: CTA uses accent colour per UI-SPEC §Color rule 1', () => {
-        expect(src).toMatch(/text-accent|bg-accent/);
-    });
-
-    it('Test 30: renders ChainBadge per tripped chain', () => {
-        expect(src).toMatch(/ChainBadge/);
+    it('Test 30: one ChainBadge chip per tripped chain', () => {
+        render(createElement(CircuitBreakerBanner, { trips: { eth: trip('eth'), bsc: trip('bsc') }, onResetClick: vi.fn() }));
+        const chips = screen.getAllByRole('button');
+        expect(chips.map((b) => b.querySelector('span')?.textContent)).toEqual(['ETH', 'BSC']);
     });
 
     it('Test 33: no dismiss button — only successful reset hides it', () => {
-        // No aria-label="Dismiss" on this banner (the UI-SPEC explicit rule)
-        expect(src).not.toMatch(/aria-label=["']Dismiss/i);
-    });
-
-    it('uses AlertOctagon icon from lucide-react per UI-SPEC §6', () => {
-        expect(src).toMatch(/AlertOctagon|lucide-react/);
+        render(createElement(CircuitBreakerBanner, { trips: { eth: trip('eth') }, onResetClick: vi.fn() }));
+        expect(screen.queryByRole('button', { name: /dismiss/i })).toBeNull();
+        expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['ETHClick to review and reset']);
     });
 });
 
@@ -152,60 +221,59 @@ describe('Phase 19 — CircuitBreakerBanner', () => {
 // ---------------------------------------------------------------------------
 
 describe('Phase 19 — AntiRugExitDetailModal', () => {
-    const src = readDashboardSrc('components/anti-rug/AntiRugExitDetailModal.tsx');
+    const TX = '0x' + 'ab'.repeat(32);
+    const base = { open: true, tokenSymbol: 'PEPE', chain: 'eth', signals: SIGNALS, onDismiss: vi.fn() };
 
-    it('exists at the expected location', () => {
-        expect(src.length).toBeGreaterThan(0);
+    it('Test 41: the shell width is w-[640px] per UI-SPEC', () => {
+        render(createElement(AntiRugExitDetailModal, { ...base, variant: 'live' }));
+        const heading = screen.getByRole('heading', { name: 'Anti-Rug Exit — PEPE on ETH' });
+        expect(must(heading.parentElement, 'the modal shell').classList.contains('w-[640px]')).toBe(true);
     });
 
-    it('Test 41: shell width is w-[640px] per UI-SPEC', () => {
-        expect(src).toContain('w-[640px]');
+    it('Test 42/42b/42c: three content variants — live, dry-run (verbatim copy), pending-confirm (verbatim copy)', () => {
+        const live = render(createElement(AntiRugExitDetailModal, { ...base, variant: 'live', txHash: TX }));
+        expect(screen.getByRole('heading', { name: 'Exit transaction' })).toBeTruthy();
+        live.unmount();
+        const dryRun = render(createElement(AntiRugExitDetailModal, { ...base, variant: 'dry-run' }));
+        expect(screen.getByText(/^Dry-run only — no transaction submitted\./)).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: 'Exit transaction' })).toBeNull();
+        dryRun.unmount();
+        render(createElement(AntiRugExitDetailModal, { ...base, variant: 'pending-confirm', confirmBlocksRemaining: 3 }));
+        expect(screen.getByText(/^Exit pending confirmation\. .* after 3 blocks of confirmation delay\.$/)).toBeTruthy();
     });
 
-    it('Test 42: 3 content variants — live, dry-run, pending-confirm', () => {
-        expect(src).toContain("'live'");
-        expect(src).toContain("'dry-run'");
-        expect(src).toContain("'pending-confirm'");
+    it('Test 43: a click on the tx hash copies it to the clipboard and shows the Copied! toast', async () => {
+        const user = userEvent.setup();
+        render(createElement(AntiRugExitDetailModal, { ...base, variant: 'live', txHash: TX }));
+        await user.click(screen.getByTitle('Click to copy'));
+        expect(await screen.findByText('Copied!')).toBeTruthy();
+        expect(await navigator.clipboard.readText()).toBe(TX);
     });
 
-    it('Test 42b: pending-confirm body copy verbatim', () => {
-        expect(src).toContain('Exit pending confirmation');
-        expect(src).toContain('blocks of confirmation delay');
+    it('Test 45: the "View on Etherscan" link goes to the explorer URL', () => {
+        render(createElement(AntiRugExitDetailModal, { ...base, variant: 'live', txHash: TX, explorerUrl: `https://etherscan.io/tx/${TX}` }));
+        expect(screen.getByRole('link', { name: 'View on Etherscan' }).getAttribute('href')).toBe(`https://etherscan.io/tx/${TX}`);
     });
 
-    it('Test 42c: dry-run body copy verbatim', () => {
-        expect(src).toContain('Dry-run only — no transaction submitted');
+    it('Test 44: read-only — Close is the only action, no Reset Circuit Breaker', async () => {
+        const onDismiss = vi.fn();
+        render(createElement(AntiRugExitDetailModal, { ...base, variant: 'dry-run', onDismiss }));
+        expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Close']);
+        expect(screen.queryByText('Reset Circuit Breaker')).toBeNull();
+        await userEvent.setup().click(screen.getByRole('button', { name: 'Close' }));
+        expect(onDismiss).toHaveBeenCalledTimes(1);
     });
 
-    it('Test 43: tx-hash click-to-copy with Copied! toast', () => {
-        expect(src).toMatch(/navigator\.clipboard\.writeText/);
-        expect(src).toContain('Copied!');
+    it('renders the "Signals fired" section with the UI-SPEC signal row labels', () => {
+        render(createElement(AntiRugExitDetailModal, { ...base, variant: 'dry-run' }));
+        expect(screen.getByRole('heading', { name: 'Signals fired' })).toBeTruthy();
+        for (const label of ['LP removed', 'Destination address', 'Allowlist check', 'Sell-sim slippage']) expect(screen.getByText(label)).toBeTruthy();
+        expect(screen.getByText('92%')).toBeTruthy();
     });
 
-    it('Test 45: "View on Etherscan" link present', () => {
-        expect(src).toContain('View on Etherscan');
-    });
-
-    it('Test 44: read-only — no confirm button text', () => {
-        // The detail modal is read-only — Close is the only button.
-        expect(src).toContain('Close');
-        // The CB-reset's destructive "Reset Circuit Breaker" text MUST NOT appear here
-        expect(src).not.toContain('Reset Circuit Breaker');
-    });
-
-    it('Renders "Signals fired" section header', () => {
-        expect(src).toContain('Signals fired');
-    });
-
-    it('Renders "Exit transaction" section header', () => {
-        expect(src).toContain('Exit transaction');
-    });
-
-    it('Renders signal row labels per UI-SPEC verbatim', () => {
-        expect(src).toContain('LP removed');
-        expect(src).toContain('Destination address');
-        expect(src).toContain('Allowlist check');
-        expect(src).toContain('Sell-sim slippage');
+    it('renders the "Exit transaction" section header on the live variant', () => {
+        render(createElement(AntiRugExitDetailModal, { ...base, variant: 'live', txHash: TX }));
+        expect(screen.getByRole('heading', { name: 'Exit transaction' })).toBeTruthy();
     });
 });
 
@@ -214,28 +282,43 @@ describe('Phase 19 — AntiRugExitDetailModal', () => {
 // ---------------------------------------------------------------------------
 
 describe('Phase 19 — PositionTable Anti-Rug column wiring', () => {
-    const src = readDashboardSrc('components/PositionTable.tsx');
-
-    it('Test 52: imports AntiRugStateBadge', () => {
-        expect(src).toMatch(/import.*AntiRugStateBadge.*from.*anti-rug\/AntiRugStateBadge/);
+    const position = (tradeId: number, antiRugState: Position['antiRugState']): Position => ({
+        tradeId,
+        token: `0x${String(tradeId).repeat(40)}`,
+        chain: 'eth',
+        currency: 'ETH',
+        entryPrice: 0.001,
+        currentPrice: 0.0012,
+        priceStale: false,
+        valueWei: '1200000000000000',
+        valueReason: null,
+        unrealizedPnl: 0.0002,
+        pnl: null,
+        buyCost: '0.001',
+        buyGas: '0.0001',
+        buyTime: Math.floor(Date.now() / 1000) - 600,
+        poolType: 'v2',
+        feeTier: null,
+        sellRevenue: 0,
+        exitStatus: null,
+        exitFailureCount: 0,
+        exitState: null,
+        antiRugState,
     });
 
-    it('Test 52b: renders "Anti-Rug" column header between "Exit Mode" and "Time Held"', () => {
-        // The column header text appears
-        expect(src).toContain('>Anti-Rug<');
-        // And in order: Exit Mode header comes BEFORE Anti-Rug header which comes BEFORE Time Held
-        const exitModeIdx = src.indexOf('>Exit Mode<');
-        const antiRugIdx = src.indexOf('>Anti-Rug<');
-        const timeHeldIdx = src.indexOf('>Time Held<');
-        expect(exitModeIdx).toBeGreaterThan(0);
-        expect(antiRugIdx).toBeGreaterThan(exitModeIdx);
-        expect(timeHeldIdx).toBeGreaterThan(antiRugIdx);
+    it('Test 52b: the "Anti-Rug" column header sits between "Exit Mode" and "Time Held"', () => {
+        render(createElement(PositionTable, { positions: [position(1, 'live')], onForceSell: vi.fn() }));
+        const headers = screen.getAllByRole('columnheader').map((th) => th.textContent);
+        const antiRug = headers.indexOf('Anti-Rug');
+        expect(antiRug).toBeGreaterThan(0);
+        expect(headers[antiRug - 1]).toBe('Exit Mode');
+        expect(headers[antiRug + 1]).toBe('Time Held');
     });
 
-    it('Test 53: renders AntiRugStateBadge per row with position.antiRugState', () => {
-        expect(src).toMatch(/<AntiRugStateBadge\s/);
-        // Pass-through state from position.antiRugState (with 'unmonitored' default)
-        expect(src).toMatch(/antiRugState\s*\?\?\s*['"]unmonitored['"]/);
+    it('Test 52/53: each row renders an AntiRugStateBadge with position.antiRugState, Unmonitored when it has none', () => {
+        render(createElement(PositionTable, { positions: [position(1, 'live'), position(2, undefined)], onForceSell: vi.fn() }));
+        expect(screen.getByRole('button', { name: 'Live' })).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Unmonitored' })).toBeTruthy();
     });
 });
 
@@ -244,35 +327,42 @@ describe('Phase 19 — PositionTable Anti-Rug column wiring', () => {
 // ---------------------------------------------------------------------------
 
 describe('Phase 19 — Overview anti-rug surface mounting', () => {
-    const src = readDashboardSrc('pages/Overview.tsx');
+    const CHAIN = {
+        name: 'eth',
+        displayName: 'Ethereum',
+        status: 'running',
+        wsConnected: true,
+        snipeParams: { snipeAmount: '0.01', maxCapital: '1', minLiquidity: '1' },
+        riskLimits: { maxOpenPositions: '5', maxTotalExposure: '1' },
+    };
 
-    it('Test 54: imports + mounts CircuitBreakerBanner', () => {
-        expect(src).toMatch(/import.*CircuitBreakerBanner.*from/);
-        expect(src).toMatch(/<CircuitBreakerBanner/);
+    function renderOverview(): void {
+        server.answer('GET', '/api/chains', { status: 200, body: { chains: [CHAIN] } });
+        server.answer('GET', '/api/anti-rug/circuit-breaker', { status: 200, body: { trips: { eth: trip('eth') } } });
+        server.answer('GET', '/api/anti-rug/dry-run-events/eth', { status: 200, body: { chain: 'eth', events: [] } });
+        render(createElement(WebSocketProvider, { children: createElement(Overview) }));
+    }
+
+    it('Test 54: mounts CircuitBreakerBanner from the standing trips, and its CTA opens CircuitBreakerResetModal', async () => {
+        renderOverview();
+        expect(await screen.findByRole('heading', { name: /^ANTI-RUG HALTED ON ETH/ })).toBeTruthy();
+        expect(screen.queryByRole('heading', { name: /Review and Reset Anti-Rug Circuit Breaker/ })).toBeNull();
+        await userEvent.setup().click(screen.getByText('Click to review and reset'));
+        expect(screen.getByRole('heading', { name: 'Review and Reset Anti-Rug Circuit Breaker — ETH' })).toBeTruthy();
+        expect(screen.getAllByRole('checkbox', { name: 'I have reviewed this trigger' })).toHaveLength(2);
     });
 
-    it('Test 55: imports + mounts AntiRugMonitorTile', () => {
-        expect(src).toMatch(/import.*AntiRugMonitorTile.*from/);
-        expect(src).toMatch(/<AntiRugMonitorTile/);
+    it('Test 55/56: mounts an AntiRugMonitorTile and a FrontrunDistributionPanel for the enabled chain', async () => {
+        renderOverview();
+        expect(await screen.findByRole('heading', { name: 'Anti-Rug Monitor' })).toBeTruthy();
+        expect(screen.getByRole('heading', { name: 'Anti-Rug Dry-Run Review' })).toBeTruthy();
     });
 
-    it('Test 56: imports + mounts FrontrunDistributionPanel', () => {
-        expect(src).toMatch(/import.*FrontrunDistributionPanel.*from/);
-        expect(src).toMatch(/<FrontrunDistributionPanel/);
-    });
-
-    it('Test 56b: imports + mounts GapDetectedBanner', () => {
-        expect(src).toMatch(/import.*GapDetectedBanner.*from/);
-        expect(src).toMatch(/<GapDetectedBanner/);
-    });
-
-    it('imports + conditionally renders CircuitBreakerResetModal', () => {
-        expect(src).toMatch(/import.*CircuitBreakerResetModal.*from/);
-        expect(src).toMatch(/<CircuitBreakerResetModal/);
-    });
-
-    it('reads new state from useWs() hook (circuitBreakerTrips, antiRugEvents, chainWsHealth)', () => {
-        expect(src).toMatch(/circuitBreakerTrips/);
-        expect(src).toMatch(/antiRugEvents/);
+    it('Test 56b: mounts a GapDetectedBanner for a chain once its gap-detected event is pushed', async () => {
+        renderOverview();
+        await screen.findByRole('heading', { name: 'Anti-Rug Monitor' });
+        expect(screen.queryByText(/\[GAP DETECTED\]/)).toBeNull();
+        server.push('antirug_event', { chain: 'eth', kind: 'gap-detected', gapBlocks: 120, fromBlock: 100, toBlock: 220, timestamp: Date.now() });
+        expect(await screen.findByText(/^\[GAP DETECTED\] ETH missed 120 blocks \(100—220\)\./)).toBeTruthy();
     });
 });
