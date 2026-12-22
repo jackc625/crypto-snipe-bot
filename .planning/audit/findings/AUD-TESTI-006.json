@@ -58,7 +58,7 @@
     }
   ],
   "sibling_sites_checked": "Resume paths in the TESTI slice: botWiring (anti-rug resume), preflightInvocation / midRunWalletCheck / pauseFlow (resume statements mocked to return []), test/fork/exitStatePersistence.fork.test.ts (exit-monitor resume on a fork, Task 2). The unit sibling for the exit-monitor resume is AUD-TESTU-005.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -86,5 +86,11 @@
     "Test 31: pre-Phase-19 trades (no lp_baseline) are excluded by INNER JOIN",
     "Tests 22-26 (source-text wiring guards)"
   ],
-  "escaped_regression": "Today: after a restart a position bought on sushiswap-v2 (ETH) or biswap-v2 (BSC) is re-registered for anti-rug with the first V2 dex of the chain (AUD-ANTIRUG-011) and Test 27 stays green because the fixture has one V2 dex and the dex argument is not asserted."
+  "escaped_regression": "Today: after a restart a position bought on sushiswap-v2 (ETH) or biswap-v2 (BSC) is re-registered for anti-rug with the first V2 dex of the chain (AUD-ANTIRUG-011) and Test 27 stays green because the fixture has one V2 dex and the dex argument is not asserted.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/realpath/wiring/botWiring.test.ts: a sushiswap-v2 position resumed by a whole-bot boot on its own DEX after the allowlist check, its pair subscribed, its exit monitor quoting that DEX; the mocked call-order cases rewritten or covered",
+    "fix_commit": "ef557605039c6d3d8bf4a07738205d80502eed1e"
+  }
 }

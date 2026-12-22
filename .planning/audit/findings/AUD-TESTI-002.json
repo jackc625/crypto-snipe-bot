@@ -87,7 +87,7 @@
     }
   ],
   "sibling_sites_checked": "Every provider/receipt stand-in in the slice at the base SHA: test/helpers/mockProvider.ts (used by txManager.test.ts, mevStrategies.test.ts, wsReconnect.test.ts), test/fixtures/receipt.fixtures.ts (log decoding only, no status field; receiptDecoder.ts does not read status), test/fixtures/txManager.fixtures.ts createMockBundleResponse / createMockFlashbotsProvider (only referenced by test/unit/helpers.smoke.test.ts), and the inline provider objects in killswitchCheckpoints, v2/v3HoneypotIntegration, preflightInvocation, midRunWalletCheck and pauseFlow (balance/fee/network only, no receipts). The fork tests use a real Hardhat node (Task 2).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -159,5 +159,11 @@
       ],
       "status": "confirmed"
     }
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/helpers/mockProvider.ts deleted; its users now run on the real-path fake node, whose receipts can be status 0, replaced, never mined or reorged (test/realpath/modules/submission/mevStrategies.test.ts, txManager.test.ts)",
+    "fix_commit": "ef557605039c6d3d8bf4a07738205d80502eed1e"
+  }
 }

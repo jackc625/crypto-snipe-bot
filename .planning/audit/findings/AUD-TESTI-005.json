@@ -53,7 +53,7 @@
     }
   ],
   "sibling_sites_checked": "All nine cases of the file, plus the other anti-rug integration files (botWiring, wsReconnectBackfill) for executeFullSell / triggerAntiRugExit returning false: none returns false. The fork anti-rug test (test/fork/antiRugDetector.fork.test.ts) is labelled in Task 2.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -82,5 +82,11 @@
     "Test 22: partial sell preserves subscription — entry remains; subsequent Burn still dispatches",
     "Test 23: full close terminates subscription — unregisterAntiRugPosition called → subsequent Burn finds no position"
   ],
-  "escaped_regression": "Today: an anti-rug escape refused by the sell lock or failing at the RPC is dropped and never retried (AUD-ANTIRUG-004), and one LP removal emitting Burn plus Transfer logs counts twice toward the breaker (AUD-ANTIRUG-003); every case stays green. Deleting the unregisterAntiRugPosition call from exitEngine full close also stays green (Test 23 calls it itself)."
+  "escaped_regression": "Today: an anti-rug escape refused by the sell lock or failing at the RPC is dropped and never retried (AUD-ANTIRUG-004), and one LP removal emitting Burn plus Transfer logs counts twice toward the breaker (AUD-ANTIRUG-003); every case stays green. Deleting the unregisterAntiRugPosition call from exitEngine full close also stays green (Test 23 calls it itself).",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/realpath/modules/anti-rug/multiSignalEnd2End.test.ts: the exit that throws (watchdog abort) retried and sold once, real partial-sell and full-close paths; the false and pending exits and one dispatch per rug are triage/AUD-ANTIRUG-004 and AUD-ANTIRUG-003",
+    "fix_commit": "21a358c8248ed572bca80f991b278842a1e7f651"
+  }
 }

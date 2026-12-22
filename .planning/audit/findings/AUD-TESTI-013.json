@@ -43,7 +43,7 @@
     }
   ],
   "sibling_sites_checked": "All 11 cases of the file. The provider-cache cases (17-117) run the real src/utils/provider getWsProvider/removeWsProvider and are sound for what they claim. The anti-rug reconnect sibling is AUD-TESTI-004.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -74,5 +74,11 @@
     "ECONNRESET error is caught and logged without crashing",
     "multiple sequential disconnections are handled"
   ],
-  "escaped_regression": "Change bot.ts:1559 to grow the delay without the 60 s cap, or drop the removeWsProvider call before reconnecting: every backoff and disconnect case stays green because none of them runs bot.ts."
+  "escaped_regression": "Change bot.ts:1559 to grow the delay without the 60 s cap, or drop the removeWsProvider call before reconnecting: every backoff and disconnect case stays green because none of them runs bot.ts.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/realpath/modules/infra/wsReconnect.test.ts: the DEX listeners across a dropped and refused connection on the harness transport: one reconnect, the old provider destroyed, the outage backfilled and its launch bought; the mock-provider disconnect cases deleted",
+    "fix_commit": "21a358c8248ed572bca80f991b278842a1e7f651"
+  }
 }
