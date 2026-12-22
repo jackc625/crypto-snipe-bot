@@ -80,7 +80,7 @@ async function buildPreflightRegistry(): Promise<PreflightRegistry> {
         const httpProvider = getProvider(chain.name, chain.httpRpcUrl, chain.chainId);
         const wallet = getWallet(chain.name, chain.httpRpcUrl, chain.chainId);
         // PreflightChain = ChainConfig & { httpProvider; wallet }
-        preflightRegistry.set(name, { ...chain, httpProvider, wallet } as any);
+        preflightRegistry.set(name, { ...chain, httpProvider, wallet });
     }
     return preflightRegistry;
 }
@@ -177,7 +177,6 @@ async function main(): Promise<void> {
     if (useJson) {
         // Machine-readable output: print to stdout as a single JSON line so
         // downstream tooling can pipe + parse cleanly.
-        // eslint-disable-next-line no-console
         console.log(JSON.stringify({ settings, results, failedCount: failed.length, totalChecks: results.length }, null, 2));
     } else {
         printEffectiveSettings(log, settings);
@@ -197,7 +196,7 @@ async function main(): Promise<void> {
 export function runCli(): void {
     // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
     initConfig();
-    main().catch(async (err) => {
+    main().catch(async (err: unknown) => {
         // AUD-DB-010 (D-50): a crash message can quote an RPC URL with its key.
         const { redactText } = await import('../src/infra/redact.ts');
         const text = redactText(err instanceof Error ? err.message : String(err));

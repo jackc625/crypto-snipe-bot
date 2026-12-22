@@ -105,7 +105,7 @@ export function runCli(): void {
     // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
     // the logger read from LOG_LEVEL when it loaded before.
     initLogger({ level: readEnvText('LOG_LEVEL') });
-    main().catch((err) => {
+    main().catch((err: unknown) => {
         const conn = unwrapConnectionCause(err);
         if (conn) {
             const url = resolveDashboardUrl();

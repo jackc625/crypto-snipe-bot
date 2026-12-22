@@ -34,6 +34,7 @@ import { initConfig } from '../src/config/loadEnv.ts';
 import axios from 'axios';
 import { initLogger, logger } from '../src/infra/logger.ts';
 import { readEnvText } from '../src/config/envNumber.ts';
+import { must } from './lib/must.ts';
 
 const log = logger.child({ module: 'pause-cli' });
 
@@ -69,7 +70,7 @@ function getReasonArg(): string {
     const eqArg = argv.find((a) => a.startsWith('--reason='));
     if (eqArg) return eqArg.slice('--reason='.length);
     const idx = argv.indexOf('--reason');
-    if (idx >= 0 && idx + 1 < argv.length) return argv[idx + 1];
+    if (idx >= 0 && idx + 1 < argv.length) return must(argv[idx + 1], 'the --reason value');
     return 'CLI pause';
 }
 
@@ -146,7 +147,7 @@ export function runCli(): void {
     // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
     // the logger read from LOG_LEVEL when it loaded before.
     initLogger({ level: readEnvText('LOG_LEVEL') });
-    main().catch((err) => {
+    main().catch((err: unknown) => {
         const conn = unwrapConnectionCause(err);
         if (conn) {
             // Recompute the URL (pure env reads) so the operator sees exactly which
