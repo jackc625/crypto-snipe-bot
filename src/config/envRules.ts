@@ -67,9 +67,13 @@ export function assertEnvRules(env: NodeJS.ProcessEnv = process.env, rules: Read
  * mode (D-10).
  */
 export function readTelegramAllowMode(env: NodeJS.ProcessEnv = process.env): TelegramAllowMode {
-    const rule = ENV_RULE_KEYS.find((r) => r.key === 'TELEGRAM_ALLOW_MODE')!;
+    const rule = ENV_RULE_KEYS.find((r) => r.key === 'TELEGRAM_ALLOW_MODE');
+    if (rule === undefined) throw new Error('TELEGRAM_ALLOW_MODE has no entry in ENV_RULE_KEYS');
     // Called only where the listener is starting, so the key is required here whatever the env says.
     const problems = envRuleProblems(env, [{ ...rule, requiredWhen: () => true }]);
     if (problems.length > 0) throw new EnvRuleError(problems);
-    return env.TELEGRAM_ALLOW_MODE!.trim().toLowerCase() as TelegramAllowMode;
+    // The rule above refuses an unset mode, so it is set here.
+    const mode = env.TELEGRAM_ALLOW_MODE;
+    if (mode === undefined) throw new Error('TELEGRAM_ALLOW_MODE is unset');
+    return mode.trim().toLowerCase() as TelegramAllowMode;
 }

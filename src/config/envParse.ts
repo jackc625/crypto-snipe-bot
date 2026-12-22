@@ -83,8 +83,7 @@ export function readChainEnvSetting(
     env: NodeJS.ProcessEnv = process.env,
     specs: Readonly<Record<string, ChainEnvNumberSpec>> = CHAIN_ENV_NUMBER_SPECS,
 ): { value: number; text: string | null } {
-    if (!(CHAIN_PREFIXES as readonly string[]).includes(prefix))
-        throw new Error(`envNumber: ${String(prefix)} is not a chain prefix (${CHAIN_PREFIXES.join(', ')})`);
+    if (!(CHAIN_PREFIXES as readonly string[]).includes(prefix)) throw new Error(`envNumber: ${prefix} is not a chain prefix (${CHAIN_PREFIXES.join(', ')})`);
     const spec = specFor(suffix, specs);
     const chainKey = prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb';
     const def = spec.defaults ? spec.defaults[chainKey] : spec.default;

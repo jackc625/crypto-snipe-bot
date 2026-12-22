@@ -196,7 +196,9 @@ export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvPro
         if (e.meta.kind !== 'string') continue;
         const raw = env[e.key];
         if (isUnset(raw)) continue;
-        const r = settingField(e.key)!.safeParse(raw);
+        const field = settingField(e.key);
+        if (field === undefined) throw new Error(`envNumber: ${e.key} has no schema field`);
+        const r = field.safeParse(raw);
         if (!r.success) errors.push({ key: e.key, value: shownValue(e.key, raw), message: r.error.issues[0].message });
     }
     for (const rule of ENV_RULE_KEYS) {
