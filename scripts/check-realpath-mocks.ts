@@ -1233,7 +1233,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
         'fake: ethers, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 3',
     'test/integration/v3HoneypotIntegration.test.ts':
         'fake: ethers, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 3',
-    'test/integration/v3LiquidityWait.test.ts': 'fake: ethers, infra/db/index.ts; cast: 1',
     'test/realpath/buyClaim.test.ts': 'cast: 1',
     'test/realpath/buyIntentKillPoints.test.ts': 'cast: 1',
     'test/realpath/characterization/deliberateBuyBody.test.ts': 'cast: 1',

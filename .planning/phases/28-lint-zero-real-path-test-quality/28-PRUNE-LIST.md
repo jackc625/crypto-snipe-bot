@@ -202,14 +202,15 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | integration | test/integration/pauseFlow.test.ts › POST /api/controls/pause + /resume + GET /pause (OPS-LIVE-09 endpoint exercise) › Test 6: POST /resume clears pause via clearPauseState + broadcasts pause_state_change paused=false | test/realpath/wiring/pauseFlow.test.ts › a running bot paused from the dashboard stores the sanitized reason and broadcasts it, refuses a launch at the kill switch with nothing signed, and once resumed clears the row, broadcasts it and buys an alpha drop of the same token (merged: the resume answer, the cleared row and one pause_state_change paused false) | 28-25 |
 | integration | test/integration/pauseFlow.test.ts › POST /api/controls/pause + /resume + GET /pause (OPS-LIVE-09 endpoint exercise) › Test 7: GET /pause returns current state JSON shape | test/realpath/wiring/pauseFlow.test.ts › a bot restarted with the pause row set and an open position boots still paused (the row and GET /api/controls/pause), with its DEX listeners subscribed and the position’s exit monitor quoting its sell (merged: GET /api/controls/pause answers paused, pausedAt, pausedBy and reason of the stored row) | 28-25 |
 | integration | test/integration/pauseFlow.test.ts › POST /api/controls/pause + /resume + GET /pause (OPS-LIVE-09 endpoint exercise) › Test 8: POST /pause sanitizes reason (T-20 mitigation): 500-char control-char string → stored ≤120 chars + no control chars | test/realpath/wiring/pauseFlow.test.ts › a running bot paused from the dashboard stores the sanitized reason and broadcasts it, refuses a launch at the kill switch with nothing signed, and once resumed clears the row, broadcasts it and buys an alpha drop of the same token (merged: a reason with control characters, Markdown and 500 extra characters is answered and stored as its 120 sanitized characters) | 28-25 |
+| integration | test/integration/v3LiquidityWait.test.ts › Phase 5 harm-prevention: V3-02 liquidity wait drops snipe on Mint timeout (V3-03 EXCLUDED) › waitForLiquidity resolves to false AND logs "Mint timeout (30s), dropping opportunity" when no Mint event arrives within 30s | test/realpath/characterization/snipeNewV3Pool.test.ts › pins 118:4 (true arm): no Mint in the PoolCreated block and none within 30 s: the opportunity is dropped with an alert (the real wait on the fake chain ends without liquidity and the handler drops the pool: its log, the alert, nothing sent) | 28-26 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
 | unit | 1335 | 0 | 244 | 1091 |
-| integration | 280 | 0 | 134 | 146 |
-| realpath | 1263 | 219 | 0 | 1482 |
+| integration | 280 | 0 | 135 | 145 |
+| realpath | 1263 | 220 | 0 | 1483 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -240,3 +241,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-25: test/integration/midRunWalletCheck.test.ts (4 cases) moved to test/realpath/modules/app/midRunWalletCheck.test.ts as 4 rewritten cases; the two interval cases boot the whole bot, the two undercut cases run the real startMidRunWalletCheck over the scenario's chain context.
 - 28-25: test/integration/killswitchCheckpoints.test.ts (8 cases: CP1, CP2, CP3 and not paused, on V2 and on V3) moved to test/realpath/wiring/killswitchCheckpoints.test.ts as 4 cases in a loop over V2 and V3 (8 runs, all rewritten; the count above is the static one). The V3 safety bank quotes the pool before CP1 (the V2 bank does not), so CP1's "before the quote" is asserted as no quote after the checkpoint line, on both.
 - 28-25: test/integration/pauseFlow.test.ts (9 cases) moved to test/realpath/wiring/pauseFlow.test.ts as 2 cases: Test 5 is the running bot's pause and resume case, Test 9 the restart case (its CP1 on a bot started paused is test/realpath/wiring/killswitchCheckpoints.test.ts's CP1 case, a pause row persisted before the boot); the other 7 are in the rows above (6 merged, Test 4 covered by the recorded schema). With 28-25 the five Table B files' 37 cases are all accounted for: 3 + 13 + 4 + 8 + 9 (preflightInvocation, pauseCli, midRunWalletCheck, killswitchCheckpoints, pauseFlow).
+- 28-26: test/integration/v3LiquidityWait.test.ts (1 case) is covered (row above); test/realpath/modules/safety/v3LiquidityWait.test.ts (1 case) is new, the delayed Mint the plan names: the launch mined in two blocks (PoolCreated, then the Mint 5 s later) and the bot's V3 handler buying once the Mint arrives.
