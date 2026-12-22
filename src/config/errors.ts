@@ -87,7 +87,7 @@ export function ethRpcAliasConflictMessage(): string {
 
 /** "sender, channel, both or either". */
 function listAllowed(values: ReadonlyArray<string>): string {
-    return values.length <= 1 ? values.join('') : `${values.slice(0, -1).join(', ')} or ${values[values.length - 1]}`;
+    return values.length <= 1 ? values.join('') : `${values.slice(0, -1).join(', ')} or ${String(values[values.length - 1])}`;
 }
 
 /** What the operator should set: the allowed values when the rule lists them. */
