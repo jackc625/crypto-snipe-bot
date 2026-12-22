@@ -1,7 +1,7 @@
-import { Contract } from 'ethers';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { getTradeById, getLpBaseline, getResumeExitMonitorTrades, closeZeroBalancePosition, hasUnresolvedExitAttempt } from '../infra/db/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { resumeExitMonitor } from '../exit/exitEngine.ts';
 import { positionDexUnresolved, storedPositionDex } from '../chain/positionDex.ts';
 import { positionKey, tradeRef } from '../chain/positionRef.ts';
@@ -74,8 +74,14 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
         }
 
         ctx.log.info({ token, poolType: trade.pool_type, tradeId: trade.id }, 'Resuming exit monitor for pending token');
-        const tokenContract = new Contract(token, ERC20_ABI, ctx.wallet);
-        const step = tokenContract.balanceOf(ctx.wallet.address).then(async (balance: bigint) => {
+        const step = readContract(ctx, {
+            address: token,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        }).then(async (balance) => {
             if (balance === 0n && hasUnresolvedExitAttempt({ kind: 'trade', tradeId: trade.id })) {
                 // Plan 24-17 Task 10 (AUD-EXIT-017, OD-42, D-36): a sell of this position is still unresolved (its
                 // receipt not visible yet): the position is not closed with a zero-proceeds placeholder; the
@@ -130,9 +136,10 @@ export async function resumeMultiChainMonitoring(contexts: ChainContext[]): Prom
     }
 
     const outcomes = await Promise.allSettled(steps.map((s) => s.step));
-    outcomes.forEach((outcome, i) => {
-        if (outcome.status !== 'rejected') return;
-        const { ctx, token, tradeId } = steps[i];
+    // Promise.allSettled keeps the order and length of steps, so outcomes[i] is step i's outcome.
+    steps.forEach(({ ctx, token, tradeId }, i) => {
+        const outcome = outcomes[i];
+        if (outcome?.status !== 'rejected') return;
         escalate(
             ctx,
             'exit.resume.failed',
