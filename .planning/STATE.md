@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-35-PLAN.md
-last_updated: "2026-12-22T11:10:05.624Z"
+stopped_at: Completed 28-36-PLAN.md
+last_updated: "2026-12-22T11:31:20.510Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: e37194889f610c9a98b8c74e54de476996914084
+state_head: 1bb33b3da6a64367fe1a44469e38af59340855e0
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 205
+  completed_plans: 206
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 36 of 56
+Plan: 37 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -345,11 +345,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P33 | 20min | 3 tasks | 27 files |
 | Phase 28 P34 | 13min | 2 tasks | 2 files |
 | Phase 28 P35 | 22min | 3 tasks | 18 files |
+| Phase 28 P36 | 75min | 3 tasks | 15 files |
 
 ## Session
 
-**Last session:** 2026-12-22T11:10:04.063Z
-**Stopped at:** Completed 28-35-PLAN.md
+**Last session:** 2026-12-22T11:31:18.921Z
+**Stopped at:** Completed 28-36-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -557,6 +558,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-34: W2 gate passed on the first run at f6a4c45f (3112/3112 tests, 152/152 recordings, census 17); 48 cast-only PENDING files left for W3
 - [Phase 28]: 28-35: scripts/ index reads go through scripts/lib/must.ts (twin of test/helpers/must.ts); a missing value throws naming it, never a default
 - [Phase 28]: 28-35: SQLite integer reads in check-real-db-migration typed number | bigint, Number() kept; truly unknown values (cells, chain reads, parsed JSON) pass through unknown-typed helpers
+- [Phase 28]: 28-36: validateProofRecord, classifyRun and RunResult.report take unknown instead of any (callers unchanged); untrusted JSON in scripts/ is read through field/asArray helpers
+- [Phase 28]: 28-36: recover-sell-ladys contract calls go through getFunction(name) (the proxy's own resolution); reads checked as bigint before signing, sends via .send
 
 ### Blockers
 None
