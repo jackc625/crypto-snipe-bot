@@ -148,6 +148,16 @@ export async function openFlashbotsRun(
 }
 
 /** D-57: the takeover bid over the settling transaction, or nothing signed (tx.takeover.below-bump). */
+/**
+ * Plan 28-12 (QUAL-07): the one signed transaction of a one-transaction bundle. A bundle without it throws at the same
+ * point hashing the missing element threw (keccak256 refused it), so nothing is reported, simulated or sent from it.
+ */
+function signedTxOf(signedBundle: readonly string[]): string {
+    const tx = signedBundle[0];
+    if (tx === undefined) throw new Error('Flashbots bundle holds no signed transaction');
+    return tx;
+}
+
 const takeoverBid = (tk: TakeoverInput, market: FeeBid, feeMarket: 'eip1559' | 'legacy'): FeeBid => takeoverBidOrThrow(log, tk, market, feeMarket);
 
 export async function attemptBundleTx(run: FlashbotsRun, a: AttemptContext, tk: TakeoverInput | null): Promise<TransactionRequest> {
@@ -231,11 +241,11 @@ export async function signAttemptBundle(
     // the bundle reaches the relay (simulate, sendBundle and the fanout below), so a write-ahead
     // record holds it before any send. The signature is deterministic, so sendBundle's own signing
     // of the same transaction yields this same hash. A throw from the hook sends nothing.
-    if (broadcast?.onSigned) broadcast.onSigned({ hash: keccak256(signedBundle[0]), nonce: a.nonce, lastTargetBlock });
+    if (broadcast?.onSigned) broadcast.onSigned({ hash: keccak256(signedTxOf(signedBundle)), nonce: a.nonce, lastTargetBlock });
     if (tk !== null) {
         // D-57: the takeover transaction's hash reaches the lender's write-ahead record before the
         // bundle reaches the relay; a throw sends nothing and leaves the grant unsettled.
-        const takeoverHash = keccak256(signedBundle[0]);
+        const takeoverHash = keccak256(signedTxOf(signedBundle));
         // AUD-TX-040 (WR-25): with its last target block, so the lender's ladder is not stopped by it once it can no longer land.
         tk.recordSigned(takeoverHash, a.nonce, { token: tk.token, lastTargetBlock });
         log.warn(
@@ -278,7 +288,7 @@ export async function simulateAttemptBundle(
         // Plan 24-31 Task 1 (AUD-TX-053, 24-REVIEW.md WR-73; D-05, D-57): a simulation refusal (or a failed
         // simulate call) comes before sendBundle, so the takeover never reached the relay: its hash no longer
         // holds back the lender's own replacement ladder.
-        if (tk !== null) tk.withdrawSigned(keccak256(signedBundle[0]));
+        if (tk !== null) tk.withdrawSigned(keccak256(signedTxOf(signedBundle)));
         throw simErr;
     }
 }
@@ -315,7 +325,7 @@ export async function sendAttemptBundle(
         // not have reached it. The signed bytes are the same ones simulated above (deterministic
         // signature), so this attempt's outcome is decided from chain truth on that hash: return it
         // unconfirmed and let the shared reconciliation read its receipt and the wallet nonce.
-        const signedTxHash = keccak256(signedBundle[0]);
+        const signedTxHash = keccak256(signedTxOf(signedBundle));
         log.warn(
             { op: 'flashbots.send.relay-timeout', attempt: a.attempt, signedTxHash, targetBlock, err: sendErr },
             'Flashbots sendBundle timed out (RPC_TIMEOUT_MS) — deferring to chain-state reconciliation of the signed hash',
@@ -349,7 +359,7 @@ export function acceptSentBundle(
         // bundle is not live: a takeover's hash is taken back from its lender. Never after the non-timeout sendBundle
         // throw above, the missing-hash guard or a fan-out throw below: the bundle may be live for its target block,
         // and a withdrawn live hash would re-open the lender's replacement ladder against a live anti-rug bundle.
-        if (tk !== null) tk.withdrawSigned(keccak256(signedBundle[0]));
+        if (tk !== null) tk.withdrawSigned(keccak256(signedTxOf(signedBundle)));
         throw new Error(`Flashbots error: ${bundle.error.message}`);
     }
 
@@ -357,11 +367,12 @@ export function acceptSentBundle(
     // the reconciler probes its receipt. Defensive guard throws loudly if the
     // library response shape is malformed (missing hash) rather than silently
     // casting undefined to string.
-    const realHash = bundle.bundleTransactions?.[0]?.hash;
-    if (!realHash) {
+    const first = bundle.bundleTransactions?.[0];
+    const realHash = first?.hash;
+    if (first === undefined || !realHash) {
         throw new Error(`Flashbots bundle response missing bundleTransactions[0].hash for block ${targetBlock}`);
     }
-    const submittedNonce = bundle.bundleTransactions[0].nonce ?? a.nonce;
+    const submittedNonce = first.nonce ?? a.nonce;
 
     // WR-01 (21.3-06): write the reconcile hash + submitted nonce into the caller's
     // BroadcastHandle NOW — BEFORE the raw fanout below can throw. submitWithReconciliation

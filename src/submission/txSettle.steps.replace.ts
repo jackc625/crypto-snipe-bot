@@ -315,6 +315,7 @@ const payloadFor = (st: SettleState, takerOp: string, ceilings: BidCeilings): Ta
             const i = takeoverHashes.findIndex((t) => t.hash.toLowerCase() === hash.toLowerCase());
             if (i < 0) return;
             const [gone] = takeoverHashes.splice(i, 1);
+            if (gone === undefined) return;
             sink.warn(
                 { op: 'tx.takeover.withdrawn', chain: ctx.chain.name, wallet, nonce, hash: gone.hash, takerOp: gone.by, lenderOp: ownerOp, leg },
                 `The takeover transaction ${gone.hash} of ${gone.by} never reached the network (refused before any send): it no longer holds back this settle's own replacements`,

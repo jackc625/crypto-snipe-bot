@@ -117,7 +117,9 @@ export const markStuck = (st: SettleState, reason: string, takeoverBlocked: bool
     if (st.stuckSince === null) st.stuckSince = Date.now();
     markWalletStuck(st.ctx.chain.name, st.wallet, {
         nonce: st.nonce,
-        hash: st.hashes[st.hashes.length - 1],
+        // Plan 28-12 (QUAL-07): the latest hash at this nonce. The list starts as [sent.hash] (txSettle.ts settle state)
+        // and is only appended to, so it is never empty; sent.hash is its first element. The wallet is marked either way.
+        hash: st.hashes.at(-1) ?? st.sent.hash,
         since: st.stuckSince,
         reason,
         ownerOp: st.ownerOp,

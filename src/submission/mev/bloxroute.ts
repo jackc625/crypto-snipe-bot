@@ -212,8 +212,10 @@ export class BloxrouteMevStrategy implements MevStrategy {
         chainId: bigint,
         broadcast: BroadcastHandle | undefined,
     ): Promise<string | undefined> {
-        if (relayed.length === 0) return undefined;
-        const nonce = relayed[relayed.length - 1].nonce;
+        // Plan 28-12 (QUAL-07): the last relayed transaction, read once; nothing relayed has no open nonce.
+        const tail = relayed.at(-1);
+        if (tail === undefined) return undefined;
+        const nonce = tail.nonce;
         const atNonce = relayed.filter((r) => r.nonce === nonce);
         if (atNonce.some((r) => r.takeover)) return undefined;
         const errText = err instanceof Error ? err.message : String(err);
@@ -227,7 +229,8 @@ export class BloxrouteMevStrategy implements MevStrategy {
             return undefined;
         }
         const leg = broadcast?.leg ?? 'buy';
-        const last = atNonce[atNonce.length - 1];
+        // atNonce keeps relayed's order and tail is relayed's last element at this nonce, so it is atNonce's last.
+        const last = tail;
         const sent: SentTransaction = {
             hash: last.hash,
             nonce,

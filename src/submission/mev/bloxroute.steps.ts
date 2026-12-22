@@ -327,7 +327,7 @@ export async function relaySignedTx(
         // transport failure defers to reconciliation (the tx may have landed).
         if (relayErr instanceof Error && relayErr.message.startsWith('bloXroute error:')) {
             // AUD-TX-039: the relay refused this transaction outright, so it is not left open at its nonce.
-            if (run.relayed.length > 0 && run.relayed[run.relayed.length - 1].hash === signedTxHash) run.relayed.pop();
+            if (run.relayed.at(-1)?.hash === signedTxHash) run.relayed.pop();
             // Plan 24-31 Task 1 (AUD-TX-053, WR-73; D-05): nor is a takeover's hash left with its lender.
             if (tk !== null) tk.withdrawSigned(signedTxHash);
             throw relayErr;
