@@ -37,6 +37,11 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'npm'
       - run: npm ci
+      - name: Install dashboard dependencies
+        # dashboard/ has its own package.json and lockfile. The root install above does not cover them. The
+        # unit suite renders dashboard components (test/unit/dashboard, plan 28-32) and imports their packages
+        # (lucide-react), so this comes before the tests; the type check below needs React's types too.
+        run: npm ci --prefix dashboard
       - name: Action pin gate (CI-04)
         # CI-04 / AC-52: every uses: line in .github/workflows/ must be owner/repo@<40-hex SHA>
         # # vX.Y.Z. Offline: it reads the workflow files only. It fails on any other form, and on a
@@ -176,10 +181,6 @@ jobs:
           # Task 3 vitest self-test contract; -e is strictly broader than -f.
           test ! -e GOING-LIVE.md || { echo "ERROR: GOING-LIVE.md reappeared at repo root. Move to docs/operations/going-live.md."; exit 1; }
           test ! -e HONEYPOT-SIM-BRIEFING.md || { echo "ERROR: HONEYPOT-SIM-BRIEFING.md reappeared at repo root. The Phase 18 honeypot rebuild superseded this briefing; the file is deleted permanently."; exit 1; }
-      - name: Install dashboard dependencies
-        # dashboard/ has its own package.json and lockfile. The root install above does not
-        # cover them, and without them the type check below cannot find React.
-        run: npm ci --prefix dashboard
       - name: TypeScript check (npm run typecheck)
         # R4 / AC-55: one command, three blocking checks, each failing the step on any error:
         # TypeScript 7 (the typescript7 package, by path) over the root tsconfig.json (src/, test/
