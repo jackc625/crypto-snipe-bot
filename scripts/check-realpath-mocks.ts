@@ -139,6 +139,7 @@ import {
     type ResolverOptions,
     type ViBindings,
 } from './check-vi-mock-paths.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 export type RealpathViolationKind =
     | 'forbidden-mock'
@@ -274,7 +275,7 @@ function scriptKindOf(file: string): ts.ScriptKind {
 
 /** Is this identifier a reference to a value (not a property name, declaration name or label)? */
 function isValueReference(id: ts.Identifier): boolean {
-    const p = id.parent;
+    const p = mayBeMissing(id.parent);
     if (!p) return false;
     if (ts.isPropertyAccessExpression(p) && p.name === id) return false;
     if (ts.isQualifiedName(p) && p.right === id) return false;
@@ -294,7 +295,13 @@ function isValueReference(id: ts.Identifier): boolean {
     if ((ts.isImportSpecifier(p) || ts.isExportSpecifier(p)) && p.propertyName === id) return false;
     // `export { vi } from 'vitest'` names the other module's export, not a local value (the
     // re-export itself is checked as vitest-reexport).
-    if (ts.isExportSpecifier(p) && p.parent?.parent && ts.isExportDeclaration(p.parent.parent) && p.parent.parent.moduleSpecifier !== undefined) return false;
+    if (
+        ts.isExportSpecifier(p) &&
+        mayBeMissing(mayBeMissing(p.parent)?.parent) &&
+        ts.isExportDeclaration(p.parent.parent) &&
+        p.parent.parent.moduleSpecifier !== undefined
+    )
+        return false;
     if (ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p)) return false;
     if (ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p)) return false;
     if (ts.isJsxAttribute(p)) return false;
@@ -338,7 +345,7 @@ function declaresName(sf: ts.SourceFile, name: string): boolean {
 function outerOf(node: ts.Node): ts.Node {
     let n = node;
     while (
-        n.parent &&
+        mayBeMissing(n.parent) &&
         (ts.isParenthesizedExpression(n.parent) ||
             ts.isAsExpression(n.parent) ||
             ts.isSatisfiesExpression(n.parent) ||
@@ -357,7 +364,7 @@ export function viMemberOf(
     ref: ts.Expression,
 ): { member: string; access: ts.PropertyAccessExpression | ts.ElementAccessExpression } | { escape: RealpathViolationKind } {
     const node = outerOf(ref);
-    const p = node.parent;
+    const p = mayBeMissing(node.parent);
     if (p && ts.isPropertyAccessExpression(p) && p.expression === node) return { member: p.name.text, access: p };
     if (p && ts.isElementAccessExpression(p) && p.expression === node) {
         const arg = p.argumentExpression;
@@ -370,7 +377,7 @@ export function viMemberOf(
 /** The call whose callee is exactly `access` (vi.x(...)), if any. */
 function callOf(access: ts.Expression): ts.CallExpression | undefined {
     const node = outerOf(access);
-    const p = node.parent;
+    const p = mayBeMissing(node.parent);
     return p && ts.isCallExpression(p) && p.expression === node ? p : undefined;
 }
 
@@ -381,8 +388,8 @@ function isVitestSpecifier(node: ts.Expression | undefined): boolean {
 /** Is this identifier the head of a type query (`typeof vi.fn`, `typeof V.vi` in a type)? A type position is not a value use. */
 function inTypeQuery(id: ts.Identifier): boolean {
     let n: ts.Node = id;
-    while (n.parent && ts.isQualifiedName(n.parent) && n.parent.left === n) n = n.parent;
-    return n.parent !== undefined && ts.isTypeQueryNode(n.parent) && n.parent.exprName === n;
+    while (mayBeMissing(n.parent) && ts.isQualifiedName(n.parent) && n.parent.left === n) n = n.parent;
+    return mayBeMissing(n.parent) !== undefined && ts.isTypeQueryNode(n.parent) && n.parent.exprName === n;
 }
 
 /** Local name -> module specifier for every value import in the file (import declarations and import = require()). */
@@ -535,7 +542,7 @@ export function checkRealpathMocks(
             viUses += 1;
             const m = viMemberOf(ref);
             if ('escape' in m) {
-                const holder = ref.parent ?? ref;
+                const holder = mayBeMissing(ref.parent) ?? ref;
                 add(
                     holder,
                     m.escape,
@@ -648,7 +655,11 @@ export function checkRealpathMocks(
                     viUses += 1;
                     const m = viMemberOf(node);
                     if ('escape' in m)
-                        add(node.parent ?? node, m.escape, 'the vitest namespace is used other than as N.<member>: it could carry vi past this check');
+                        add(
+                            mayBeMissing(node.parent) ?? node,
+                            m.escape,
+                            'the vitest namespace is used other than as N.<member>: it could carry vi past this check',
+                        );
                     else if (VI_EXPORTS.has(m.member)) checkViRef(m.access);
                 }
             }

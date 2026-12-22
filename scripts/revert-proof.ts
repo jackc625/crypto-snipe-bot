@@ -109,6 +109,7 @@ import { createHash, randomBytes } from 'crypto';
 import { CITED_ID_RE } from './check-commit-taxonomy.ts';
 import { scanFixedBugSource, type FixedBugCall } from '../.planning/audit/tools/fixed-bug-scan.ts';
 import { must } from './lib/must.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 export const POPULATION_REL = '.planning/audit/inputs/phase24-population.json';
@@ -160,8 +161,8 @@ interface GitOut {
 
 function gitRaw(cwd: string, args: string[]): GitOut {
     const r = cp.spawnSync('git', ['-C', cwd, ...args], { env: gitEnv(), windowsHide: true, maxBuffer: 1 << 30 });
-    if (r.error) throw new UsageError(`git ${args[0]} could not run: ${r.error.message}`);
-    return { status: r.status ?? -1, stdout: r.stdout ?? Buffer.alloc(0), stderr: (r.stderr ?? Buffer.alloc(0)).toString('utf8') };
+    if (r.error) throw new UsageError(`git ${String(args[0])} could not run: ${r.error.message}`);
+    return { status: r.status ?? -1, stdout: mayBeMissing(r.stdout) ?? Buffer.alloc(0), stderr: (mayBeMissing(r.stderr) ?? Buffer.alloc(0)).toString('utf8') };
 }
 
 function git(cwd: string, args: string[]): string {
@@ -836,7 +837,7 @@ export function realRunner(mainRepo: string): Runner {
             stdio: ['ignore', 'pipe', 'pipe'],
         });
         if (r.error) throw new UsageError(`the wrapped Vitest run could not start: ${r.error.message}`);
-        const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+        const out = `${mayBeMissing(r.stdout) ?? ''}\n${mayBeMissing(r.stderr) ?? ''}`;
         const verdictLine = out.split(/\r?\n/).find((l) => l.startsWith('verify-prod-untouched: verdict: ')) ?? '';
         const runId = /\| run (vpu-[^ |]+)/.exec(verdictLine)?.[1] ?? null;
         const summary = /\| summary (.+)$/.exec(verdictLine)?.[1]?.trim() ?? null;
@@ -1809,7 +1810,7 @@ function selfTest(): number {
                 'two consecutive commits for one ID are reversed together at the last of them (AC-14)',
                 C,
                 () => proveFinding('AUD-TX-003', { repo: C, runner: fakeRunner(), log: quiet().log }),
-                (x) => x.code === 0 && x.record?.fixCommits?.length === 2 && JSON.stringify(x.record?.revertedPaths) === '["src/other.ts","src/value.ts"]',
+                (x) => x.code === 0 && x.record?.fixCommits?.length === 2 && JSON.stringify(x.record.revertedPaths) === '["src/other.ts","src/value.ts"]',
             );
             const E = repoWith((dir, c) => {
                 put(dir, 'test/realpath/triage/AUD-TX-008.test.ts', testFile(fb('AUD-TX-008', 'value-is-two', 'value is two')));
@@ -2015,7 +2016,7 @@ function selfTest(): number {
                     s.f3 = c(fixBody(ID));
                 });
                 const f = buildProofFacts(dir);
-                const want = lines(sh(dir, ['rev-list', '--first-parent', '--reverse', `${s.base}..HEAD`]));
+                const want = lines(sh(dir, ['rev-list', '--first-parent', '--reverse', `${String(s.base)}..HEAD`]));
                 const apart = consecutiveProblem(f, [shaOf(s, 'f1'), shaOf(s, 'f2')]);
                 const together = consecutiveProblem(f, [shaOf(s, 'f2'), shaOf(s, 'f3')]);
                 return [
@@ -2070,7 +2071,7 @@ function selfTest(): number {
                 });
                 return { dir, s };
             };
-            const LF = lateRepo((s) => `Fix-code-in: ${s.X}`);
+            const LF = lateRepo((s) => `Fix-code-in: ${String(s.X)}`);
             const lateLog = quiet();
             const lateRun = run(
                 "D-61 late flip: the follow-up commit (Fixes: B, Fix-code-in: <A>) is proven at its own commit with A's code reversed (RED twice on B's label, GREEN twice); the record lists codeCommits",
@@ -2107,7 +2108,7 @@ function selfTest(): number {
                     JSON.stringify(x.record?.codeCommits) === '[]' &&
                     JSON.stringify(x.record?.revertedPaths) === '["src/other.ts","src/value.ts"]',
             );
-            const RW = lateRepo((s) => `Fix-code-in: ${s.X}`, { rewrite: true });
+            const RW = lateRepo((s) => `Fix-code-in: ${String(s.X)}`, { rewrite: true });
             run(
                 "a late flip whose code commit no longer reverses cleanly at B's commit fails (no fallback) and writes no record",
                 RW.dir,
@@ -2123,22 +2124,22 @@ function selfTest(): number {
                 );
             refused(
                 'Fix-code-in naming a commit outside <frozen_at_sha>..F (the frozen base) is refused',
-                lateRepo((s) => `Fix-code-in: ${s.base}`),
+                lateRepo((s) => `Fix-code-in: ${String(s.base)}`),
                 'names a commit outside',
             );
             refused(
                 'Fix-code-in naming a merge commit is refused',
-                lateRepo((s) => `Fix-code-in: ${s.M}`, { merge: true }),
+                lateRepo((s) => `Fix-code-in: ${String(s.M)}`, { merge: true }),
                 'names a merge commit',
             );
             refused(
                 'Fix-code-in naming a commit that changes no src/, scripts/ or dashboard/ file is refused',
-                lateRepo((s) => `Fix-code-in: ${s.U}`),
+                lateRepo((s) => `Fix-code-in: ${String(s.U)}`),
                 'changes no src/, scripts/ or dashboard/ file',
             );
             refused(
                 "Fix-code-in naming another of B's own fix commits is refused",
-                lateRepo((s) => `Fix-code-in: ${s.F1}`, { twoOwn: true }),
+                lateRepo((s) => `Fix-code-in: ${String(s.F1)}`, { twoOwn: true }),
                 `names another of ${B_ID}'s own fix commits`,
             );
             refused(
@@ -2163,7 +2164,7 @@ function selfTest(): number {
                 );
             }
             {
-                const NF = lateRepo((s) => `Fix-code-in: ${s.X}`, { noFixes: true });
+                const NF = lateRepo((s) => `Fix-code-in: ${String(s.X)}`, { noFixes: true });
                 run(
                     'a Fix-code-in line on a commit with no Fixes: line that converts B\'s test is refused (exit 1, not a "no fix commit" exit 3)',
                     NF.dir,

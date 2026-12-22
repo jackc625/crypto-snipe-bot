@@ -314,7 +314,7 @@ export function parseCandidates(data: unknown): Candidates {
     });
     if (!Array.isArray(c.v3RugTxs)) bad('v3RugTxs', 'is missing or not an array');
     (c.v3RugTxs as unknown[]).forEach((x, i) => {
-        const e = x as Record<string, unknown>;
+        const e = x as Record<string, unknown> | null | undefined;
         if (!e || typeof e !== 'object') bad(`v3RugTxs[${i}]`, 'must be an object');
         if (typeof e.tx !== 'string' || !HASH_RE.test(e.tx)) bad(`v3RugTxs[${i}].tx`, 'must be a 0x hash of 64 hex');
         if (typeof e.pool !== 'string' || !ADDR_RE.test(e.pool)) bad(`v3RugTxs[${i}].pool`, 'must be a 0x address of 40 hex');
@@ -323,7 +323,7 @@ export function parseCandidates(data: unknown): Candidates {
     if (c.v3ScanHits !== undefined) {
         if (!Array.isArray(c.v3ScanHits)) bad('v3ScanHits', 'must be an array when present');
         (c.v3ScanHits as unknown[]).forEach((x, i) => {
-            const e = x as Record<string, unknown>;
+            const e = x as Record<string, unknown> | null | undefined;
             if (!e || typeof e !== 'object') bad(`v3ScanHits[${i}]`, 'must be an object');
             if (typeof e.tx !== 'string' || !HASH_RE.test(e.tx)) bad(`v3ScanHits[${i}].tx`, 'must be a 0x hash of 64 hex');
             if (e.pool !== undefined) bad(`v3ScanHits[${i}].pool`, 'must be absent (the pool is taken from the receipt; list a known pool under v3RugTxs)');
@@ -332,7 +332,7 @@ export function parseCandidates(data: unknown): Candidates {
     }
     if (!Array.isArray(c.taxedTokens)) bad('taxedTokens', 'is missing or not an array');
     (c.taxedTokens as unknown[]).forEach((x, i) => {
-        const e = x as Record<string, unknown>;
+        const e = x as Record<string, unknown> | null | undefined;
         if (!e || typeof e !== 'object') bad(`taxedTokens[${i}]`, 'must be an object');
         if (typeof e.token !== 'string' || !ADDR_RE.test(e.token)) bad(`taxedTokens[${i}].token`, 'must be a 0x address of 40 hex');
         if (typeof e.symbol !== 'string' || e.symbol === '') bad(`taxedTokens[${i}].symbol`, 'must be a non-empty text');

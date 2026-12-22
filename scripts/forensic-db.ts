@@ -81,6 +81,7 @@ import * as crypto from 'crypto';
 import * as cp from 'child_process';
 import { createRequire } from 'module';
 import { must } from './lib/must.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 // Loaded only after the Node floor above, through createRequire (the package is CommonJS).
 const Database = createRequire(import.meta.filename)('better-sqlite3') as typeof import('better-sqlite3');
@@ -644,11 +645,11 @@ function lineOf(starts: number[], off: number): number {
 function extractLiterals(content: string): { plain: { lit: string; line: number }[]; concat: { lit: string; line: number }[]; computedConcat: boolean } {
     const starts = lineStarts(content);
     const plain: { lit: string; line: number }[] = [];
-    for (const m of content.matchAll(HEX_RE)) plain.push({ lit: m[0].toLowerCase(), line: lineOf(starts, m.index ?? 0) });
+    for (const m of content.matchAll(HEX_RE)) plain.push({ lit: m[0].toLowerCase(), line: lineOf(starts, mayBeMissing(m.index) ?? 0) });
     const concat: { lit: string; line: number }[] = [];
     let computedConcat = false;
     for (const m of content.matchAll(CHAIN_RE)) {
-        const idx = m.index ?? 0;
+        const idx = mayBeMissing(m.index) ?? 0;
         let value = '';
         PIECE_RE.lastIndex = 0;
         const text = m[0];
@@ -1355,7 +1356,7 @@ function printDigest(r: RunResult, log: (l: string) => void): void {
     log(`integrity_failed: ${String(rep.integrity_failed)}`);
     for (const k of [IMAGE_A, IMAGE_B]) {
         const im = rep.images[k] as { user_version: number | null; integrity: string; counts: Record<string, unknown> };
-        log(`${k}: user_version=${String(im.user_version)} integrity=${im.integrity.split('\n')[0]} counts=${JSON.stringify(im.counts)}`);
+        log(`${k}: user_version=${String(im.user_version)} integrity=${String(im.integrity.split('\n')[0])} counts=${JSON.stringify(im.counts)}`);
     }
     if (rep.diff_counts) log(`diff B->A:   ${JSON.stringify(rep.diff_counts)}`);
     if (rep.state_changes) log(`state:       ${JSON.stringify(rep.state_changes)}`);
@@ -1562,7 +1563,7 @@ async function selfTest(): Promise<number> {
         const X = m('4');
         check(
             "X ('0x' + 'ab'.repeat(20)) is matched via concat expansion",
-            X?.attribution === 'literal-match-uncorroborated' && (X?.literal_forms ?? []).includes('concat-expanded'),
+            X?.attribution === 'literal-match-uncorroborated' && (mayBeMissing(X.literal_forms) ?? []).includes('concat-expanded'),
         );
         const lim = rep.extraction_limits.find((e) => e.path === 'test/unit/random.test.ts');
         check(

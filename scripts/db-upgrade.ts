@@ -105,6 +105,7 @@ import {
 } from '../src/infra/processLock.ts';
 import { readEnvText } from '../src/config/envNumber.ts';
 import { initLogger } from '../src/infra/logger.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {
@@ -160,10 +161,10 @@ function runBackupState(repoRoot: string, args: string[]): string {
         env: process.env,
         maxBuffer: 64 * 1024 * 1024,
     });
-    const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    const out = `${mayBeMissing(r.stdout) ?? ''}${mayBeMissing(r.stderr) ?? ''}`;
     if (r.error) throw new Error(`backup-state.ts could not run: ${r.error.message}`);
-    if (r.status !== 0) throw new Error(`backup-state.ts ${args[0]} exited ${String(r.status)}:\n${out.trim()}`);
-    return r.stdout ?? '';
+    if (r.status !== 0) throw new Error(`backup-state.ts ${String(args[0])} exited ${String(r.status)}:\n${out.trim()}`);
+    return mayBeMissing(r.stdout) ?? '';
 }
 
 // Prints a JSON array: per file argument, the sha256 of its bytes, or null when it is absent or empty.
@@ -185,7 +186,8 @@ function shaOrNullInChild(files: string[]): (string | null)[] {
         maxBuffer: 1024 * 1024,
     });
     if (r.error) throw new Error(`the hash child could not run: ${r.error.message}`);
-    if (r.status !== 0) throw new Error(`the hash child exited ${String(r.status)}: ${`${r.stdout ?? ''}${r.stderr ?? ''}`.trim()}`);
+    if (r.status !== 0)
+        throw new Error(`the hash child exited ${String(r.status)}: ${`${mayBeMissing(r.stdout) ?? ''}${mayBeMissing(r.stderr) ?? ''}`.trim()}`);
     const out = JSON.parse(r.stdout) as unknown;
     if (!Array.isArray(out) || out.length !== files.length || !out.every((x) => x === null || (typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)))) {
         throw new Error(`the hash child printed ${JSON.stringify(r.stdout)}, not one sha256 or null per file`);
@@ -412,7 +414,7 @@ export function runCli(): void {
         main();
         process.exit(0);
     } catch (err) {
-        fs.writeSync(2, `db-upgrade: uncaught error: ${(err as Error)?.message ?? String(err)}\n`);
+        fs.writeSync(2, `db-upgrade: uncaught error: ${mayBeMissing(mayBeMissing(err as Error)?.message) ?? String(err)}\n`);
         process.exit(2);
     }
 }

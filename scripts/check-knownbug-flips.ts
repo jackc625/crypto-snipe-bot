@@ -74,6 +74,7 @@ import * as cp from 'child_process';
 import { randomBytes } from 'crypto';
 import { CITED_ID_RE } from './check-commit-taxonomy.ts';
 import { must } from './lib/must.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 class UsageError extends Error {}
 
@@ -220,8 +221,8 @@ function gitEnv(): NodeJS.ProcessEnv {
 
 function gitRun(repoRoot: string, args: string[]): { status: number; stdout: string; stderr: string } {
     const r = cp.spawnSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8', windowsHide: true, env: gitEnv(), maxBuffer: 256 * 1024 * 1024 });
-    if (r.error) throw new UsageError(`git ${args[0]} could not run: ${r.error.message}`);
-    return { status: r.status ?? -1, stdout: r.stdout ?? '', stderr: (r.stderr ?? '').trim() };
+    if (r.error) throw new UsageError(`git ${String(args[0])} could not run: ${r.error.message}`);
+    return { status: r.status ?? -1, stdout: mayBeMissing(r.stdout) ?? '', stderr: (mayBeMissing(r.stderr) ?? '').trim() };
 }
 
 /** The full SHA of the --since commit; a usage error unless it is a commit that is an ancestor of HEAD (or HEAD). */
@@ -313,8 +314,8 @@ function runRealpath(repoRoot: string): { report: string; status: number | null;
         stdio: ['ignore', 'pipe', 'pipe'],
     });
     if (r.error) throw new UsageError(`the wrapped realpath run could not start: ${r.error.message}`);
-    const stdout = r.stdout ?? '';
-    const stderr = r.stderr ?? '';
+    const stdout = mayBeMissing(r.stdout) ?? '';
+    const stderr = mayBeMissing(r.stderr) ?? '';
     if (stderr) process.stderr.write(stderr.endsWith('\n') ? stderr : `${stderr}\n`);
     const wrapperLines = stdout.split(/\r?\n/).filter((l) => l.startsWith('verify-prod-untouched:'));
     for (const l of stdout.split(/\r?\n/)) if (l.trim()) console.log(l);

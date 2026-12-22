@@ -62,10 +62,10 @@ export function judgeForkReport(report: unknown): ForkJudgement {
     if (!Array.isArray(files)) throw new Error('not a Vitest JSON report (no testResults array)');
     const perFile: Record<string, number> = {};
     let executed = 0;
-    for (const f of files as Array<{ name?: unknown; assertionResults?: unknown }>) {
+    for (const f of files as Array<{ name?: unknown; assertionResults?: unknown } | null | undefined>) {
         const file = repoRelative(typeof f?.name === 'string' ? f.name : '');
         if (Object.prototype.hasOwnProperty.call(NODE_FREE_FORK_FILES, file)) continue;
-        const results = Array.isArray(f?.assertionResults) ? (f.assertionResults as Array<{ status?: unknown }>) : [];
+        const results = Array.isArray(f?.assertionResults) ? (f.assertionResults as Array<{ status?: unknown } | null | undefined>) : [];
         const n = results.filter((a) => a?.status === 'passed' || a?.status === 'failed').length;
         perFile[file] = (perFile[file] ?? 0) + n;
         executed += n;

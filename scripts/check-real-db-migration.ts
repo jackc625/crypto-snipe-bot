@@ -85,6 +85,7 @@ import { runUpgradeTransaction } from '../src/infra/db/dbUpgrade.ts';
 import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/infra/db/dbPath.ts';
 import { isSecretSettingName, readEnvText } from '../src/config/envNumber.ts';
 import { initLogger } from '../src/infra/logger.ts';
+import { mayBeMissing, readNow } from '../src/infra/guardReads.ts';
 
 class UsageError extends Error {}
 
@@ -1245,7 +1246,7 @@ function realVerify(folder: string): { ok: boolean; detail: string } {
         windowsHide: true,
         maxBuffer: 64 * 1024 * 1024,
     });
-    const last = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/).pop() ?? '';
+    const last = `${mayBeMissing(r.stdout) ?? ''}${mayBeMissing(r.stderr) ?? ''}`.trim().split(/\r?\n/).pop() ?? '';
     return { ok: r.status === 0, detail: `backup-state.ts --verify exit ${String(r.status)}: ${last}` };
 }
 
@@ -1414,7 +1415,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         // changes trades) declares it changes.
         const declared = new Set<string>(range.flatMap((x) => R9_TABLES_CHANGED_BY[x] ?? []));
         if (legacy.jsonImported > 0) declared.add('trades');
-        const span = range.length ? `${range[0]}..${range[range.length - 1]}` : 'the (empty) range';
+        const span = range.length ? `${String(range[0])}..${String(range[range.length - 1])}` : 'the (empty) range';
         for (const [t, a] of Object.entries(expectedTables)) {
             const b = postTables[t];
             if (b && !declared.has(t) && b.sha256 !== a.sha256)
@@ -1626,7 +1627,7 @@ export async function runPreflightRehearsal(
         ) {
             failures.push(`no pending-upgrade NOTE naming schema ${userVersion} → ${CURRENT_SCHEMA_VERSION} in the preflight output`);
         }
-        if ((report.legacy_mainnet_rows ?? 0) > 0 && !report.pendingNotes.some((n) => n.includes('legacy data pending'))) {
+        if (report.legacy_mainnet_rows > 0 && !report.pendingNotes.some((n) => n.includes('legacy data pending'))) {
             failures.push(`the copy holds ${report.legacy_mainnet_rows} 'mainnet' trades row(s) but no NOTE names the legacy item`);
         }
         if (report.pendingNotes.length > 0 && !report.pendingNotes.every((n) => n.includes('run npm run db:upgrade')))
@@ -2078,7 +2079,7 @@ async function selfTest(): Promise<number> {
             const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
             rec(
                 'R9_ASSERTIONS[12] passes a version 12 step that adds an empty buy_intents table and changes no other table',
-                r.result === 'pass' && r.versions_asserted.includes(12) && r.tables.buy_intents?.post_rows === 0 && r.tables.buy_intents?.pre_rows === -1,
+                r.result === 'pass' && r.versions_asserted.includes(12) && r.tables.buy_intents?.post_rows === 0 && r.tables.buy_intents.pre_rows === -1,
                 JSON.stringify(r.failures),
             );
             // The entry is live: a step that writes an intent row, or that changes another table, fails it.
@@ -2248,7 +2249,7 @@ async function selfTest(): Promise<number> {
             rec(
                 "WR-56: R9 runs db:upgrade's sequence (the steps inside the exclusive transaction, then the 'mainnet' rewrite) and judges the risk facts with the rewrite folded in",
                 r.result === 'pass' &&
-                    inTx === true &&
+                    readNow(() => inTx) === true &&
                     r.legacy_mainnet_rows === 2 &&
                     r.legacy_upgrade?.mainnet_normalized === 2 &&
                     r.second_migration_unchanged === true,

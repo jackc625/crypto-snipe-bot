@@ -509,7 +509,7 @@ function runEslint(cwd: string, workDir: string, label: string, exportDir: strin
         let warnings = 0;
         for (const m of result.messages) {
             const rule = m.ruleId || '(parse-error)';
-            const bucket = (summary.rules[rule] ||= { errors: 0, warnings: 0 });
+            const bucket = (summary.rules[rule] ??= { errors: 0, warnings: 0 });
             if (m.severity === 2) {
                 bucket.errors += 1;
                 errors += 1;
@@ -668,7 +668,7 @@ function parseArgs(argv: string[]): Cli {
         const a = argv[i];
         if (a === '--phase') phase = argv[++i];
         else if (a === '--out') out = argv[++i];
-        else fail(`unknown argument ${a}. Usage: --phase before|after [--out <dir>]`);
+        else fail(`unknown argument ${String(a)}. Usage: --phase before|after [--out <dir>]`);
     }
     if (phase !== 'before' && phase !== 'after') fail('--phase must be before or after');
     if (out !== undefined && out.trim() === '') fail('--out needs a directory');

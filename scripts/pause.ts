@@ -129,12 +129,12 @@ async function main(): Promise<void> {
  * apiKey is NEVER included (T-20-05).
  */
 function unwrapConnectionCause(err: unknown): { code: string; detail: string } | null {
-    const e = err as { code?: string; message?: string; errors?: unknown[] };
+    const e = err as { code?: string; message?: string; errors?: unknown[] } | null | undefined;
     const hasErrors = Array.isArray(e?.errors) && e.errors.length > 0;
     const isRefused = e?.code === 'ECONNREFUSED' || hasErrors;
     if (!isRefused) return null;
 
-    const cause = hasErrors ? (e.errors as Array<{ code?: string; message?: string }>).find((c) => c && c.message) : undefined;
+    const cause = hasErrors ? (e.errors as Array<{ code?: string; message?: string } | null | undefined>).find((c) => c && c.message) : undefined;
     const code = cause?.code || e.code || 'ECONNREFUSED';
     const detail = cause?.message || e.message || code;
     return { code, detail };

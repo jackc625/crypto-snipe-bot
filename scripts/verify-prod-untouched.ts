@@ -492,7 +492,7 @@ export function parseLinuxNetWatch(text: string): NetWatchSample[] {
             // pid ppid  Dow Mon DD HH:MM:SS YYYY  args...
             const f = line.trim().split(/\s+/);
             if (f.length < 8) continue;
-            const created = Date.parse(`${f[3]} ${f[4]} ${f[6]} ${f[5]} UTC`);
+            const created = Date.parse(`${String(f[3])} ${String(f[4])} ${String(f[6])} ${String(f[5])} UTC`);
             const args = f.slice(7);
             const name = path.basename(must(args[0], 'the ps command column'));
             cur.procs.push({ pid: Number(f[0]), ppid: Number(f[1]), created, name, vitestMain: name === 'node' && args.some((a) => a.includes('vitest.mjs')) });
@@ -1438,7 +1438,7 @@ function main(): Promise<number> | undefined {
             evidenceOut = opts[++i];
             if (!evidenceOut) usage('--evidence-out needs a path');
         } else {
-            usage(`unknown option ${a}`);
+            usage(`unknown option ${String(a)}`);
         }
     }
     if (expectProjects.length > 0 && !requireLedger) usage('--expect-projects requires --require-ledger');

@@ -168,6 +168,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as cp from 'child_process';
 import { must } from './lib/must.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 // The default import is the real fs module object. The flag-7 self-test wraps its read functions to
 // record every path the census opens: TypeScript's ts.sys reads through this same object, and
 // syncBuiltinESMExports() carries each wrap (and its removal) to the ES module namespace above, which
@@ -509,7 +510,7 @@ class Census {
             if (!p) continue;
             const decls = p.getDeclarations() ?? [];
             for (const d of decls) {
-                const owner = d.parent;
+                const owner = mayBeMissing(d.parent);
                 if (
                     owner &&
                     (ts.isClassDeclaration(owner) || ts.isInterfaceDeclaration(owner)) &&
@@ -545,7 +546,7 @@ class Census {
     private up(n: ts.Node): ts.Node {
         let c = n;
         while (
-            c.parent &&
+            mayBeMissing(c.parent) &&
             (ts.isParenthesizedExpression(c.parent) ||
                 ts.isAsExpression(c.parent) ||
                 ts.isNonNullExpression(c.parent) ||
@@ -559,7 +560,7 @@ class Census {
     /** The call's promise is awaited or returned by its function (so the function does not settle before the call does). */
     consumed(call: ts.Node): boolean {
         const c = this.up(call);
-        const p = c.parent;
+        const p = mayBeMissing(c.parent);
         if (!p) return false;
         if (ts.isAwaitExpression(p)) return true;
         if (ts.isReturnStatement(p)) return true;
@@ -595,20 +596,20 @@ class Census {
     }
 
     enclosingFn(n: ts.Node): ts.FunctionLikeDeclaration | undefined {
-        let c = n.parent;
+        let c = mayBeMissing(n.parent);
         while (c && !ts.isSourceFile(c)) {
             if (this.isFnLike(c)) return c;
-            c = c.parent;
+            c = mayBeMissing(c.parent);
         }
         return undefined;
     }
 
     className(n: ts.Node): string {
-        let c: ts.Node | undefined = n.parent;
+        let c = mayBeMissing(n.parent);
         while (c && !ts.isSourceFile(c)) {
             if ((ts.isClassDeclaration(c) || ts.isClassExpression(c)) && c.name) return c.name.text;
             if (ts.isObjectLiteralExpression(c)) return '<object>';
-            c = c.parent;
+            c = mayBeMissing(c.parent);
         }
         return '<class>';
     }
@@ -616,7 +617,7 @@ class Census {
     /** Where a function value appears as a direct call argument: {call, index}. */
     argPosition(f: ts.Node): { call: ts.CallExpression; index: number } | undefined {
         const c = this.up(f);
-        const p = c.parent;
+        const p = mayBeMissing(c.parent);
         if (p && ts.isCallExpression(p)) {
             const i = p.arguments.indexOf(c as ts.Expression);
             if (i >= 0) return { call: p, index: i };
@@ -632,7 +633,7 @@ class Census {
             return ts.isClassDeclaration(cls) && cls.name ? cls.name : undefined;
         }
         const c = this.up(f);
-        const p = c.parent;
+        const p = mayBeMissing(c.parent);
         if (!p) return undefined;
         if (ts.isVariableDeclaration(p) && p.initializer === c && ts.isIdentifier(p.name)) return p.name;
         if ((ts.isPropertyAssignment(p) || ts.isPropertyDeclaration(p)) && p.initializer === c) return p.name;
@@ -648,7 +649,7 @@ class Census {
         if (ts.isFunctionDeclaration(f) && f.name) return f.name.text;
         const h = this.handleOf(f);
         if (h) {
-            const p = this.up(f).parent;
+            const p = mayBeMissing(this.up(f).parent);
             if (p && ts.isPropertyDeclaration(p)) return `${this.className(p)}.${h.getText()}`;
             return h.getText();
         }
@@ -695,9 +696,9 @@ class Census {
             const priv = mods(f).some((m) => m.kind === ts.SyntaxKind.PrivateKeyword) || (f.name && ts.isPrivateIdentifier(f.name));
             return !priv && (ts.isClassDeclaration(cls) || ts.isClassExpression(cls)) && exp(cls);
         }
-        const p = this.up(f).parent;
+        const p = mayBeMissing(this.up(f).parent);
         if (p && ts.isVariableDeclaration(p)) {
-            const stmt = p.parent?.parent;
+            const stmt = mayBeMissing(mayBeMissing(p.parent)?.parent);
             return !!stmt && ts.isVariableStatement(stmt) && exp(stmt);
         }
         return false;
@@ -738,7 +739,7 @@ class Census {
         | { kind: 'other'; node: ts.Node } {
         let n: ts.Node = id;
         if (ts.isPropertyAccessExpression(id.parent) && id.parent.name === id) n = id.parent;
-        const p0 = n.parent;
+        const p0 = mayBeMissing(n.parent);
         if (!p0) return { kind: 'skip' };
         if (
             ts.isImportSpecifier(p0) ||
@@ -753,7 +754,7 @@ class Census {
         )
             return { kind: 'skip' };
         const c = this.up(n);
-        const q = c.parent;
+        const q = mayBeMissing(c.parent);
         if (q && ts.isCallExpression(q) && q.expression === c) return { kind: 'call', call: q };
         if (q && ts.isNewExpression(q) && q.expression === c) return { kind: 'call', call: q };
         if (q && ts.isCallExpression(q)) {
@@ -820,7 +821,7 @@ class Census {
         if (visiting.has(f)) return this.res('cycle', [], undefined, new Set([f]));
         const handle = this.handleOf(f);
         if (!handle) {
-            const p = this.up(f).parent;
+            const p = mayBeMissing(this.up(f).parent);
             return this.res(
                 'unknown',
                 [[`${this.loc(f)} ${this.fnName(f)}`]],
@@ -847,7 +848,7 @@ class Census {
                 else rs.push(pr);
             } else if (u.kind === 'arg') {
                 rs.push(this.lockOfArgUse(u.call, u.index, f, visiting, depth + 1));
-            } else if (u.kind === 'other') {
+            } else {
                 rs.push(
                     this.res(
                         'unknown',
@@ -982,8 +983,8 @@ class Census {
         if (ts.isElementAccessExpression(x) && ts.isStringLiteralLike(x.argumentExpression))
             return this.refOf(x.expression, [x.argumentExpression.text, ...path], depth + 1);
         if (x.kind === ts.SyntaxKind.ThisKeyword) {
-            let c: ts.Node | undefined = x.parent;
-            while (c && !ts.isClassLike(c)) c = c.parent;
+            let c = mayBeMissing(x.parent);
+            while (c && !ts.isClassLike(c)) c = mayBeMissing(c.parent);
             const cs = c?.name ? this.symOf(c.name) : undefined;
             return cs ? { root: cs, isThis: true, path } : null;
         }
@@ -1067,7 +1068,7 @@ class Census {
     private declaredIn(sym: ts.Symbol, f: ts.Node): 'param' | 'local' | null {
         for (const d of sym.getDeclarations() ?? []) {
             if (ts.isParameter(d) && d.parent === f) return 'param';
-            for (let c: ts.Node | undefined = d.parent; c; c = c.parent) if (c === f) return 'local';
+            for (let c = mayBeMissing(d.parent); c; c = mayBeMissing(c.parent)) if (c === f) return 'local';
         }
         return null;
     }
@@ -1187,7 +1188,7 @@ class Census {
                 const m = this.mapPairsThroughCall(pairs, f, u.call);
                 rs.push(typeof m === 'string' ? { s: 'untied', why: m } : this.tieWalk(u.call, m, visiting, depth + 1));
             } else if (u.kind === 'arg') rs.push(this.tieArg(u.call, u.index, f, pairs, visiting, depth + 1));
-            else if (u.kind === 'other') rs.push({ s: 'untied', why: `${this.fnName(f)} is used as a value at ${this.loc(u.node)}` });
+            else rs.push({ s: 'untied', why: `${this.fnName(f)} is used as a value at ${this.loc(u.node)}` });
         }
         visiting.delete(f);
         if (!uses.length) return { s: 'untied', why: `${this.fnName(f)} has no in-program caller, so ${this.pairText(pairs)} cannot be matched` };
@@ -1249,7 +1250,9 @@ class Census {
                     ts.ShorthandPropertyAssignment | undefined;
                 if (p) refs.push(this.refOf(p.initializer));
                 else if (sh) refs.push(this.refOf(sh.name));
-                else if (!it.properties.some((pp) => !ts.isSpreadAssignment(pp) && pp.name !== undefined && pp.name.getText() === 'signedTransaction'))
+                else if (
+                    !it.properties.some((pp) => !ts.isSpreadAssignment(pp) && mayBeMissing(pp.name) !== undefined && pp.name.getText() === 'signedTransaction')
+                )
                     refs.push(null);
             } else refs.push(null);
         }
@@ -1273,7 +1276,7 @@ class Census {
         if (ts.isFunctionDeclaration(f)) return f.name && ts.isSourceFile(f.parent) ? f.name.text : null;
         if (ts.isArrowFunction(f) || ts.isFunctionExpression(f)) {
             const u = this.up(f);
-            const p = u.parent;
+            const p = mayBeMissing(u.parent);
             if (
                 p &&
                 ts.isVariableDeclaration(p) &&
@@ -1385,7 +1388,7 @@ class Census {
     /** A use of a method object that does not hand it on: a call of it, a read of its data, or a called .send / a read-only op. */
     private methodUseStays(n: ts.Node): boolean {
         const u = this.up(n);
-        const p = u.parent;
+        const p = mayBeMissing(u.parent);
         if (!p) return false;
         if (ts.isCallExpression(p) && p.expression === u) return true;
         if (ts.isPropertyAccessExpression(p) && p.expression === u) {
@@ -1393,7 +1396,7 @@ class Census {
             if (METHOD_DATA_MEMBERS.includes(m) || m in METHOD_OPS_EXCLUDED) return true;
             if (m === 'send' || ((m === 'call' || m === 'apply') && this.isFunctionProtoMember(p))) {
                 const pu = this.up(p);
-                return !!pu.parent && ts.isCallExpression(pu.parent) && pu.parent.expression === pu;
+                return !!mayBeMissing(pu.parent) && ts.isCallExpression(pu.parent) && pu.parent.expression === pu;
             }
         }
         return false;
@@ -1403,7 +1406,7 @@ class Census {
     methodEscapes(n: ts.Node): boolean {
         if (this.methodUseStays(n)) return false;
         const u = this.up(n);
-        const p = u.parent;
+        const p = mayBeMissing(u.parent);
         // const x = c.m: judged by every use of x (each call is classified through holderOrigin).
         if (p && ts.isVariableDeclaration(p) && p.initializer === u && ts.isIdentifier(p.name) && this.holderOrigin(p.name)) return this.holderEscapes(p.name);
         return true;
@@ -1418,7 +1421,7 @@ class Census {
         if (!['call', 'apply', 'bind'].includes(pa.name.text)) return false;
         const sym = this.checker.getSymbolAtLocation(pa.name);
         return !!sym?.getDeclarations()?.some((d) => {
-            const owner = d.parent;
+            const owner = mayBeMissing(d.parent);
             return (
                 !!owner &&
                 ts.isInterfaceDeclaration(owner) &&
@@ -1954,7 +1957,7 @@ class Census {
         const sm = ts.isPropertyAccessExpression(n) ? this.signingMemberRef(n) : null;
         if (sm) {
             const u = this.up(n);
-            const p = u.parent;
+            const p = mayBeMissing(u.parent);
             const calledHere = !!p && ts.isCallExpression(p) && p.expression === u;
             const viaCallApply =
                 !!p &&
@@ -1962,7 +1965,7 @@ class Census {
                 p.expression === u &&
                 (p.name.text === 'call' || p.name.text === 'apply') &&
                 this.isFunctionProtoMember(p) &&
-                !!this.up(p).parent &&
+                !!mayBeMissing(this.up(p).parent) &&
                 ts.isCallExpression(this.up(p).parent) &&
                 (this.up(p).parent as ts.CallExpression).expression === this.up(p);
             if (calledHere || viaCallApply) return null;
@@ -2062,7 +2065,7 @@ function findIdentAt(sf: ts.SourceFile, pos: number): ts.Identifier | undefined 
 }
 
 function isDeclName(id: ts.Identifier): boolean {
-    const p = id.parent as ts.Node & { name?: ts.Node };
+    const p = mayBeMissing<ts.Node & { name?: ts.Node }>(id.parent);
     if (!p) return false;
     const declKinds = [
         ts.SyntaxKind.FunctionDeclaration,
@@ -3100,8 +3103,8 @@ const FINDING_IN_TEXT_RE = /\bAUD-[A-Z0-9]+-\d{3}\b/g;
 
 function git(root: string, args: string[], env?: NodeJS.ProcessEnv): { status: number; stdout: string; stderr: string } {
     const r = cp.spawnSync('git', ['-C', root, ...args], { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20, env: env ?? process.env });
-    if (r.error) throw new UsageError(`git ${args[0]} could not run: ${r.error.message}`);
-    return { status: r.status ?? -1, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+    if (r.error) throw new UsageError(`git ${String(args[0])} could not run: ${r.error.message}`);
+    return { status: r.status ?? -1, stdout: mayBeMissing(r.stdout) ?? '', stderr: mayBeMissing(r.stderr) ?? '' };
 }
 
 interface FloorHistory {

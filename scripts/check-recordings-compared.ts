@@ -76,6 +76,7 @@ import * as crypto from 'crypto';
 import { registerHooks } from 'module';
 import { pathToFileURL } from 'url';
 import { must } from './lib/must.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 /** A bad argument, or a run or repository the check cannot judge. Exit 2. */
 class UsageError extends Error {}
@@ -150,8 +151,8 @@ interface GitResult {
 
 function gitRun(root: string, args: string[], env: NodeJS.ProcessEnv, input?: string): GitResult {
     const r = cp.spawnSync('git', ['-C', root, ...args], { env, input, windowsHide: true, maxBuffer: 64 * 1024 * 1024 });
-    if (r.error) throw new UsageError(`git ${args[0]} could not run: ${r.error.message}`);
-    return { status: r.status ?? -1, stdout: r.stdout ?? Buffer.alloc(0), stderr: (r.stderr ?? Buffer.alloc(0)).toString('utf8') };
+    if (r.error) throw new UsageError(`git ${String(args[0])} could not run: ${r.error.message}`);
+    return { status: r.status ?? -1, stdout: mayBeMissing(r.stdout) ?? Buffer.alloc(0), stderr: (mayBeMissing(r.stderr) ?? Buffer.alloc(0)).toString('utf8') };
 }
 
 function lsFiles(root: string, spec: string, env: NodeJS.ProcessEnv): string[] {

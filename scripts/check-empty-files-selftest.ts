@@ -22,6 +22,7 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const posix = (p: string) => p.split(path.sep).join('/');
@@ -48,7 +49,7 @@ function gitEnv(emptyGlobal: string): NodeJS.ProcessEnv {
 function run(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): RunResult {
     const r = cp.spawnSync(cmd, args, { cwd, env, encoding: 'utf8', windowsHide: true, timeout: RUN_TIMEOUT_MS });
     if (r.error) throw new Error(`${cmd} ${args.join(' ')} could not run: ${r.error.message}`);
-    return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+    return { status: r.status, stdout: mayBeMissing(r.stdout) ?? '', stderr: mayBeMissing(r.stderr) ?? '' };
 }
 
 /**

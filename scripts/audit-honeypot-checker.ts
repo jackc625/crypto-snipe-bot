@@ -17,6 +17,7 @@ import { initConfig } from '../src/config/loadEnv.ts';
 // test processes see the difference).
 import { ethers } from 'ethers';
 import { readEnvText, resolveEthRpcUrl } from '../src/config/envNumber.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 const CHECKER_ADDR = '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD';
 const ETHERSCAN_V2 = 'https://api.etherscan.io/v2/api?chainid=1';
@@ -146,7 +147,7 @@ async function main() {
         (await import('../src/config/requiredEnv.ts')).validateEnvVars(logger);
         const reg = buildChainRegistry();
         const ethCfg = reg.get('eth');
-        const regAddr = ethCfg?.honeypotChecker?.deployedAddress;
+        const regAddr = mayBeMissing(ethCfg?.honeypotChecker)?.deployedAddress;
         console.log(`chainRegistry ETH literal:  ${String(regAddr)}`);
         console.log(`Live deployed address:      ${CHECKER_ADDR}`);
         const match = regAddr && regAddr.toLowerCase() === CHECKER_ADDR.toLowerCase();

@@ -97,6 +97,7 @@ import * as crypto from 'crypto';
 import * as os from 'os';
 import * as cp from 'child_process';
 import { must } from './lib/must.ts';
+import { asUnknown } from '../src/infra/guardReads.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -453,7 +454,7 @@ function runTar(args: string[]): string {
         const v = cp.spawnSync('tar', ['--version'], { encoding: 'utf8', windowsHide: true });
         if (v.error || v.status !== 0 || !/GNU tar/.test(v.stdout)) {
             const seen = v.error ? v.error.message : v.stdout.split('\n')[0];
-            throw new BackupFailure([`GNU tar is required (run from Git Bash so its /usr/bin/tar is first on PATH); found: ${seen}`]);
+            throw new BackupFailure([`GNU tar is required (run from Git Bash so its /usr/bin/tar is first on PATH); found: ${String(seen)}`]);
         }
         gnuTarConfirmed = true;
     }
@@ -705,7 +706,7 @@ function verifyFolder(dirIn: string): FolderVerify {
         errors.push(`${MANIFEST_NAME} is not valid JSON: ${e instanceof Error ? e.message : String(e)}`);
         return result;
     }
-    if (typeof manifest !== 'object' || manifest === null || typeof manifest.meta !== 'object' || !Array.isArray(manifest.entries)) {
+    if (typeof manifest !== 'object' || asUnknown(manifest) === null || typeof manifest.meta !== 'object' || !Array.isArray(manifest.entries)) {
         errors.push(`${MANIFEST_NAME} does not have the { meta, entries } shape`);
         return result;
     }
@@ -715,7 +716,7 @@ function verifyFolder(dirIn: string): FolderVerify {
     const present = new Set<string>();
     for (let i = 0; i < entries.length; i++) {
         const e = entries[i];
-        if (typeof e !== 'object' || e === null || typeof e.path !== 'string' || !safeRelPath(e.path)) {
+        if (typeof e !== 'object' || asUnknown(e) === null || typeof e.path !== 'string' || !safeRelPath(e.path)) {
             errors.push(`entry #${i} has an unsafe or missing path`);
             continue;
         }
@@ -742,7 +743,7 @@ function verifyFolder(dirIn: string): FolderVerify {
             if (fst.size !== e.size) errors.push(`size mismatch: ${e.path} (manifest ${e.size}, file ${fst.size})`);
             const h = hashFile(abs);
             if (h !== e.sha256) errors.push(`sha256 mismatch: ${e.path} (manifest ${e.sha256}, file ${h})`);
-        } else if (e.status === 'ABSENT') {
+        } else if (asUnknown(e.status) === 'ABSENT') {
             result.absentCount++;
             if (lexists(toAbs(dir, e.path))) errors.push(`ABSENT entry exists in the backup: ${e.path}`);
         } else {
@@ -793,7 +794,7 @@ function verifyArchive(archiveIn: string, expectedShaIn?: string): ArchiveVerify
         }
         const m = /^([0-9a-f]{64}) [ *](.+)$/.exec(line);
         if (!m) return { errors: [`${side} is not in sha256sum format`], archiveSha256: '' };
-        if (m[2] !== path.basename(abs)) return { errors: [`${side} names ${m[2]}, not ${path.basename(abs)}`], archiveSha256: '' };
+        if (m[2] !== path.basename(abs)) return { errors: [`${side} names ${String(m[2])}, not ${path.basename(abs)}`], archiveSha256: '' };
         expected = must(m[1], `the SHA-256 in ${side}`);
     }
     if (!SHA_RE.test(expected)) return { errors: [`expected SHA-256 is not 64 hex characters (from ${expectedFrom})`], archiveSha256: '' };
@@ -1231,7 +1232,7 @@ function selfCheck(): number {
             flipByte(tampered, Math.floor(fs.statSync(tampered).size / 2));
             const av = verifyArchive(tampered, r.archiveSha256);
             if (!av.errors.some((e) => e.includes('does not match expected'))) problems.push(`archive verify did not flag the flip: ${av.errors.join('; ')}`);
-            return { pass: problems.length === 0, detail: problems.join('; ') || `${fv.errors[0]} | ${av.errors[0]}` };
+            return { pass: problems.length === 0, detail: problems.join('; ') || `${String(fv.errors[0])} | ${String(av.errors[0])}` };
         });
 
         run('g', 'a destination inside the source repo or inside C:\\Users\\jackc\\OneDrive is refused (D-09)', () => {

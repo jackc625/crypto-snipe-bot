@@ -42,6 +42,7 @@ import './lib/requireNodeFloor.ts';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as ts from 'typescript';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 /** A bad argument or an environment the gate cannot run in. Exit 2. */
 class UsageError extends Error {}
@@ -161,13 +162,13 @@ function nameText(name: ts.PropertyName | ts.BindingName | ts.MemberName): strin
 }
 
 function classPrefix(member: ts.Node): string {
-    const owner = member.parent;
-    if (owner !== undefined && ts.isClassLike(owner)) {
+    const owner = mayBeMissing(member.parent);
+    if (owner && ts.isClassLike(owner)) {
         const cls = owner.name !== undefined ? owner.name.text : undefined;
         if (cls !== undefined) return `${cls}.`;
         // A class expression named by the variable it is assigned to.
-        const holder = owner.parent;
-        if (holder !== undefined && ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name)) return `${holder.name.text}.`;
+        const holder = mayBeMissing(owner.parent);
+        if (holder && ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name)) return `${holder.name.text}.`;
         return '<anonymous>.';
     }
     return '';
@@ -184,11 +185,11 @@ export function functionName(fn: ts.FunctionLikeDeclaration): string {
     }
     // An arrow or an unnamed function expression: the name it is assigned to, through parentheses
     // and type assertions.
-    let holder: ts.Node = fn.parent;
-    while (holder !== undefined && (ts.isParenthesizedExpression(holder) || ts.isAsExpression(holder) || ts.isSatisfiesExpression(holder))) {
-        holder = holder.parent;
+    let holder = mayBeMissing(fn.parent);
+    while (holder && (ts.isParenthesizedExpression(holder) || ts.isAsExpression(holder) || ts.isSatisfiesExpression(holder))) {
+        holder = mayBeMissing(holder.parent);
     }
-    if (holder !== undefined) {
+    if (holder) {
         if (ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name)) return holder.name.text;
         if (ts.isPropertyAssignment(holder)) return nameText(holder.name) ?? '<anonymous>';
         if (ts.isPropertyDeclaration(holder)) return `${classPrefix(holder)}${nameText(holder.name) ?? '<computed>'}`;

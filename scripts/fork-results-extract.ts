@@ -45,6 +45,7 @@ import * as crypto from 'crypto';
 import { must } from './lib/must.ts';
 import { hasForkRpcUrl, resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
 import { containsForkSecret, forkUrlSecrets } from '../test/fork/helpers/redactForkUrl.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -387,7 +388,7 @@ if (import.meta.main) {
     } catch (e) {
         // Never print a report's content: only the error class and a usage message we wrote.
         if (e instanceof UsageError) console.error(`fork-results-extract: ${e.message}`);
-        else console.error(`fork-results-extract: crashed (${(e as Error)?.name ?? 'error'}); no output written`);
+        else console.error(`fork-results-extract: crashed (${mayBeMissing(mayBeMissing(e as Error)?.name) ?? 'error'}); no output written`);
         process.exit(2);
     }
 }

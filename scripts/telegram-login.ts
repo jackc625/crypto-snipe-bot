@@ -22,6 +22,7 @@ import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions/index.js';
 import * as readline from 'readline';
 import { readEnvText } from '../src/config/envNumber.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const ask = (q: string): Promise<string> =>
@@ -55,7 +56,7 @@ async function main(): Promise<void> {
         phoneCode: async () => await ask('Login code Telegram just sent you: '),
         password: async () => await ask('2FA password (just press Enter if you have none): '),
         onError: (err) => {
-            console.error('Login error:', err && err.message ? err.message : err);
+            console.error('Login error:', mayBeMissing(err) && err.message ? err.message : err);
         },
     });
 
