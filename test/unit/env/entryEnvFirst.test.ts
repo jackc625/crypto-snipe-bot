@@ -58,6 +58,7 @@ const ENV_FREE_SCRIPTS: Readonly<Record<string, string>> = {
     'scripts/capture-baselines.ts': 'baseline capture (npm ls, audit, eslint, test counts, hashes); needs no .env setting',
     'scripts/check-action-pins.ts': 'CI gate that every workflow uses: line is a pinned SHA; reads the workflow files only',
     'scripts/check-commit-taxonomy.ts': 'gate tool over git history (recording-commit taxonomy); needs no .env setting',
+    'scripts/check-coverage-floors.ts': 'per-area branch-coverage gate over a merged coverage report and the src/ sources; reads no env at all',
     'scripts/check-deps.ts': 'dependency-direction gate: runs dependency-cruiser over src/ and scripts/; needs no .env setting',
     'scripts/check-empty-files-selftest.ts': 'self-test of check-empty-files.sh in throwaway git repositories; Node built-ins only',
     'scripts/check-knownbug-flips.ts': 'gate tool over Vitest reports and commit trailers; needs no .env setting',

@@ -23,6 +23,7 @@ const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
     ['capture-baselines', {}],
     ['check-action-pins', { exitCode: 2 }],
     ['check-commit-taxonomy', { exitCode: 2 }],
+    ['check-coverage-floors', { exitCode: 2 }],
     ['check-deps', { exitCode: 2 }],
     ['check-knownbug-flips', { exitCode: 2 }],
     ['check-real-db-migration', { exitCode: 2 }],

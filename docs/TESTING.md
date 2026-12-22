@@ -43,7 +43,7 @@ npm run test:integration
 npm run test:realpath
 npm run test:fork
 
-# Run unit + integration with v8 coverage
+# Run unit + integration + realpath with v8 coverage
 npm run test:coverage
 ```
 
@@ -96,14 +96,15 @@ Reusable test inputs live in `test/fixtures/`:
 
 ## Coverage Requirements
 
-`vitest.config.ts` configures the v8 coverage provider with the following thresholds. All four must be met for `npm run test:coverage` to exit 0:
+Branch coverage is judged per money-path area by `scripts/check-coverage-floors.ts`, on one merged report of the unit, integration and real-path suites. Each area needs at least 90% of its branches covered, on its own; branches the operator approved as unreachable (`scripts/coverage-unreachable.json`) are left out:
 
-| Type | Threshold |
-|------|-----------|
-| Lines | 70% |
-| Functions | 70% |
-| Branches | 70% |
-| Statements | 70% |
+| Area | Folder |
+|------|--------|
+| buy | `src/execution/` |
+| exit | `src/exit/` |
+| anti-rug | `src/anti-rug/` |
+| nonce | `src/infra/concurrency/` |
+| submission | `src/submission/` |
 
 Coverage is collected from `src/**/*.ts` with `src/dashboard/**` and any `*.d.ts` files excluded. Reports are written to `./coverage/` in `text`, `html`, and `json-summary` formats; open `coverage/index.html` in a browser for the per-file breakdown.
 
@@ -127,4 +128,4 @@ The workflow token is read-only (`permissions: contents: read`). The contract jo
 
 The `fork` project is **not** executed in CI, since it requires an external mainnet RPC URL. Run `npm run test:fork` locally before merging changes that touch the snipe lifecycle, transaction manager, or any code path exercised under `test/fork/`.
 
-Coverage thresholds are not enforced by the CI workflow as configured today; run `npm run test:coverage` locally to verify them before opening a pull request.
+The coverage floors are not a CI step yet. To judge them locally, write a JSON report and pass it to the gate: `npm run test:coverage -- --coverage.reporter=json && npm run check:coverage-floors -- coverage/coverage-final.json`.

@@ -56,7 +56,7 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 | `npm run test:realpath` | Runs only the `realpath` Vitest project (`test/realpath/**/*.test.ts`, 15s timeout): the real bot modules on a fake chain. |
 | `npm run test:fork` | Runs the `fork` Vitest project through `scripts/run-fork-suite.ts` (`test/fork/**/*.test.ts`, 120s timeout, requires `ETH_FORK_RPC_URL` in the shell); fails when no node-talking fork test executed. |
 | `npm run test:all` | Runs every Vitest project, fork included (not the same as `npm test`). |
-| `npm run test:coverage` | Runs the `unit` and `integration` projects with the v8 coverage provider; writes reports to `./coverage`. |
+| `npm run test:coverage` | Runs the `unit`, `integration` and `realpath` projects with the v8 coverage provider; writes reports to `./coverage`. |
 
 `src/app/main.ts` takes the single-instance process lock and then starts the bot (see `README.md`); it is the only file that starts anything. `npm start` runs the same `node src/app/main.ts`, but do not use it for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown. A script runs the same way, as `node scripts/<name>.ts`. `npm run lint` runs the lint report (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
 
