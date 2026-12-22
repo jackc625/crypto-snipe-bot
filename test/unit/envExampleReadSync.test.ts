@@ -70,7 +70,6 @@ const NOT_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
     OneDriveCommercial: 'the OS work OneDrive folder that backup-state refuses as a backup destination',
     VITEST: 'set by the test runner; the config skips loading .env while it is set',
     CI: 'set by the CI service; the recordings-compared check accepts --sole-run only under it',
-    CSB_MUTANT_SPEC: 'the channel the red-proof scripts use to hand a mutant spec to their child Vitest config',
 });
 
 /** Computed reads the AST cannot resolve, by enclosing function and key expression, each with the reason it is safe. */
