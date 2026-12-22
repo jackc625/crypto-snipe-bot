@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-04-PLAN.md
-last_updated: "2026-12-21T23:48:21.736Z"
+stopped_at: Completed 28-05-PLAN.md
+last_updated: "2026-12-22T00:04:53.974Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: f4117f4240c2851b8760bf93b946265abd76787f
+state_head: 6d3788fc59629fb1b5ae2aee441afdbfe958e9f9
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 174
+  completed_plans: 175
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 5 of 56
+Plan: 6 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -314,11 +314,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P02 | 2 sessions | 2 tasks | 2 files |
 | Phase 28 P03 | 12min | 2 tasks | 25 files |
 | Phase 28 P04 | 12min | 3 tasks | 8 files |
+| Phase 28 P05 | 14min | 3 tasks | 25 files |
 
 ## Session
 
-**Last session:** 2026-12-21T23:48:20.354Z
-**Stopped at:** Completed 28-04-PLAN.md
+**Last session:** 2026-12-22T00:04:52.518Z
+**Stopped at:** Completed 28-05-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -457,6 +458,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-03: hash-pinned register inputs (nac01-backup-scan.json, FIXTURES.json) keep their nac01 mention; a deleted post-base script's ledger row is removed (check.ts extra-row rule, Phase 27 precedent)
 - [Phase 28]: 28-04: wave gate also runs the CI-blocking checks the Phase 27 gate lacked (check:pins, .todo ban, root-docs ban, contracts tsc), per CLAUDE.md
 - [Phase 28]: 28-04: npm audit fix accepted; only change was type-coverage-core's nested minimatch 10.2.6 -> 6.2.3 (CONTEXT's choice)
+- [Phase 28]: 28-05: readContract (src/infra/contractRead.ts) types every exit read from the as-const ABI text via abitype; ESLint no-deprecated off for contractRead.ts only (abitype 1.3.0 ParseAbi, ox not a dependency)
+- [Phase 28]: 28-05: signing census applies the staticCall/estimateGas/populateTransaction exclusion before its computed-name check (readContract's getFunction(fn).staticCall); census unchanged at 17 sites, floor 17
 
 ### Blockers
 None
