@@ -43,14 +43,15 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/exitEngine/attemptBudget.test.ts › routine budget (2) → exactly 2 private submissions (NOT 3) | test/realpath/modules/exit/exitInclusionLadder.test.ts › a trailing-stop exit whose private sells miss makes MEV_SELL_FALLBACK_ATTEMPTS (2) private attempts, then a fallback floored at the routine 5% slippage (two distinct signed private sells from the routine budget 2) | 28-17 |
 | unit | test/unit/exitEngine/attemptBudget.test.ts › budget 0 → ZERO private submissions (straight to public; NOT promoted to 3+1 via the `\|\| 3` bug) | test/realpath/characterization/submitWithReconciliation.test.ts › pins 715:4: a private budget of 0 signs nothing and ends the escalation with no alert (escalatePrivateSell budget 0: no bundle sent) | 28-17 |
 | unit | test/unit/exitEngine/attemptBudget.test.ts › explicit retries=0 → exactly 1 submission (0 retries honored, NOT promoted to 3 → 4) | test/realpath/modules/exit/attemptBudget.test.ts › submitWithReconciliation runs maxRetries+1 attempts: an explicit retries=0 (the anti-rug budget 1 after the budget-1 mapping) signs exactly 1 attempt, not 3+1 (merged: the old layer-1 maxRetries=0 case and this one are the same sendTxWithRetry call on the real path) | 28-17 |
+| unit | test/unit/exitEngine/failedExitBalanceTruth.test.ts › Test 5: a failed ANTI-RUG exit on a still-held position re-arms the poll timer AND keeps anti-rug (BOTH present) | test/realpath/modules/exit/failedExitBalanceTruth.test.ts › a thrown anti-rug exit with the position still held: false, exit_failed_held counted, the poll re-armed and anti-rug kept (merged: the same failed anti-rug exit, its poll re-armed after the caller cleared it and its anti-rug registration kept; the old Test 1 rewritten there) | 28-17 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 64 | 1271 |
+| unit | 1335 | 0 | 70 | 1265 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 41 | 0 | 1304 |
+| realpath | 1263 | 62 | 0 | 1325 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -59,3 +60,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-15: a case moved to another suite counts as deleted in its old suite and added in its new one; a case covered by a real-path test (D-09) counts as deleted only, with its row above.
 - 28-15: test/unit/exitEngine.test.ts (35 cases) tests pure functions only, so it stays in the unit suite with its fakes removed (D-07); no case moved or deleted.
 - 28-16: the inclusion ladder's old reason-aware attempts and slippage cases are rewritten per reason (a routine exit and an anti-rug exit, each with its private attempt count and its fallback floor). test/realpath/triage/AUD-EXIT-054.test.ts (1 case) is new: the knownBug test of the finding the ladder rewrite found (section 8).
+- 28-17: test/realpath/modules/exit/failedExitBalanceTruth.test.ts has one case per false-returning branch of executeFullSell (AUD-TESTU-016): 15 branch cases are new, beside the 6 cases rewritten from the old file's 5 (its dust boundary is two cases, one per side).
