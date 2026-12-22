@@ -134,7 +134,7 @@ export async function approvePrivatelyLocked(
     }
     const erc20 = new Contract(token, ERC20_ABI, ctx.wallet);
     const buildFor = (value: bigint) => async (): Promise<TransactionRequest> => ({
-        ...(await erc20.approve.populateTransaction(spender, value)),
+        ...(await erc20.getFunction('approve').populateTransaction(spender, value)),
         from: undefined,
     });
 
@@ -212,7 +212,7 @@ export async function approvePrivatelyLocked(
         if (ctx.chain.mevStrategy === 'passthrough') {
             // A public-only chain: a public send capped by the leg's total ceiling, settled under the lock.
             const fees = await publicFeeOverrides(ctx, leg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-            const sent: SentTransaction = await erc20.approve(spender, value, fees);
+            const sent: SentTransaction = await erc20.getFunction('approve')(spender, value, fees);
             if (!settleHere) return { kind: 'sent-public', sent, rebuild: buildFor(value) };
             const outcome = await settleUnderLock(sent, ctx.wallet, ctx, leg, { kind: 'approval', token, spender, what: 'approval' });
             switch (outcome.kind) {

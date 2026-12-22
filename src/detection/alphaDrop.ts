@@ -3,9 +3,9 @@
 // handleAlphaDropForChain discovers which DEX the token is on by querying factories,
 // then routes to the appropriate handleNewPairForChain or handleNewV3PoolForChain.
 
-import { Contract } from 'ethers';
 import type { ChainContext, DexConfigV2, DexConfigV3 } from '../chain/index.ts';
 import { PAIR_ABI, FACTORY_ABI, V3_FACTORY_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { sendTelegramAlert } from '../infra/notifier.ts';
 import { logger } from '../infra/logger.ts';
 
@@ -80,12 +80,19 @@ export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: s
         // Try each DEX factory to find the pair/pool
         for (const dex of ctx.chain.dexes) {
             if (dex.dexType === 'v2') {
-                const factory = new Contract(dex.factoryAddress, FACTORY_ABI, ctx.httpProvider);
-                const pairAddress: string = await factory.getPair(tokenAddress, ctx.chain.wethAddress);
+                // Plan 28-06 (QUAL-03): factory and pair reads through readContract (role shared).
+                const pairAddress = await readContract(ctx, {
+                    address: dex.factoryAddress,
+                    abi: FACTORY_ABI,
+                    fn: 'getPair',
+                    args: [tokenAddress, ctx.chain.wethAddress],
+                    runner: ctx.httpProvider,
+                    role: 'shared',
+                });
                 if (pairAddress && pairAddress !== '0x0000000000000000000000000000000000000000') {
-                    const pair = new Contract(pairAddress, PAIR_ABI, ctx.httpProvider);
-                    const token0: string = await pair.token0();
-                    const token1: string = await pair.token1();
+                    const pair = { address: pairAddress, abi: PAIR_ABI, args: [], runner: ctx.httpProvider, role: 'shared' } as const;
+                    const token0 = await readContract(ctx, { ...pair, fn: 'token0' });
+                    const token1 = await readContract(ctx, { ...pair, fn: 'token1' });
                     // The bot's handler, passed in by the bot (plan 25-18): no import of the bot here.
                     const outcome = await handlers.handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pairAddress);
                     return outcome === 'evaluated' ? 'routed' : 'skipped-transient';
@@ -93,9 +100,15 @@ export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: s
             }
             // V3: check if pool exists for common fee tiers
             if (dex.dexType === 'v3') {
-                const v3Factory = new Contract(dex.factoryAddress, V3_FACTORY_ABI, ctx.httpProvider);
                 for (const feeTier of [500, 3000, 10000]) {
-                    const pool: string = await v3Factory.getPool(tokenAddress, ctx.chain.wethAddress, feeTier);
+                    const pool = await readContract(ctx, {
+                        address: dex.factoryAddress,
+                        abi: V3_FACTORY_ABI,
+                        fn: 'getPool',
+                        args: [tokenAddress, ctx.chain.wethAddress, feeTier],
+                        runner: ctx.httpProvider,
+                        role: 'shared',
+                    });
                     if (pool && pool !== '0x0000000000000000000000000000000000000000') {
                         // Plan 24-11 Task 3 (AUD-BUY-017, OD-31, D-11): an alpha drop names a pool
                         // that may have held liquidity for a long time, so it is judged on its
