@@ -174,7 +174,6 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
         );
         throw err;
     }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await preflight(preflightRegistry as any);
     if (stopped('chain contexts')) return;
 

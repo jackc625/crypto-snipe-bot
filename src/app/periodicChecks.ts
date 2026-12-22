@@ -97,7 +97,6 @@ async function checkEachWallet(contexts: readonly ChainContext[]): Promise<void>
             // NAC-9: the one RPC is ctx.httpProvider.getBalance, bounded by the provider itself (buildHttpProvider:
             // every request has the RPC_TIMEOUT_MS wall-clock transport bound); a read that times out fails the
             // check closed as any failed read does today (passed false, the bot pauses).
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
             const result = await checkWalletBalance(pchain as any);
             if (!result.passed) {
                 // T-20-04 idempotence: skip duplicate alerts when already paused

@@ -13,7 +13,8 @@
 //   - OD-4: inline config is off in src/; elsewhere an inline disable needs a written reason (D-09);
 //   - OD-5: @typescript-eslint/require-await is off;
 //   - D-10: the plain-JS files get only the untyped rules;
-//   - 28-05 (D-04): no-deprecated is off for src/infra/contractRead.ts (abitype 1.3.0's ParseAbi).
+//   - 28-05 (D-04): no-deprecated is off for src/infra/contractRead.ts (abitype 1.3.0's ParseAbi);
+//   - 28-09 (QUAL-01): restrict-template-expressions allows a number or bigint in a template.
 // The D-07 restrict-plus-operands entry is not an exception: it writes out the preset's own options.
 
 import { defineConfig } from 'eslint/config';
@@ -54,6 +55,25 @@ export default defineConfig(
                     skipCompoundAssignments: false,
                 },
             ],
+            // QUAL-01 number exception (28-09, AC-2..AC-4): a number or bigint inside a template is allowed
+            // (allowNumber covers both). A number or bigint in a log or alert text is the intended form;
+            // it was 1,609 of the errors. Every other allow option is written out as false, and `allow` with
+            // the rule's own default list, because a rule entry here replaces the preset's options instead
+            // of merging with them: undefined, null, a boolean, an object, an array, a RegExp, never and any
+            // are each still reported.
+            '@typescript-eslint/restrict-template-expressions': [
+                'error',
+                {
+                    allow: [{ name: ['Error', 'URL', 'URLSearchParams'], from: 'lib' }],
+                    allowAny: false,
+                    allowArray: false,
+                    allowBoolean: false,
+                    allowNever: false,
+                    allowNullish: false,
+                    allowNumber: true,
+                    allowRegExp: false,
+                },
+            ],
             // OD-5: off. An async function with no await is how this code marks a rejection channel: a
             // throw inside it becomes a rejected promise the caller handles, never a synchronous throw.
             '@typescript-eslint/require-await': 'off',
@@ -67,10 +87,14 @@ export default defineConfig(
     },
     {
         // OD-4 with D-09: in test/, scripts/ and dashboard/src an inline disable is allowed only with a
-        // written reason: `// eslint-disable-next-line <rule> -- <reason>`.
+        // written reason: `// eslint-disable-next-line <rule> -- <reason>`. AC-3: a disable comment names
+        // its rule; a bare `eslint-disable` that turns off every rule is reported.
         files: ['test/**/*.{ts,cjs,mjs,js}', 'scripts/**/*.{ts,cjs,mjs,js}', 'dashboard/src/**/*.{ts,tsx}'],
         plugins: { '@eslint-community/eslint-comments': comments },
-        rules: { '@eslint-community/eslint-comments/require-description': 'error' },
+        rules: {
+            '@eslint-community/eslint-comments/require-description': 'error',
+            '@eslint-community/eslint-comments/no-unlimited-disable': 'error',
+        },
     },
     {
         // D-10: the plain-JS files get only the untyped rules. On 2026-12-21 (28-03) they are eight: seven

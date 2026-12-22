@@ -53,7 +53,6 @@ export function sanitizeReason(reason: string | null | undefined): string {
             .replace(MARKDOWN_SPECIALS, '')
             // Strip ASCII control characters and DEL. ES2018 \cA-\cZ is brittle
             // across engines; the explicit char-class is exhaustive.
-            // eslint-disable-next-line no-control-regex
             .replace(/[\x00-\x1F\x7F]/g, '')
             .slice(0, MAX_REASON_LEN)
     );

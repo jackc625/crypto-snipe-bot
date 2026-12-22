@@ -108,7 +108,6 @@ function isConfigBugError(e: unknown): boolean {
     // ish" message substring; the standalone v6 type-alias token would trip
     // the ETH6-01 lint test (test/unit/ethersV5PatternsAbsent.test.ts) which
     // bans the v5 class name. The code-based check covers the same case.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const code = (e as any).code;
     return (
         code === 'INVALID_ARGUMENT' ||
