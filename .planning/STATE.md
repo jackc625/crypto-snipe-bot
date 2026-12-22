@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-32-PLAN.md
-last_updated: "2026-12-22T10:08:31.793Z"
+stopped_at: Completed 28-33-PLAN.md
+last_updated: "2026-12-22T10:30:39.112Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 46986b977965d949f36cf6e9ab735c211b6020fe
+state_head: 58d56df21667d3b2ffee40cf3e4b818b527a8b53
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 202
+  completed_plans: 203
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 33 of 56
+Plan: 34 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -342,11 +342,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P30 | 50min | 3 tasks | 42 files |
 | Phase 28 P31 | 18min | 3 tasks | 16 files |
 | Phase 28 P32 | 23min | 2 tasks | 13 files |
+| Phase 28 P33 | 20min | 3 tasks | 27 files |
 
 ## Session
 
-**Last session:** 2026-12-22T10:08:30.025Z
-**Stopped at:** Completed 28-32-PLAN.md
+**Last session:** 2026-12-22T10:30:37.301Z
+**Stopped at:** Completed 28-33-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -548,6 +549,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-32: one React copy for the dashboard render tests via resolve.dedupe ['react','react-dom'] on the unit project; the fake-ban gate allows exactly that dedupe on the unit project (src/ never loads React), realpath stays strict
 - [Phase 28]: 28-32: dashboard render tests type-checked by test/unit/dashboard/tsconfig.json (dashboard compiler options), left out of the root tsconfig; npm run typecheck runs it
 - [Phase 28]: 28-32: under the jsdom environment the page WebSocket opens the ws package client (jsdom's and Node's WebSocket fail: undici builds its open event with jsdom's Event); answers and pushes come from a loopback test server
+- [Phase 28]: 28-33: singleton.test.ts loads casing aliases with vi.importActual('<literal>') (no cast, no TS1149, the spawn-site rail checks the literal); harnessCapture binds the 2^53+1 value through a plain UPDATE, upsertExitState gets ExitStateParams
+- [Phase 28]: 28-33: AUD-TESTU-008 and AUD-TESTI-016 closed; AUDIT-FINDINGS.md renders triage and review records; test-identity.ts follows describe renames (title_path_before); all 11 R16 carried items settled
+- [Phase 28]: 28-33: spawn-site rail green (riskRows/risk/trades exec receivers); antiRugPushTypes reads no dashboard source (type-level checks plus pushes through the real WebSocketProvider)
 
 ### Blockers
 None
