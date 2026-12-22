@@ -149,9 +149,9 @@ describe('anti-rug LP baseline on the real path', () => {
                 encodeResult(['uint160', 'int24', 'uint16', 'uint16', 'uint16', 'uint32', 'bool'], [4_295_128_740n, -887_272, 0, 1, 1, 209_718_400, true]),
             );
 
-            await stepUntil(snapshotLpBaseline(sc.ctx, sc.dex, pos.tradeId, sc.pair, 2500));
+            await stepUntil(snapshotLpBaseline(sc.ctx, sc.dex, pos.tradeId, sc.pair, 3000));
 
-            expect(loadLpBaseline(pos.tradeId)).toMatchObject({ poolType: 'v3', v3TickAtSnapshot: -887_272, v3FeeTier: 2500, snapshotBlock: sc.node.head });
+            expect(loadLpBaseline(pos.tradeId)).toMatchObject({ poolType: 'v3', v3TickAtSnapshot: -887_272, v3FeeTier: 3000, snapshotBlock: sc.node.head });
         },
     );
 
