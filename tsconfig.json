@@ -24,6 +24,7 @@
     // test/unit/dashboard/tsconfig.json (the dashboard's compiler options), which `npm run typecheck` runs too.
     "exclude": [
         "test/unit/dashboard/pauseBanner.test.ts",
+        "test/unit/dashboard/antiRugPushTypes.test.ts",
         "test/unit/dashboard/anti-rug/displayComponents.test.ts",
         "test/unit/dashboard/anti-rug/interactiveComponents.test.ts"
     ]

@@ -306,12 +306,14 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/helpers.smoke.test.ts › helpers smoke test › createMockTxRequest is a function | tests a deleted orphan fixture (test/fixtures/txManager.fixtures.ts, imported by nothing else; AUD-TESTI-016) | 28-33 |
 | unit | test/unit/helpers.smoke.test.ts › helpers smoke test › createMockBundleResponse is a function | tests a deleted orphan fixture (test/fixtures/txManager.fixtures.ts, imported by nothing else; AUD-TESTI-016) | 28-33 |
 | unit | test/unit/helpers.smoke.test.ts › helpers smoke test › createMockFlashbotsProvider is a function | tests a deleted orphan fixture (test/fixtures/txManager.fixtures.ts, imported by nothing else; AUD-TESTI-016) | 28-33 |
+| unit | test/unit/dashboard/antiRugPushTypes.test.ts › Phase 19 — dashboard/src/hooks/useWebSocket.ts switch dispatch › Test 13: handles cb_reset case | test/unit/dashboard/antiRugPushTypes.test.ts › Phase 19 — the anti-rug pushes through the real WebSocketProvider › Test 12/13: cb_tripped adds the trip of its chain and cb_reset removes it | 28-33 |
+| unit | test/unit/dashboard/antiRugPushTypes.test.ts › Phase 19 — dashboard/src/hooks/useWebSocket.ts switch dispatch › UseWebSocketResult interface exposes the new state | test/unit/dashboard/antiRugPushTypes.test.ts › Phase 19 — the anti-rug pushes through the real WebSocketProvider › Tests 10, 11 and 12/13 (each reads antiRugEvents, chainWsHealth or circuitBreakerTrips from useWs() after a push) | 28-33 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 1 | 361 | 975 |
+| unit | 1335 | 1 | 363 | 973 |
 | integration | 280 | 0 | 163 | 117 |
 | realpath | 1263 | 279 | 0 | 1542 |
 | fork | 63 | 4 | 12 | 55 |
@@ -382,3 +384,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-32: interactiveComponents › CircuitBreakerBanner › "Test 29: uses bg-loss full-bleed strip" passed only on a comment in CircuitBreakerBanner.tsx: plan 20-10 replaced the full-bleed bg-loss strip with the card idiom (its header says so), and no element has bg-loss. Its render case asserts the 20-10 contract (border-loss, border-l-4, bg-surface-light, rounded-lg), as pauseBanner.test.ts › Test 6 does for the PauseBanner restyled with it.
 - 28-33 (AUD-TESTI-016): test/fixtures/txManager.fixtures.ts (its last importer was test/unit/helpers.smoke.test.ts's three typeof cases, deleted above) and the two Mythril sample reports test/fixtures/mythril/sample-clean.json and sample-high.json (imported by nothing; scripts/check-mythril-report.ts reads the CI report) are deleted. The finding's other sites were already gone: test/fixtures/chainConfig.ts and the comments citing it, test/fork/teardown.ts, and the tautological wsPush chain_status_change case (deleted when 28-24 rewrote test/integration/api/wsPush.test.ts to test/realpath/modules/api/wsPush.test.ts).
 - 28-33 (AUD-TESTU-008): no case in test/unit/anti-rug/types.test.ts or test/unit/honeypotTypes.test.ts is deleted. Each is a compile gate `npm run typecheck` now checks (root tsconfig.json includes test/): the negative cases through their @ts-expect-error, the positive ones (types Tests 1-4 and 11, honeypot Tests 3 and 5) by compiling; none only restates a type without a compile check.
+- 28-33 (D-20, AC-26; carried from 28-32): test/unit/dashboard/antiRugPushTypes.test.ts (8 source-text cases, moved unchanged by 28-24) reads no source now: Tests 7 and 8 are type-level checks compiled by `npm run typecheck` (the file is in test/unit/dashboard/tsconfig.json and out of the root program), Tests 9 to 13 push each anti-rug event from the test server (test/helpers/dashboardServer.ts) through the real WebSocketProvider and read useWs(); 6 cases, 2 covered (rows above). `grep -rln readFileSync test/unit/dashboard` prints nothing.

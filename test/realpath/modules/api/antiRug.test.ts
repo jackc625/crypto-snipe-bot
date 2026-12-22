@@ -9,7 +9,7 @@
 // dispatch), as test/realpath/triage/AUD-ANTIRUG-010.test.ts does. A reset that fails is a real database fault: a
 // trigger on antirug_breaker refuses the reset's write. Observed: the routes' answers, the breaker's state, its
 // antirug_breaker row and the cb_reset broadcast. The old file's dashboard source checks (Tests 7 to 13) moved to
-// test/unit/dashboard/antiRugPushTypes.test.ts (they read the dashboard source and fake nothing).
+// test/unit/dashboard/antiRugPushTypes.test.ts (since 28-33 type-level checks and pushes through the real WebSocketProvider).
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 

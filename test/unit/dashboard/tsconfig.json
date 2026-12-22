@@ -16,5 +16,5 @@
             "react-dom/*": ["../../../dashboard/node_modules/@types/react-dom/*"]
         }
     },
-    "include": ["pauseBanner.test.ts", "anti-rug/displayComponents.test.ts", "anti-rug/interactiveComponents.test.ts"]
+    "include": ["pauseBanner.test.ts", "antiRugPushTypes.test.ts", "anti-rug/displayComponents.test.ts", "anti-rug/interactiveComponents.test.ts"]
 }
