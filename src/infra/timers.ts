@@ -44,7 +44,7 @@ const backstops = new Map<object, string>();
 /** Every handle's kind, kept after it fires, so clear() always calls the matching clear function. */
 const kinds = new WeakMap<object, Kind>();
 /** The handles requests after disposeAll got: nothing to stop. */
-const inertHandles = new WeakSet<object>();
+const inertHandles = new WeakSet();
 let disposed = false;
 
 function unrefHandle(handle: { unref?: () => unknown }): void {
@@ -52,7 +52,7 @@ function unrefHandle(handle: { unref?: () => unknown }): void {
 }
 
 /** The handle a request after disposeAll gets: started nothing, and every method a caller uses is a no-op. */
-function inert<T>(name: string, kind: Kind): T {
+function inert(name: string, kind: Kind): TimerHandle & ImmediateHandle {
     logger.warn({ op: 'timers.after-dispose', name, kind }, 'A timer was requested after the shutdown disposed every timer; it was not started');
     const handle = {
         unref: () => handle,
@@ -61,7 +61,7 @@ function inert<T>(name: string, kind: Kind): T {
         refresh: () => handle,
     };
     inertHandles.add(handle);
-    return handle as unknown as T;
+    return handle as unknown as TimerHandle & ImmediateHandle;
 }
 
 /** Stop one handle with the clear function of its kind (a fake-timer clock refuses a mismatched one). */
@@ -84,8 +84,10 @@ function fire(handle: object, fn: () => void): void {
 
 /** Run `fn` once after `ms` (setTimeout). */
 export function once(name: string, ms: number, fn: () => void, opts: TimerOptions = {}): TimerHandle {
-    if (disposed) return inert<TimerHandle>(name, 'once');
-    const handle: TimerHandle = globalThis.setTimeout(() => fire(handle, fn), ms);
+    if (disposed) return inert(name, 'once');
+    const handle: TimerHandle = globalThis.setTimeout(() => {
+        fire(handle, fn);
+    }, ms);
     track(handle, name, 'once');
     if (opts.unref) unrefHandle(handle);
     return handle;
@@ -93,7 +95,7 @@ export function once(name: string, ms: number, fn: () => void, opts: TimerOption
 
 /** Run `fn` every `ms` until cleared (setInterval). The callback is passed through as given. */
 export function every(name: string, ms: number, fn: () => unknown, opts: TimerOptions = {}): TimerHandle {
-    if (disposed) return inert<TimerHandle>(name, 'every');
+    if (disposed) return inert(name, 'every');
     const handle: TimerHandle = globalThis.setInterval(fn, ms);
     track(handle, name, 'every');
     if (opts.unref) unrefHandle(handle);
@@ -107,8 +109,10 @@ export function every(name: string, ms: number, fn: () => unknown, opts: TimerOp
  * here. Read by test/unit/infra/timers.test.ts through a dynamic import knip cannot follow.
  */
 export function immediate(name: string, fn: () => void, opts: TimerOptions = {}): ImmediateHandle {
-    if (disposed) return inert<ImmediateHandle>(name, 'immediate');
-    const handle: ImmediateHandle = globalThis.setImmediate(() => fire(handle, fn));
+    if (disposed) return inert(name, 'immediate');
+    const handle: ImmediateHandle = globalThis.setImmediate(() => {
+        fire(handle, fn);
+    });
     track(handle, name, 'immediate');
     if (opts.unref) unrefHandle(handle);
     return handle;

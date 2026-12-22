@@ -144,7 +144,8 @@ async function checkStale(s: WsOwnerState, ws: HeartbeatSocket, gen: number, sta
         if (gen !== s.generation || !s.up || s.reconnecting || s.destroyed) return;
         const silentMs = Date.now() - s.lastBlockAt;
         if (silentMs < staleMs) return;
-        const head = await s.readHead!();
+        if (!s.readHead) throw new Error('the WebSocket owner has no head read');
+        const head = await s.readHead();
         if (gen !== s.generation || !s.up) return;
         // The newest block known covered: delivered live, read by a reconnect backfill, or (before any)
         // the head an earlier check read. Plan 24-24 Task 3 (WR-19): an HTTP head never enters lastLiveBlock.

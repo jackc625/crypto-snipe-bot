@@ -13,7 +13,8 @@
 import pino from 'pino';
 import { AlreadyInitializedError, NotInitializedError } from '../config/initErrors.ts';
 
-let destination: pino.DestinationStream | null = null;
+/** The connected output; sonic-boom (stdout) has flush, a plain stream may not. */
+let destination: (pino.DestinationStream & { flush?: (cb: (err?: Error) => void) => void }) | null = null;
 
 /** The root's output: forwards each line to the destination initLogger connects, and refuses before it. */
 const output = {
@@ -22,7 +23,7 @@ const output = {
         destination.write(line);
     },
     flush(cb?: (err?: Error) => void): void {
-        const d = destination as (pino.DestinationStream & { flush?: (cb: (err?: Error) => void) => void }) | null;
+        const d = destination;
         if (d !== null && typeof d.flush === 'function') d.flush(cb ?? (() => undefined));
         else cb?.();
     },

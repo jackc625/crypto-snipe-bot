@@ -18,7 +18,7 @@ const log = logger.child({ module: 'notifier' });
 /** OD-95 (AUD-DB-051, D-19): a notifier setting's text without the spaces around it; blank means unset. Never logged. */
 const telegramSetting = (key: 'TELEGRAM_BOT_TOKEN' | 'TELEGRAM_CHAT_ID'): string | undefined => readEnvText(key)?.trim() || undefined;
 
-const TELEGRAM_API = `https://api.telegram.org/bot${telegramSetting('TELEGRAM_BOT_TOKEN')}/sendMessage`;
+const TELEGRAM_API = `https://api.telegram.org/bot${String(telegramSetting('TELEGRAM_BOT_TOKEN'))}/sendMessage`;
 
 /**
  * Phase 24 plan 24-14 (AUD-DB-009, OD-57, D-50): what a failed Telegram send logs. The request URL
@@ -39,6 +39,14 @@ function telegramFailureFields(error: unknown): {
     const code = typeof e.code === 'string' ? redactText(e.code) : null;
     const message = redactText(typeof e.message === 'string' ? e.message : String(error));
     return { op: 'notifier.telegram.failed', status, message, err: { code, message } };
+}
+
+/** Plan 28-11 (QUAL-01): the HTTP status axios puts on a failed request (err.response.status), or undefined. */
+function httpStatusOf(error: unknown): unknown {
+    if (typeof error !== 'object' || error === null || !('response' in error)) return undefined;
+    const response = error.response;
+    if (typeof response !== 'object' || response === null || !('status' in response)) return undefined;
+    return response.status;
 }
 
 // ---------------------------------------------------------------------------
@@ -123,8 +131,8 @@ async function postTelegram(message: string): Promise<void> {
             },
             { timeout: telegramTimeoutMs() },
         );
-    } catch (error: any) {
-        if (error?.response?.status !== 400) {
+    } catch (error: unknown) {
+        if (httpStatusOf(error) !== 400) {
             log.warn(telegramFailureFields(error), 'Telegram alert error');
             return;
         }
@@ -141,7 +149,7 @@ async function postTelegram(message: string): Promise<void> {
                 },
                 { timeout: telegramTimeoutMs() },
             );
-        } catch (plainError: any) {
+        } catch (plainError: unknown) {
             log.warn(telegramFailureFields(plainError), 'Telegram alert error');
         }
     }

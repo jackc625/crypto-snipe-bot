@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { ethers, WebSocketProvider, type WebSocketLike } from 'ethers';
+import { ethers, WebSocketProvider } from 'ethers';
 import type WsWebSocket from 'ws';
 import { readEnvNumber } from '../../config/envNumber.ts';
 import { clear, once } from '../timers.ts';
@@ -156,7 +156,7 @@ export class ChainWsOwner {
                     'WebSocket error (handled): the connection is down',
                 );
             });
-            return ws as unknown as WebSocketLike;
+            return ws;
         }, this.chainId);
     }
 
@@ -195,8 +195,12 @@ export class ChainWsOwner {
             this.#s.generation += 1;
             this.#onDown(gen, false);
         });
-        ws.once('open', () => clear(timer));
-        ws.once('close', () => clear(timer));
+        ws.once('open', () => {
+            clear(timer);
+        });
+        ws.once('close', () => {
+            clear(timer);
+        });
     }
 
     /** Run `fn` in the owner's queue, after every change queued before it (subscription changes of a subscriber). */
@@ -469,7 +473,9 @@ export class ChainWsOwner {
                 this.#openWaiters.delete(onDestroy);
                 resolve(o);
             };
-            const onDestroy = (): void => settle('destroyed');
+            const onDestroy = (): void => {
+                settle('destroyed');
+            };
             this.#openWaiters.add(onDestroy);
             const timer = once('ws.open-deadline', readEnvNumber('RPC_TIMEOUT_MS'), () => {
                 // The opening deadline: invalidate the attempt's generation at once.

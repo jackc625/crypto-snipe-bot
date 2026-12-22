@@ -101,7 +101,7 @@ export function preparedStatement(sql: string | ((connection: Database.Database)
     const slot: StatementSlot = { prepare: typeof sql === 'string' ? (c) => c.prepare(sql) : sql, statement: null };
     slots.push(slot);
     if (conn !== null) slot.statement = slot.prepare(conn);
-    return new StatementStandIn(slot) as unknown as Database.Statement;
+    return new StatementStandIn(slot);
 }
 
 /** What initDb needs: the DB_PATH setting (unset or empty: the mode's default) and whether this is a Vitest run. */

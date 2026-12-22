@@ -133,7 +133,9 @@ export function releaseSellLock(chainName: string, tokenAddress: string): SellLo
     void Promise.resolve()
         .then(() => up.handoff(handoff))
         .then(
-            (v) => up.resolve(v),
+            (v) => {
+                up.resolve(v);
+            },
             (err: unknown) => {
                 log.error({ key, err, op: 'exit.antirug.handoff-failed' }, 'The anti-rug handoff threw; the dispatch reports failure');
                 up.resolve(false);
@@ -322,7 +324,7 @@ export function registerExitMonitor(chainName: string, tokenAddress: string, int
     const key = `${chainName}:${tokenAddress.toLowerCase()}`;
     // Clear this position's previous interval (safety: prevents leak).
     let positions = exitMonitors.get(key);
-    if (!positions) exitMonitors.set(key, (positions = new Map()));
+    if (!positions) exitMonitors.set(key, (positions = new Map<string, TimerHandle>()));
     const previous = positions.get(position);
     if (previous) clear(previous);
     positions.set(position, interval);

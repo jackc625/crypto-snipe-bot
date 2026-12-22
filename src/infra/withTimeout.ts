@@ -39,7 +39,7 @@ import { clear, once, type TimerHandle } from './timers.ts';
  *              instant the caller gives up, so it never signs later.
  */
 export async function withTimeout<T>(op: () => Promise<T>, ms: number, label: string, opts: { abort?: AbortController } = {}): Promise<T> {
-    let timer: TimerHandle;
+    let timer: TimerHandle | undefined;
     const timeout = new Promise<never>((_, reject) => {
         // Never let the timeout timer keep the Node process alive (T-21.2-TIMER-LEAK): the registry
         // unrefs it (guarded: `unref` exists on Node's Timeout but is absent on some shims).
@@ -58,6 +58,6 @@ export async function withTimeout<T>(op: () => Promise<T>, ms: number, label: st
         return await Promise.race([op(), timeout]);
     } finally {
         // Clear whichever branch won so the timer never leaks (proven by Test 4).
-        clear(timer!);
+        clear(timer);
     }
 }

@@ -10,7 +10,7 @@ import { errText, wsLog, type WsEntry, type WsOwnerState } from './wsCommon.ts';
  * logged and the owner moved past it, so a launch mined during the outage was never seen.
  */
 export async function reconnectBackfill(s: WsOwnerState, gen: number, lastLive: number | null): Promise<void> {
-    const backfillers = s.entries.filter((e) => e.state === 'active' && e.sub.backfill);
+    const backfillers = s.entries.filter((e) => e.state === 'active' && typeof e.sub.backfill === 'function');
     if (backfillers.length === 0 || !s.readHead) return;
     const fromOf = (e: WsEntry): number | null => e.owedFrom ?? (lastLive === null ? null : lastLive + 1);
     if (backfillers.every((e) => fromOf(e) === null)) {
@@ -42,7 +42,8 @@ export async function reconnectBackfill(s: WsOwnerState, gen: number, lastLive: 
             const from = fromOf(e);
             if (from === null || from > head) continue;
             try {
-                await e.sub.backfill!(from, head);
+                if (!e.sub.backfill) throw new Error('the subscriber has no backfill');
+                await e.sub.backfill(from, head);
                 backfillDone(e, from, head);
             } catch (err) {
                 wsLog.error(
@@ -102,7 +103,8 @@ export async function retryOwed(s: WsOwnerState, gen: number): Promise<void> {
             const from = e.owedFrom;
             if (e.state !== 'active' || from === null || from > head) continue;
             try {
-                await e.sub.backfill!(from, head);
+                if (!e.sub.backfill) throw new Error('the subscriber has no backfill');
+                await e.sub.backfill(from, head);
                 if (gen !== s.generation) return;
                 backfillDone(e, from, head);
                 wsLog.info(

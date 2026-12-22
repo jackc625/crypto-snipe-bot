@@ -100,7 +100,7 @@ export function runLegacyDataUpgrade(database: Database.Database, cwd: string): 
                 VALUES (?, 'mainnet', 'buy', ?, ?, ?)
             `);
             for (const [token, info] of Object.entries(sniped)) {
-                const status = validStatuses.has(info.status || '') ? info.status! : 'pending';
+                const status = info.status && validStatuses.has(info.status) ? info.status : 'pending';
                 insert.run(
                     token.toLowerCase(),
                     info.txHash || null,

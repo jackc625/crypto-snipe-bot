@@ -248,13 +248,24 @@ function holdForRun(lock: WalletLock, key: string, holder: Holder): void {
     const remainingMs = startedAt + boundMs - Date.now();
     if (remainingMs <= 0) return;
     const h: RunHold = { run, timer: null, detachAbort: null };
-    const timer = once('nonce.lock.run-hold-bound', remainingMs, () => endRunHold(key, run, 'bound'), { unref: true });
+    const timer = once(
+        'nonce.lock.run-hold-bound',
+        remainingMs,
+        () => {
+            endRunHold(key, run, 'bound');
+        },
+        { unref: true },
+    );
     h.timer = timer;
     const signal = holder.signal;
     if (signal) {
-        const onAbort = (): void => endRunHold(key, run, 'aborted');
+        const onAbort = (): void => {
+            endRunHold(key, run, 'aborted');
+        };
         signal.addEventListener('abort', onAbort, { once: true });
-        h.detachAbort = () => signal.removeEventListener('abort', onAbort);
+        h.detachAbort = () => {
+            signal.removeEventListener('abort', onAbort);
+        };
     }
     lock.runHolds.push(h);
     run.holdKeys.add(key);
@@ -317,7 +328,9 @@ function finishTakerTurn(key: string, taker: Holder): void {
             undefined,
             null,
             g.lender,
-            () => g.resolveLender(result),
+            () => {
+                g.resolveLender(result);
+            },
             () => {},
             'head',
             false,
