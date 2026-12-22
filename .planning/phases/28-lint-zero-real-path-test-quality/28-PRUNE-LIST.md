@@ -64,14 +64,18 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/bot/noDoubleBuyReconcile.test.ts › the deliberate path requests mode=deliberate on the affordability gate (D-BUY-AFFORDABILITY-EXTEND) | test/realpath/modules/buy/deliberateBuyAffordability.test.ts › CR-01: a 0.05 deliberate buy (above the 0.01 snipe amount) on a wallet 1 wei short of its own floor is refused at the entry gate (the refusal's details carry mode 'deliberate') | 28-18 |
 | unit | test/unit/bot/noDoubleBuyReconcile.test.ts › a public getAmountsOut that returns a SHORT array (length < 2) fails closed (no swap, returns null) | test/realpath/characterization/deliberateBuyBody.test.ts › pins 407:8 (true arm) and 408:114: the public quote answers a one-element array: aborted, nothing broadcast | 28-18 |
 | unit | test/unit/bot/snipeFailClean.test.ts › emits a structured op:buy.snipe.fail-clean alert (token, chain, attempts, statsRef, reason, remediation) on the throw — no secret leak | test/realpath/modules/buy/snipeFailClean.test.ts › never broadcast: the relay refuses every simulation, so nothing leaves the bot; the snipe fails clean (structured buy.snipe.fail-clean, no secret), no position row, the intent resolved never-sent and the claim released (merged: the same fail-clean line, its fields and the no-secret checks) | 28-18 |
+| unit | test/unit/chainRestart.test.ts › a restart builds no provider: the chain owner keeps its current one, and re-registering a DEX listener replaces it | test/realpath/wsOwner.test.ts › (AC-42 d) no held position: Stop, Start and a second Start subscribe nothing for positions and leak nothing (the same provider throughout, one subscription per DEX after Start, nothing on another socket) | 28-19 |
+| unit | test/unit/chainRestart.test.ts › MEV health check returns healthy with no warnings | test/realpath/wsOwner.test.ts › (AC-42 c) two held positions: after Stop both pairs stay subscribed and only the DEX subscriptions are gone; after Start and a second Start the counts equal the boot baseline, on one live socket (the real Start answers warnings []) | 28-19 |
+| unit | test/unit/chainRestart.test.ts › simulates full onRestart flow: owner keeps the provider + MEV check + DEX listener re-registered once | test/realpath/wsOwner.test.ts › (AC-42 c) two held positions: ... after Start and a second Start the counts equal the boot baseline, on one live socket (the real onRestart: warnings [], each DEX subscribed once, the owner's subscriber list) | 28-19 |
+| unit | test/unit/chainRestart.test.ts › collects warning when MEV health check throws | deleted: it tested its own copy of the code (the try/catch re-typed in the test body around a mocked strategy). The real strategies never throw from healthCheck (each catches its own error and answers false: src/submission/mev/bloxroute.ts, flashbots.ts; passthrough answers true) and createMevStrategy throws only for a strategy the registry never builds, so the real onRestart's catch has no trigger; the unhealthy answer is rewritten in test/realpath/modules/app/chainRestart.test.ts | 28-19 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 113 | 1222 |
+| unit | 1335 | 0 | 118 | 1217 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 88 | 0 | 1351 |
+| realpath | 1263 | 89 | 0 | 1352 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
