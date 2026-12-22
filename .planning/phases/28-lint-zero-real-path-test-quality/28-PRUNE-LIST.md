@@ -39,14 +39,18 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/exitEngine/exitInclusionLadder.test.ts › AUD-EXIT-024: with a reset-required token over a short non-zero allowance, the private-leg and the public-fallback approvals each reset to 0 first | test/realpath/triage/AUD-EXIT-024.test.ts › nonzero-allowance-replaced-directly (the exit-time approval resets to 0 first) and test/realpath/characterization/publicFallbackV2.test.ts › pins 151:27 (the else: reset first) (the fallback's approval resets to 0 first, settled, then approves) | 28-16 |
 | unit | test/unit/exitEngine/antiRugReason.test.ts › Test 1: the reason parameter type includes 'anti-rug' | test/realpath/modules/exit/antiRugReason.test.ts › an anti-rug private sell is signed at ETH_ANTIRUG_GAS_MULTIPLIER times the priority fee (2.0 and 3.5), and its attempt row is an anti-rug attempt (merged: its typed executeFullSell(..., 'anti-rug', ...) calls compile under npm run typecheck and run; the old case's temp-directory check of its own type query is not kept) | 28-16 |
 | unit | test/unit/exitEngine/antiRugReason.test.ts › Test 3b: gasMultiplier is threaded into the private escalation (Gap-1 closure + Finding A) | test/realpath/modules/exit/antiRugReason.test.ts › an anti-rug private sell is signed at ETH_ANTIRUG_GAS_MULTIPLIER times the priority fee (2.0 and 3.5), and its attempt row is an anti-rug attempt (merged: the multiplier is read off the signed private sell's fees, on the anti-rug leg's attempt row) | 28-16 |
+| unit | test/unit/exitEngine/attemptBudget.test.ts › anti-rug budget (1) → exactly 1 private submission (NOT 2 — the WR-05 off-by-one) | test/realpath/modules/exit/exitInclusionLadder.test.ts › a anti-rug exit whose private sells miss makes one private attempt, then a fallback floored at the wider anti-rug slippage (one distinct signed private sell from escalatePrivateSell's anti-rug budget 1) | 28-17 |
+| unit | test/unit/exitEngine/attemptBudget.test.ts › routine budget (2) → exactly 2 private submissions (NOT 3) | test/realpath/modules/exit/exitInclusionLadder.test.ts › a trailing-stop exit whose private sells miss makes MEV_SELL_FALLBACK_ATTEMPTS (2) private attempts, then a fallback floored at the routine 5% slippage (two distinct signed private sells from the routine budget 2) | 28-17 |
+| unit | test/unit/exitEngine/attemptBudget.test.ts › budget 0 → ZERO private submissions (straight to public; NOT promoted to 3+1 via the `\|\| 3` bug) | test/realpath/characterization/submitWithReconciliation.test.ts › pins 715:4: a private budget of 0 signs nothing and ends the escalation with no alert (escalatePrivateSell budget 0: no bundle sent) | 28-17 |
+| unit | test/unit/exitEngine/attemptBudget.test.ts › explicit retries=0 → exactly 1 submission (0 retries honored, NOT promoted to 3 → 4) | test/realpath/modules/exit/attemptBudget.test.ts › submitWithReconciliation runs maxRetries+1 attempts: an explicit retries=0 (the anti-rug budget 1 after the budget-1 mapping) signs exactly 1 attempt, not 3+1 (merged: the old layer-1 maxRetries=0 case and this one are the same sendTxWithRetry call on the real path) | 28-17 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 57 | 1278 |
+| unit | 1335 | 0 | 64 | 1271 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 38 | 0 | 1301 |
+| realpath | 1263 | 41 | 0 | 1304 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
