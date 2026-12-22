@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-47-PLAN.md
-last_updated: "2026-12-22T17:51:23.689Z"
+stopped_at: Completed 28-48-PLAN.md
+last_updated: "2026-12-22T17:57:46.694Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 28 execution started
-state_head: 2e556dc556e2e80f9465b7daea8a8bdca2686253
+state_head: 8be3c56a1fa4a7e926af0ab9c8026ca0a46124d7
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 217
+  completed_plans: 218
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 48 of 56
+Plan: 49 of 56
 Status: Ready to execute
 Last activity: 2026-12-22 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -357,11 +357,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P45 | 27 min | 2 tasks | 5 files |
 | Phase 28 P46 | 6 min | 3 tasks | 10 files |
 | Phase 28 P47 | 47 min | 3 tasks | 21 files |
+| Phase 28 P48 | 3 min | 3 tasks | 6 files |
 
 ## Session
 
-**Last session:** 2026-12-22T17:51:21.813Z
-**Stopped at:** Completed 28-47-PLAN.md
+**Last session:** 2026-12-22T17:57:45.313Z
+**Stopped at:** Completed 28-48-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -596,6 +597,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-47: Stryker's timeoutMS is 60000 in every module file; at the default 5000, 20 changes no test noticed were counted as detected by timeout
 - [Phase 28]: 28-47: the Stryker runs set CI=1, so the property tests use their fixed seed and the results can be repeated
 - [Phase 28]: 28-47: alert wording and log ops count as 'needs a test'; wording of thrown errors, log messages and timeout labels is 'cannot matter'
+- [Phase 28]: 28-48: a listed case can catch a change that Stryker reports as survived when an earlier case already loaded the module; a static import of the module in a listed unit file makes Stryker run every listed case for it
 
 ### Blockers
 None
