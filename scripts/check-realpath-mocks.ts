@@ -98,7 +98,10 @@
 //   - config-alias      any resolve key on the realpath project (an alias included), a test.alias, or
 //                       a resolve.alias / test.alias at the root (inherited through extends: true).
 //                       Until plan 26-10 one alias was allowed, the one that gave src/ ethers' CommonJS
-//                       build; production loads the ESM build, so that one is refused too (AC-40);
+//                       build; production loads the ESM build, so that one is refused too (AC-40).
+//                       The other suites' projects are read the same way; the one exception is
+//                       resolve.dedupe of react and react-dom on the unit project (plan 28-32: the
+//                       dashboard render tests need one React copy; src/ never loads React);
 //   - config-plugin     a plugins key at the root or on the realpath project (a plugin's resolveId
 //                       can swap any module);
 //   - config-unreadable the config cannot be read as literals (no default-exported object, a spread,
@@ -732,6 +735,19 @@ export interface ConfigCheck {
     problems: RealpathViolation[];
 }
 
+/**
+ * Plan 28-32 (D-20): the unit project's one allowed resolve key, `dedupe: ['react', 'react-dom']` (either or both,
+ * nothing else). The dashboard render tests need one React copy, as the built dashboard has; the bot (src/) never
+ * loads React, so this cannot swap a bot module.
+ */
+function isReactDedupe(v: ts.Expression): boolean {
+    return (
+        ts.isArrayLiteralExpression(v) &&
+        v.elements.length > 0 &&
+        v.elements.every((e) => ts.isStringLiteralLike(e) && (e.text === 'react' || e.text === 'react-dom'))
+    );
+}
+
 /** WR-26: read the realpath project (or the project named `projectName`) out of a Vitest config as an AST (never by loading it). */
 export function checkVitestConfig(configFile: string, projectName: string = 'realpath', setupBase?: string): ConfigCheck {
     const file = path.resolve(configFile);
@@ -842,12 +858,14 @@ export function checkVitestConfig(configFile: string, projectName: string = 'rea
         if (plugins) add(plugins, 'config-plugin', `a plugin on the ${projectName} project can swap any module`);
         const res = p.get('resolve');
         const rp = res ? propsOf(res, `the ${projectName} resolve`) : null;
-        for (const [k, v] of rp ?? [])
+        for (const [k, v] of rp ?? []) {
+            if (projectName === 'unit' && k === 'dedupe' && isReactDedupe(v)) continue;
             add(
                 v,
                 'config-alias',
                 `resolve.${k} on the ${projectName} project changes which file a specifier loads; the project must load every module as production does`,
             );
+        }
         const alias = tp?.get('alias');
         if (alias) add(alias, 'config-alias', `test.alias on the ${projectName} project can swap a bot module`);
         const setup = tp?.get('setupFiles');

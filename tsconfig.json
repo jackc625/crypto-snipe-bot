@@ -19,5 +19,8 @@
         // Remove it in Phase 29 (DEPS-05), when the Flashbots library and the second copy go.
         "paths": { "ethers": ["./node_modules/ethers/lib.esm/index.d.ts"] }
     },
-    "include": ["src", "test", "scripts", "vitest.config.ts"]
+    "include": ["src", "test", "scripts", "vitest.config.ts"],
+    // Plan 28-32 (D-20): the dashboard render tests import the dashboard's .tsx components, so they are type-checked by
+    // test/unit/dashboard/tsconfig.json (the dashboard's compiler options), which `npm run typecheck` runs too.
+    "exclude": ["test/unit/dashboard/pauseBanner.test.ts"]
 }

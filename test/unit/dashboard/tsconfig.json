@@ -1,0 +1,20 @@
+// Plan 28-32 (D-20): the type check for the dashboard render tests. They import the dashboard's .tsx
+// components, which the root tsconfig.json cannot check (no JSX, no DOM library, and nodenext refuses the
+// dashboard's extensionless imports), so they are checked here with the dashboard's own compiler options
+// (dashboard/tsconfig.json: JSX, DOM, bundler resolution, strict, noUncheckedIndexedAccess) and left out of
+// the root program. `npm run typecheck` runs this project too. `paths` gives every `react` and `react-dom`
+// import one set of types, the dashboard's: the root has the React packages (the ones the tests run on,
+// vitest.config.ts resolve.dedupe) but no @types/react.
+{
+    "extends": "../../../dashboard/tsconfig.json",
+    "compilerOptions": {
+        "types": ["node"],
+        "paths": {
+            "react": ["../../../dashboard/node_modules/@types/react"],
+            "react/*": ["../../../dashboard/node_modules/@types/react/*"],
+            "react-dom": ["../../../dashboard/node_modules/@types/react-dom"],
+            "react-dom/*": ["../../../dashboard/node_modules/@types/react-dom/*"]
+        }
+    },
+    "include": ["pauseBanner.test.ts"]
+}
