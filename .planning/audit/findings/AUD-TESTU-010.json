@@ -31,7 +31,7 @@
     }
   ],
   "sibling_sites_checked": "Other mirror-SQL tests: the db/*Migration.test.ts files are checked in Task 2 (RC-28 sibling). preflight/antiRugLiveGate.test.ts reads the value through a mocked getAntirugDryRunStarted (Task 2).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -53,5 +53,11 @@
     "Test 2: re-calling startChainAntiRugListener for the same chain does NOT overwrite the original ts (COALESCE-idempotent)",
     "Test 4: with fake timers — first call records T0; after advancing 1 day, re-call leaves stored ts at T0"
   ],
-  "escaped_regression": "Drop the COALESCE at src/utils/db.ts:706 (antirug_dry_run_started = excluded.antirug_dry_run_started): every case stays green because the test runs its own statement."
+  "escaped_regression": "Drop the COALESCE at src/utils/db.ts:706 (antirug_dry_run_started = excluded.antirug_dry_run_started): every case stays green because the test runs its own statement.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "dryRunTimestamp runs the real setAntirugDryRunStarted/getAntirugDryRunStarted on the file's temporary database (test/unit/anti-rug/dryRunTimestamp.test.ts); no SQL copy",
+    "fix_commit": "fe2f139d4de72cff62ad853be18022801c0bd790"
+  }
 }
