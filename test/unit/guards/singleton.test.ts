@@ -20,18 +20,12 @@ interface GuardedModule {
     relPath: string;
     aliasBase: string;
     load: () => Promise<unknown>;
-    /** Imports the module under its casing alias (through importAlias, see there). */
+    /**
+     * Imports the module under its casing alias through vi.importActual: a typed loader whose argument the
+     * compiler takes as a plain string (a literal import() of the alias would be TS1149, one file under two
+     * casings), resolved against this file into the same module graph as an import() of it.
+     */
     loadAlias: () => Promise<unknown>;
-}
-
-/**
- * Imports a module by a relative specifier held in a parameter. The compiler resolves only literal
- * specifiers, so it never reads one file under two casings (TS1149); Vitest resolves the specifier
- * against this file at run time exactly as it does a literal one. The module's exports are not read
- * (the test checks only that the load is refused), so the result stays unknown.
- */
-function importAlias(specifier: string): Promise<unknown> {
-    return import(specifier);
 }
 
 const GUARDED_MODULES: GuardedModule[] = [
@@ -40,28 +34,28 @@ const GUARDED_MODULES: GuardedModule[] = [
         relPath: 'src/infra/concurrency/nonceAuthority.ts',
         aliasBase: 'NonceAuthority.ts',
         load: () => import('../../../src/infra/concurrency/nonceAuthority.ts'),
-        loadAlias: () => importAlias('../../../src/infra/concurrency/NonceAuthority.ts'),
+        loadAlias: () => vi.importActual('../../../src/infra/concurrency/NonceAuthority.ts'),
     },
     {
         name: 'exitManager',
         relPath: 'src/infra/concurrency/exitManager.ts',
         aliasBase: 'ExitManager.ts',
         load: () => import('../../../src/infra/concurrency/exitManager.ts'),
-        loadAlias: () => importAlias('../../../src/infra/concurrency/ExitManager.ts'),
+        loadAlias: () => vi.importActual('../../../src/infra/concurrency/ExitManager.ts'),
     },
     {
         name: 'exitEngine',
         relPath: 'src/exit/exitEngine.ts',
         aliasBase: 'ExitEngine.ts',
         load: () => import('../../../src/exit/exitEngine.ts'),
-        loadAlias: () => importAlias('../../../src/exit/ExitEngine.ts'),
+        loadAlias: () => vi.importActual('../../../src/exit/ExitEngine.ts'),
     },
     {
         name: 'antiRugDetector',
         relPath: 'src/anti-rug/detector.ts',
         aliasBase: 'Detector.ts',
         load: () => import('../../../src/anti-rug/detector.ts'),
-        loadAlias: () => importAlias('../../../src/anti-rug/Detector.ts'),
+        loadAlias: () => vi.importActual('../../../src/anti-rug/Detector.ts'),
     },
     // 25-REVIEW IN-52: the position-registry leaf the exit engine and the detector share since 25-17
     // (a duplicate would split position state), and chainStop (guarded since 24-18).
@@ -70,14 +64,14 @@ const GUARDED_MODULES: GuardedModule[] = [
         relPath: 'src/anti-rug/registry.ts',
         aliasBase: 'Registry.ts',
         load: () => import('../../../src/anti-rug/registry.ts'),
-        loadAlias: () => importAlias('../../../src/anti-rug/Registry.ts'),
+        loadAlias: () => vi.importActual('../../../src/anti-rug/Registry.ts'),
     },
     {
         name: 'chainStop',
         relPath: 'src/chain/chainStop.ts',
         aliasBase: 'ChainStop.ts',
         load: () => import('../../../src/chain/chainStop.ts'),
-        loadAlias: () => importAlias('../../../src/chain/ChainStop.ts'),
+        loadAlias: () => vi.importActual('../../../src/chain/ChainStop.ts'),
     },
 ];
 
