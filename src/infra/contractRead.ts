@@ -234,8 +234,10 @@ export function parseRevert(abi: readonly string[], data: string): unknown {
     return parsed === null ? null : { name: parsed.name, args: parsed.args };
 }
 
-/** One raw answer to decode: the ABI text, the function, the eth_call answer and the caller's D-06 role. */
+/** One raw answer to decode: the contract, the ABI text, the function, the eth_call answer and the caller's D-06 role. */
 export interface DecodeRequest<A extends readonly string[], N extends ReadFnName<A>> {
+    /** The contract the answer came from. */
+    readonly address: string;
     readonly abi: A;
     readonly fn: N;
     /** The raw eth_call answer (hex). */

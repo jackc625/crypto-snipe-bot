@@ -285,7 +285,10 @@ export async function exitL1FeeWei(
         const data = L1_FEE_ORACLE_ABI.encodeFunctionData('getL1Fee', [representativeSellTx(chainId, ctx.chain.gas.maxGasLimit)]);
         const raw = await withTimeout(() => ctx.httpProvider.call({ to: oracle, data }), rpcTimeoutMs(), `L1 data fee (${ctx.chain.name})`);
         // Plan 28-07 (QUAL-03, AC-8): the answer typed from the ABI text, role shared (an oracle read).
-        return decodeResult({ chain: ctx.chain, log: sink, alert: opts.alert }, { abi: L1_FEE_ORACLE_ABI_TEXT, fn: 'getL1Fee', data: raw, role: 'shared' });
+        return decodeResult(
+            { chain: ctx.chain, log: sink, alert: opts.alert },
+            { address: oracle, abi: L1_FEE_ORACLE_ABI_TEXT, fn: 'getL1Fee', data: raw, role: 'shared' },
+        );
     } catch (err) {
         // ethers' short message (the full one embeds the whole encoded call), capped for the alert.
         const why = (err instanceof Error ? ((err as { shortMessage?: string }).shortMessage ?? err.message) : String(err)).slice(0, 160);
