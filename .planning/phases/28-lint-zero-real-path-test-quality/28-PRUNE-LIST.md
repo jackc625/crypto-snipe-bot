@@ -184,14 +184,15 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | integration | test/integration/api/controls.test.ts › POST /api/controls/emergency-sell (background job) › a position not sold reads failed-held with the reason from the exit report | test/realpath/triage/AUD-EXIT-008.test.ts › a dashboard sell that does not run names the real reason: the sell lock held by another exit (Emergency Sell All reports failed-held with that reason) | 28-23 |
 | integration | test/integration/api/controls.test.ts › POST /api/controls/emergency-sell (background job) › a position whose chain is not running is skipped | test/realpath/modules/api/controls.test.ts › AUD-TESTI-007: Emergency Sell All, with the pause set first, sells the still-held failed position through its own DEX with the emergency reason, and skips a position of a chain this bot does not run (merged: the bsc row skipped, chain not available) | 28-23 |
 | integration | test/integration/api/controls.test.ts › POST /api/controls/emergency-sell (background job) › GET /jobs/:jobId answers 404 for an unknown job | test/realpath/characterization/controlRoutes.test.ts › pins 101:8, 111:12, 245:84, 246:80, 247:78, 260:66, 204:84 — the routes with no open position: a bad and an unknown trade id, pause bodies, refused writes, a failed read and a failed emergency start (220: 404 "No such job") | 28-23 |
+| unit | test/unit/api/broadcastQuotes.test.ts › a fresh exit probe price (within two exit-poll intervals) values the position at price x held, with no quote, in the quote type and units | test/realpath/exitPricing.test.ts › the exit poll keeps its probe price in memory and the dashboard broadcast values the position with it, quoting nothing itself (the probe price within two exit-poll intervals, no quote of the held amount, valueWei the integer wei as text and currentPrice that value in ETH) | 28-24 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 233 | 1102 |
+| unit | 1335 | 0 | 237 | 1098 |
 | integration | 280 | 0 | 100 | 180 |
-| realpath | 1263 | 195 | 0 | 1458 |
+| realpath | 1263 | 199 | 0 | 1462 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
