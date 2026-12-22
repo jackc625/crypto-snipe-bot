@@ -15,6 +15,7 @@
 // gate (test/unit/sourceTextGate.test.ts) accepts; sources are parsed with the TypeScript compiler
 // API (the TS 6 alias), never executed.
 
+import { must } from '../helpers/must.ts';
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -85,7 +86,7 @@ describe('STRUCT-01: the 13-domain layout of src/ (AC-1, AC-2, AC-3)', () => {
     it('AC-1: every .ts file is in one of the 13 domain folders, none sits directly in src/, and src/utils, src/env and src/guards are gone', () => {
         const direct = files.filter((f) => !f.rel.includes('/')).map((f) => `src/${f.rel} sits directly in src/`);
         const outside = tsFiles
-            .filter((f) => f.rel.includes('/') && !DOMAINS.includes(f.rel.split('/')[0]))
+            .filter((f) => f.rel.includes('/') && !DOMAINS.includes(must(f.rel.split('/')[0], 'the top folder')))
             .map((f) => `src/${f.rel} is outside the 13 domains`);
         const gone = GONE.filter((g) => topFolders.includes(g)).map((g) => `src/${g} still exists`);
         expect([...direct, ...outside, ...gone]).toEqual([]);

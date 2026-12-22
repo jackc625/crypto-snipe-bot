@@ -10,6 +10,7 @@
 //
 // Pure functions with inline fixtures; nothing is mocked.
 
+import { must } from '../helpers/must.ts';
 import { describe, expect, it } from 'vitest';
 import { buildV2NewTokenAlert, buildV3NewTokenAlert, formatHoneypotLine } from '../../src/execution/newTokenAlert.ts';
 import type { HoneypotResult } from '../../src/safety/honeypot/types.ts';
@@ -112,7 +113,7 @@ describe("buildV2NewTokenAlert: today's V2 text with only the honeypot line repl
                 const text = buildV2NewTokenAlert({ ...V2_FIELDS, honeypot: result });
                 const taxes =
                     result.verdict === 'safe' ? [`BuyTax: \`${result.evidence.buyTaxBps}bps\`\n`, `SellTax: \`${result.evidence.sellTaxBps}bps\`\n`] : ['', ''];
-                expect(text).toBe(todayV2(`Honeypot check: \`${c.word} (${method})\`\n`, taxes[0], taxes[1]));
+                expect(text).toBe(todayV2(`Honeypot check: \`${c.word} (${method})\`\n`, must(taxes[0], 'the buy tax'), must(taxes[1], 'the sell tax')));
                 expect(text).not.toMatch(/^Honeypot: /m);
                 expect(text.match(/^Honeypot check: .*$/m)?.[0]).toBe(`Honeypot check: \`${c.word} (${method})\``);
             });
@@ -156,7 +157,7 @@ describe("buildV3NewTokenAlert: today's V3 text with only the honeypot line repl
                 const text = buildV3NewTokenAlert({ ...V3_FIELDS, honeypot: result });
                 const taxes =
                     result.verdict === 'safe' ? [`BuyTax: \`${result.evidence.buyTaxBps}bps\`\n`, `SellTax: \`${result.evidence.sellTaxBps}bps\`\n`] : ['', ''];
-                expect(text).toBe(todayV3(`Honeypot check: \`${c.word} (${method})\`\n`, taxes[0], taxes[1]));
+                expect(text).toBe(todayV3(`Honeypot check: \`${c.word} (${method})\`\n`, must(taxes[0], 'the buy tax'), must(taxes[1], 'the sell tax')));
                 expect(text).not.toMatch(/^Honeypot: /m);
                 expect(text.match(/^Honeypot check: .*$/m)?.[0]).toBe(`Honeypot check: \`${c.word} (${method})\``);
             });

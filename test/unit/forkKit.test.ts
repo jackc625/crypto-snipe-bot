@@ -17,6 +17,7 @@
 // case trades the pool first, and a fallback attempt reused the original timestamp after the first
 // attempt had already been mined at it.
 
+import { must } from '../helpers/must.ts';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
@@ -117,7 +118,7 @@ function answer(c: RpcCall): unknown {
 beforeAll(async () => {
     server = http.createServer((req, res) => {
         let body = '';
-        req.on('data', (d) => (body += d));
+        req.on('data', (d) => (body += String(d)));
         req.on('end', () => {
             const parsed = JSON.parse(body) as { id: number; method: string; params: unknown[] } | { id: number; method: string; params: unknown[] }[];
             const one = (r: { id: number; method: string; params: unknown[] }) => {
@@ -135,12 +136,20 @@ beforeAll(async () => {
             res.end(JSON.stringify(out));
         });
     });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    await new Promise<void>((resolve) =>
+        server.listen(0, '127.0.0.1', () => {
+            resolve();
+        }),
+    );
     url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
 afterAll(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) =>
+        server.close(() => {
+            resolve();
+        }),
+    );
 });
 
 function freshProvider(): ethers.JsonRpcProvider {
@@ -170,7 +179,7 @@ describe('forkKit impersonate (24-04 repair: ethers getSigner refuses an imperso
             expect(methods.indexOf('hardhat_impersonateAccount')).toBeLessThan(methods.indexOf('eth_sendTransaction'));
             expect(methods).not.toContain('eth_accounts');
             const sent = calls.find((c) => c.method === 'eth_sendTransaction');
-            expect(ethers.getAddress(String((sent!.params[0] as { from: string }).from))).toBe(IMPERSONATED);
+            expect(ethers.getAddress((must(sent, 'the eth_sendTransaction').params[0] as { from: string }).from)).toBe(IMPERSONATED);
         } finally {
             provider.destroy();
         }
@@ -340,7 +349,7 @@ describe('forkKit block-prefix replay (24-04 repair)', () => {
             1,
         );
         expect(prefix).toHaveLength(1);
-        expect(prefix[0].to).toBeNull();
+        expect(must(prefix[0], 'the prefix transaction').to).toBeNull();
     });
 
     it('prefixTimestamps places the earlier transactions before the original timestamp when there is room', () => {
@@ -375,7 +384,7 @@ describe('forkKit seedTokenBalance (24-04 repair: a token source that moves no t
         try {
             const slot = await seedTokenBalance(provider, SEED_TOKEN, IMPERSONATED, 123_456n);
             expect(slot).toBe(BALANCE_SLOT);
-            expect(BigInt(storage.get(`${SEED_TOKEN.toLowerCase()}:${slotOf(IMPERSONATED, BALANCE_SLOT)}`)!)).toBe(123_456n);
+            expect(BigInt(must(storage.get(`${SEED_TOKEN.toLowerCase()}:${slotOf(IMPERSONATED, BALANCE_SLOT)}`), 'the seeded balance slot'))).toBe(123_456n);
             expect(storage.get(`${SEED_TOKEN.toLowerCase()}:${slotOf(IMPERSONATED, 1)}`)).toBe(before1);
             for (const i of [0, 2]) expect(storage.get(`${SEED_TOKEN.toLowerCase()}:${slotOf(IMPERSONATED, i)}`)).toBe(ZERO_WORD);
         } finally {
@@ -465,14 +474,14 @@ describe('forkKit fee fields of impersonated sends (24-04 repair: the node-fille
             latestBlock = { baseFeePerGas: ethers.toQuantity(BASE) };
             const signer = await impersonate(provider, IMPERSONATED);
             await signer.sendUncheckedTransaction({ to: HARDHAT_ACCOUNT_0, data: '0x', value: 0n, gasLimit: 21_000n });
-            const first = calls.filter((c) => c.method === 'eth_sendTransaction')[0].params[0] as {
+            const first = must(calls.filter((c) => c.method === 'eth_sendTransaction')[0], 'the first send').params[0] as {
                 maxFeePerGas?: string;
                 maxPriorityFeePerGas?: string;
                 gasPrice?: string;
             };
             expect(first.maxFeePerGas, 'the send carries a maxFeePerGas (not left for the node to fill in)').toBeDefined();
-            expect(BigInt(first.maxFeePerGas!)).toBe(2n * BASE + FORK_DEFAULT_PRIORITY_FEE);
-            expect(BigInt(first.maxPriorityFeePerGas!)).toBe(FORK_DEFAULT_PRIORITY_FEE);
+            expect(BigInt(must(first.maxFeePerGas, 'the first maxFeePerGas'))).toBe(2n * BASE + FORK_DEFAULT_PRIORITY_FEE);
+            expect(BigInt(must(first.maxPriorityFeePerGas, 'the first maxPriorityFeePerGas'))).toBe(FORK_DEFAULT_PRIORITY_FEE);
             expect(first.gasPrice).toBeUndefined();
             await signer.sendUncheckedTransaction({
                 to: HARDHAT_ACCOUNT_0,
@@ -482,9 +491,12 @@ describe('forkKit fee fields of impersonated sends (24-04 repair: the node-fille
                 maxFeePerGas: 40n * GWEI,
                 maxPriorityFeePerGas: 2n * GWEI,
             });
-            const second = calls.filter((c) => c.method === 'eth_sendTransaction')[1].params[0] as { maxFeePerGas?: string; maxPriorityFeePerGas?: string };
-            expect(BigInt(second.maxFeePerGas!)).toBe(40n * GWEI);
-            expect(BigInt(second.maxPriorityFeePerGas!)).toBe(2n * GWEI);
+            const second = must(calls.filter((c) => c.method === 'eth_sendTransaction')[1], 'the second send').params[0] as {
+                maxFeePerGas?: string;
+                maxPriorityFeePerGas?: string;
+            };
+            expect(BigInt(must(second.maxFeePerGas, 'the second maxFeePerGas'))).toBe(40n * GWEI);
+            expect(BigInt(must(second.maxPriorityFeePerGas, 'the second maxPriorityFeePerGas'))).toBe(2n * GWEI);
         } finally {
             pendingBlock = null;
             latestBlock = null;
@@ -596,7 +608,7 @@ describe('forkKit fee fields of test-side sends (24-16 repair: a buy priced from
             await expect(v2Buy(wallet, TOKEN, 50_000_000_000_000_000n, 'unit-buy', fees)).rejects.toThrow(/unit-buy: the V2 buy reverted/);
             const raws = calls.filter((c) => c.method === 'eth_sendRawTransaction');
             expect(raws.length, 'the buy was signed and broadcast once').toBe(1);
-            const tx = ethers.Transaction.from(raws[0].params[0] as string);
+            const tx = ethers.Transaction.from(must(raws[0], 'the broadcast').params[0] as string);
             expect(tx.to).toBe(V2_ROUTER);
             expect(tx.maxFeePerGas).toBe(2n * SET + FORK_DEFAULT_PRIORITY_FEE);
             expect(tx.maxPriorityFeePerGas).toBe(FORK_DEFAULT_PRIORITY_FEE);

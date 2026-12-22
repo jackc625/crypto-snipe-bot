@@ -6,6 +6,7 @@
 // "sold (late)" and the summary waits for it; blocked and waiting-for-wallet rows carry their reasons; a 404 or
 // a network error keeps the last rows and retries.
 
+import { must } from '../helpers/must.ts';
 import { describe, expect, it } from 'vitest';
 import { nextPoll, rowLabel, startOrReuse, type EmergencyJob, type JobPosition, type JobView } from '../../dashboard/src/lib/emergencyJob.ts';
 
@@ -65,7 +66,7 @@ describe('emergencyJob (dialog job handling)', () => {
             body: job('running', [pos({ tradeId: 1, state: 'failed-held', reason: 'budget-expired' }), pos({ tradeId: 2, state: 'settling', txHash: '0x2' })]),
         });
         expect(atExpiry.rows.map((r) => r.label)).toEqual(['failed (still held)', 'settling']);
-        expect(atExpiry.rows[0].reason).toBe('budget-expired');
+        expect(must(atExpiry.rows[0], 'the first row').reason).toBe('budget-expired');
         expect(atExpiry.keepPolling).toBe(true);
         expect(atExpiry.summary).toBeNull();
         const late = nextPoll(atExpiry, {

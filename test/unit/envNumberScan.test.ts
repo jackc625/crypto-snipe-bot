@@ -24,6 +24,7 @@
 // converted read cannot leave its entry behind. The ALLOW list never holds a risk, config,
 // dashboard, exit or anti-rug number without a pendingTask.
 
+import { must } from '../helpers/must.ts';
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -64,7 +65,7 @@ function accessKey(n: ts.Node): string | null {
         const arg = n.argumentExpression;
         if (ts.isStringLiteralLike(arg)) return arg.text;
         if (ts.isTemplateExpression(arg)) {
-            const tail = arg.templateSpans[arg.templateSpans.length - 1].literal.text;
+            const tail = must(arg.templateSpans[arg.templateSpans.length - 1], 'the last template span').literal.text;
             const m = /^_([A-Z0-9_]+)$/.exec(tail);
             return m ? `*_${m[1]}` : null;
         }
@@ -164,7 +165,7 @@ function specTableKeys(sf: ts.SourceFile, name: string, members: RepoModule[], b
         for (const d of s.declarationList.declarations) {
             if (!ts.isIdentifier(d.name) || d.name.text !== name || !d.initializer) continue;
             let init: ts.Expression = d.initializer;
-            if (ts.isCallExpression(init) && init.arguments.length === 1) init = init.arguments[0];
+            if (ts.isCallExpression(init) && init.arguments.length === 1) init = must(init.arguments[0], 'the single argument');
             if (ts.isObjectLiteralExpression(init)) {
                 for (const p of init.properties)
                     if (ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) out.add(p.name.text);
@@ -172,7 +173,7 @@ function specTableKeys(sf: ts.SourceFile, name: string, members: RepoModule[], b
             }
             const visit = (n: ts.Node): void => {
                 if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === builder && n.arguments.length === 1) {
-                    const arg = n.arguments[0];
+                    const arg = must(n.arguments[0], 'the builder argument');
                     if (ts.isObjectLiteralExpression(arg))
                         for (const p of arg.properties)
                             if (ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteral(p.name))) out.add(p.name.text);
@@ -196,7 +197,7 @@ function declaringModule(members: RepoModule[], name: string): RepoModule {
         m.sf.statements.some((s) => ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => ts.isIdentifier(d.name) && d.name.text === name)),
     );
     if (found.length !== 1) throw new Error(`${found.length} parser modules declare ${name}: ${JSON.stringify(found.map((m) => m.file))}`);
-    return found[0];
+    return must(found[0], `the module declaring ${name}`);
 }
 
 /** Keys whose active `KEY=value` line in .env.example has a numeric value. */
@@ -204,7 +205,7 @@ function numericEnvExampleKeys(): Set<string> {
     const out = new Set<string>();
     for (const line of fs.readFileSync(path.join(REPO_ROOT, '.env.example'), 'utf8').split(/\r?\n/)) {
         const m = /^\s*([A-Z][A-Z0-9_]*)=([^\s#]*)/.exec(line);
-        if (m && NUMERIC_VALUE_RE.test(m[2])) out.add(m[1]);
+        if (m && NUMERIC_VALUE_RE.test(must(m[2], 'the value'))) out.add(must(m[1], 'the key'));
     }
     return out;
 }

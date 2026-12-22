@@ -3,6 +3,7 @@
 // a fixture spec table through the parser's `specs` parameter, so they never depend on which real
 // keys are registered; one case reads the real SIGINT_GRACE_MS spec. Pure functions, no mocks.
 
+import { must } from '../helpers/must.ts';
 import { describe, expect, it } from 'vitest';
 import {
     EnvNumberError,
@@ -65,15 +66,27 @@ function refused(key: string, value: string, range: string): EnvNumberError {
 }
 
 describe('readEnvNumber: empty means the documented default (D-19)', () => {
-    it('unset gives the default', () => expect(read('INT_SETTING', undefined)).toBe(5));
-    it("'' gives the default", () => expect(read('INT_SETTING', '')).toBe(5));
-    it('whitespace-only gives the default', () => expect(read('INT_SETTING', '  ')).toBe(5));
+    it('unset gives the default', () => {
+        expect(read('INT_SETTING', undefined)).toBe(5);
+    });
+    it("'' gives the default", () => {
+        expect(read('INT_SETTING', '')).toBe(5);
+    });
+    it('whitespace-only gives the default', () => {
+        expect(read('INT_SETTING', '  ')).toBe(5);
+    });
 });
 
 describe('readEnvNumber: a present value must be the whole decimal string, in range (AC-31)', () => {
-    it("'10' reads 10", () => expect(read('INT_SETTING', '10')).toBe(10));
-    it("' 7 ' is trimmed and reads 7", () => expect(read('INT_SETTING', ' 7 ')).toBe(7));
-    it("'10.5' on a number spec reads 10.5", () => expect(readEnvNumber('NUM_SETTING', { NUM_SETTING: '2.25' }, SPECS)).toBe(2.25));
+    it("'10' reads 10", () => {
+        expect(read('INT_SETTING', '10')).toBe(10);
+    });
+    it("' 7 ' is trimmed and reads 7", () => {
+        expect(read('INT_SETTING', ' 7 ')).toBe(7);
+    });
+    it("'10.5' on a number spec reads 10.5", () => {
+        expect(readEnvNumber('NUM_SETTING', { NUM_SETTING: '2.25' }, SPECS)).toBe(2.25);
+    });
     it("'10.5' on an integer spec is refused", () => refused('INT_SETTING', '10.5', 'expected integer from 0 to 100 (units)'));
     it("'abc' is refused", () => refused('INT_SETTING', 'abc', 'from 0 to 100'));
     it("'ten' is refused", () => refused('INT_SETTING', 'ten', 'from 0 to 100'));
@@ -85,18 +98,29 @@ describe('readEnvNumber: a present value must be the whole decimal string, in ra
     it("'0x10' is refused", () => refused('INT_SETTING', '0x10', 'from 0 to 100'));
     it("'-1' with min 0 is refused", () => refused('INT_SETTING', '-1', 'from 0 to 100'));
     it("'0' with allowZero false is refused", () => refused('POS_SETTING', '0', 'expected integer from 0 to 10, not 0 (blocks)'));
-    it('the max boundary is accepted', () => expect(read('INT_SETTING', '100')).toBe(100));
+    it('the max boundary is accepted', () => {
+        expect(read('INT_SETTING', '100')).toBe(100);
+    });
     it('max + 1 is refused', () => refused('INT_SETTING', '101', 'from 0 to 100'));
-    it('the error names the default to fall back to', () =>
-        expect(refused('INT_SETTING', 'abc', 'from 0 to 100').message).toContain('leave it empty to use the default 5'));
+    it('the error names the default to fall back to', () => {
+        expect(refused('INT_SETTING', 'abc', 'from 0 to 100').message).toContain('leave it empty to use the default 5');
+    });
 });
 
 describe('readOptionalEnvNumber: an optional key with no numeric default (review L221)', () => {
     const opt = (value: string | undefined) => readOptionalEnvNumber('OPT_SETTING', value === undefined ? {} : { OPT_SETTING: value }, SPECS);
-    it('unset gives null (no invented default)', () => expect(opt(undefined)).toBeNull());
-    it("'' gives null", () => expect(opt('')).toBeNull());
-    it('whitespace-only gives null', () => expect(opt('  ')).toBeNull());
-    it('a valid value reads as the number', () => expect(opt('42.5')).toBe(42.5));
+    it('unset gives null (no invented default)', () => {
+        expect(opt(undefined)).toBeNull();
+    });
+    it("'' gives null", () => {
+        expect(opt('')).toBeNull();
+    });
+    it('whitespace-only gives null', () => {
+        expect(opt('  ')).toBeNull();
+    });
+    it('a valid value reads as the number', () => {
+        expect(opt('42.5')).toBe(42.5);
+    });
     it("'abc' still throws, naming what unset means", () => {
         let caught: unknown;
         try {
@@ -177,12 +201,20 @@ describe('readChainEnvSetting, maxDecimals and assertEnvNumbers (plan 24-09 Task
         expect(readChainEnvNumber('ARB', 'AMOUNT', { ARB_AMOUNT: '0.2' }, AMOUNT)).toBe(0.2);
     });
     it('assertEnvNumbers reads every key of the table: all valid passes, one malformed key throws naming it', () => {
-        expect(() => assertEnvNumbers({ INT_SETTING: '7', OPT_SETTING: '' }, SPECS)).not.toThrow();
-        expect(() => assertEnvNumbers({ POS_SETTING: '0' }, SPECS)).toThrow(/^POS_SETTING \(set to 0\) is not valid/);
-        expect(() => assertEnvNumbers({ OPT_SETTING: 'ten' }, SPECS)).toThrow(/^OPT_SETTING \(set to ten\) is not valid/);
+        expect(() => {
+            assertEnvNumbers({ INT_SETTING: '7', OPT_SETTING: '' }, SPECS);
+        }).not.toThrow();
+        expect(() => {
+            assertEnvNumbers({ POS_SETTING: '0' }, SPECS);
+        }).toThrow(/^POS_SETTING \(set to 0\) is not valid/);
+        expect(() => {
+            assertEnvNumbers({ OPT_SETTING: 'ten' }, SPECS);
+        }).toThrow(/^OPT_SETTING \(set to ten\) is not valid/);
     });
     it('the real table: every key reads its default on an empty environment', () => {
-        expect(() => assertEnvNumbers({})).not.toThrow();
+        expect(() => {
+            assertEnvNumbers({});
+        }).not.toThrow();
         expect(readEnvNumber('MAX_OPEN_POSITIONS', {})).toBe(10);
         expect(readOptionalEnvNumber('MAX_POSITION_SIZE', {})).toBeNull();
         expect(readEnvNumber('DASHBOARD_PORT', { DASHBOARD_PORT: '0' })).toBe(0);
@@ -277,9 +309,11 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
         const r = collectEnvProblems({ ...BASE, MEV_MAX_PRIORITY_FEE_GWEI: '5', MEV_PRIORITY_FEE_STEP_GWEI: '1' });
         expect(r.errors).toEqual([]);
         expect(r.warnings.map((w) => w.key)).toEqual(['MEV_MAX_PRIORITY_FEE_GWEI', 'MEV_PRIORITY_FEE_STEP_GWEI']);
-        expect(r.warnings[0].message).toContain('MEV_MAX_PRIORITY_FEE_GWEI is no longer used (deleted in Phase 24, D-17); remove it from .env');
-        expect(r.warnings[0].message).toContain('<PREFIX>_MAX_GAS_PRICE_GWEI');
-        expect(r.warnings[1].message).toContain('<PREFIX>_PRIORITY_FEE_STEP_GWEI');
+        expect(must(r.warnings[0], 'the first warning').message).toContain(
+            'MEV_MAX_PRIORITY_FEE_GWEI is no longer used (deleted in Phase 24, D-17); remove it from .env',
+        );
+        expect(must(r.warnings[0], 'the first warning').message).toContain('<PREFIX>_MAX_GAS_PRICE_GWEI');
+        expect(must(r.warnings[1], 'the second warning').message).toContain('<PREFIX>_PRIORITY_FEE_STEP_GWEI');
     });
 
     it('isSecretSettingName agrees with the redaction helper on every key .env.example names', async () => {
@@ -288,7 +322,7 @@ describe('collectEnvProblems (plan 24-14, AC-61)', () => {
         const { isSecretSettingName } = await import('../../src/config/envNumber.ts');
         const { isSecretEnvName } = await import('../../src/infra/redact.ts');
         const text = fs.readFileSync(path.join(import.meta.dirname, '..', '..', '.env.example'), 'utf8');
-        const keys = [...text.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((m) => m[1]);
+        const keys = [...text.matchAll(/^#?\s*([A-Z][A-Z0-9_]*)=/gm)].map((m) => must(m[1], 'the key'));
         expect(keys.length).toBeGreaterThan(40);
         expect(keys.filter((k) => isSecretSettingName(k) !== isSecretEnvName(k))).toEqual([]);
     });

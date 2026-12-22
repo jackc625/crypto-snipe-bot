@@ -24,6 +24,7 @@
 // tag such as [OPTIONAL] or [REQUIRED when ...] and the (default: ...) clause, trim, split on
 // whitespace; each non-empty piece is one word.
 
+import { must } from '../helpers/must.ts';
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -70,7 +71,7 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** The comment of a `KEY=value  # comment` line (text after the first `#` preceded by whitespace), or null. */
 function inlineComment(rest: string): string | null {
     const m = /(?:^|\s)#(.*)$/.exec(rest);
-    return m ? m[1] : null;
+    return m ? must(m[1], 'the comment') : null;
 }
 
 /** The plan's word count: tags and the default clause removed, then whitespace-separated pieces. */
@@ -109,13 +110,12 @@ export function envExampleProblems(text: string, keys: Documented[]): string[] {
         }
         // String.match, not re.exec: the spawn-site gate (test/unit/rails/spawnSites.test.ts) accepts
         // .exec() only on a RegExp literal or a listed receiver name.
-        const m = lines[idx].match(re)!;
+        const m = must(must(lines[idx], `the ${d.key}= line`).match(re), `the ${d.key}= line match`);
         const commented = !!m[1];
-        const own = inlineComment(m[2]);
-        const above =
-            idx > 0 && /^\s*#/.test(lines[idx - 1]) && !new RegExp(`^\\s*#\\s*[A-Z][A-Z0-9_]*\\s*=`).test(lines[idx - 1])
-                ? lines[idx - 1].replace(/^\s*#/, '')
-                : null;
+        const rest = must(m[2], `the ${d.key}= value part`);
+        const own = inlineComment(rest);
+        const prevLine = idx > 0 ? must(lines[idx - 1], `the line above ${d.key}=`) : '';
+        const above = idx > 0 && /^\s*#/.test(prevLine) && !new RegExp(`^\\s*#\\s*[A-Z][A-Z0-9_]*\\s*=`).test(prevLine) ? prevLine.replace(/^\s*#/, '') : null;
         const comment = own !== null && own.trim() !== '' ? own : above;
         if (comment === null || comment.trim() === '') {
             problems.push(`${d.key}: no description on its line or on the # line directly above it`);
@@ -129,7 +129,8 @@ export function envExampleProblems(text: string, keys: Documented[]): string[] {
             const want = d.numeric.defaultShown !== null ? String(d.numeric.defaultShown) : (d.numeric.unsetText ?? '');
             const def = /\(default:\s*([^)]*)\)/.exec(comment);
             if (!def) problems.push(`${d.key}: no "(default: ${want})" clause`);
-            else if (def[1].trim() !== want) problems.push(`${d.key}: shows (default: ${def[1].trim()}) but the parser's default is ${want}`);
+            else if (must(def[1], 'the default').trim() !== want)
+                problems.push(`${d.key}: shows (default: ${must(def[1], 'the default').trim()}) but the parser's default is ${want}`);
         }
         if (d.rule) {
             if (d.rule.requiredWhen && d.rule.requiredLabel && !comment.includes(`[${d.rule.requiredLabel}]`))
@@ -153,13 +154,13 @@ export function envExampleProblems(text: string, keys: Documented[]): string[] {
                     if (!new RegExp(`(?<![A-Za-z0-9_-])${escapeRe(v)}(?![A-Za-z0-9_-])`).test(comment))
                         problems.push(`${d.key}: does not name the allowed value ${v}`);
             if (d.text.alias !== undefined && !comment.includes(d.text.alias)) problems.push(`${d.key}: does not name its alias ${d.text.alias}`);
-            if (d.text.format === 'privateKey' && /^\s*(0x)?[0-9a-fA-F]{64}\s*(#|$)/.test(m[2])) problems.push(`${d.key}: the template holds a key value`);
+            if (d.text.format === 'privateKey' && /^\s*(0x)?[0-9a-fA-F]{64}\s*(#|$)/.test(rest)) problems.push(`${d.key}: the template holds a key value`);
         }
     }
     // An alias line names the key it stands in for.
     for (const d of keys)
         if (d.text?.alias !== undefined) {
-            const aliasLine = lines.find((l) => new RegExp(`^\\s*(#\\s*)?${escapeRe(d.text!.alias!)}\\s*=`).test(l));
+            const aliasLine = lines.find((l) => new RegExp(`^\\s*(#\\s*)?${escapeRe(must(d.text?.alias, `the alias of ${d.key}`))}\\s*=`).test(l));
             if (aliasLine !== undefined && !(inlineComment(aliasLine.replace(/^[^=]*=/, '')) ?? '').includes(d.key))
                 problems.push(`${d.text.alias}: does not say it is the alias of ${d.key}`);
         }
@@ -194,10 +195,11 @@ describe('TELEGRAM_ALLOW_MODE: required exactly when the Telegram listener is co
     it('the rule entry: requiredWhen is the listener predicate, with its label and the four values (no required field)', () => {
         const rule = ENV_RULE_KEYS.find((r) => r.key === 'TELEGRAM_ALLOW_MODE');
         expect(rule).toBeDefined();
-        expect(rule!.requiredWhen).toBe(telegramListenerConfigured);
-        expect(rule!.requiredLabel).toBe('REQUIRED when the Telegram listener is configured');
-        expect(rule!.allowed).toEqual(['sender', 'channel', 'both', 'either']);
-        expect(Object.keys(rule!)).not.toContain('required');
+        const r = must(rule, 'the TELEGRAM_ALLOW_MODE rule');
+        expect(r.requiredWhen).toBe(telegramListenerConfigured);
+        expect(r.requiredLabel).toBe('REQUIRED when the Telegram listener is configured');
+        expect(r.allowed).toEqual(['sender', 'channel', 'both', 'either']);
+        expect(Object.keys(r)).not.toContain('required');
     });
 
     it('alerts only (bot token and chat id set, the three listener keys unset, no mode): no problem', () => {

@@ -27,6 +27,7 @@
 // Plan 27-21 adds the AC-36 rule (no setInterval or registry interval with an async callback and no in-flight
 // guard) to this file, as its own describe block over the same SRC_FILES and parsed sources.
 
+import { must } from '../helpers/must.ts';
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -201,10 +202,10 @@ const SRC_FILES = walk('src');
 const PARSED = new Map(SRC_FILES.map((f) => [f, parse(f)] as const));
 const REGISTRY_FILES = SRC_FILES.filter((f) => {
     if (!f.startsWith(REGISTRY_DIR)) return false;
-    const names = exportedNames(PARSED.get(f)!);
+    const names = exportedNames(must(PARSED.get(f), `the parse of ${f}`));
     return REGISTRY_EXPORTS.every((x) => names.has(x));
 });
-const USES = SRC_FILES.flatMap((f) => timerUses(f, PARSED.get(f)!));
+const USES = SRC_FILES.flatMap((f) => timerUses(f, must(PARSED.get(f), `the parse of ${f}`)));
 const show = (u: TimerUse): string => `${u.file}:${u.line} [${u.rule}] ${u.text}`;
 
 describe('AC-40: every timer in src/ goes through the disposables registry (D-12, AST)', () => {
@@ -259,7 +260,7 @@ interface LoopVerdict {
 
 function srcProgram(): ts.Program {
     const cfgPath = path.join(REPO_ROOT, 'tsconfig.json');
-    const raw = ts.readConfigFile(cfgPath, ts.sys.readFile);
+    const raw = ts.readConfigFile(cfgPath, (p) => ts.sys.readFile(p));
     if (raw.error) throw new Error(ts.flattenDiagnosticMessageText(raw.error.messageText, '\n'));
     const parsed = ts.parseJsonConfigFileContent(raw.config, ts.sys, REPO_ROOT);
     const rootNames = SRC_FILES.map((f) => path.join(REPO_ROOT, f).replace(/\\/g, '/'));
@@ -339,7 +340,7 @@ function assignsFlag(s: ts.Statement, key: string | null, value: boolean, params
 }
 
 const endsInReturn = (s: ts.Statement): boolean =>
-    ts.isReturnStatement(s) || (ts.isBlock(s) && s.statements.length > 0 && ts.isReturnStatement(s.statements.at(-1)!));
+    ts.isReturnStatement(s) || (ts.isBlock(s) && s.statements.length > 0 && ts.isReturnStatement(must(s.statements.at(-1), 'the last statement')));
 
 /** The in-flight flag of a function body in the D-33 shape (see the header), or null. */
 function guardFlag(fn: FnLike): string | null {
@@ -357,7 +358,7 @@ function guardFlag(fn: FnLike): string | null {
     };
     collect(first.expression);
     for (let i = 0; i < rest.length; i++) {
-        const key = assignsFlag(rest[i], null, true, params);
+        const key = assignsFlag(must(rest[i], 'statement i'), null, true, params);
         if (key === null || !named.has(key)) continue;
         const cleared = rest
             .slice(i + 1)

@@ -45,6 +45,7 @@
 // dir?) names the recording rel. A listing of the folder, and a read of a name that listing
 // returned, names no file and passes, as a directory walk of src/ does for the first rule.
 
+import { must } from '../helpers/must.ts';
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -320,7 +321,9 @@ function moduleContext(file: string, text: string, base: string): ModuleContext 
             else if ((ts.isArrowFunction(p) || ts.isFunctionExpression(p)) && ts.isVariableDeclaration(p.parent) && ts.isIdentifier(p.parent.name))
                 name = p.parent.name.text;
             if (!name) return [];
-            return calls.filter((c) => ts.isIdentifier(c.expression) && c.expression.text === name && c.arguments[at]).map((c) => c.arguments[at]);
+            return calls
+                .filter((c) => ts.isIdentifier(c.expression) && c.expression.text === name && c.arguments[at])
+                .map((c) => must(c.arguments[at], 'the path argument'));
         }
         return [];
     };
@@ -363,7 +366,9 @@ function moduleContext(file: string, text: string, base: string): ModuleContext 
             const isImportMeta = ts.isMetaProperty(recv) && recv.keywordToken === ts.SyntaxKind.ImportKeyword;
             if (isRequire || isImportMeta)
                 return paths(e.arguments[0], level, state, mode).map((alt) =>
-                    alt.length && !FILE_NAME_SEGMENT.test(alt[alt.length - 1]) ? [...alt.slice(0, -1), `${alt[alt.length - 1]}${RESOLVED_SUFFIX}`] : alt,
+                    alt.length && !FILE_NAME_SEGMENT.test(must(alt[alt.length - 1], 'the last segment'))
+                        ? [...alt.slice(0, -1), `${must(alt[alt.length - 1], 'the last segment')}${RESOLVED_SUFFIX}`]
+                        : alt,
                 );
         }
         if (ts.isTemplateExpression(e)) {
@@ -445,7 +450,7 @@ function readSites(file: string, text: string, base: string = REPO_ROOT): ReadSi
             }
         }
         if (name === undefined || args.length === 0) continue;
-        const first = args[0];
+        const first = must(args[0], 'the first argument');
         const pathArgs: ts.Expression[] = [];
         if (READ_FUNCTIONS.has(name) || name === 'createSourceFile') pathArgs.push(first);
         else if (name === 'createProgram') {
@@ -494,8 +499,8 @@ function scanTree(dir: string, base: string): { files: string[]; sites: ReadSite
     return { files, sites };
 }
 
-const describeSite = (s: ReadSite): string => `${s.file}:${s.line} ${s.call}(${s.named})`;
-const describeRecordingRead = (s: ReadSite): string => `${s.file}:${s.line} ${s.call}(${s.recording})`;
+const describeSite = (s: ReadSite): string => `${s.file}:${s.line} ${s.call}(${String(s.named)})`;
+const describeRecordingRead = (s: ReadSite): string => `${s.file}:${s.line} ${s.call}(${String(s.recording)})`;
 
 describe('AC-37 standing source-text gate (CHAR-06)', () => {
     it('no file under test/ reads a named top-level src/ or scripts/ file as text, apart from the allow list', { timeout: 60_000 }, () => {

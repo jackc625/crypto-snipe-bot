@@ -6,6 +6,7 @@
 //     installed by the fork rails preload in every harness Hardhat child) is absent.
 // Parses the config with the TypeScript compiler API; Hardhat is never loaded.
 
+import { must } from '../helpers/must.ts';
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -20,7 +21,9 @@ const sf = ts.createSourceFile(CONFIG_FILE, fs.readFileSync(CONFIG_FILE, 'utf8')
 
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
     visit(node);
-    ts.forEachChild(node, (child) => walk(child, visit));
+    ts.forEachChild(node, (child) => {
+        walk(child, visit);
+    });
 }
 
 /** Strip parentheses, `as` casts, `<T>` assertions, `satisfies` and non-null assertions. */
@@ -100,6 +103,7 @@ function dotenvLoadCalls(): ts.CallExpression[] {
                 ts.isCallExpression(target) &&
                 target.expression.getText(sf) === 'require' &&
                 target.arguments.length === 1 &&
+                target.arguments[0] !== undefined &&
                 ts.isStringLiteralLike(target.arguments[0]) &&
                 target.arguments[0].text === 'dotenv'
             )
@@ -122,6 +126,7 @@ function isRailsAbsentCondition(expr: ts.Expression): boolean {
         ts.isCallExpression(key) &&
         key.expression.getText(sf).replace(/\s+/g, '') === 'Symbol.for' &&
         key.arguments.length === 1 &&
+        key.arguments[0] !== undefined &&
         ts.isStringLiteralLike(key.arguments[0]) &&
         key.arguments[0].text === RAILS_SYMBOL
     );
@@ -143,7 +148,7 @@ describe('contracts/hardhat.config.ts isolation (AST; Hardhat is never loaded)',
         for (const name of ['url', 'enabled']) {
             const prop = findProperty(forking, name);
             expect(prop, `forking.${name}`).toBeDefined();
-            const reads = envReads(prop!.initializer);
+            const reads = envReads(must(prop, `forking.${name}`).initializer);
             expect(reads.length, `forking.${name} reads the env`).toBeGreaterThan(0);
             expect(reads, `forking.${name}`).toEqual(reads.map(() => 'ETH_FORK_RPC_URL'));
         }
@@ -159,7 +164,9 @@ describe('contracts/hardhat.config.ts isolation (AST; Hardhat is never loaded)',
         for (const call of calls) {
             const guard = sf.statements.find((s): s is ts.IfStatement => ts.isIfStatement(s) && inThenBranch(s, call));
             expect(guard, `unguarded: ${call.getText(sf)}`).toBeDefined();
-            expect(isRailsAbsentCondition(guard!.expression), `guard condition: ${guard!.expression.getText(sf)}`).toBe(true);
+            expect(isRailsAbsentCondition(must(guard, 'the guard').expression), `guard condition: ${must(guard, 'the guard').expression.getText(sf)}`).toBe(
+                true,
+            );
         }
     });
 });

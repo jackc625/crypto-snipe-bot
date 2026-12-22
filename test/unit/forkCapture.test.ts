@@ -2,6 +2,7 @@
 // Phase 24 plan 24-04 Task 3 — the pure parts of scripts/fork-capture.ts (no network: the logs are
 // built with ethers' Interface.encodeEventLog in the shape a real receipt carries).
 
+import { must } from '../helpers/must.ts';
 import { describe, it, expect } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
@@ -33,10 +34,10 @@ const POOL = ethers.getAddress('0x1111111111111111111111111111111111111111');
 const PAIR = ethers.getAddress('0x2222222222222222222222222222222222222222');
 const TOKEN = ethers.getAddress('0x3333333333333333333333333333333333333333');
 const RUGGER = ethers.getAddress('0x4444444444444444444444444444444444444444');
-const LOCKER = ETH_V3_LOCKERS[0];
+const LOCKER = must(ETH_V3_LOCKERS[0], 'the first ETH V3 locker');
 
 function log(iface: ethers.Interface, name: string, address: string, args: unknown[]): LogLike {
-    const ev = iface.getEvent(name)!;
+    const ev = must(iface.getEvent(name), `the ${name} event`);
     const { data, topics } = iface.encodeEventLog(ev, args);
     return { address, data, topics };
 }
@@ -98,16 +99,25 @@ describe('fork-capture classifier and resolvers', () => {
     });
 
     it('the read-only allowlist refuses eth_sendRawTransaction (and any non-read method) before sending', () => {
-        expect(() => assertReadMethod('eth_sendRawTransaction')).toThrow(/refuses JSON-RPC method eth_sendRawTransaction/);
-        expect(() => assertReadMethod('eth_sendTransaction')).toThrow(/read-only/);
-        expect(() => assertReadMethod('hardhat_reset')).toThrow(/read-only/);
-        for (const m of ['eth_getLogs', 'eth_call', 'eth_getCode', 'eth_getTransactionReceipt']) expect(() => assertReadMethod(m)).not.toThrow();
+        expect(() => {
+            assertReadMethod('eth_sendRawTransaction');
+        }).toThrow(/refuses JSON-RPC method eth_sendRawTransaction/);
+        expect(() => {
+            assertReadMethod('eth_sendTransaction');
+        }).toThrow(/read-only/);
+        expect(() => {
+            assertReadMethod('hardhat_reset');
+        }).toThrow(/read-only/);
+        for (const m of ['eth_getLogs', 'eth_call', 'eth_getCode', 'eth_getTransactionReceipt'])
+            expect(() => {
+                assertReadMethod(m);
+            }).not.toThrow();
     });
 
     it('a candidates file missing v3RugTxs fails naming the field', () => {
         const good = { v2Fixtures: ['test/fork/fixtures/rugs/eth-v2-horse.json'], v3RugTxs: [], taxedTokens: [], scanWindow: { from: 1, to: 2 } };
         expect(() => parseCandidates(good)).not.toThrow();
-        const { v3RugTxs: _drop, ...missing } = good;
+        const missing = { v2Fixtures: good.v2Fixtures, taxedTokens: good.taxedTokens, scanWindow: good.scanWindow };
         expect(() => parseCandidates(missing)).toThrow(/capture-candidates: v3RugTxs is missing/);
     });
 
@@ -149,7 +159,11 @@ describe('fork-capture classifier and resolvers', () => {
     });
 
     it('the script lockers equal src/chainRegistry.ts HARDCODED_V3_ALLOWLIST.eth', () => {
-        expect([...ETH_V3_LOCKERS].map((a) => a.toLowerCase()).sort()).toEqual(HARDCODED_V3_ALLOWLIST.eth.map((e) => e.address.toLowerCase()).sort());
+        expect([...ETH_V3_LOCKERS].map((a) => a.toLowerCase()).sort()).toEqual(
+            must(HARDCODED_V3_ALLOWLIST.eth, 'the eth V3 allowlist')
+                .map((e) => e.address.toLowerCase())
+                .sort(),
+        );
     });
 
     it('a provider error that echoes the URL reaches the operator only redacted (loopback 401 server)', { timeout: 30_000 }, async () => {
@@ -157,9 +171,13 @@ describe('fork-capture classifier and resolvers', () => {
         // provider names a bad key. The sentinel URL holds no real key.
         const server = http.createServer((req, res) => {
             res.writeHead(401, { 'content-type': 'application/json' });
-            res.end(JSON.stringify({ error: `invalid api key in ${req.url}` }));
+            res.end(JSON.stringify({ error: `invalid api key in ${String(req.url)}` }));
         });
-        await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+        await new Promise<void>((resolve) =>
+            server.listen(0, '127.0.0.1', () => {
+                resolve();
+            }),
+        );
         try {
             const port = (server.address() as AddressInfo).port;
             const url = `http://user:SENTINELPASS@127.0.0.1:${port}/v2/SENTINELKEY0123456789?apikey=SENTINELQ`;
@@ -170,7 +188,11 @@ describe('fork-capture classifier and resolvers', () => {
             expect(lines[0]).toMatch(/^fork-capture: .*401/);
             expect(lines[0]).not.toContain('SENTINEL');
         } finally {
-            await new Promise<void>((resolve) => server.close(() => resolve()));
+            await new Promise<void>((resolve) =>
+                server.close(() => {
+                    resolve();
+                }),
+            );
         }
     });
 });
@@ -290,26 +312,50 @@ function npmRemoval(pool: string, tokenId: bigint, amount: bigint): LogLike[] {
 
 interface FakeNode {
     url: string;
-    calls: { method: string; params: any }[];
+    calls: { method: string; params: unknown[] }[];
     close(): Promise<void>;
 }
 
 type RpcAnswer = { result?: unknown; error?: { code: number; message: string } };
+
+/** One JSON-RPC request as the node reads it, and the params of the two methods it decodes. */
+interface WireCall {
+    id: unknown;
+    method: string;
+    params: unknown[];
+}
+interface LogFilter {
+    fromBlock: string;
+    toBlock: string;
+    address?: string | string[];
+    topics?: Array<string | null>;
+}
+
+/** The fields of the capture output file the cases read. */
+interface CaptureOut {
+    v3Rugs: Array<{
+        classification: { isRug: boolean; pool: string };
+        fixture: { bugPattern: string; poolAddress: string; lpAddBlock: number; forkBlockNumber: number };
+    }>;
+    v3Scan: unknown[];
+    taxed: unknown;
+    taxedV3: unknown;
+}
 
 async function startFakeNode(opts: { symbol: string }): Promise<FakeNode> {
     const receipts: Record<string, ReturnType<typeof fakeReceipt>> = {
         [FAKE.txRug]: fakeReceipt(FAKE.txRug, FAKE.rugBlock, npmRemoval(FAKE.poolR, 7n, 950n)),
         [FAKE.txMulti]: fakeReceipt(FAKE.txMulti, FAKE.multiBlock, [...npmRemoval(FAKE.poolA, 8n, 400n), ...npmRemoval(FAKE.poolR, 7n, 950n)]),
     };
-    const mintT = V3_POOL_EVENTS.getEvent('Mint')!.topicHash;
+    const mintT = must(V3_POOL_EVENTS.getEvent('Mint'), 'the Mint event').topicHash;
     const mints = [
         fakeLog(log(V3_POOL_EVENTS, 'Mint', FAKE.poolR, [V3_NPM, V3_NPM, -600, 600, 1000n, 10n, 20n]), FAKE.firstMint, '0x' + 'c3'.repeat(32), 0),
         fakeLog(log(V3_POOL_EVENTS, 'Mint', FAKE.poolA, [V3_NPM, V3_NPM, -600, 600, 1000n, 10n, 20n]), FAKE.firstMint + 1, '0x' + 'c4'.repeat(32), 0),
     ];
-    const calls: { method: string; params: any }[] = [];
-    const eqA = (a: string, b: string) => String(a).toLowerCase() === String(b).toLowerCase();
+    const calls: { method: string; params: unknown[] }[] = [];
+    const eqA = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
     const isPool = (a: string) => eqA(a, FAKE.poolR) || eqA(a, FAKE.poolA) || eqA(a, FAKE.poolT3);
-    const answer = (method: string, params: any[]): RpcAnswer => {
+    const answer = (method: string, params: unknown[]): RpcAnswer => {
         if (method === 'eth_chainId') return { result: '0x1' };
         if (method === 'eth_blockNumber') return { result: hexN(FAKE.head) };
         if (method === 'eth_getTransactionReceipt') return { result: receipts[String(params[0]).toLowerCase()] ?? null };
@@ -317,13 +363,13 @@ async function startFakeNode(opts: { symbol: string }): Promise<FakeNode> {
             const r = receipts[String(params[0]).toLowerCase()];
             return { result: r ? fakeTx(r.transactionHash, Number(r.blockNumber)) : null };
         }
-        if (method === 'eth_getCode') return { result: isPool(params[0]) && Number(params[1]) >= FAKE.created ? '0x6080' : '0x' };
+        if (method === 'eth_getCode') return { result: isPool(String(params[0])) && Number(params[1]) >= FAKE.created ? '0x6080' : '0x' };
         if (method === 'eth_getLogs') {
-            const f = params[0];
+            const f = params[0] as LogFilter;
             const from = Number(f.fromBlock);
             const to = Number(f.toBlock);
             if (to - from + 1 > 10) return { error: { code: -32600, message: 'eth_getLogs is limited to a 10 block range on this plan' } };
-            const addrs: string[] = (Array.isArray(f.address) ? f.address : [f.address]).filter(Boolean).map((a: string) => a.toLowerCase());
+            const addrs: string[] = (Array.isArray(f.address) ? f.address : [f.address]).filter((a): a is string => Boolean(a)).map((a) => a.toLowerCase());
             const t0 = f.topics?.[0];
             if (t0 !== mintT) return { result: [] };
             return {
@@ -333,7 +379,7 @@ async function startFakeNode(opts: { symbol: string }): Promise<FakeNode> {
             };
         }
         if (method === 'eth_call') {
-            const { to, data } = params[0];
+            const { to, data } = params[0] as { to: string; data: string };
             const tx = FAKE_ABI.parseTransaction({ data });
             if (!tx) return { error: { code: -32000, message: 'execution reverted' } };
             const enc = (v: unknown[]): RpcAnswer => ({ result: FAKE_ABI.encodeFunctionResult(tx.name, v) });
@@ -346,22 +392,22 @@ async function startFakeNode(opts: { symbol: string }): Promise<FakeNode> {
             }
             if (eqA(to, V3_NPM) && tx.name === 'ownerOf') return enc([RUGGER]);
             if (eqA(to, FAKE.tokenR) && tx.name === 'symbol') return enc([opts.symbol]);
-            if (eqA(to, V2_FACTORY) && tx.name === 'getPair') return enc([eqA(tx.args[0], FAKE.taxed) ? FAKE.pairT : ethers.ZeroAddress]);
+            if (eqA(to, V2_FACTORY) && tx.name === 'getPair') return enc([eqA(String(tx.args[0]), FAKE.taxed) ? FAKE.pairT : ethers.ZeroAddress]);
             if (eqA(to, FAKE.pairT) && tx.name === 'token0') return enc([WETH]);
             if (eqA(to, FAKE.pairT) && tx.name === 'getReserves') return enc([ethers.parseEther('5'), 10n ** 24n, 0]);
             if (eqA(to, V3_FACTORY) && tx.name === 'getPool')
-                return enc([eqA(tx.args[0], FAKE.taxed) && Number(tx.args[2]) === 3000 ? FAKE.poolT3 : ethers.ZeroAddress]);
-            if (eqA(to, WETH) && tx.name === 'balanceOf') return enc([eqA(tx.args[0], FAKE.poolT3) ? ethers.parseEther('3') : 0n]);
+                return enc([eqA(String(tx.args[0]), FAKE.taxed) && Number(tx.args[2]) === 3000 ? FAKE.poolT3 : ethers.ZeroAddress]);
+            if (eqA(to, WETH) && tx.name === 'balanceOf') return enc([eqA(String(tx.args[0]), FAKE.poolT3) ? ethers.parseEther('3') : 0n]);
             return { error: { code: -32000, message: 'execution reverted' } };
         }
         return { error: { code: -32601, message: `method ${method} not served by the fake node` } };
     };
     const server = http.createServer((req, res) => {
         let body = '';
-        req.on('data', (c) => (body += c));
+        req.on('data', (c) => (body += String(c)));
         req.on('end', () => {
-            const msg = JSON.parse(body);
-            const one = (m: any) => {
+            const msg = JSON.parse(body) as WireCall | WireCall[];
+            const one = (m: WireCall) => {
                 calls.push({ method: m.method, params: m.params });
                 return { jsonrpc: '2.0', id: m.id, ...answer(m.method, m.params) };
             };
@@ -369,12 +415,29 @@ async function startFakeNode(opts: { symbol: string }): Promise<FakeNode> {
             res.end(JSON.stringify(Array.isArray(msg) ? msg.map(one) : one(msg)));
         });
     });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    await new Promise<void>((resolve) =>
+        server.listen(0, '127.0.0.1', () => {
+            resolve();
+        }),
+    );
     const port = (server.address() as AddressInfo).port;
-    return { url: `http://127.0.0.1:${port}/v2/${FAKE.key}`, calls, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
+    return {
+        url: `http://127.0.0.1:${port}/v2/${FAKE.key}`,
+        calls,
+        close: () =>
+            new Promise<void>((resolve) =>
+                server.close(() => {
+                    resolve();
+                }),
+            ),
+    };
 }
 
-async function runAll(node: FakeNode, v3RugTxs: unknown[], v3ScanHits?: unknown[]): Promise<{ code: number; errors: string[]; out: any; stdout: string[] }> {
+async function runAll(
+    node: FakeNode,
+    v3RugTxs: unknown[],
+    v3ScanHits?: unknown[],
+): Promise<{ code: number; errors: string[]; out: CaptureOut | null; stdout: string[] }> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'csb-fork-capture-all-'));
     const cand = path.join(dir, 'candidates.json');
     const outFile = path.join(dir, 'capture.json');
@@ -394,7 +457,7 @@ async function runAll(node: FakeNode, v3RugTxs: unknown[], v3ScanHits?: unknown[
     console.log = (...a: unknown[]) => void stdout.push(a.map(String).join(' '));
     try {
         const code = await captureMain(['all', '--candidates', cand, '--out', outFile], { ETH_FORK_RPC_URL: node.url }, (l) => errors.push(l));
-        const out = fs.existsSync(outFile) ? JSON.parse(fs.readFileSync(outFile, 'utf8')) : null;
+        const out = fs.existsSync(outFile) ? (JSON.parse(fs.readFileSync(outFile, 'utf8')) as CaptureOut) : null;
         return { code, errors, out, stdout };
     } finally {
         console.log = origLog;
@@ -412,11 +475,12 @@ describe('fork-capture all (loopback fake archive node)', () => {
             const r = await runAll(node, [{ tx: FAKE.txRug, pool: FAKE.poolR, source: 'unit test' }]);
             expect(r.errors).toEqual([]);
             expect(r.code).toBe(0);
-            expect(r.out.v3Rugs[0].classification.isRug).toBe(true);
-            expect(r.out.v3Rugs[0].fixture.bugPattern).toBe('v3-decrease-liquidity-then-collect');
-            expect(r.out.v3Rugs[0].fixture.poolAddress).toBe(FAKE.poolR);
-            expect(r.out.v3Rugs[0].fixture.lpAddBlock).toBe(FAKE.firstMint);
-            expect(r.out.v3Rugs[0].fixture.forkBlockNumber).toBe(FAKE.rugBlock - 1);
+            const rug = must(must(r.out, 'the capture output').v3Rugs[0], 'the first V3 rug');
+            expect(rug.classification.isRug).toBe(true);
+            expect(rug.fixture.bugPattern).toBe('v3-decrease-liquidity-then-collect');
+            expect(rug.fixture.poolAddress).toBe(FAKE.poolR);
+            expect(rug.fixture.lpAddBlock).toBe(FAKE.firstMint);
+            expect(rug.fixture.forkBlockNumber).toBe(FAKE.rugBlock - 1);
         } finally {
             await node.close();
         }
@@ -428,10 +492,12 @@ describe('fork-capture all (loopback fake archive node)', () => {
             const r = await runAll(node, [], [{ tx: FAKE.txMulti, source: 'unit test' }]);
             expect(r.errors).toEqual([]);
             expect(r.code).toBe(0);
-            expect(r.out.v3Rugs).toHaveLength(1);
-            expect(r.out.v3Rugs[0].classification.pool).toBe(FAKE.poolR);
-            expect(r.out.v3Rugs[0].classification.isRug).toBe(true);
-            expect(r.out.v3Scan).toEqual([]);
+            const out = must(r.out, 'the capture output');
+            expect(out.v3Rugs).toHaveLength(1);
+            const rug = must(out.v3Rugs[0], 'the V3 rug');
+            expect(rug.classification.pool).toBe(FAKE.poolR);
+            expect(rug.classification.isRug).toBe(true);
+            expect(out.v3Scan).toEqual([]);
         } finally {
             await node.close();
         }
@@ -442,9 +508,12 @@ describe('fork-capture all (loopback fake archive node)', () => {
         try {
             const r = await runAll(node, [{ tx: FAKE.txRug, pool: FAKE.poolR, source: 'unit test' }]);
             expect(r.code).toBe(0);
-            const mintT = V3_POOL_EVENTS.getEvent('Mint')!.topicHash;
+            const mintT = must(V3_POOL_EVENTS.getEvent('Mint'), 'the Mint event').topicHash;
             const served = node.calls.filter(
-                (c) => c.method === 'eth_getLogs' && c.params[0].topics?.[0] === mintT && Number(c.params[0].toBlock) - Number(c.params[0].fromBlock) + 1 <= 10,
+                (c) =>
+                    c.method === 'eth_getLogs' &&
+                    (c.params[0] as LogFilter).topics?.[0] === mintT &&
+                    Number((c.params[0] as LogFilter).toBlock) - Number((c.params[0] as LogFilter).fromBlock) + 1 <= 10,
             );
             expect(served).toHaveLength(1);
         } finally {
@@ -457,8 +526,8 @@ describe('fork-capture all (loopback fake archive node)', () => {
         try {
             const r = await runAll(node, [{ tx: FAKE.txRug, pool: FAKE.poolR, source: 'unit test' }]);
             expect(r.code).toBe(0);
-            expect(r.out.taxed).toEqual([{ token: FAKE.taxed, pair: FAKE.pairT, block: FAKE.head - 64 }]);
-            expect(r.out.taxedV3).toEqual([
+            expect(must(r.out, 'the capture output').taxed).toEqual([{ token: FAKE.taxed, pair: FAKE.pairT, block: FAKE.head - 64 }]);
+            expect(must(r.out, 'the capture output').taxedV3).toEqual([
                 { token: FAKE.taxed, pool: FAKE.poolT3, fee: 3000, block: FAKE.head - 64, wethBalance: ethers.parseEther('3').toString() },
             ]);
         } finally {

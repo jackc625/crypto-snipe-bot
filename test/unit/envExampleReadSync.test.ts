@@ -34,6 +34,7 @@
 //
 // Each check is also run on inline fixtures, so it is shown able to fail.
 
+import { must } from '../helpers/must.ts';
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -386,7 +387,7 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
         }
         if (ts.isConditionalExpression(e)) return concatAll([elements(e.whenTrue, depth + 1), elements(e.whenFalse, depth + 1)]);
         if (ts.isCallExpression(e)) {
-            if (isObjectCall(e, 'freeze')) return elements(e.arguments[0], depth + 1);
+            if (isObjectCall(e, 'freeze')) return elements(must(e.arguments[0], 'the Object.freeze argument'), depth + 1);
             if (isObjectCall(e, 'keys')) {
                 const objs = objects(e.arguments[0], depth + 1);
                 const n = objs === null ? null : names(objs, depth + 1);
@@ -513,15 +514,17 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
             const spans = e.templateSpans;
             let acc: Set<string>;
             let from = 0;
-            if (e.head.text === '' && spans[0].literal.text.startsWith('_')) {
+            const span0 = must(spans[0], 'the first template span');
+            if (e.head.text === '' && span0.literal.text.startsWith('_')) {
                 // `${<chain prefix>}_...`: the leading part is a chain prefix (R8 adjacency).
-                acc = new Set(CHAIN_PREFIXES.map((p) => p + spans[0].literal.text));
+                acc = new Set(CHAIN_PREFIXES.map((p) => p + span0.literal.text));
                 from = 1;
             } else acc = new Set([e.head.text]);
             for (let i = from; i < spans.length; i++) {
-                const s = strings(spans[i].expression, depth + 1);
+                const span = must(spans[i], 'template span i');
+                const s = strings(span.expression, depth + 1);
                 if (s === null) return null;
-                acc = product(product(acc, s), new Set([spans[i].literal.text]));
+                acc = product(product(acc, s), new Set([span.literal.text]));
             }
             return acc;
         }
@@ -558,7 +561,7 @@ export function scanEnvReads(mods: ScanModule[]): ReadScan {
         const kept = objs.filter((o) =>
             flags.every((f) => {
                 const v = prop(o, f, depth + 1);
-                return v !== null && v.length === 1 && v[0].kind === ts.SyntaxKind.TrueKeyword;
+                return v !== null && v.length === 1 && must(v[0], 'the flag value').kind === ts.SyntaxKind.TrueKeyword;
             }),
         );
         return unionAll(
@@ -681,7 +684,7 @@ function registryKeys(mods: ScanModule[], name: string, field: string): string[]
         }
     }
     if (found.length !== 1) throw new Error(`envExampleReadSync: ${found.length} modules declare ${name}`);
-    return found[0];
+    return must(found[0], `the module declaring ${name}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -712,10 +715,12 @@ export function exampleLineProblems(text: string): string[] {
             problems.push(`${key}: no active ${key}= line`);
             continue;
         }
-        const inline = /(?:^|\s)#(.*)$/.exec(lines[idx].slice(lines[idx].indexOf('=') + 1));
-        const prev = idx > 0 ? lines[idx - 1] : '';
+        const line = must(lines[idx], `the ${key}= line`);
+        const inline = /(?:^|\s)#(.*)$/.exec(line.slice(line.indexOf('=') + 1));
+        const prev = idx > 0 ? must(lines[idx - 1], `the line above ${key}=`) : '';
         const above = /^\s*#/.test(prev) && !/^\s*#\s*[A-Z][A-Z0-9_]*\s*=/.test(prev) && !/^\s*#\s*(===|---)/.test(prev) ? prev.replace(/^\s*#/, '') : null;
-        const comment = inline && inline[1].trim() !== '' ? inline[1] : above;
+        const inlineText = inline ? must(inline[1], 'the inline comment') : undefined;
+        const comment = inlineText !== undefined && inlineText.trim() !== '' ? inlineText : above;
         if (comment === null || comment.trim() === '') {
             problems.push(`${key}: no description on its line or on the # line directly above it`);
             continue;
@@ -784,7 +789,7 @@ function schemaBuilderKeys(mods: ScanModule[], builder: string, requiredOnly = f
     for (const m of mods) {
         const visit = (n: ts.Node): void => {
             if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === builder && n.arguments.length === 1) {
-                const arg = n.arguments[0];
+                const arg = must(n.arguments[0], 'the builder argument');
                 if (ts.isObjectLiteralExpression(arg))
                     for (const p of arg.properties) {
                         const name = ts.isPropertyAssignment(p) ? propName(p.name) : null;

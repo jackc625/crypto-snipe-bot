@@ -9,6 +9,7 @@
 // and checks it against the include and exclude globs of the LOADED config, fork project
 // included. A file in two projects would run twice, so "exactly one" is checked too.
 
+import { must } from '../helpers/must.ts';
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -30,7 +31,7 @@ function globToRegExp(glob: string): RegExp {
     if (/[[\]!()+@\\]/.test(glob)) throw new Error(`unsupported glob syntax in ${JSON.stringify(glob)}`);
     let re = '';
     for (let i = 0; i < glob.length; i++) {
-        const c = glob[i];
+        const c = must(glob[i], 'glob character i');
         if (c === '*') {
             if (glob[i + 1] === '*') {
                 if (glob[i + 2] === '/') {
@@ -72,7 +73,7 @@ function loadProjects(): Project[] {
             throw new Error(`test.projects[${i}] has no test.name and string test.include list`);
         const exclude = t.exclude === undefined ? [] : t.exclude;
         if (!Array.isArray(exclude) || !exclude.every((g) => typeof g === 'string')) throw new Error(`project ${t.name}: test.exclude is not a string list`);
-        return { name: t.name, include: (t.include as string[]).map(globToRegExp), exclude: (exclude as string[]).map(globToRegExp) };
+        return { name: t.name, include: t.include.map(globToRegExp), exclude: exclude.map(globToRegExp) };
     });
 }
 

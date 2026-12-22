@@ -17,6 +17,7 @@
 //   - getBundleStatsV2 answers an error object (the strategy skips its telemetry);
 //   - every request is logged with its method, its transaction hashes and the signature header.
 
+import { must } from '../helpers/must.ts';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { ethers } from 'ethers';
 import { FlashbotsBundleProvider } from '@flashbots/ethers-provider-bundle';
@@ -83,11 +84,11 @@ beforeEach(async () => {
     node = new StubNode();
     relay = new ForkCaptureRelay(node);
     await relay.start();
-    signer = ethers.Wallet.createRandom() as unknown as ethers.Wallet;
+    signer = new ethers.Wallet(ethers.Wallet.createRandom().privateKey);
     // Never contacted: the network is given (no detection), simulate gets a numeric block, and
     // sendRawBundle reads nothing from it.
     genericProvider = new ethers.JsonRpcProvider('http://127.0.0.1:9', Number(CHAIN_ID), { staticNetwork: true });
-    fb = await FlashbotsBundleProvider.create(genericProvider, ethers.Wallet.createRandom() as unknown as ethers.Wallet, relay.url, {
+    fb = await FlashbotsBundleProvider.create(genericProvider, ethers.Wallet.createRandom(), relay.url, {
         chainId: Number(CHAIN_ID),
         name: 'fork',
     });
@@ -107,7 +108,7 @@ describe('forkCaptureRelay (the relay hop of the post-fix production sell replay
         expect(sim.firstRevert).toBeUndefined();
         expect(sim.results.map((r) => r.txHash)).toEqual([ethers.keccak256(raw)]);
         expect(node.calls.map((c) => c.method)).toEqual(['eth_call']);
-        const call = node.calls[0].params[0] as { from: string; to: string; data: string };
+        const call = must(node.calls[0], 'the eth_call').params[0] as { from: string; to: string; data: string };
         expect(call.from).toBe(signer.address);
         expect(call.data).toBe(ethers.Transaction.from(raw).data);
         expect(relay.txs.get(ethers.keccak256(raw))?.simulations).toEqual([{ reverted: false, reason: null }]);
@@ -122,7 +123,7 @@ describe('forkCaptureRelay (the relay hop of the post-fix production sell replay
         expect(sim.firstRevert).toBeDefined();
         expect(sim.firstRevert !== undefined && 'error' in sim.firstRevert).toBe(true);
         expect(JSON.stringify(sim.firstRevert)).toContain('TRANSFER_FROM_FAILED');
-        expect(relay.txs.get(ethers.keccak256(raw))?.simulations[0].reverted).toBe(true);
+        expect(must(relay.txs.get(ethers.keccak256(raw))?.simulations[0], 'the simulation').reverted).toBe(true);
         expect(node.calls.some((c) => c.method === 'eth_sendRawTransaction')).toBe(false);
     });
 
@@ -130,8 +131,9 @@ describe('forkCaptureRelay (the relay hop of the post-fix production sell replay
         const raw = await signedTx(signer, 7);
         const res = await fb.sendRawBundle([raw], 101);
         if ('error' in res) throw new Error(`the relay answered an error to eth_sendBundle: ${res.error.message}`);
-        expect(res.bundleTransactions[0].hash).toBe(ethers.keccak256(raw));
-        expect(res.bundleTransactions[0].nonce).toBe(7);
+        const bundled = must(res.bundleTransactions[0], 'the bundle transaction');
+        expect(bundled.hash).toBe(ethers.keccak256(raw));
+        expect(bundled.nonce).toBe(7);
         expect(res.bundleHash).toMatch(/^0x[0-9a-f]{64}$/);
         // The strategy's raw fanout (flashbots.ts rawSendBundle): the same bytes to blocks 101..103.
         for (const tb of [101, 102, 103]) {
@@ -153,7 +155,7 @@ describe('forkCaptureRelay (the relay hop of the post-fix production sell replay
         }
         const forwards = node.calls.filter((c) => c.method === 'eth_sendRawTransaction');
         expect(forwards).toHaveLength(1);
-        expect(forwards[0].params).toEqual([raw]);
+        expect(must(forwards[0], 'the forward').params).toEqual([raw]);
         expect(relay.txs.get(ethers.keccak256(raw))?.forwarded?.error).toBeNull();
         expect(relay.eventsSince(0).map((e) => e.method)).toEqual(['eth_sendBundle', 'eth_sendBundle', 'eth_sendBundle', 'eth_sendBundle']);
         expect(relay.eventsSince(0).every((e) => e.signedRequest && e.txHashes[0] === ethers.keccak256(raw))).toBe(true);
@@ -168,13 +170,17 @@ describe('forkCaptureRelay (the relay hop of the post-fix production sell replay
     });
 
     it('withholdNext(n): the next n distinct transactions get a bundleHash and are never forwarded (repeats included); the next one is', async () => {
-        expect(() => relay.withholdNext(-1)).toThrow(/not a whole number/);
-        expect(() => relay.withholdNext(1.5)).toThrow(/not a whole number/);
+        expect(() => {
+            relay.withholdNext(-1);
+        }).toThrow(/not a whole number/);
+        expect(() => {
+            relay.withholdNext(1.5);
+        }).toThrow(/not a whole number/);
         relay.withholdNext(1);
         const first = await signedTx(signer, 5);
         const res1 = await fb.sendRawBundle([first], 101);
         if ('error' in res1) throw new Error(`the relay answered an error to a withheld eth_sendBundle: ${res1.error.message}`);
-        expect(res1.bundleTransactions[0].hash).toBe(ethers.keccak256(first));
+        expect(must(res1.bundleTransactions[0], 'the bundle transaction').hash).toBe(ethers.keccak256(first));
         expect(relay.withholdRemaining()).toBe(0);
         // The same bytes again (the strategy's fanout): still withheld, never forwarded.
         await fb.sendRawBundle([first], 102);

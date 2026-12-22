@@ -61,9 +61,9 @@ describe('src/main.ts parseMainArgs (D-24 deliberate-buy instruction)', () => {
         [['--deliberate-buy', '--chain', 'eth', '--token', TOKEN, '--amount', '0.01', 'extra'], /Refusing the command line/],
         [['--deliberate-buy=yes', '--chain', 'eth', '--token', TOKEN, '--amount', '0.01'], /Refusing the command line/],
     ])('%j refuses (MAIN_BAD_ARGS)', (argv, re) => {
-        const r = refusal(argv as string[]);
+        const r = refusal(argv);
         expect(r.code).toBe('MAIN_BAD_ARGS');
-        expect(r.message).toMatch(re as RegExp);
+        expect(r.message).toMatch(re);
         expect(r.message).toMatch(/Usage: node\.exe src\/app\/main\.ts --deliberate-buy/);
     });
 });

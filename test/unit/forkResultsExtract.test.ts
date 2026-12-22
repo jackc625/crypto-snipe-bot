@@ -40,16 +40,34 @@ describe("output secret scan: the scripts' own vocabulary", () => {
 });
 
 describe('output secret scan: real keys are still refused', () => {
-    const refused = (s: string) => expect(refusalReason(s), s.slice(0, 6)).not.toBeNull();
+    const refused = (s: string) => {
+        expect(refusalReason(s), s.slice(0, 6)).not.toBeNull();
+    };
 
-    it('a mixed-case 32-character base64url key is refused', () => refused('Zx9_aQ3kLm0PqRsTuVwXyZ12345678ab'));
-    it('a lower-case 32-character key with no hyphen is refused', () => refused('abcdefghijklmnopqrstuvwxyz012345'));
-    it('a UUID-shaped key is refused', () => refused('3f2a9c1e-7b4d-4e8f-9a1b-2c3d4e5f6a7b'));
-    it('a UUID-shaped key that starts with a letter is refused', () => refused('fa2a9c1e-7b4d-4e8f-9a1b-2c3d4e5f6a7b'));
-    it('hyphen-joined hex groups are refused', () => refused('deadbeef-cafebabe-deadbeef-cafe1234'));
-    it('the vocabulary glued to a key is refused', () => refused(`${VOCAB}Zx9QaQ3kLm0PqRsTuVwXyZ12345678ab`));
-    it('a key glued to the vocabulary with a hyphen is refused', () => refused(`Zx9QaQ3kLm0PqRsTuVwXyZ12345678ab-${VOCAB}`));
-    it('a URL is still refused', () => refused('https://rpc.example.test/v2/x'));
+    it('a mixed-case 32-character base64url key is refused', () => {
+        refused('Zx9_aQ3kLm0PqRsTuVwXyZ12345678ab');
+    });
+    it('a lower-case 32-character key with no hyphen is refused', () => {
+        refused('abcdefghijklmnopqrstuvwxyz012345');
+    });
+    it('a UUID-shaped key is refused', () => {
+        refused('3f2a9c1e-7b4d-4e8f-9a1b-2c3d4e5f6a7b');
+    });
+    it('a UUID-shaped key that starts with a letter is refused', () => {
+        refused('fa2a9c1e-7b4d-4e8f-9a1b-2c3d4e5f6a7b');
+    });
+    it('hyphen-joined hex groups are refused', () => {
+        refused('deadbeef-cafebabe-deadbeef-cafe1234');
+    });
+    it('the vocabulary glued to a key is refused', () => {
+        refused(`${VOCAB}Zx9QaQ3kLm0PqRsTuVwXyZ12345678ab`);
+    });
+    it('a key glued to the vocabulary with a hyphen is refused', () => {
+        refused(`Zx9QaQ3kLm0PqRsTuVwXyZ12345678ab-${VOCAB}`);
+    });
+    it('a URL is still refused', () => {
+        refused('https://rpc.example.test/v2/x');
+    });
 });
 
 describe('output secret scan: the exact fork URL and its parts at any length', () => {

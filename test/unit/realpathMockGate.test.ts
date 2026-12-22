@@ -10,6 +10,7 @@
 //      spawner, D-03).
 // Every snippet below is a string written to disk and read by the gate; none of it runs.
 
+import { must } from '../helpers/must.ts';
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -86,9 +87,10 @@ describe('AC-02 real-path mock-list gate', () => {
         const [v, ...rest] = checkSource(`import { vi } from 'vitest';\n\nvi.mock('${db}', () => ({ db: {} }));\n`);
         expect(rest).toEqual([]);
         expect(v).toMatchObject({ line: 3, kind: 'forbidden-mock' });
-        expect(v.code.startsWith(`vi.mock('${db}'`)).toBe(true);
-        expect(v.detail).toContain('src/infra/db/index.ts');
-        expect(v.detail).toContain('not on the AC-02 list');
+        const found = must(v, 'the violation');
+        expect(found.code.startsWith(`vi.mock('${db}'`)).toBe(true);
+        expect(found.detail).toContain('src/infra/db/index.ts');
+        expect(found.detail).toContain('not on the AC-02 list');
     });
 
     it('compares by resolved file, so a relative, an absolute and a bare specifier of an allowed module all pass, and a sibling file does not', () => {
