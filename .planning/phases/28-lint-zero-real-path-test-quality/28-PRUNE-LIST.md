@@ -242,6 +242,7 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/db/lpBaselineMigration.test.ts › Phase 19 — Schema v4→v5 lp_baseline + chain_state migration › production module integration › production user_version pragma reports >= 5 after module load (Phase 19 floor; future migrations advance it further) | test/unit/db/lpBaselineMigration.test.ts › Phase 19 — Schema v4→v5 lp_baseline + chain_state migration › migration mechanics › Test 1: the real upgrade takes a v4-seeded DB to the current version, which the bot reports (merged) | 28-29 |
 | unit | test/unit/db/pauseStateMigration.test.ts › Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_started migration › production module integration › production src/utils/db.ts exports the 5 new prepared statements | test/unit/db/pauseStateMigration.test.ts › Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_started migration › prepared statement round-trip › Tests 6 to 10 (merged: the five statements run through the bot's database module) | 28-29 |
 | unit | test/unit/db/pauseStateMigration.test.ts › Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_started migration › production module integration › production user_version pragma reports >= 6 after module load (Phase 20 floor; future migrations advance it further) | test/unit/db/pauseStateMigration.test.ts › Phase 20 — Schema v5→v6 pause_state + chain_state.antirug_dry_run_started migration › migration mechanics › Test 1: the real upgrade takes a v5-seeded DB to the current version, which the bot reports (merged) | 28-29 |
+| fork | test/fork/antiRugDetector.fork.test.ts › Task-1 smoke: RugPull.json artifact loaded with abi + bytecode | test/fork/antiRugDetector.fork.test.ts › every RugPull case deploys the artifact (loadArtifact refuses a missing file, an abi that is not an array or empty bytecode in beforeAll) | 28-30 |
 
 ## Added / deleted tally
 
@@ -250,7 +251,7 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | 1335 | 1 | 309 | 1027 |
 | integration | 280 | 0 | 163 | 117 |
 | realpath | 1263 | 279 | 0 | 1542 |
-| fork | 63 | 0 | 0 | 63 |
+| fork | 63 | 4 | 1 | 66 |
 
 ## Notes
 
@@ -306,3 +307,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-29: test/unit/riskManager.test.ts (8 cases) is rewritten in place with no case change (it stays a unit test: the risk gate reads only the database, D-07). test/helpers/riskRows.ts is new: the bot's own position write paths, shared with test/unit/db.test.ts.
 - 28-29: test/unit/db.test.ts's P&L block (9 cases) runs the real readers on positions the bot's own write paths store (AUD-TESTU-017): 6 rewritten (the three getPnL cases, the cross-match case now asserting each buy sees only its own sell (the buy_trade_id link, schema version 11, fixed AUD-DB-013's matching), the daily-loss offset case on dailyRealizedLossWei and the per-event series on pnlEvents), 3 covered (rows above). Its other cases already ran on createTestDb, the production migration's schema at CURRENT_SCHEMA_VERSION (AUD-TESTU-018, since 23-03); test/unit/helpers.smoke.test.ts is unchanged for the same reason.
 - 28-29: the three migration tests carry no replica of the migration (AUD-TESTU-019): each case builds its older database with the real steps (test/helpers/testDb.ts createTestDbAtVersion), seeds it, runs the real upgrade (runUpgradeTransaction) and runs the bot's own statements through its database module opened on the upgraded file (openBotDbOn). exitFailedHeldMigration 8 cases to 5, lpBaselineMigration 12 to 10, pauseStateMigration 12 to 10: the 7 production-module cases merged (rows above).
+- 28-30: test/fork/antiRugDetector.fork.test.ts (3 static cases: the artifact smoke case, one RugPull mode case run for modes 0 to 4, the HORSE case) is rewritten on real rugs as 6 cases: the mode case is five cases (V2 removal to a wallet, V2 removal to a locker, V2 LP to 0xdEaD, V3 burn with collect, V3 burn alone; 1 rewritten, 4 added), the HORSE case rewritten, the smoke case covered (row above).

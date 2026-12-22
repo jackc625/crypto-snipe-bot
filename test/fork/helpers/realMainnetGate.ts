@@ -44,6 +44,16 @@ import { ethers } from 'ethers';
 export const FORK_ONLY_TEST_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 
 /**
+ * Hardhat default account #1: the second throwaway fork-only key (zero real ETH), for a test that needs
+ * a second signer next to the bot's wallet (a token deployer, a rugger, a second sender).
+ *
+ * Phase 28 plan 28-30 (AUD-TESTI-018): the two public Hardhat keys the fork tests sign with live here
+ * only, so a secret scanner has one known-public location to allow-list; no fork file writes a key
+ * literal of its own.
+ */
+export const FORK_ONLY_SECOND_KEY = '0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
+
+/**
  * Per-test decorator (D-GATE-BOTH-LAYERS layer b).
  *
  * Reads the connected provider's chainId. If it reports chainId 1 (real
