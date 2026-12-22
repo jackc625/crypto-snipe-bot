@@ -7,7 +7,7 @@
 import { AbiCoder, Interface, ethers, parseEther } from 'ethers';
 import { onTestFinished, vi } from 'vitest';
 import type { LogInput } from '../../harness/chain.ts';
-import { stepFor, stepUntil, type Scenario } from '../../harness/world.ts';
+import { stepFor, stepUntil, stepUntilTrue, type Scenario } from '../../harness/world.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
@@ -135,8 +135,8 @@ export async function reconcileAtBoot(sc: Scenario): Promise<void> {
 export interface RunningShutdown {
     /** Begin the bot's own controlled shutdown. It waits for `finish()` (or its drain deadline) before it closes the database. */
     begin(): void;
-    /** The shutdown's own pending work (its alert) is done. */
-    finish(): void;
+    /** The shutdown's own pending work (its alert) is done; resolves once the bot asked to exit. */
+    finish(): Promise<void>;
     exitCodes: unknown[];
 }
 
@@ -167,7 +167,10 @@ export async function shutdownReady(): Promise<RunningShutdown> {
         begin: () => {
             if (!boot.machine.beginControlledShutdown('test shutdown', [pending])) throw new Error('shutdownReady: a shutdown already began');
         },
-        finish,
+        finish: async () => {
+            finish();
+            await stepUntilTrue(() => exitCodes.length > 0, { what: 'the shutdown closing the database and exiting' });
+        },
         exitCodes,
     };
 }

@@ -48,7 +48,7 @@ describe('a shutdown and the buys (buyState.ts)', () => {
         await stepFor(2_000, 50);
         expect(sc.node.submitted).toEqual([]);
         expect(sc.graph.db.prepare('SELECT COUNT(*) AS n FROM buy_intents').get()).toEqual({ n: 0 });
-        shutdown.finish();
+        await shutdown.finish();
     });
 
     it(
@@ -95,7 +95,7 @@ describe('a shutdown and the per-block loops of the buy side', () => {
             await stepFor(30_000, 100);
             expect(receiptReads()).toBe(before);
             expect(intentRow(sc, id).state).toBe('signed');
-            shutdown.finish();
+            await shutdown.finish();
         },
     );
 
@@ -120,7 +120,7 @@ describe('a shutdown and the per-block loops of the buy side', () => {
         expect(opEntries('buy.outcome.arm-retry')).toHaveLength(2);
         expect(sc.node.callLog.slice(fromCall).filter((c) => c.to === sc.pair.toLowerCase())).toEqual([]);
         expect(tradeLines(sc)).toMatchObject([{ status: 'pending', tx_hash: buy.hash }]);
-        shutdown.finish();
+        await shutdown.finish();
     });
 
     it.each([
@@ -148,7 +148,7 @@ describe('a shutdown and the per-block loops of the buy side', () => {
         await stepFor(30_000, 100);
         expect(opEntries(RETRY)).toHaveLength(tries);
         expect(intentRow(sc, intentId)).toMatchObject({ state: 'landed', resolution_reason: 'closed-before-row: no-sell', trade_id: null });
-        shutdown.finish();
+        await shutdown.finish();
     });
 });
 
@@ -161,8 +161,7 @@ describe('a buy still in flight at the drain deadline', () => {
         expect(intent.signed_hashes).toContain(hash);
         const fromLog = recordedLogs().length;
         shutdown.begin();
-        shutdown.finish();
-        await stepUntilTrue(() => shutdown.exitCodes.length > 0, { what: 'the drain deadline' });
+        await shutdown.finish();
         expect(oneOp('shutdown.drain.in-flight-buys-left', fromLog).intents).toEqual([1]);
         expect(shutdown.exitCodes).toEqual([1]);
     });
