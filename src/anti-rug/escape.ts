@@ -70,7 +70,7 @@ async function attemptAntiRugEscape(ctx: ChainContext, pending: PendingEscape): 
     // Ended: sold (the sale's own close already unregistered the position and dropped the pending
     // escape), a deliberate non-sell, or a position no longer held.
     if (outcome !== 'failed' || !isRegistered(position) || !stillPending) {
-        if (stillPending) perChain!.delete(position);
+        if (stillPending) perChain?.delete(position);
         log.info(
             {
                 ...positionLogFields(position.ref),
@@ -156,9 +156,13 @@ function onEscapeBlock(ctx: ChainContext, block: number): void {
 function ensureEscapeTicker(ctx: ChainContext): void {
     const chainName = ctx.chain.name;
     if (escapeTickers.has(chainName)) return;
-    const handler = (block: number): void => onEscapeBlock(ctx, block);
+    const handler = (block: number): void => {
+        onEscapeBlock(ctx, block);
+    };
     try {
-        void Promise.resolve(ctx.httpProvider.on('block', handler)).catch((err: unknown) => logEscapeTickerFailed(ctx, err));
+        void Promise.resolve(ctx.httpProvider.on('block', handler)).catch((err: unknown) => {
+            logEscapeTickerFailed(ctx, err);
+        });
         escapeTickers.set(chainName, { provider: ctx.httpProvider, handler });
     } catch (err) {
         logEscapeTickerFailed(ctx, err);

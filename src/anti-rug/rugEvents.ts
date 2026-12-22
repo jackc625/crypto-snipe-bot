@@ -70,7 +70,9 @@ export function closeCompleteRugEvents(ctx: ChainContext, block: number, opts: {
         if (p.watcherFailed && p.position.chain === chainName && block >= p.timeoutBlockNumber) {
             void Promise.resolve()
                 .then(() => p.runTimeout(block))
-                .catch((err: unknown) => logTickerFailed(ctx, err));
+                .catch((err: unknown) => {
+                    logTickerFailed(ctx, err);
+                });
         }
     }
     const perChain = rugEvents.get(chainName);
@@ -93,7 +95,7 @@ export function closeCompleteRugEvents(ctx: ChainContext, block: number, opts: {
                     ev.retry = { rerun, due: true, blocksSeen: 0, lastBlock: null, inFlight: false };
                 }
                 if (ev.retry) {
-                    retryRugEvent(ctx, position, id, ev, block, replay);
+                    retryRugEvent(ctx, position, id, ev, ev.retry, block, replay);
                 } else {
                     ev.status = 'closed-safe';
                     logEventClosedSafe(chainName, position, id, ev);
@@ -133,9 +135,16 @@ function logEventClosedSafe(chainName: string, position: RegisteredPosition, id:
  * unsafe verdict claimed it already); otherwise the owed evaluation runs again, one run at a time,
  * until retryBlocks blocks have passed, and then the event is closed unevaluated and alerted once.
  */
-function retryRugEvent(ctx: ChainContext, position: RegisteredPosition, id: string, ev: RugEventState, block: number, replay = false): void {
+function retryRugEvent(
+    ctx: ChainContext,
+    position: RegisteredPosition,
+    id: string,
+    ev: RugEventState,
+    r: NonNullable<RugEventState['retry']>,
+    block: number,
+    replay = false,
+): void {
     const chainName = ctx.chain.name;
-    const r = ev.retry!;
     // Plan 24-31 Task 13 (AUD-ANTIRUG-040): a replayed chunk end is not a block; it neither counts nor
     // moves lastBlock (closeCompleteRugEvents).
     if (!replay) {
@@ -205,11 +214,15 @@ function retryRugEvent(ctx: ChainContext, position: RegisteredPosition, id: stri
 function ensureRugEventTicker(ctx: ChainContext): void {
     const chainName = ctx.chain.name;
     if (rugEventTickers.has(chainName)) return;
-    const handler = (block: number): void => closeCompleteRugEvents(ctx, block);
+    const handler = (block: number): void => {
+        closeCompleteRugEvents(ctx, block);
+    };
     // The ticker only closes complete events; a provider that cannot deliver blocks must never stop
     // the log from being evaluated (its events then stay open, so later logs are still evaluated).
     try {
-        void Promise.resolve(ctx.httpProvider.on('block', handler)).catch((err: unknown) => logTickerFailed(ctx, err));
+        void Promise.resolve(ctx.httpProvider.on('block', handler)).catch((err: unknown) => {
+            logTickerFailed(ctx, err);
+        });
         rugEventTickers.set(chainName, { provider: ctx.httpProvider, handler });
     } catch (err) {
         logTickerFailed(ctx, err);

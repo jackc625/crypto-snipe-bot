@@ -117,12 +117,14 @@ export async function scheduleConfirmBlocksGate(
                     reTripped = reEval.signal1Tripped && reEval.signal2Tripped && reEval.signal3Tripped;
                 }
             } catch (err) {
-                return reReadFailed(gate, finish, err);
+                reReadFailed(gate, finish, err);
+                return;
             }
 
             finish();
             if (!reTripped) {
-                return logDetripped(gate, reSignals);
+                logDetripped(gate, reSignals);
+                return;
             }
 
             // Still unsafe at confirm block → fire the exit (plan 24-19 Task 2: through the position's

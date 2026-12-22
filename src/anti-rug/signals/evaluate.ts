@@ -24,12 +24,7 @@ const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
  * through its two LP Transfers. Without a rug event (a direct evaluation) or with
  * `ownDestination`, the log's own destination is used.
  */
-function resolveV2Destination(
-    position: RegisteredPosition,
-    logEvent: Log,
-    event: RugEventHandle | undefined,
-    ownDestination: boolean,
-): string | null | 'awaiting-burn' {
+function resolveV2Destination(position: RegisteredPosition, logEvent: Log, event: RugEventHandle | undefined, ownDestination: boolean): string | null {
     const own = decodeDestination(logEvent);
     if (!own || !event || ownDestination) return own;
     const burn = event.logs.find((l) => l.topics[0] === PAIR_BURN_TOPIC && l.address.toLowerCase() === position.pairOrPoolAddress);

@@ -106,8 +106,6 @@ export const DEAD_ADDRESS: string = '0x000000000000000000000000000000000000dead'
 export function rugEventIdOf(positionKey: string, log: { transactionHash?: string | null; blockHash?: string | null; index?: number }): string {
     const tx = log.transactionHash
         ? log.transactionHash.toLowerCase().slice(0, 18)
-        : `${String(log.blockHash ?? 'unknown')
-              .toLowerCase()
-              .slice(0, 18)}#${String(log.index ?? '?')}`;
+        : `${(log.blockHash ?? 'unknown').toLowerCase().slice(0, 18)}#${String(log.index ?? '?')}`;
     return `${positionKey}@${tx}`;
 }
