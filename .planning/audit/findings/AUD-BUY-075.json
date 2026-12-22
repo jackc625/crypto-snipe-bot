@@ -1,0 +1,55 @@
+{
+  "id": "AUD-BUY-075",
+  "title": "The router configured for PancakeSwap V3 on BSC is PancakeSwap's original V3 SwapRouter, whose exactInputSingle needs a deadline field; the bot and the honeypot checker call the SwapRouter02 form without it, so no PancakeSwap V3 buy or sell can succeed",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C18"
+  ],
+  "files": [
+    "src/chain/templates.ts",
+    "src/infra/abis.ts",
+    "src/execution/snipeV3.steps.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/chain/templates.ts:100-105@bfa128b0f67a5249d861ee1d948161e2bb42be5f",
+      "note": "pancakeswap-v3: swapRouterAddress 0x1b81D678ffb9C0263b24A97847620C99d213eB14. PancakeSwap's address page (developer.pancakeswap.finance/contracts/v3/addresses, read 2026-12-22) lists it as 'SwapRouter (v3)'; its Smart Router on BSC is 0x13f4EA83D0bd40E75C8222255bc855a974568Dd4"
+    },
+    {
+      "type": "code",
+      "ref": "src/infra/abis.ts:72-82@bfa128b0f67a5249d861ee1d948161e2bb42be5f",
+      "note": "V3_SWAP_ROUTER_ABI is SwapRouter02's: exactInputSingle without a deadline, and multicall(uint256 deadline, bytes[]). PancakeSwap's ISwapRouter.sol (pancake-v3-contracts, projects/v3-periphery, read 2026-12-22) has uint256 deadline as the fifth field of ExactInputSingleParams, so the selector the bot sends does not exist on that router"
+    },
+    {
+      "type": "code",
+      "ref": "src/execution/snipeV3.steps.ts:290@bfa128b0f67a5249d861ee1d948161e2bb42be5f",
+      "note": "every V3 buy is encoded with that ABI whatever the DEX"
+    }
+  ],
+  "sibling_sites_checked": "The other V3 routers in src/chain/templates.ts (eth, bsc, base and arb uniswap-v3) are configured as SwapRouter02 deployments. The V3 sells and the public V3 fallback use the same ABI and router address. The PancakeSwap QuoterV2 and factory entries match the addresses on the same page.",
+  "status": "candidate",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the Phase 28 orchestrator under the operator's standing instruction not to interrupt for grading. Read from the code and from PancakeSwap's own pages, not run on a chain, so a candidate. The honeypot checker's round trip goes through the same router, so a buy there is refused before anything is signed: no money is at risk, but no PancakeSwap V3 launch on BSC is ever bought.",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29, with a decision card because it changes what the bot buys: point pancakeswap-v3 at a router that has the SwapRouter02 calls (the Smart Router, after checking its exactInputSingle, multicall and refundETH on the explorer) or encode the deadline form for this DEX, in the bot and in the honeypot checker; or remove the DEX. Prove it on a BSC fork first. The slot0 fix of 28-REVIEW CR-01 has to stay in place when buys start to work.",
+  "reported_by": [
+    "claude (28 code review, Question 1)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "bfa128b0f67a5249d861ee1d948161e2bb42be5f",
+  "owner_phase": "29",
+  "found_phase": "28"
+}
