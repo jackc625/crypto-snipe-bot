@@ -209,81 +209,81 @@ The `FloorRefused` message texts are "cannot matter" by the plan's own example, 
 
 ## strategyMath
 
-`src/exit/strategyMath.ts`, 180 mutants: 109 killed, 0 timeout, 50 survived, 21 no coverage. Score 60.56 (of covered: 68.55). 67 of 71 rows need a test. Owning plan: 28-49.
+`src/exit/strategyMath.ts`, 180 mutants: 109 killed, 0 timeout, 50 survived, 21 no coverage. Score 60.56 (of covered: 68.55). 67 of 71 rows needed a test; 28-49 closed them.
 
 | Place | Result | Mutator | Original → replacement | Class | Plan |
 |---|---|---|---|---|---|
-| strategyMath.ts:127:13 | survived | ConditionalExpression | `this.samples.length < this.minSamples` → `false` | needs a test | 28-49 |
-| strategyMath.ts:127:13 | survived | EqualityOperator | `this.samples.length < this.minSamples` → `this.samples.length <= this.minSamples` | needs a test | 28-49 |
-| strategyMath.ts:130:13 | survived | ConditionalExpression | `mean === 0` → `false` | needs a test | 28-49 |
-| strategyMath.ts:154:17 | survived | ConditionalExpression | `Array.isArray(parsed)` → `true` | needs a test | 28-49 |
-| strategyMath.ts:155:35 | survived | MethodExpression | `parsed.slice(-maxSamples)` → `parsed` | needs a test | 28-49 |
+| strategyMath.ts:127:13 | survived | ConditionalExpression | `this.samples.length < this.minSamples` → `false` | caught by `test/unit/exitEngine.test.ts` › "computes from exactly the minimum number of samples on, and gives 1.0 for prices of 0" | 28-49 |
+| strategyMath.ts:127:13 | survived | EqualityOperator | `this.samples.length < this.minSamples` → `this.samples.length <= this.minSamples` | caught by `test/unit/exitEngine.test.ts` › "computes from exactly the minimum number of samples on, and gives 1.0 for prices of 0" | 28-49 |
+| strategyMath.ts:130:13 | survived | ConditionalExpression | `mean === 0` → `false` | caught by `test/unit/exitEngine.test.ts` › "computes from exactly the minimum number of samples on, and gives 1.0 for prices of 0" | 28-49 |
+| strategyMath.ts:154:17 | survived | ConditionalExpression | `Array.isArray(parsed)` → `true` | caught by `test/unit/exitEngine.test.ts` › "restores the newest samples up to the limit, and none from a stored value that is not a list" | 28-49 |
+| strategyMath.ts:155:35 | survived | MethodExpression | `parsed.slice(-maxSamples)` → `parsed` | caught by `test/unit/exitEngine.test.ts` › "restores the newest samples up to the limit, and none from a stored value that is not a list" | 28-49 |
 | strategyMath.ts:175:9 | survived | EqualityOperator | `ageMs <= 0` → `ageMs < 0` | cannot matter: equivalent: at age 0 the last line gives 1 - 0/window = 1, the same value (the window is the constant 30 minutes, no caller passes one) | 28-49 |
 | strategyMath.ts:176:9 | survived | EqualityOperator | `ageMs >= windowMs` → `ageMs > windowMs` | cannot matter: equivalent: at age = window the last line gives 1 - 1 = 0, the same value (the window is the constant 30 minutes, no caller passes one) | 28-49 |
-| strategyMath.ts:201:118 | survived | EqualityOperator | `priceMultiple >= tier.multiple` → `priceMultiple > tier.multiple` | needs a test | 28-49 |
-| strategyMath.ts:238:9 | survived | ConditionalExpression | `state.ref?.kind === 'intent'` → `false` | needs a test | 28-49 |
-| strategyMath.ts:238:29 | survived | StringLiteral | `'intent'` → `""` | needs a test | 28-49 |
+| strategyMath.ts:201:118 | survived | EqualityOperator | `priceMultiple >= tier.multiple` → `priceMultiple > tier.multiple` | caught by `test/unit/exitEngine.test.ts` › "returns a tier at exactly its multiple" | 28-49 |
+| strategyMath.ts:238:9 | survived | ConditionalExpression | `state.ref?.kind === 'intent'` → `false` | caught by `test/unit/exitEngine.test.ts` › "refuses to serialize a position known only by its buy intent" | 28-49 |
+| strategyMath.ts:238:29 | survived | StringLiteral | `'intent'` → `""` | caught by `test/unit/exitEngine.test.ts` › "refuses to serialize a position known only by its buy intent" | 28-49 |
 | strategyMath.ts:238:55 | no coverage | StringLiteral | `` `serializeExitState: ${positionKey(state.ref)} has no trades row, so it has no exit_state row` `` → `` `` `` | cannot matter: only the wording of a thrown error; nothing parses it and the refusal is the same | 28-49 |
-| strategyMath.ts:241:37 | survived | LogicalOperator | `state.extraCompletedTargets ?? []` → `state.extraCompletedTargets && []` | needs a test | 28-49 |
-| strategyMath.ts:244:13 | survived | ConditionalExpression | `tier` → `true` | needs a test | 28-49 |
-| strategyMath.ts:256:24 | survived | ConditionalExpression | `state.tokenDecimals === undefined` → `true` | needs a test | 28-49 |
-| strategyMath.ts:256:24 | survived | ConditionalExpression | `state.tokenDecimals === undefined` → `false` | needs a test | 28-49 |
-| strategyMath.ts:256:24 | survived | EqualityOperator | `state.tokenDecimals === undefined` → `state.tokenDecimals !== undefined` | needs a test | 28-49 |
-| strategyMath.ts:257:21 | survived | ConditionalExpression | `state.sellTaxBps === undefined` → `true` | needs a test | 28-49 |
-| strategyMath.ts:257:21 | survived | ConditionalExpression | `state.sellTaxBps === undefined` → `false` | needs a test | 28-49 |
-| strategyMath.ts:257:21 | survived | EqualityOperator | `state.sellTaxBps === undefined` → `state.sellTaxBps !== undefined` | needs a test | 28-49 |
-| strategyMath.ts:272:73 | no coverage | StringLiteral | `'[]'` → `""` | needs a test | 28-49 |
-| strategyMath.ts:275:121 | survived | ArrayDeclaration | `[]` → `["Stryker was here"]` | needs a test | 28-49 |
-| strategyMath.ts:276:13 | survived | ConditionalExpression | `Array.isArray(parsed)` → `true` | needs a test | 28-49 |
-| strategyMath.ts:281:9 | survived | ConditionalExpression | `row.tiers_legacy === 1` → `false` | needs a test | 28-49 |
-| strategyMath.ts:282:10 | survived | LogicalOperator | `(row.partial_tiers_completed_targets === null \|\| row.partial_tiers_complete … legacyTierList.trim() !== '[]'` → `row.partial_tiers_completed_targets === null \|\| row.partial_tiers_completed … legacyTierList.trim() !== '[]'` | needs a test | 28-49 |
-| strategyMath.ts:282:11 | survived | ConditionalExpression | `row.partial_tiers_completed_targets === null \|\| row.partial_tiers_completed_targets === undefined` → `true` | needs a test | 28-49 |
-| strategyMath.ts:282:59 | survived | ConditionalExpression | `row.partial_tiers_completed_targets === undefined` → `false` | needs a test | 28-49 |
-| strategyMath.ts:282:59 | survived | EqualityOperator | `row.partial_tiers_completed_targets === undefined` → `row.partial_tiers_completed_targets !== undefined` | needs a test | 28-49 |
-| strategyMath.ts:282:113 | survived | ConditionalExpression | `legacyTierList.trim() !== '[]'` → `true` | needs a test | 28-49 |
-| strategyMath.ts:282:113 | survived | MethodExpression | `legacyTierList.trim()` → `legacyTierList` | needs a test | 28-49 |
-| strategyMath.ts:282:139 | survived | StringLiteral | `'[]'` → `""` | needs a test | 28-49 |
-| strategyMath.ts:285:9 | survived | ConditionalExpression | `!tiersLegacy` → `true` | needs a test | 28-49 |
-| strategyMath.ts:290:17 | survived | CallExpression | `matched.add(key);` → `;` | needs a test | 28-49 |
-| strategyMath.ts:294:35 | survived | MethodExpression | `storedTargets.filter((t) => !matched.has(t))` → `storedTargets` | needs a test | 28-49 |
-| strategyMath.ts:294:56 | survived | ArrowFunction | `(t) => !matched.has(t)` → `() => undefined` | needs a test | 28-49 |
-| strategyMath.ts:294:63 | survived | BooleanLiteral | `!matched.has(t)` → `matched.has(t)` | needs a test | 28-49 |
-| strategyMath.ts:300:28 | survived | ConditionalExpression | `row.trailing_activated === 1` → `true` | needs a test | 28-49 |
-| strategyMath.ts:312:13 | survived | ConditionalExpression | `row.token_decimals !== null && row.token_decimals !== undefined` → `true` | needs a test | 28-49 |
-| strategyMath.ts:312:13 | survived | ConditionalExpression | `row.token_decimals !== null && row.token_decimals !== undefined` → `false` | needs a test | 28-49 |
-| strategyMath.ts:312:13 | survived | LogicalOperator | `row.token_decimals !== null && row.token_decimals !== undefined` → `row.token_decimals !== null \|\| row.token_decimals !== undefined` | needs a test | 28-49 |
-| strategyMath.ts:312:13 | survived | ConditionalExpression | `row.token_decimals !== null` → `true` | needs a test | 28-49 |
-| strategyMath.ts:312:13 | survived | EqualityOperator | `row.token_decimals !== null` → `row.token_decimals === null` | needs a test | 28-49 |
-| strategyMath.ts:312:44 | survived | ConditionalExpression | `row.token_decimals !== undefined` → `true` | needs a test | 28-49 |
-| strategyMath.ts:312:44 | survived | EqualityOperator | `row.token_decimals !== undefined` → `row.token_decimals === undefined` | needs a test | 28-49 |
-| strategyMath.ts:312:79 | survived | ObjectLiteral | `{ tokenDecimals: row.token_decimals }` → `{}` | needs a test | 28-49 |
-| strategyMath.ts:313:13 | survived | ConditionalExpression | `row.sell_tax_bps !== null && row.sell_tax_bps !== undefined` → `true` | needs a test | 28-49 |
-| strategyMath.ts:313:13 | survived | ConditionalExpression | `row.sell_tax_bps !== null && row.sell_tax_bps !== undefined` → `false` | needs a test | 28-49 |
-| strategyMath.ts:313:13 | survived | LogicalOperator | `row.sell_tax_bps !== null && row.sell_tax_bps !== undefined` → `row.sell_tax_bps !== null \|\| row.sell_tax_bps !== undefined` | needs a test | 28-49 |
-| strategyMath.ts:313:13 | survived | ConditionalExpression | `row.sell_tax_bps !== null` → `true` | needs a test | 28-49 |
-| strategyMath.ts:313:13 | survived | EqualityOperator | `row.sell_tax_bps !== null` → `row.sell_tax_bps === null` | needs a test | 28-49 |
-| strategyMath.ts:313:42 | survived | ConditionalExpression | `row.sell_tax_bps !== undefined` → `true` | needs a test | 28-49 |
-| strategyMath.ts:313:42 | survived | EqualityOperator | `row.sell_tax_bps !== undefined` → `row.sell_tax_bps === undefined` | needs a test | 28-49 |
-| strategyMath.ts:313:75 | survived | ObjectLiteral | `{ sellTaxBps: row.sell_tax_bps }` → `{}` | needs a test | 28-49 |
-| strategyMath.ts:318:94 | no coverage | BlockStatement | `{ for (const t of targets) { const index = exitConfig.partialSellTiers.find … mpletedTargets ?? []), t]; } }` → `{}` | needs a test | 28-49 |
-| strategyMath.ts:319:30 | no coverage | BlockStatement | `{ const index = exitConfig.partialSellTiers.findIndex((tier) => tierTargetK … CompletedTargets ?? []), t]; }` → `{}` | needs a test | 28-49 |
-| strategyMath.ts:320:61 | no coverage | ArrowFunction | `(tier) => tierTargetKey(tier.multiple) === t` → `() => undefined` | needs a test | 28-49 |
-| strategyMath.ts:320:71 | no coverage | ConditionalExpression | `tierTargetKey(tier.multiple) === t` → `true` | needs a test | 28-49 |
-| strategyMath.ts:320:71 | no coverage | ConditionalExpression | `tierTargetKey(tier.multiple) === t` → `false` | needs a test | 28-49 |
-| strategyMath.ts:320:71 | no coverage | EqualityOperator | `tierTargetKey(tier.multiple) === t` → `tierTargetKey(tier.multiple) !== t` | needs a test | 28-49 |
-| strategyMath.ts:321:13 | no coverage | ConditionalExpression | `index >= 0` → `true` | needs a test | 28-49 |
-| strategyMath.ts:321:13 | no coverage | ConditionalExpression | `index >= 0` → `false` | needs a test | 28-49 |
-| strategyMath.ts:321:13 | no coverage | EqualityOperator | `index >= 0` → `index > 0` | needs a test | 28-49 |
-| strategyMath.ts:321:13 | no coverage | EqualityOperator | `index >= 0` → `index < 0` | needs a test | 28-49 |
-| strategyMath.ts:321:25 | no coverage | CallExpression | `state.completedTierIndices.add(index);` → `;` | needs a test | 28-49 |
-| strategyMath.ts:322:18 | no coverage | BooleanLiteral | `!(state.extraCompletedTargets ?? []).includes(t)` → `(state.extraCompletedTargets ?? []).includes(t)` | needs a test | 28-49 |
-| strategyMath.ts:322:18 | no coverage | ConditionalExpression | `!(state.extraCompletedTargets ?? []).includes(t)` → `true` | needs a test | 28-49 |
-| strategyMath.ts:322:18 | no coverage | ConditionalExpression | `!(state.extraCompletedTargets ?? []).includes(t)` → `false` | needs a test | 28-49 |
-| strategyMath.ts:322:20 | no coverage | LogicalOperator | `state.extraCompletedTargets ?? []` → `state.extraCompletedTargets && []` | needs a test | 28-49 |
+| strategyMath.ts:241:37 | survived | LogicalOperator | `state.extraCompletedTargets ?? []` → `state.extraCompletedTargets && []` | caught by `test/unit/exitEngine.test.ts` › "keeps a sold target that is no longer configured, both when stored and when restored" | 28-49 |
+| strategyMath.ts:244:13 | survived | ConditionalExpression | `tier` → `true` | caught by `test/unit/exitEngine.test.ts` › "keeps a sold target that is no longer configured, both when stored and when restored" | 28-49 |
+| strategyMath.ts:256:24 | survived | ConditionalExpression | `state.tokenDecimals === undefined` → `true` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:256:24 | survived | ConditionalExpression | `state.tokenDecimals === undefined` → `false` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:256:24 | survived | EqualityOperator | `state.tokenDecimals === undefined` → `state.tokenDecimals !== undefined` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:257:21 | survived | ConditionalExpression | `state.sellTaxBps === undefined` → `true` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:257:21 | survived | ConditionalExpression | `state.sellTaxBps === undefined` → `false` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:257:21 | survived | EqualityOperator | `state.sellTaxBps === undefined` → `state.sellTaxBps !== undefined` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:272:73 | no coverage | StringLiteral | `'[]'` → `""` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:275:121 | survived | ArrayDeclaration | `[]` → `["Stryker was here"]` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:276:13 | survived | ConditionalExpression | `Array.isArray(parsed)` → `true` | caught by `test/unit/exitEngine.test.ts` › "keeps a sold target that is no longer configured, both when stored and when restored" | 28-49 |
+| strategyMath.ts:281:9 | survived | ConditionalExpression | `row.tiers_legacy === 1` → `false` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:282:10 | survived | LogicalOperator | `(row.partial_tiers_completed_targets === null \|\| row.partial_tiers_complete … legacyTierList.trim() !== '[]'` → `row.partial_tiers_completed_targets === null \|\| row.partial_tiers_completed … legacyTierList.trim() !== '[]'` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:282:11 | survived | ConditionalExpression | `row.partial_tiers_completed_targets === null \|\| row.partial_tiers_completed_targets === undefined` → `true` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:282:59 | survived | ConditionalExpression | `row.partial_tiers_completed_targets === undefined` → `false` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:282:59 | survived | EqualityOperator | `row.partial_tiers_completed_targets === undefined` → `row.partial_tiers_completed_targets !== undefined` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:282:113 | survived | ConditionalExpression | `legacyTierList.trim() !== '[]'` → `true` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:282:113 | survived | MethodExpression | `legacyTierList.trim()` → `legacyTierList` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:282:139 | survived | StringLiteral | `'[]'` → `""` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:285:9 | survived | ConditionalExpression | `!tiersLegacy` → `true` | caught by `test/unit/exitEngine.test.ts` › "suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row" | 28-49 |
+| strategyMath.ts:290:17 | survived | CallExpression | `matched.add(key);` → `;` | caught by `test/unit/exitEngine.test.ts` › "keeps a sold target that is no longer configured, both when stored and when restored" | 28-49 |
+| strategyMath.ts:294:35 | survived | MethodExpression | `storedTargets.filter((t) => !matched.has(t))` → `storedTargets` | caught by `test/unit/exitEngine.test.ts` › "keeps a sold target that is no longer configured, both when stored and when restored" | 28-49 |
+| strategyMath.ts:294:56 | survived | ArrowFunction | `(t) => !matched.has(t)` → `() => undefined` | caught by `test/unit/exitEngine.test.ts` › "keeps a sold target that is no longer configured, both when stored and when restored" | 28-49 |
+| strategyMath.ts:294:63 | survived | BooleanLiteral | `!matched.has(t)` → `matched.has(t)` | caught by `test/unit/exitEngine.test.ts` › "keeps a sold target that is no longer configured, both when stored and when restored" | 28-49 |
+| strategyMath.ts:300:28 | survived | ConditionalExpression | `row.trailing_activated === 1` → `true` | caught by `test/unit/exitEngine.test.ts` › "keeps a sold target that is no longer configured, both when stored and when restored" | 28-49 |
+| strategyMath.ts:312:13 | survived | ConditionalExpression | `row.token_decimals !== null && row.token_decimals !== undefined` → `true` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:312:13 | survived | ConditionalExpression | `row.token_decimals !== null && row.token_decimals !== undefined` → `false` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:312:13 | survived | LogicalOperator | `row.token_decimals !== null && row.token_decimals !== undefined` → `row.token_decimals !== null \|\| row.token_decimals !== undefined` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:312:13 | survived | ConditionalExpression | `row.token_decimals !== null` → `true` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:312:13 | survived | EqualityOperator | `row.token_decimals !== null` → `row.token_decimals === null` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:312:44 | survived | ConditionalExpression | `row.token_decimals !== undefined` → `true` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:312:44 | survived | EqualityOperator | `row.token_decimals !== undefined` → `row.token_decimals === undefined` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:312:79 | survived | ObjectLiteral | `{ tokenDecimals: row.token_decimals }` → `{}` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:313:13 | survived | ConditionalExpression | `row.sell_tax_bps !== null && row.sell_tax_bps !== undefined` → `true` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:313:13 | survived | ConditionalExpression | `row.sell_tax_bps !== null && row.sell_tax_bps !== undefined` → `false` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:313:13 | survived | LogicalOperator | `row.sell_tax_bps !== null && row.sell_tax_bps !== undefined` → `row.sell_tax_bps !== null \|\| row.sell_tax_bps !== undefined` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:313:13 | survived | ConditionalExpression | `row.sell_tax_bps !== null` → `true` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:313:13 | survived | EqualityOperator | `row.sell_tax_bps !== null` → `row.sell_tax_bps === null` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:313:42 | survived | ConditionalExpression | `row.sell_tax_bps !== undefined` → `true` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:313:42 | survived | EqualityOperator | `row.sell_tax_bps !== undefined` → `row.sell_tax_bps === undefined` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:313:75 | survived | ObjectLiteral | `{ sellTaxBps: row.sell_tax_bps }` → `{}` | caught by `test/unit/exitEngine.test.ts` › "stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured" | 28-49 |
+| strategyMath.ts:318:94 | no coverage | BlockStatement | `{ for (const t of targets) { const index = exitConfig.partialSellTiers.find … mpletedTargets ?? []), t]; } }` → `{}` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:319:30 | no coverage | BlockStatement | `{ const index = exitConfig.partialSellTiers.findIndex((tier) => tierTargetK … CompletedTargets ?? []), t]; }` → `{}` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:320:61 | no coverage | ArrowFunction | `(tier) => tierTargetKey(tier.multiple) === t` → `() => undefined` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:320:71 | no coverage | ConditionalExpression | `tierTargetKey(tier.multiple) === t` → `true` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:320:71 | no coverage | ConditionalExpression | `tierTargetKey(tier.multiple) === t` → `false` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:320:71 | no coverage | EqualityOperator | `tierTargetKey(tier.multiple) === t` → `tierTargetKey(tier.multiple) !== t` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:321:13 | no coverage | ConditionalExpression | `index >= 0` → `true` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:321:13 | no coverage | ConditionalExpression | `index >= 0` → `false` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:321:13 | no coverage | EqualityOperator | `index >= 0` → `index > 0` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:321:13 | no coverage | EqualityOperator | `index >= 0` → `index < 0` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:321:25 | no coverage | CallExpression | `state.completedTierIndices.add(index);` → `;` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:322:18 | no coverage | BooleanLiteral | `!(state.extraCompletedTargets ?? []).includes(t)` → `(state.extraCompletedTargets ?? []).includes(t)` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:322:18 | no coverage | ConditionalExpression | `!(state.extraCompletedTargets ?? []).includes(t)` → `true` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:322:18 | no coverage | ConditionalExpression | `!(state.extraCompletedTargets ?? []).includes(t)` → `false` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:322:20 | no coverage | LogicalOperator | `state.extraCompletedTargets ?? []` → `state.extraCompletedTargets && []` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
 | strategyMath.ts:322:51 | no coverage | ArrayDeclaration | `[]` → `["Stryker was here"]` | cannot matter: equivalent: a target is a decimal string (tierTargetKey), so neither the empty list nor the mutated one contains it | 28-49 |
-| strategyMath.ts:322:98 | no coverage | ArrayDeclaration | `[...(state.extraCompletedTargets ?? []), t]` → `[]` | needs a test | 28-49 |
-| strategyMath.ts:322:103 | no coverage | LogicalOperator | `state.extraCompletedTargets ?? []` → `state.extraCompletedTargets && []` | needs a test | 28-49 |
-| strategyMath.ts:322:134 | no coverage | ArrayDeclaration | `[]` → `["Stryker was here"]` | needs a test | 28-49 |
+| strategyMath.ts:322:98 | no coverage | ArrayDeclaration | `[...(state.extraCompletedTargets ?? []), t]` → `[]` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:322:103 | no coverage | LogicalOperator | `state.extraCompletedTargets ?? []` → `state.extraCompletedTargets && []` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
+| strategyMath.ts:322:134 | no coverage | ArrayDeclaration | `[]` → `["Stryker was here"]` | caught by `test/unit/exitEngine.test.ts` › "marks a sold target by its configured tier, and keeps one that is not configured once" | 28-49 |
 
 ## sellFloor
 

@@ -18,7 +18,10 @@ import {
     serializeExitState,
     deserializeExitState,
     exitConfig,
+    type ExitStateData,
+    type ExitStateRow,
 } from '../../src/exit/exitEngine.ts';
+import { markTargetsCompleted } from '../../src/exit/strategyMath.ts';
 import { createMockExitState, createMockTiers, priceSequences, createMockExitStateRow } from '../fixtures/exitEngine.fixtures.ts';
 import { must } from '../helpers/must.ts';
 
@@ -173,6 +176,10 @@ describe('getUnfilledTiers', () => {
         const result = getUnfilledTiers(tiers, new Set(), 1.5);
         expect(result).toHaveLength(0);
     });
+
+    it('returns a tier at exactly its multiple', () => {
+        expect(getUnfilledTiers(tiers, new Set(), 5.0).map((t) => t.index)).toEqual([0, 1]);
+    });
 });
 
 // ============================================================
@@ -252,6 +259,21 @@ describe('VolatilityTracker', () => {
         const json = tracker.toJSON();
         const restored = VolatilityTracker.fromJSON(json, 60, 5, 0.03);
         expect(restored.getMultiplier()).toBe(tracker.getMultiplier());
+    });
+
+    it('computes from exactly the minimum number of samples on, and gives 1.0 for prices of 0', () => {
+        const tracker = new VolatilityTracker(60, 3, 0.03);
+        tracker.addSample(1000);
+        tracker.addSample(2000);
+        expect(tracker.getMultiplier()).toBe(1.0);
+        tracker.addSample(1000);
+        expect(tracker.getMultiplier()).toBeCloseTo(11.785, 3); // stddev 471.40 / mean 1333.33 / 0.03
+        expect(VolatilityTracker.fromJSON('[0,0,0]', 60, 3, 0.03).getMultiplier()).toBe(1.0);
+    });
+
+    it('restores the newest samples up to the limit, and none from a stored value that is not a list', () => {
+        expect(VolatilityTracker.fromJSON('[1,2,3,4,5]', 3).toJSON()).toBe('[3,4,5]');
+        expect(VolatilityTracker.fromJSON('"123"', 3).toJSON()).toBe('[]');
     });
 });
 
@@ -347,6 +369,71 @@ describe('State persistence', () => {
         const fromLegacy = deserializeExitState(legacy);
         expect(fromLegacy.completedTierIndices.size).toBe(0);
         expect(fromLegacy.tiersLegacy).toBe(true);
+    });
+
+    // Phase 28 plan 28-49 (TEST-09): the targets in force below are 2x and 5x (PARTIAL_SELL_TARGETS above).
+    const stateWith = (overrides: Partial<ExitStateData>): ExitStateData => ({
+        ...createMockExitState(),
+        volatilityTracker: new VolatilityTracker(),
+        ...overrides,
+    });
+    const rowWith = (overrides: Partial<ExitStateRow>): ExitStateRow => ({ ...createMockExitStateRow(), ...overrides });
+
+    it('refuses to serialize a position known only by its buy intent', () => {
+        expect(() => serializeExitState(stateWith({ ref: { kind: 'intent', intentId: 7 } }))).toThrow(/has no trades row/);
+    });
+
+    it('stores and restores the token decimals and the sell tax, and keeps them unknown when they were not measured', () => {
+        const stored = serializeExitState(stateWith({ tokenDecimals: 9, sellTaxBps: 500 }));
+        expect([stored.tokenDecimals, stored.sellTaxBps]).toEqual([9, 500]);
+        const none = serializeExitState(stateWith({}));
+        expect([none.tokenDecimals, none.sellTaxBps]).toEqual([null, null]);
+
+        const restored = deserializeExitState(rowWith({ token_decimals: 9, sell_tax_bps: 500 }));
+        expect([restored.tokenDecimals, restored.sellTaxBps]).toEqual([9, 500]);
+        const older = createMockExitStateRow();
+        Reflect.deleteProperty(older, 'token_decimals');
+        Reflect.deleteProperty(older, 'sell_tax_bps');
+        for (const row of [createMockExitStateRow(), older]) {
+            const state = deserializeExitState(row);
+            expect('tokenDecimals' in state || 'sellTaxBps' in state).toBe(false);
+        }
+    });
+
+    it('keeps a sold target that is no longer configured, both when stored and when restored', () => {
+        // Index 7 names no configured tier, so it stores nothing.
+        const stored = serializeExitState(stateWith({ completedTierIndices: new Set([0, 7]), extraCompletedTargets: ['3'] }));
+        expect(stored.partialTiersCompletedTargets).toBe('["3","2"]');
+
+        const restored = deserializeExitState(rowWith({ trailing_activated: 0, partial_tiers_completed_targets: '["2","3"]' }));
+        expect([...restored.completedTierIndices]).toEqual([0]);
+        expect(restored.extraCompletedTargets).toEqual(['3']);
+        expect(restored.trailingActivated).toBe(false);
+        // A stored value that is not a list names no target.
+        expect(deserializeExitState(rowWith({ partial_tiers_completed_targets: '"2"' })).completedTierIndices.size).toBe(0);
+    });
+
+    it('suspends the partial tiers of a flagged row and of a non-empty index list without targets, and of no other row', () => {
+        const flagged = deserializeExitState(rowWith({ tiers_legacy: 1, partial_tiers_completed_targets: '["2"]' }));
+        expect([flagged.tiersLegacy, flagged.completedTierIndices.size, flagged.extraCompletedTargets]).toEqual([true, 0, ['2']]);
+
+        const noTargets = createMockExitStateRow();
+        Reflect.deleteProperty(noTargets, 'partial_tiers_completed_targets');
+        expect(deserializeExitState({ ...noTargets, partial_tiers_completed: '[0]' }).tiersLegacy).toBe(true);
+        // With a target list the index list is not read; an empty or missing one names no sold tier.
+        expect(deserializeExitState(rowWith({ partial_tiers_completed: '[0]' })).tiersLegacy).toBe(false);
+        const empty = deserializeExitState(rowWith({ partial_tiers_completed: ' [] ', partial_tiers_completed_targets: null }));
+        expect([empty.tiersLegacy, empty.extraCompletedTargets]).toEqual([false, []]);
+        const noList = createMockExitStateRow();
+        Reflect.deleteProperty(noList, 'partial_tiers_completed');
+        expect(deserializeExitState(noList).legacyTierList).toBe('[]');
+    });
+
+    it('marks a sold target by its configured tier, and keeps one that is not configured once', () => {
+        const state = stateWith({});
+        markTargetsCompleted(state, ['2', '3', '3']);
+        expect([...state.completedTierIndices]).toEqual([0]);
+        expect(state.extraCompletedTargets).toEqual(['3']);
     });
 });
 
