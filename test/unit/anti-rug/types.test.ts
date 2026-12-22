@@ -9,17 +9,19 @@
 //   4.  RugEvaluation accepts { verdict:'unknown', reason } with NO signals
 //   5.  TypeScript compile gate: { verdict:'safe' } WITHOUT signals MUST fail tsc
 //       (the @ts-expect-error marker turns the expected error into a deliberate
-//       compile-time guard — IF the compile error disappears, vitest fails the test
-//       because the @ts-expect-error directive becomes "unused"; if the compile
-//       error appears as expected, the directive consumes it and the file compiles
-//       cleanly — this is the canonical TypeScript vacuous-pass-unrepresentable
-//       proof pattern, same shape as src/utils/honeypot/types.ts test).
+//       compile-time guard; same shape as test/unit/honeypotTypes.test.ts).
 //   6.  PAIR_BURN_TOPIC === ethers.id('Burn(address,uint256,uint256,address)')
 //   7.  POOL_BURN_TOPIC === ethers.id('Burn(address,int24,int24,uint128,uint256,uint256)')
 //   8.  POOL_COLLECT_TOPIC === ethers.id('Collect(address,address,int24,int24,uint128,uint128)')
 //   9.  PAIR_TRANSFER_TOPIC === ERC-20 canonical Transfer topic
 //  10.  DEAD_ADDRESS === lowercased '0x000000000000000000000000000000000000dead'
 //  11.  AntiRugMonitorState union covers the 6 UI-SPEC badge states verbatim
+//
+// Who checks the compile gates (AUD-TESTU-008, Phase 28 plan 28-33): the type checker, not Vitest.
+// Vitest only transpiles this file. The root tsconfig.json includes test/, so `npm run typecheck`
+// (a CI step) compiles it: a @ts-expect-error whose error goes away (the verdict types weakened)
+// is reported as unused (TS2578) and the type check fails; a positive case that stops compiling
+// fails it too. The runtime assertions only read each case's own literal.
 
 import { describe, it, expect } from 'vitest';
 import { ethers } from 'ethers';

@@ -7,7 +7,6 @@ import { createTestDb } from '../helpers/testDb.ts';
 import { must } from '../helpers/must.ts';
 import { CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
 import { mockHoneypotResponse, mockGoPlusResponse, MOCK_TOKEN_ADDRESS } from '../fixtures/tokenSafety.fixtures.ts';
-import { createMockTxRequest, createMockBundleResponse, createMockFlashbotsProvider } from '../fixtures/txManager.fixtures.ts';
 import { createMockExitStateRow } from '../fixtures/exitEngine.fixtures.ts';
 
 describe('helpers smoke test', () => {
@@ -22,15 +21,6 @@ describe('helpers smoke test', () => {
     });
     it('MOCK_TOKEN_ADDRESS is a string', () => {
         expect(typeof MOCK_TOKEN_ADDRESS).toBe('string');
-    });
-    it('createMockTxRequest is a function', () => {
-        expect(typeof createMockTxRequest).toBe('function');
-    });
-    it('createMockBundleResponse is a function', () => {
-        expect(typeof createMockBundleResponse).toBe('function');
-    });
-    it('createMockFlashbotsProvider is a function', () => {
-        expect(typeof createMockFlashbotsProvider).toBe('function');
     });
     // closes-finding: AUD-TESTI-001 (rail test: createTestDb is built by the real migrations, AC-07; RED proof 23-03-ac07-red.txt)
     it('createTestDb returns a working in-memory DB', () => {

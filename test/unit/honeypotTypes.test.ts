@@ -4,13 +4,12 @@
 // The discriminated-union `HoneypotResult` must make a vacuous-pass
 // literal `{ verdict: 'safe', evidence: {} }` fail `tsc --noEmit`.
 //
-// These tests have NO runtime assertions. The test PASSING means:
-//   1. `tsc --noEmit` passed, AND
-//   2. each `// @ts-expect-error` directive matched a real type error.
-//
-// If a positive case (no `@ts-expect-error`) stops compiling, OR a
-// negative case (with `@ts-expect-error`) starts compiling cleanly,
-// `tsc` will fail and this test file will fail to load.
+// Who checks the gates (AUD-TESTU-008, Phase 28 plan 28-33): the type checker, not Vitest.
+// Vitest only transpiles this file, so a passing run here proves nothing about the types.
+// The root tsconfig.json includes test/, so `npm run typecheck` (a CI step) compiles it:
+// a negative case (with `@ts-expect-error`) that starts compiling cleanly is reported as an
+// unused directive (TS2578), and a positive case that stops compiling is a type error; either
+// fails the type check. The runtime assertions only read each case's own literal.
 
 import { describe, it, expect } from 'vitest';
 import type { HoneypotResult } from '../../src/safety/honeypot/types.ts';
