@@ -51,7 +51,7 @@
     }
   ],
   "sibling_sites_checked": "Every file under test/fixtures and test/helpers checked for an importer at the base SHA (git grep on each export name): api.fixtures, exitEngine.fixtures, receipt.fixtures, tokenSafety.fixtures, mockProvider and testDb are used; chainConfig.ts and the Mythril samples are not; the two Solidity fixtures are compiled by hardhat.config.ts and used by the fork tests.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -70,5 +70,11 @@
     "claude (22-24 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "txManager.fixtures.ts and the two Mythril samples deleted (28-33); chainConfig.ts, fork/teardown.ts and the tautological wsPush case were already gone",
+    "fix_commit": "139e3fad18f412dd2b285ea57e9a7c6d1c8cef43"
+  }
 }

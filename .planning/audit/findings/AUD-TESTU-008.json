@@ -54,7 +54,7 @@
     }
   ],
   "sibling_sites_checked": "git grep @ts-expect-error over test/unit at the base SHA: anti-rug/types.test.ts:107 and :117, honeypotTypes.test.ts:20, :27, :46 (the HoneypotResult compile gate; labelled in Task 2). .github/workflows/test.yml runs tsc --noEmit only for tsconfig.json, tsconfig.bot.json and dashboard/tsconfig.json, none of which include test/.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -79,5 +79,11 @@
     "honeypotTypes.test.ts: Test 2: literal { verdict: 'safe', evidence: { method: ... } } (missing tax fields) fails tsc --noEmit",
     "honeypotTypes.test.ts: Test 4: literal { verdict: 'unsafe', evidence: { method: ... } } (missing reason) fails tsc --noEmit"
   ],
-  "escaped_regression": "Make signals optional on the safe variant of RugEvaluation in src/anti-rug/types.ts: Test 5 stays green (the @ts-expect-error is never compiled and the runtime check reads the literal), and the src tsc step still passes."
+  "escaped_regression": "Make signals optional on the safe variant of RugEvaluation in src/anti-rug/types.ts: Test 5 stays green (the @ts-expect-error is never compiled and the runtime check reads the literal), and the src tsc step still passes.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "root tsconfig.json includes test/ (Phase 26), so npm run typecheck compiles the compile gates; proven once in 28-33 (Test 5 directive removed in a scratch copy: TS2322, typecheck exit 1); headers corrected",
+    "fix_commit": "139e3fad18f412dd2b285ea57e9a7c6d1c8cef43"
+  }
 }
