@@ -35,6 +35,7 @@ created: "2026-12-21"
 - **Max feedback latency:** about 120 seconds for per-commit checks (a single real-path file plus typecheck).
 - A one-time demonstration (a rule, a gate or a property shown failing) is a command whose output goes in the plan SUMMARY, not a permanent test (D-02).
 - **W1 (28-13, 2026-12-22):** passed under the operator ruling of 2026-12-21 (`gate/W1-ALLOWED-FAILURES.txt`) at gate head `eacca1b3` (record `gate/W1-GATE-RESULT.json`, `gate_fail_after_ruling` 0). Suite 530 files, 3353 tests: 3239 passed, 114 failed, 0 skipped; all 114 failures are in 25 of the 39 allowed files. Recordings compared equal; census 17 transaction-signing sites (floor 17); every other step exit 0. Run 1 at `181d9b0c` failed six checks outside the ruling, fixed in `4c63907f`..`eacca1b3`.
+- **W2 (28-34, 2026-12-22):** passed on the first run at gate head `f6a4c45f` (record `gate/W2-GATE-RESULT.json`, `gate_fail` 0; the W1 allowance no longer applies). Suite 533 files, 3112 tests: 3112 passed, 0 failed, 0 skipped. Recordings compared: 152 of 152 tracked recordings match, 0 differ. Census 17 transaction-signing sites (floor 17). Fake-ban gate: 0 violations, 48 cast-only PENDING files, 0 stale. Every other step exit 0 (type-coverage and coverage floors not yet run, exit null by design).
 
 ---
 
@@ -51,8 +52,8 @@ Filled by the planner per task and confirmed by `/gsd-validate-phase`. Requireme
 | QUAL-06 | ≥ 99% per folder, unrounded; empty folder fails | gate | `node scripts/check-type-coverage.ts` | ❌ W0 | ⬜ pending |
 | QUAL-07 | flag on, typecheck clean | gate | `npm run typecheck` | ✅ | ✅ green for src/ index access (28-12 `ba955a8b`..`49d52226`) and the dashboard flag on (`2f5cb8f9`); typecheck exit 0 at W1. Root flag: 28-41, 28-42 |
 | TOOL-08 | refused and allowed commits | one-time demo | lefthook in a scratch clone; output in SUMMARY | — | ⬜ pending |
-| TEST-06 | no fakes in any suite; resolved paths; casts (D-10) | gate | extended `check:realpath-mocks` or new `check:fakes` | partial ❌ W0 | ⬜ pending |
-| TEST-07 | case counts reconcile per suite | one-time | case-count command at phase start and end; SUMMARY | ❌ | ⬜ pending |
+| TEST-06 | no fakes in any suite; resolved paths; casts (D-10) | gate | extended `check:realpath-mocks` or new `check:fakes` | ✅ 28-14 | 🟡 fakes gone at W2: the gate's `check-realpath-mocks` step exit 0 with 0 violations and 0 stale entries; no PENDING reason starts with "fake: "; every row of 28-FAKES-LIST.md's 83 files has its outcome. 48 cast-only PENDING files (98 casts) remain, owned by 28-37..28-41 (W3) |
+| TEST-07 | case counts reconcile per suite | one-time | case-count command at phase start and end; SUMMARY | ✅ 28-CASE-COUNTS.json (28-02) | 🟡 midway check at W2 (28-34): `vitest list` at `f6a4c45f` gives unit 988, integration 117, realpath 1542 against the 28-PRUNE-LIST.md tally's 973, 117, 1542. Unit's +15 is test/unit/infra/contractRead.test.ts (28-08, added before 28-14 started the tally). The end count is 28-54 |
 | TEST-08 | six properties, fixed seed in CI | unit / real-path | new property files, `CI=1` | ❌ W0 | ⬜ pending |
 | TEST-09 | mutation score once | one-time | Stryker in the throwaway clone; reports in the phase folder | — | ⬜ pending |
 | TEST-10 | per-area branch floors on the merged run | gate | `vitest --merge-reports … && node scripts/check-coverage-floors.ts` | ❌ W0 | ⬜ pending |
