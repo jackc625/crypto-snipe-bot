@@ -6,7 +6,7 @@
 // so every statement the exit engine imports is the real one. The env goes through vi.stubEnv, restored after
 // each case, and the process.exit spy is typed without a cast.
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 // NOTE: resolves to the mocked logger object (see vi.mock at lines 8-23 below).
 import { logger } from '../../src/infra/logger.ts';
 import { initForTest } from '../rails/initSetup.ts';
@@ -170,6 +170,14 @@ describe('FLASHBOTS_AUTH_KEY conditionality', () => {
 });
 
 describe('STOP_LOSS_PCT integration with exitEngine', () => {
+    // Plan 28-33 (Phase 23 deferred cold-import item): the exit engine is imported once, warm, in beforeAll,
+    // which runs against hookTimeout, not in a test body against testTimeout. buildExitConfig reads the env
+    // when it is called, so the stubbed value below still reaches it through the exit engine's re-export.
+    let exitEngine: typeof import('../../src/exit/exitEngine.ts');
+    beforeAll(async () => {
+        exitEngine = await import('../../src/exit/exitEngine.ts');
+    });
+
     it('buildExitConfig uses CONFIG.stopLossPercent from env', async () => {
         vi.stubEnv('STOP_LOSS_PCT', '10');
         // Plan 27-17 (OD-63): the legacy CONFIG module is gone; the exit config reads STOP_LOSS_PCT itself.
@@ -180,16 +188,12 @@ describe('STOP_LOSS_PCT integration with exitEngine', () => {
         // This proves the chain: env var -> the config reader -> exitConfig
     });
 
-    // Own limit (orchestrator, phase 23 wave 13 gate, 2026-11-12): this test pays the cold import
-    // of src/exitEngine in its body. Measured 2.6 s in the full parallel run (53% of the 5 s unit
-    // testTimeout) and 0.8 s alone. Root fix is Phase 28 (deferred-items.md, cold-import class).
     // Plan 28-29 (AUD-TESTU-023): the exit engine loads the real exit manager and the real database module
-    // (the old factory named statements the module no longer exports), opened by initForTest below.
-    it('custom STOP_LOSS_PCT flows through to exitConfig.stopLossPct', { timeout: 20_000 }, async () => {
+    // (the old factory named statements the module no longer exports).
+    it('custom STOP_LOSS_PCT flows through to exitConfig.stopLossPct', async () => {
         vi.stubEnv('STOP_LOSS_PCT', '18');
-        const { buildExitConfig } = await import('../../src/exit/exitEngine.ts');
         await initForTest();
-        const exitConfig = buildExitConfig();
+        const exitConfig = exitEngine.buildExitConfig();
         expect(exitConfig.stopLossPct).toBe(18);
     });
 });
