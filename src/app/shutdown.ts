@@ -141,11 +141,17 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
         for (const ctx of resources.contexts) {
             if (ctx.wsProvider) {
                 try {
-                    ctx.wsProvider.removeAllListeners();
+                    // Plan 28-09 (QUAL-02, AC-7): ethers 6's removeAllListeners and destroy are async; a rejection
+                    // is logged with its op, as the process handler logged it during a shutdown before.
+                    Promise.resolve(ctx.wsProvider.removeAllListeners()).catch((e: unknown) => {
+                        ctx.log.warn({ err: e, op: 'shutdown.ws.remove-listeners-failed' }, 'Error removing the WebSocket listeners during shutdown');
+                    });
                     if (ctx.wsOwner) {
                         ctx.wsOwner.destroy().catch((e) => ctx.log.warn({ err: e }, 'Error destroying the WebSocket owner during shutdown'));
                     } else {
-                        ctx.wsProvider.destroy();
+                        Promise.resolve(ctx.wsProvider.destroy()).catch((e: unknown) => {
+                            ctx.log.warn({ err: e, op: 'shutdown.ws.destroy-failed' }, 'Error destroying WebSocket provider during shutdown');
+                        });
                     }
                 } catch (e) {
                     ctx.log.warn({ err: e }, 'Error destroying WebSocket provider during shutdown');
@@ -209,10 +215,16 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
             }
         };
         const deadline = once('shutdown.drain-deadline', deadlineMs, () => proceed(true), { unref: true });
-        Promise.allSettled(waits).then(() => {
-            clear(deadline);
-            proceed(false);
-        });
+        // Plan 28-09 (QUAL-02, AC-7): allSettled never rejects; a throw from this callback is logged with its
+        // op, as the process handler logged it during a shutdown before, and the deadline still proceeds.
+        Promise.allSettled(waits)
+            .then(() => {
+                clear(deadline);
+                proceed(false);
+            })
+            .catch((err: unknown) => {
+                log.error({ err, op: 'shutdown.drains.settle-failed' }, 'The shutdown could not proceed after its drains settled');
+            });
     });
 }
 
