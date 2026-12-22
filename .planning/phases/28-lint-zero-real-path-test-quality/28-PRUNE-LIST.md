@@ -237,9 +237,9 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 1 | 293 | 1043 |
+| unit | 1335 | 1 | 299 | 1037 |
 | integration | 280 | 0 | 163 | 117 |
-| realpath | 1263 | 273 | 0 | 1536 |
+| realpath | 1263 | 279 | 0 | 1542 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -288,3 +288,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 - 28-28: test/unit/preflight/honeypotCheckerCode.test.ts (3 cases) moved to test/realpath/modules/preflight/honeypotCheckerCode.test.ts as 3 rewritten cases (unit to realpath: the check reads code through the chain's provider, D-07).
 - 28-28: test/unit/preflight/mevHealth.test.ts (4 cases) moved to test/realpath/modules/preflight/mevHealth.test.ts as 4 rewritten cases (unit to realpath: the bloXroute check pings its relay, D-07). The Flashbots false case passes a chain config whose mevConfig.authKey is no private key: the only path to the strategy's false answer, since the boot refuses a malformed FLASHBOTS_AUTH_KEY (src/config/schema/mev.ts, format privateKey) before any check runs (D-10: a plainly wrong value).
 - 28-28: test/unit/preflight/rpcHealth.test.ts (6 cases) moved to test/realpath/modules/preflight/rpcHealth.test.ts as 4 rewritten cases (unit to realpath: the checks read the chain's provider, D-07); its two wrong-chain cases are covered (rows above). The unreachable case is the gateway's HTTP 502 (the harness cannot refuse a TCP connection).
+- 28-28: test/unit/preflight/walletBalance.test.ts (6 cases) moved to test/realpath/modules/preflight/walletBalance.test.ts as 6 rewritten cases (unit to realpath: the check reads the balance through the chain's provider, D-07).
