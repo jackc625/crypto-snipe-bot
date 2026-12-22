@@ -67,7 +67,7 @@ async function rejectOnResetSocket(url: string): Promise<{ errorListenersAtWrite
     const socket = new ResetSocket();
     const from = recordedLogs().length;
     try {
-        handleUpgrade(wss, new Map())(upgradeRequest(url), socket, Buffer.alloc(0));
+        handleUpgrade(wss)(upgradeRequest(url), socket, Buffer.alloc(0));
         // The test's own catch-all, added after the handler returned: in the bot nothing would be here.
         socket.on('error', (e: Error) => (socket.caught = e));
         await ticks();

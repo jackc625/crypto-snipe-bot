@@ -32,7 +32,7 @@ let version: unknown;
 /** The dashboard API's init: the package version, then the session sweep. A second call throws AlreadyInitializedError. */
 export function initApi(): void {
     if (initialized) throw new AlreadyInitializedError(MODULE_NAME);
-    const pkg = JSON.parse(readFileSync(join(findRepoRoot(import.meta.filename), 'package.json'), 'utf-8'));
+    const pkg: unknown = JSON.parse(readFileSync(join(findRepoRoot(import.meta.filename), 'package.json'), 'utf-8'));
     // unref: the sweep never blocks the process exit.
     every(
         'api.session-sweep',
@@ -47,7 +47,7 @@ export function initApi(): void {
         },
         { unref: true },
     );
-    version = pkg.version;
+    version = pkg !== null && typeof pkg === 'object' && 'version' in pkg ? pkg.version : undefined;
     initialized = true;
 }
 

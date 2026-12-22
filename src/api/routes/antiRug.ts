@@ -54,6 +54,11 @@ const DRY_RUN_EVENTS_DEFAULT_LIMIT = 200;
 const DRY_RUN_EVENTS_MAX_LIMIT = 1000;
 
 /** A stored JSON column, parsed; a value that does not parse is returned as its text, flagged. */
+/** Plan 28-11 (QUAL-01): a query value as String() gives it (Express parses a repeated or nested key to a list or object). */
+function queryText(value: unknown): string {
+    return String(value);
+}
+
 function parseStored(text: string | null): unknown {
     if (text === null) return null;
     try {
@@ -172,7 +177,7 @@ export function antiRugRoutes(contexts: ChainContext[]): Router {
         const rawLimit = req.query.limit;
         let limit = DRY_RUN_EVENTS_DEFAULT_LIMIT;
         if (rawLimit !== undefined) {
-            const text = String(rawLimit);
+            const text = queryText(rawLimit);
             const n = Number(text);
             if (!/^[0-9]+$/.test(text) || !Number.isSafeInteger(n) || n < 1) {
                 res.status(400).json({ error: `limit must be a whole number from 1 to ${DRY_RUN_EVENTS_MAX_LIMIT}` });

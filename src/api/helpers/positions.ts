@@ -75,6 +75,17 @@ export interface LivePriceOptions {
 }
 
 /** The value in wei of `held` raw token units at the exit monitor's probe price, as an integer, or null when not finite. */
+/**
+ * Plan 28-11 (QUAL-01): a stored JSON list of numbers (exit_state's partial_tiers_completed index list and
+ * volatility_samples, NOT NULL DEFAULT '[]', written by the bot from number arrays). Anything else throws, so
+ * the caller's existing catch shows the empty list, as it does for text that is not JSON.
+ */
+function numberList(text: string): number[] {
+    const parsed: unknown = JSON.parse(text);
+    if (!Array.isArray(parsed) || !parsed.every((v): v is number => typeof v === 'number')) throw new TypeError('not a JSON list of numbers');
+    return parsed;
+}
+
 function probeValueWei(q: ExitLastQuote, held: bigint): bigint | null {
     const wei = (q.pricePerToken * Number(held)) / 10 ** q.decimals;
     return Number.isFinite(wei) && wei >= 0 ? BigInt(Math.round(wei)) : null;
@@ -136,7 +147,7 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[], opt
                     try {
                         partialTiersCompleted =
                             r14.tiers_legacy === 1 || !r14.partial_tiers_completed_targets
-                                ? JSON.parse(row.partial_tiers_completed)
+                                ? numberList(row.partial_tiers_completed)
                                 : (JSON.parse(r14.partial_tiers_completed_targets) as unknown[]).map((t) => Number(t));
                     } catch {
                         /* empty */
@@ -144,7 +155,7 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[], opt
 
                     let volatilitySamples: number[] = [];
                     try {
-                        volatilitySamples = JSON.parse(row.volatility_samples);
+                        volatilitySamples = numberList(row.volatility_samples);
                     } catch {
                         /* empty */
                     }

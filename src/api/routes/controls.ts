@@ -30,7 +30,9 @@ export function controlRoutes(contexts: ChainContext[]): Router {
     // Plan 24-18 Task 6 (AUD-API-004, OD-65, D-48): one bounded, idempotent background job (src/api/emergencyJob.ts).
     // The answer comes at once with the job id; a press while a job runs answers the same job id. Progress:
     // GET /jobs/:jobId.
-    router.post('/emergency-sell', (_req: Request, res: Response) => handleEmergencySell(contexts, getAllPendingTrades, res));
+    router.post('/emergency-sell', (_req: Request, res: Response) => {
+        handleEmergencySell(contexts, getAllPendingTrades, res);
+    });
 
     // ── GET /jobs/current ── the Emergency Sell All job running now, or null (plan 24-28 Task 6, AUD-DASH-019) ──
     // Read by Chain Controls when it mounts, so a reload re-attaches the job panel without a new press. Registered
@@ -68,7 +70,9 @@ export function controlRoutes(contexts: ChainContext[]): Router {
     // when the bot might actually be paused on disk. Fail-CLOSED: on DB
     // read failure return 503 + paused:true so the banner is sticky and the
     // operator can investigate via logs.
-    router.get('/pause', (_req: Request, res: Response) => handlePauseRead(res));
+    router.get('/pause', (_req: Request, res: Response) => {
+        handlePauseRead(res);
+    });
 
     return router;
 }

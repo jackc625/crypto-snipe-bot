@@ -19,7 +19,7 @@ import { riskRoutes } from './routes/risk.ts';
 import { chainRoutes, type RestartChainListenersCallback } from './routes/chains.ts';
 import { controlRoutes } from './routes/controls.ts';
 import { antiRugRoutes } from './routes/antiRug.ts';
-import { authMiddleware, sessions } from './middleware/auth.ts';
+import { authMiddleware } from './middleware/auth.ts';
 import { errorMiddleware } from './middleware/errorHandler.ts';
 import { handleUpgrade } from './ws/handler.ts';
 import { broadcast, getClientCount } from '../infra/broadcast.ts';
@@ -117,22 +117,29 @@ export function startApiServer(
                 requestOrigin = undefined;
             }
         }
-        return cors({
+        cors({
             origin: (origin, cb) => {
                 // 1. No Origin header → allow. Covers GET/HEAD, curl, and the
                 //    pause/resume CLI (Node axios sends no Origin).
-                if (!origin) return cb(null, true);
+                if (!origin) {
+                    cb(null, true);
+                    return;
+                }
                 // 2. TRUE same-origin: full Origin (scheme+host+port) == request origin.
                 //    A malformed Origin must fall through to rejection, not throw.
                 try {
                     if (requestOrigin && new URL(origin).origin === requestOrigin) {
-                        return cb(null, true);
+                        cb(null, true);
+                        return;
                     }
                 } catch {
                     // malformed Origin — fall through to allowlist / rejection
                 }
                 // 3. Explicit allowlist for opted-in cross-origin / remote dashboards.
-                if (allowedOrigins.includes(origin)) return cb(null, true);
+                if (allowedOrigins.includes(origin)) {
+                    cb(null, true);
+                    return;
+                }
                 // Otherwise reject — preserves the CR-02 anti-CSRF intent. WR-02:
                 // tag 403 so errorMiddleware reports a client (Forbidden) error
                 // instead of a misleading 500, and keeps routine cross-origin
@@ -184,7 +191,7 @@ export function startApiServer(
     app.use(errorMiddleware);
 
     // --- WebSocket upgrade (Pitfall 1: use server 'upgrade' event) ---
-    server.on('upgrade', handleUpgrade(wss, sessions));
+    server.on('upgrade', handleUpgrade(wss));
 
     // --- Position broadcast interval (D-07, D-08: shared helper, every 5 seconds) ---
     // Plan 27-21 (card OD-80, D-26; AUD-API-012; AC-33 to AC-35): one broadcast at a time. A tick that comes while the

@@ -15,7 +15,8 @@
 //   - D-10: the plain-JS files get only the untyped rules;
 //   - 28-05 (D-04): no-deprecated is off for src/infra/contractRead.ts (abitype 1.3.0's ParseAbi);
 //   - 28-09 (QUAL-01): restrict-template-expressions allows a number or bigint in a template;
-//   - 28-10 (QUAL-01): no-unsafe-assignment is off for src/exit/strategyMath.ts (VolatilityTracker.fromJSON).
+//   - 28-10 (QUAL-01): no-unsafe-assignment is off for src/exit/strategyMath.ts (VolatilityTracker.fromJSON);
+//   - 28-11 (QUAL-01): no-unused-vars ignores the `_next` parameter in src/api/middleware/errorHandler.ts (errorMiddleware).
 // The D-07 restrict-plus-operands entry is not an exception: it writes out the preset's own options.
 
 import { defineConfig } from 'eslint/config';
@@ -123,5 +124,14 @@ export default defineConfig(
         // numbers there (pollStrategy.ts keeps only a finite quote as a sample).
         files: ['src/exit/strategyMath.ts'],
         rules: { '@typescript-eslint/no-unsafe-assignment': 'off' },
+    },
+    {
+        // Plan 28-11 (QUAL-01, D-11, AC-2): @typescript-eslint/no-unused-vars ignores the parameter `_next` in
+        // src/api/middleware/errorHandler.ts only; every other unused name there is still reported. The guard is
+        // errorMiddleware, the API's last handler: Express treats a handler as error-handling only when it
+        // declares four parameters (err, req, res, next), so dropping the unused `_next` would turn it into a
+        // plain middleware and leave every API error (a 403 CORS refusal, a 500) to Express's default handler.
+        files: ['src/api/middleware/errorHandler.ts'],
+        rules: { '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_next$' }] },
     },
 );
