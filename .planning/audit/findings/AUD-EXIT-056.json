@@ -1,0 +1,70 @@
+{
+  "id": "AUD-EXIT-056",
+  "title": "A chain read that fails right after a landed sell was recorded from chain truth ends its finality check for good: a later reorg of that sell leaves the held position marked sold and unmonitored",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/exit/attemptRecord.steps.ts",
+    "src/exit/attemptRecord.ts",
+    "src/exit/attempts.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exit/attemptRecord.ts:83-113@8fdd90719a10968098b1b645989dbb7d7693fda8",
+      "note": "recordAttemptFromChain resolves the attempt and sets the buy row sold in one transaction, then awaits closeRecordedSale"
+    },
+    {
+      "type": "code",
+      "ref": "src/exit/attemptRecord.steps.ts:45-56@8fdd90719a10968098b1b645989dbb7d7693fda8",
+      "note": "closeRecordedSale reads the head, and the sale's transaction, before it starts the finality re-check"
+    },
+    {
+      "type": "code",
+      "ref": "src/exit/attempts.ts:118-125@8fdd90719a10968098b1b645989dbb7d7693fda8",
+      "note": "the read's error is caught as inconclusive ('left open, re-checked at the next block'), but the attempt is resolved, so watchExitAttempt's next tick finds no row (line 137) and ends"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-EXIT-056.test.ts (28-52, Node 26.15.0, the realpath harness)",
+      "note": "the head read after the recording fails once at the boot pass; the sale is reorged out for good before the depth; the wallet holds the token while the buy row stays sold and no exit monitor runs (knownBug finality-check-lost-after-failed-read)"
+    }
+  ],
+  "sibling_sites_checked": "The live full sell starts its re-check inside the strategy's reconcile or, when its nonce read fails, closes at once with a warning (exit.full.close-nonce-read-failed); the partial branch of the recorder reaches the same closeRecordedSale and shares the gap.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 28-52 executor under the operator's standing instruction not to interrupt for grading. It needs two rare events together: a failed node read in the instant after a sell was recorded from chain truth (a restart or an inconclusive run) and a reorg of that same sell before the confirmation depth. Then a position the wallet holds is recorded sold and has no exit monitor and no anti-rug, with no alert.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-053",
+    "AUD-EXIT-055",
+    "AUD-EXIT-020"
+  ],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: start the finality re-check from what is already known (the receipt's block and the attempt's own nonce) with no read that can fail before it, or keep the close pending and retry it at the next block when a read fails. The knownBug test asserts the restored, monitored position.",
+  "reported_by": [
+    "claude (28-52 executor)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "8fdd90719a10968098b1b645989dbb7d7693fda8",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-52, NAC-7); knownBug finality-check-lost-after-failed-read in test/realpath/triage/AUD-EXIT-056.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-API-042); owner phase 29",
+    "test_id": "AUD-EXIT-056"
+  }
+}
