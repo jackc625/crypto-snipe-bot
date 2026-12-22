@@ -54,14 +54,16 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/exitEngine/opEnrichment.test.ts › stop-loss trigger emits exit.trigger.stop-loss | test/realpath/scenarios/flashbots-v2.test.ts › flashbots-v2-stop-loss: a V2 Flashbots buy falls about 41 percent, past the 25 percent stop-loss, and the private sell is mined (exit.trigger.stop-loss logged) | 28-17 |
 | unit | test/unit/exitEngine/opEnrichment.test.ts › trailing-stop activation emits exit.trailing.activated; pullback emits exit.trigger.trailing-stop | test/realpath/characterization/pollExitStrategy.test.ts › pins 275:8 and 278:12 (both arms) and 382:8 (true arm): with a 2x:50 tier, the polls below 2x dispatch nothing; at 2x the partial sell is dispatched (off the poll) after the full-exit checks (exit.trailing.activated once at 2x) and test/realpath/scenarios/flashbots-v2.test.ts › flashbots-v2-trailing: a V2 Flashbots buy rises past 2x, falls back past the trailing stop, and the private sell is mined (exit.trigger.trailing-stop logged) | 28-17 |
 | unit | test/unit/exitEngine/opEnrichment.test.ts › urgency hard exit emits exit.trigger.urgency | test/realpath/scenarios/flashbots-v2.test.ts › flashbots-v2-urgency: a V2 Flashbots buy whose price never moves is sold by the urgency exit once the 30-minute window passes (exit.trigger.urgency logged) | 28-17 |
+| unit | test/unit/bot/buyNonceLock.test.ts › exposes submitBuyTx (the nonce-locked buy-submit seam) | test/realpath/modules/buy/buyNonceLock.test.ts › a snipe signs and records nothing while another op holds the wallet lock, then signs one buy after the release and records the hash it signed (merged: the snipe's submit is submitBuyTx, run on the real lock) | 28-18 |
+| unit | test/unit/bot/buyNonceLock.test.ts › submitBuyTx returns the real hash from sendTxWithRetry | test/realpath/modules/buy/buyNonceLock.test.ts › a snipe signs and records nothing while another op holds the wallet lock, then signs one buy after the release and records the hash it signed (merged: the buy row records the hash submitBuyTx returned, equal to the one signed buy's hash) | 28-18 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 84 | 1251 |
+| unit | 1335 | 0 | 87 | 1248 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 68 | 0 | 1331 |
+| realpath | 1263 | 69 | 0 | 1332 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
