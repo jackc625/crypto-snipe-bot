@@ -533,10 +533,12 @@ export class FakeWebSocket extends EventEmitter {
             this.#afterClose(cb);
             return;
         }
-        // A real node answers a ping frame with a pong frame.
-        queueMicrotask(() => {
-            if (this.#state === OPEN) this.emit('pong', Buffer.alloc(0));
-        });
+        // A real node answers a ping frame with a pong frame (FakeNode.withholdPongs: a peer that stopped answering).
+        if (!this.#node?.withholdsPongs()) {
+            queueMicrotask(() => {
+                if (this.#state === OPEN) this.emit('pong', Buffer.alloc(0));
+            });
+        }
         if (cb) process.nextTick(cb);
     }
 
@@ -940,6 +942,8 @@ export class FakeNode {
     #hangOpens = false;
     /** refuseSocketOpens: new sockets are refused (ECONNREFUSED) while true (plan 24-07). */
     #refuseOpens = false;
+    /** withholdPongs: open sockets get no pong for a ping while true (plan 28-22). */
+    #withholdPongs = false;
     readonly #heldOpens: FakeWebSocket[] = [];
     /** Waiters of waitForSubscriptions, resolved from the subscribe path (plan 23-27). */
     readonly #subscriptionWaiters: Array<{ n: number; resolve: () => void }> = [];
@@ -1793,6 +1797,20 @@ export class FakeNode {
     refuseSocketOpens(on: boolean): void {
         if (typeof on !== 'boolean') throw new Error('refuseSocketOpens: on must be a boolean');
         this.#refuseOpens = on;
+    }
+
+    /**
+     * A peer that stopped answering pings (plan 28-22, for the owner's heartbeat): while on, a ping on an open
+     * socket of this node gets no pong; the socket stays OPEN, as a TCP connection to a hung server does.
+     */
+    withholdPongs(on: boolean): void {
+        if (typeof on !== 'boolean') throw new Error('withholdPongs: on must be a boolean');
+        this.#withholdPongs = on;
+    }
+
+    /** FakeWebSocket asks before it answers a ping: true while withholdPongs is on. */
+    withholdsPongs(): boolean {
+        return this.#withholdPongs;
     }
 
     /** FakeWebSocket asks before it opens: true while refuseSocketOpens is on. */
