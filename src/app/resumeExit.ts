@@ -237,7 +237,7 @@ export function rebaselineAtRestart(ctx: ChainContext, trade: { id: number; toke
                 );
             }
             if (isShuttingDown()) return;
-            once('antirug.rebaseline-retry', ctx.chain.blockTimeMs ?? 12_000, () => void run(), { unref: true });
+            once('antirug.rebaseline-retry', ctx.chain.blockTimeMs, () => void run(), { unref: true });
         });
     return run().finally(() => {
         duringResume = false;

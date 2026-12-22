@@ -189,7 +189,7 @@ const resumeArming = new Map<string, Promise<void>>();
 
 /** Run `fn` once after the chain's block time (the retry interval of the resume's contained steps). */
 function retryEveryBlock(ctx: ChainContext, fn: () => void): void {
-    once('antirug.resume-retry', ctx.chain.blockTimeMs ?? 12_000, fn, { unref: true });
+    once('antirug.resume-retry', ctx.chain.blockTimeMs, fn, { unref: true });
 }
 
 /**
