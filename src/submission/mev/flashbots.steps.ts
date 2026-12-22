@@ -117,9 +117,9 @@ export async function openFlashbotsRun(
     // legacy branches fold it in (AUD-TX-030, 24-12 Task 8).
     let chainPriorityWei: bigint;
     if (market.kind === 'eip1559') {
-        chainPriorityWei = (applyGasMultiplier(feeData.maxPriorityFeePerGas, gasMultiplier) ?? 0n) as bigint;
+        chainPriorityWei = applyGasMultiplier(feeData.maxPriorityFeePerGas, gasMultiplier) ?? 0n;
     } else {
-        const scaledGasPrice = (applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n) as bigint;
+        const scaledGasPrice = applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n;
         chainPriorityWei = scaledGasPrice > baseFeeWei ? scaledGasPrice - baseFeeWei : 0n;
     }
 

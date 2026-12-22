@@ -23,6 +23,22 @@ const log = logger.child({ module: 'receiptDecoder' });
 const wethIface = new Interface(WETH_ABI);
 
 /**
+ * A decoded log argument's text, as `value.toString()` gives it. A missing argument throws, as that call did, so
+ * the caller's catch skips the log.
+ */
+function argText(value: unknown): string {
+    const text = String(value);
+    if (value === undefined || value === null) throw new TypeError('the log argument is missing');
+    return text;
+}
+
+/** A decoded address argument in lower case; anything but text throws, as `.toLowerCase()` on it did. */
+function argLower(value: unknown): string {
+    if (typeof value !== 'string') throw new TypeError('the log argument is not text');
+    return value.toLowerCase();
+}
+
+/**
  * Decoded receipt data written to the trades table.
  * Any field may be null:
  *   - amountOut: null when no recognized WETH event is present (D-02) or receipt unavailable
@@ -71,12 +87,12 @@ export async function decodeReceipt(txHash: string, provider: JsonRpcProvider, w
         if (logEntry.address.toLowerCase() !== wethLower) continue;
         try {
             const parsed = wethIface.parseLog({
-                topics: logEntry.topics as string[],
+                topics: logEntry.topics,
                 data: logEntry.data,
             });
             if (parsed && parsed.name === 'Withdrawal') {
-                log.info({ txHash, blockNumber, amountOut: parsed.args.wad.toString() }, 'Decoded WETH Withdrawal (V2)');
-                return { amountOut: parsed.args.wad.toString(), gasCost, blockNumber };
+                log.info({ txHash, blockNumber, amountOut: argText(parsed.args.wad) }, 'Decoded WETH Withdrawal (V2)');
+                return { amountOut: argText(parsed.args.wad), gasCost, blockNumber };
             }
         } catch {
             /* malformed log at WETH address -- fall through */
@@ -89,12 +105,12 @@ export async function decodeReceipt(txHash: string, provider: JsonRpcProvider, w
         if (logEntry.address.toLowerCase() !== wethLower) continue;
         try {
             const parsed = wethIface.parseLog({
-                topics: logEntry.topics as string[],
+                topics: logEntry.topics,
                 data: logEntry.data,
             });
-            if (parsed && parsed.name === 'Transfer' && parsed.args.to.toLowerCase() === walletLower) {
-                log.info({ txHash, blockNumber, amountOut: parsed.args.value.toString() }, 'Decoded WETH Transfer (V3)');
-                return { amountOut: parsed.args.value.toString(), gasCost, blockNumber };
+            if (parsed && parsed.name === 'Transfer' && argLower(parsed.args.to) === walletLower) {
+                log.info({ txHash, blockNumber, amountOut: argText(parsed.args.value) }, 'Decoded WETH Transfer (V3)');
+                return { amountOut: argText(parsed.args.value), gasCost, blockNumber };
             }
         } catch {
             /* malformed log at WETH address -- fall through */

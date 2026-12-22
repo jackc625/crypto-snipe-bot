@@ -109,7 +109,7 @@ export function startInclusionRecheck(args: {
             return;
         }
     };
-    void run().catch(async (err) => {
+    void run().catch(async (err: unknown) => {
         try {
             const msg = `Inclusion re-check failed for ${hash}: ${err instanceof Error ? err.message : String(err)}. The transaction stays recorded as included; check it on the explorer.`;
             sink.error({ op: 'mev.inclusion.recheck-failed', hash, submittedNonce, err }, msg);

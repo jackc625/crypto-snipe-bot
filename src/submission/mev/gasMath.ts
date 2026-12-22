@@ -399,12 +399,12 @@ export interface PublicExitReserveInputs {
 export function computePublicExitReserveWei(inputs: PublicExitReserveInputs): bigint {
     const { baseFeeWei, sellGasLimit, approvalGasLimit = 0n, sellPriorityFeeWei, l1FeeWei } = inputs;
     // The buffered base fee pads a base-fee rise between the buy and the sell.
-    const bufferedSellBaseFee = (applyGasMultiplier(baseFeeWei, SELL_GAS_BASEFEE_BUFFER) ?? baseFeeWei) as bigint;
+    const bufferedSellBaseFee = applyGasMultiplier(baseFeeWei, SELL_GAS_BASEFEE_BUFFER) ?? baseFeeWei;
     // AUD-TX-021 (OD-55, D-17; supersedes the Phase 21.2 Finding A reserve, which left the sell's priority
     // fee out): the sell pays its priority fee on every gas unit too, counted at the sell tip ceiling so
     // the exit can bid up to it; on Base it also pays an L1 data fee, buffered like the base fee. A
     // public sell may need a one-time approval; its gas is reserved at the same price.
-    const bufferedL1Fee = (applyGasMultiplier(l1FeeWei, SELL_GAS_BASEFEE_BUFFER) ?? l1FeeWei) as bigint;
+    const bufferedL1Fee = applyGasMultiplier(l1FeeWei, SELL_GAS_BASEFEE_BUFFER) ?? l1FeeWei;
     return (sellGasLimit + approvalGasLimit) * (bufferedSellBaseFee + sellPriorityFeeWei) + bufferedL1Fee;
 }
 

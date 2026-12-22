@@ -21,7 +21,16 @@ import { type SentTransaction } from '../txSettle.ts';
 import { currentNonceLockScope } from '../../infra/concurrency/nonceAuthority.ts';
 import { log } from './bloxrouteCancel.ts';
 import { readTextAssumedSet } from '../../config/envNumber.ts';
-import { openBloxrouteRun, decideTakeoverAttempt, relayGasPrice, signForRelay, relaySignedTx, cancelOpenNonce, cancelOutcome } from './bloxroute.steps.ts';
+import {
+    openBloxrouteRun,
+    decideTakeoverAttempt,
+    relayGasPrice,
+    signForRelay,
+    relaySignedTx,
+    cancelOpenNonce,
+    cancelOutcome,
+    type RelayReply,
+} from './bloxroute.steps.ts';
 
 export class BloxrouteMevStrategy implements MevStrategy {
     readonly name = 'bloxroute-bsc';
@@ -43,7 +52,7 @@ export class BloxrouteMevStrategy implements MevStrategy {
                 return false;
             }
             // Ping bloXroute with a benign JSON-RPC call
-            const { data } = await axios.post(
+            const { data } = await axios.post<RelayReply>(
                 this.endpoint,
                 {
                     jsonrpc: '2.0',

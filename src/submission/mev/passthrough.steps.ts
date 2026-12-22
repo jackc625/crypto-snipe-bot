@@ -28,10 +28,15 @@ export const log = logger.child({ module: 'mev-passthrough' });
  */
 function broadcastMayHaveLanded(err: unknown): boolean {
     if (isError(err, 'TIMEOUT') || isError(err, 'NETWORK_ERROR') || isError(err, 'SERVER_ERROR')) return true;
-    const text = String(
-        (err as { info?: { error?: { message?: unknown } } } | null)?.info?.error?.message ?? (err as { message?: unknown } | null)?.message ?? '',
-    );
-    return /already known/i.test(text);
+    const message: unknown =
+        (err as { info?: { error?: { message?: unknown } } } | null)?.info?.error?.message ?? (err as { message?: unknown } | null)?.message;
+    return /already known/i.test(textOr(message, ''));
+}
+
+/** `String(value ?? fallback)`: the value's text, or `fallback` when it is null or undefined. */
+function textOr(value: unknown, fallback: string): string {
+    const text = String(value);
+    return value === undefined || value === null ? fallback : text;
 }
 
 /** D-57: the takeover bid over the settling transaction (replacementBid in takeover mode), or not sent. */
@@ -206,14 +211,17 @@ export async function settleSent(
     // under the hash that mined (its depth re-check follows, AUD-TX-012), reverted as reverted, and a
     // nonce consumed by another transaction as unconfirmed, decided by the reconcile.
     const leg = broadcast?.leg ?? 'buy';
+    const onSigned = broadcast?.onSigned;
     const settled = await settleUnderLock(
         tx,
         wallet,
         { chain: { ...run.chain, blockTimeMs: broadcast?.finality?.blockTimeMs }, httpProvider: run.provider, log },
         leg,
         {
-            onSigned: broadcast?.onSigned
-                ? (hash, nonce, validity) => broadcast.onSigned!(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce })
+            onSigned: onSigned
+                ? (hash, nonce, validity) => {
+                      onSigned(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce });
+                  }
                 : undefined,
             alert: broadcast?.finality?.alert,
             what: leg === 'buy' ? 'buy' : 'sell',

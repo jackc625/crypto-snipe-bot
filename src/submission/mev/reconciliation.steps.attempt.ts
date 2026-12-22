@@ -275,7 +275,7 @@ export async function landedOutcome(run: ReconcileRun, result: SubmitResult, out
             'Reconciled late inclusion — native confirm lied "not included" but the tx landed',
         );
         watchInclusion(run, outcome.hash as string, result.submittedNonce, outcome.receipt, run.prevLastTargetBlock);
-        return outcome.hash as string;
+        return outcome.hash;
     }
     if (outcome.outcome === 'reverted') {
         const msg = `MEV tx mined but REVERTED (status 0) on attempt ${attempt}; not resubmitting the same nonce.`;

@@ -94,6 +94,12 @@ export interface AttemptContext {
     tipCapKnob?: string;
 }
 
+/** `String(value ?? fallback)`: the value's text, or `fallback` when it is null or undefined. */
+function textOr(value: unknown, fallback: string): string {
+    const text = String(value);
+    return value === undefined || value === null ? fallback : text;
+}
+
 /**
  * Plan 24-12 Task 9 (AUD-BUY-018, OD-32, D-16): the transaction one attempt signs. Attempt 0 signs the
  * first build; a later attempt of an escalation whose handle carries `rebuild` (a buy) calls it and
@@ -108,8 +114,8 @@ export async function attemptRequest<T extends { to?: unknown; value?: unknown; 
 ): Promise<T> {
     if (a.attempt === 0 || !broadcast?.rebuild) return first;
     const fresh = await broadcast.rebuild();
-    const same = (x: unknown, y: unknown): boolean => String(x ?? '').toLowerCase() === String(y ?? '').toLowerCase();
-    if (!same(fresh.to, first.to) || BigInt(String(fresh.value ?? 0)) !== BigInt(String(first.value ?? 0))) {
+    const same = (x: unknown, y: unknown): boolean => textOr(x, '').toLowerCase() === textOr(y, '').toLowerCase();
+    if (!same(fresh.to, first.to) || BigInt(textOr(fresh.value, '0')) !== BigInt(textOr(first.value, '0'))) {
         throw new Error(`attemptRequest: the rebuilt transaction of attempt ${a.attempt} changed its target or value; not signed`);
     }
     return { ...first, data: fresh.data };

@@ -41,7 +41,7 @@ export function createMevStrategy(chain: ChainConfig): MevStrategy {
         default: {
             // Exhaustive check -- TypeScript will error if a new MevStrategyType is added
             const _exhaustive: never = chain.mevStrategy;
-            throw new Error(`Unknown MEV strategy: ${_exhaustive}`);
+            throw new Error(`Unknown MEV strategy: ${String(_exhaustive)}`);
         }
     }
 }
@@ -94,7 +94,7 @@ export async function sendTxWithRetry(
     // `_useFlashbots` arg slot is unused (the dispatcher picks the strategy via
     // ctx.chain.mevStrategy); the `gasMultiplier` slot is the Phase 19 /
     // D-RACE-TELEMETRY hook for elevating anti-rug exit gas.
-    const ctx = providerOrCtx as ChainContext;
+    const ctx = providerOrCtx;
     // WR-04 (21.2-13): honor an EXPLICIT numeric retry budget — including 0 (and a
     // negative, which the sell ladder uses to mean "zero private attempts → go
     // straight to the public fallback"). The old `… || 3` treated 0 as falsy and

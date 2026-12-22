@@ -109,7 +109,7 @@ export async function openBloxrouteRun(
     // a.priorityFeeWei DIRECTLY — NO second max() against the unclamped scaled
     // gasPrice (that was the CR-01 bypass for the legacy path: it let the buy
     // exceed the ceiling and consume the reserved sell gas).
-    const scaledChainGasPrice = (applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n) as bigint;
+    const scaledChainGasPrice = applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n;
     const legacyFloor = scaledChainGasPrice - baseFeeWei;
     const chainPriorityWei = legacyFloor > 0n ? legacyFloor : 0n;
 
@@ -257,6 +257,11 @@ export async function signForRelay(
     return { signedTx, signedTxHash };
 }
 
+/** A JSON-RPC reply of the bloXroute relay: `result`, or `error`, the JSON-RPC error object (code, message). */
+export interface RelayReply {
+    result?: unknown;
+    error?: { code?: unknown; message?: unknown };
+}
 export async function relaySignedTx(
     run: BloxrouteRun,
     a: AttemptContext,
@@ -285,7 +290,7 @@ export async function relaySignedTx(
         run.relayed.push({ hash: signedTxHash, nonce: a.nonce, gasPrice, takeover: tk !== null });
         const { data } = await withTimeout(
             () =>
-                axios.post(
+                axios.post<RelayReply>(
                     run.endpoint,
                     {
                         jsonrpc: '2.0',
@@ -309,7 +314,7 @@ export async function relaySignedTx(
             // A relay-level rejection (e.g. bad auth) is NOT a "tx may have landed"
             // signal — the relay refused it outright. Surface it so the caller fails
             // loudly rather than spuriously reconciling a tx that was never sent.
-            throw new Error(`bloXroute error: ${data.error.message}`);
+            throw new Error(`bloXroute error: ${String(data.error.message)}`);
         }
 
         log.info(
