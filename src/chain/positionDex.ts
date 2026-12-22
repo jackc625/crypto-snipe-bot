@@ -28,7 +28,7 @@ export interface StoredDexRow {
  * is the row's own (a V3 row with none is refused by the sell itself, D-35).
  */
 export function storedPositionDex(ctx: ChainContext, row: StoredDexRow): DexConfig | null {
-    if (row.dex_name === null || row.dex_name === undefined || row.dex_name === '') return null;
+    if (row.dex_name == null || row.dex_name === '') return null;
     const type = row.pool_type === 'v2' || row.pool_type === 'v3' ? row.pool_type : null;
     return ctx.chain.dexes.find((d) => d.name === row.dex_name && (type === null || d.dexType === type)) ?? null;
 }
