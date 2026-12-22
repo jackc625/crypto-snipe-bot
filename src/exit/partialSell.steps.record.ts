@@ -77,7 +77,7 @@ export async function recordPartial(
             );
             alertNoWait(
                 ctx,
-                `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`,
+                `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${txHash} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`,
             );
         }
         run.partialRowId = intentPartial.rowId;

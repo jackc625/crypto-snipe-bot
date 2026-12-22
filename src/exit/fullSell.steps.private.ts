@@ -45,7 +45,9 @@ export async function sellPrivately(
             ? {
                   ticket,
                   antiRug: () => ({ attempts: privateAttemptBudget('anti-rug'), gasMultiplier: ctx.chain.antiRug.gasMultiplier }),
-                  onAntiRugAttempt: () => markAntiRugAttempt(ctx.chain.name, tokenAddress),
+                  onAntiRugAttempt: () => {
+                      markAntiRugAttempt(ctx.chain.name, tokenAddress);
+                  },
               }
             : undefined;
     // AUD-TX-010 (OD-55, D-17): the sell is priced on its leg (the anti-rug leg for an anti-rug exit).
@@ -106,7 +108,9 @@ export async function sellPrivately(
         upgrade,
         exitLegForReason(run.reason),
         privateSellSignedHook({ onSigned: pRec.onSigned, markSigned, budget }),
-        (prior) => pRec.contest(prior),
+        (prior) => {
+            pRec.contest(prior);
+        },
         async (missed) => {
             let recon: ReconcileOutcome | null = null;
             if (missed.lastSignedHash && missed.lastNonce != null) {

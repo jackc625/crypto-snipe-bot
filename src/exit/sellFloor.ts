@@ -8,6 +8,7 @@ import { positionKey, positionLogFields, type PositionRef } from '../chain/posit
 import { alertNoWait } from './log.ts';
 import { type FullSellReason, emergencySlippagePct, fallbackSlippagePct } from './sellPolicy.ts';
 import { liveExitStates } from './liveState.ts';
+import { amountOutOf } from './pricing.ts';
 
 /** What a sell quote needs to know about the position it sells. */
 export interface SellQuotePosition {
@@ -89,7 +90,7 @@ export async function sellQuoteForFloor(ctx: ChainContext, position: SellQuotePo
                 runner: ctx.httpProvider,
                 role: 'shared',
             });
-            out = BigInt(amounts[1]);
+            out = amountOutOf(amounts);
         } else {
             return null;
         }

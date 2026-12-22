@@ -208,7 +208,9 @@ class ExitWorker {
         this.running = true;
         try {
             while (this.queue.length > 0) {
-                const { item } = this.queue.shift()!;
+                const next = this.queue.shift();
+                if (next === undefined) break;
+                const { item } = next;
                 const chain = item.ctx.chain.name;
                 try {
                     // SINGLE-LEVEL LOCKING (Phase 21.2-12 / CR-01 fix). The worker

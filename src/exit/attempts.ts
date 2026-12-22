@@ -133,12 +133,14 @@ export function watchExitAttempt(ctx: ChainContext, id: number): void {
                     const row = selectUnresolvedExitAttempts().find((r) => r.id === id);
                     if (!row) {
                         watchedExitAttempts.delete(id);
-                        return void forgetExitAttemptState(id);
+                        forgetExitAttemptState(id);
+                        return;
                     }
                     const d = await decideExitAttempt(ctx, row);
                     if (d.kind === 'resolved') {
                         watchedExitAttempts.delete(id);
-                        return void forgetExitAttemptState(id);
+                        forgetExitAttemptState(id);
+                        return;
                     }
                     tick();
                 })().catch((err: unknown) => {

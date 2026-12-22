@@ -149,7 +149,7 @@ export class VolatilityTracker {
     ): VolatilityTracker {
         const tracker = new VolatilityTracker(maxSamples, minSamples, baselineCV);
         try {
-            const parsed = JSON.parse(json);
+            const parsed: unknown = JSON.parse(json);
             if (Array.isArray(parsed)) {
                 tracker.samples = parsed.slice(-maxSamples);
             }
@@ -271,7 +271,7 @@ export function deserializeExitState(row: ExitStateRow): ExitStateData {
     const legacyTierList = row.partial_tiers_completed ?? '[]';
     const storedTargets: string[] = [];
     try {
-        const parsed = row.partial_tiers_completed_targets ? JSON.parse(row.partial_tiers_completed_targets) : [];
+        const parsed: unknown = row.partial_tiers_completed_targets ? JSON.parse(row.partial_tiers_completed_targets) : [];
         if (Array.isArray(parsed)) for (const t of parsed) storedTargets.push(String(t));
     } catch {
         /* no targets on corrupt data */

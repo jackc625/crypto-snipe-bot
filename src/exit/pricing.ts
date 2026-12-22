@@ -51,13 +51,23 @@ export async function queryPrice(
                 runner: ctx.httpProvider,
                 role: 'shared',
             });
-            return BigInt(amounts[1]);
+            return amountOutOf(amounts);
         }
         return null;
     } catch (e) {
         log.debug({ err: e, token: tokenAddress }, 'Price query failed');
         return null;
     }
+}
+
+/**
+ * The amount out of a two-element getAmountsOut answer (its second element). A shorter answer throws, as converting
+ * the missing element did, so the caller's catch takes its failed-quote path (null).
+ */
+export function amountOutOf(amounts: readonly bigint[]): bigint {
+    const out = amounts[1];
+    if (out === undefined) throw new TypeError('getAmountsOut answered without an amount out');
+    return out;
 }
 
 /**
@@ -106,7 +116,7 @@ export async function probePricePerToken(
                 runner: ctx.httpProvider,
                 role: 'shared',
             });
-            amountOut = BigInt(amounts[1]);
+            amountOut = amountOutOf(amounts);
         } else {
             return null;
         }

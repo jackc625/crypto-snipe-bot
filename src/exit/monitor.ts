@@ -171,7 +171,9 @@ export async function startExitMonitor(
     const interval: TimerHandle = every(
         'exit.poll',
         exitConfig.pollIntervalMs,
-        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearTimer(interval)),
+        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => {
+            clearTimer(interval);
+        }),
     );
 
     // Register in timer registry for cleanup on shutdown/external sell
@@ -285,7 +287,9 @@ export async function resumeExitMonitor(
     const interval: TimerHandle = every(
         'exit.poll',
         exitConfig.pollIntervalMs,
-        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearTimer(interval)),
+        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => {
+            clearTimer(interval);
+        }),
     );
 
     liveExitStates.set(positionKey(ref), state);

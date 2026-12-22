@@ -107,9 +107,15 @@ export function takeoverInput(t: ExitTakeover, token?: string): TakeoverInput {
         ceilings: t.payload.ceilings,
         priorHashes: t.payload.hashes,
         token,
-        recordSigned: (hash, nonce, info) => t.payload.recordSigned(hash, nonce, info),
-        withdrawSigned: (hash) => t.payload.withdrawSigned(hash),
-        settle: (r) => t.grant.settle(r),
+        recordSigned: (hash, nonce, info) => {
+            t.payload.recordSigned(hash, nonce, info);
+        },
+        withdrawSigned: (hash) => {
+            t.payload.withdrawSigned(hash);
+        },
+        settle: (r) => {
+            t.grant.settle(r);
+        },
     };
 }
 
@@ -297,8 +303,12 @@ async function sendDueTakeover(
         ceilings: due.grant.ceilings,
         priorHashes: due.grant.hashes,
         token,
-        recordSigned: (hash, nonce, info) => due.grant.recordSigned(hash, nonce, info),
-        withdrawSigned: (hash) => due.grant.withdrawSigned(hash),
+        recordSigned: (hash, nonce, info) => {
+            due.grant.recordSigned(hash, nonce, info);
+        },
+        withdrawSigned: (hash) => {
+            due.grant.withdrawSigned(hash);
+        },
         // Not a lent grant: there is no lender to hand a result to.
         settle: () => undefined,
         stopOnLostRace: true,

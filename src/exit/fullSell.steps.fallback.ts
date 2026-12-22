@@ -1,7 +1,7 @@
 import type { Contract } from 'ethers';
 import { ERC20_ABI } from '../infra/abis.ts';
 import { readContract } from '../infra/contractRead.ts';
-import type { ChainContext, DexConfigV3 } from '../chain/index.ts';
+import type { ChainContext } from '../chain/index.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import type { PrivateSellResult } from '../submission/txManager.ts';
 import type { ReconcileOutcome } from '../submission/mev/reconciliation.ts';
@@ -227,7 +227,7 @@ async function sellHeldBalance(
         const v3 = await executePublicFallbackSellV3(
             ctx,
             sellLock,
-            dex as DexConfigV3,
+            dex,
             token,
             tokenAddress,
             held,

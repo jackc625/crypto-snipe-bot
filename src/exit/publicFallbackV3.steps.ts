@@ -137,7 +137,7 @@ export async function approveFallbackV3(
                 'V3 fallback approval over a short non-zero allowance: reset to 0 first',
             );
             const zeroFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-            const zeroTx = await token.getFunction('approve')(dex.swapRouterAddress, 0n, zeroFees);
+            const zeroTx = await token.getFunction('approve').send(dex.swapRouterAddress, 0n, zeroFees);
             sent();
             const buildZero = async (): Promise<TransactionRequest> => ({
                 ...(await token.getFunction('approve').populateTransaction(dex.swapRouterAddress, 0n)),
@@ -154,7 +154,7 @@ export async function approveFallbackV3(
         }
     }
     const approveFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-    const approveTx = await token.getFunction('approve')(dex.swapRouterAddress, heldBalance, approveFees);
+    const approveTx = await token.getFunction('approve').send(dex.swapRouterAddress, heldBalance, approveFees);
     sent();
     await settleExitSend(ctx, approveTx, {
         reason,

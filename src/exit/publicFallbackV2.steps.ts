@@ -162,7 +162,7 @@ export async function approveFallbackV2(
                 'Fallback approval over a short non-zero allowance: the direct approval would not execute here, so the allowance is reset to 0 first',
             );
             const zeroFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-            const zeroTx = await token.getFunction('approve')(dex.routerAddress, 0n, zeroFees);
+            const zeroTx = await token.getFunction('approve').send(dex.routerAddress, 0n, zeroFees);
             sent();
             const buildZero = async (): Promise<TransactionRequest> => ({
                 ...(await token.getFunction('approve').populateTransaction(dex.routerAddress, 0n)),
@@ -179,7 +179,7 @@ export async function approveFallbackV2(
         }
     }
     const approveFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-    const approveTx = await token.getFunction('approve')(dex.routerAddress, heldBalance, approveFees);
+    const approveTx = await token.getFunction('approve').send(dex.routerAddress, heldBalance, approveFees);
     sent();
     // Plan 24-12 Task 12 (AUD-EXIT-009; D-04, D-05, D-57, D-58): settled through the settle helper.
     await settleExitSend(ctx, approveTx, {

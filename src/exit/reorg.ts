@@ -59,11 +59,11 @@ export async function settleReorgedSell(
  */
 export async function sellRowForRemoval(ctx: ChainContext, rowId: number): Promise<Record<string, unknown> | null> {
     const row = getTradeById.get(rowId) as Record<string, unknown> | undefined;
-    let refusal: string | null = null;
+    let refusal: string;
     if (!row) refusal = 'no such trade row';
     else if (row.action !== 'sell' && row.action !== 'partial_sell') refusal = `the row is a ${String(row.action)} row, not a sell`;
     else if (getExitState.get(rowId) || getLpBaseline.get(rowId)) refusal = 'the row id is referenced by exit_state or lp_baseline';
-    if (refusal === null) return row!;
+    else return row;
     ctx.log.error({ rowId, refusal, row: row ?? null, op: 'exit.sell.reorged-row-kept' }, 'Reorged-out sell: its trade row is not removed');
     alertNoWait(ctx, `*[REORG]* a reorged-out sell's trade row ${rowId} was NOT removed (${refusal}); inspect the trades table by hand.`);
     return null;

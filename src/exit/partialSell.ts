@@ -92,8 +92,9 @@ export async function executePartialSell(
                 },
                 'Partial sell cancelled: an anti-rug op took its settling nonce over',
             );
-            if (run.partialRec !== null && e.outcome.cancelledHashes.some((h) => run.partialRec!.owns(h)))
-                run.partialRec.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce });
+            const partialRec = run.partialRec;
+            if (partialRec !== null && e.outcome.cancelledHashes.some((h) => partialRec.owns(h)))
+                partialRec.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce });
             return false;
         }
         // Pitfall 6: partial sell failure does NOT kill exit monitor

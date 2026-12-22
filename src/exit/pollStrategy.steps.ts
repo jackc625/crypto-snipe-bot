@@ -124,7 +124,7 @@ export function formatExitReason(
     switch (reason) {
         case 'trailing-stop': {
             const pullback = (((ctx.highWaterMark - ctx.currentPrice) / ctx.highWaterMark) * 100).toFixed(1);
-            return `Trailing stop: peak ${ctx.highWaterMark.toFixed(0)}, pullback ${pullback}% (threshold ${ctx.effectivePct?.toFixed(1)}%) | ${ctx.priceMultiple.toFixed(2)}x (${sign}${pnlPct}%)`;
+            return `Trailing stop: peak ${ctx.highWaterMark.toFixed(0)}, pullback ${pullback}% (threshold ${String(ctx.effectivePct?.toFixed(1))}%) | ${ctx.priceMultiple.toFixed(2)}x (${sign}${pnlPct}%)`;
         }
         case 'stop-loss':
             return `Fixed stop-loss at ${ctx.priceMultiple.toFixed(2)}x (${sign}${pnlPct}%)`;

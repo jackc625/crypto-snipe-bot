@@ -14,7 +14,8 @@
 //   - OD-5: @typescript-eslint/require-await is off;
 //   - D-10: the plain-JS files get only the untyped rules;
 //   - 28-05 (D-04): no-deprecated is off for src/infra/contractRead.ts (abitype 1.3.0's ParseAbi);
-//   - 28-09 (QUAL-01): restrict-template-expressions allows a number or bigint in a template.
+//   - 28-09 (QUAL-01): restrict-template-expressions allows a number or bigint in a template;
+//   - 28-10 (QUAL-01): no-unsafe-assignment is off for src/exit/strategyMath.ts (VolatilityTracker.fromJSON).
 // The D-07 restrict-plus-operands entry is not an exception: it writes out the preset's own options.
 
 import { defineConfig } from 'eslint/config';
@@ -112,5 +113,15 @@ export default defineConfig(
         // human-readable ABI text in src/infra/abis.ts. No guard is involved; the read itself is unchanged.
         files: ['src/infra/contractRead.ts'],
         rules: { '@typescript-eslint/no-deprecated': 'off' },
+    },
+    {
+        // Plan 28-10 (QUAL-01, D-11, AC-2): @typescript-eslint/no-unsafe-assignment is off for
+        // src/exit/strategyMath.ts only. VolatilityTracker.fromJSON restores the stored volatility samples
+        // with its guard `Array.isArray(parsed)` and keeps every element as stored. Typing the elements
+        // as numbers needs either a cast, which NAC-3 forbids, or a per-element check, which would change
+        // which stored rows restore (a lint commit changes no behavior, NAC-5). The bot writes only finite
+        // numbers there (pollStrategy.ts keeps only a finite quote as a sample).
+        files: ['src/exit/strategyMath.ts'],
+        rules: { '@typescript-eslint/no-unsafe-assignment': 'off' },
     },
 );
