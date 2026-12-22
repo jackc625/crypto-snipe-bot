@@ -49,7 +49,7 @@
     }
   ],
   "sibling_sites_checked": "git grep getResumeExitMonitorTrades / getResumeAntiRugTrades over test/unit at the base SHA: only the bot/ tests that mock db.ts reference them; db.test.ts and db/exitFailedHeldMigration.test.ts never run these two statements. Integration tests that reference them (botWiring, midRunWalletCheck, pauseFlow, preflightInvocation) are TESTI scope (22-24).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -77,5 +77,11 @@
     "Test D (no regression — exit monitor): a normal status=pending buy with NO exit_state resumes exactly as before",
     "Test D (no regression — anti-rug): a normal status=pending buy is re-registered exactly as before, and a closed/sold one is not in the scan"
   ],
-  "escaped_regression": "Change getResumeExitMonitorTrades at src/utils/db.ts:597 back to WHERE status = 'pending' AND action = 'buy' (the S-1 bug that dropped failed-held positions on reboot): every case stays green because the statement is mocked. Also green today: resuming a position bought on the second V2 dex through the first one (src/bot.ts:1950) and with the current snipe amount (:1955)."
+  "escaped_regression": "Change getResumeExitMonitorTrades at src/utils/db.ts:597 back to WHERE status = 'pending' AND action = 'buy' (the S-1 bug that dropped failed-held positions on reboot): every case stays green because the statement is mocked. Also green today: resuming a position bought on the second V2 dex through the first one (src/bot.ts:1950) and with the current snipe amount (:1955).",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/realpath/wiring/exitFailedHeldResume.test.ts: failed-held rows on two V2 DEXes and a sold row on a temp DB, restartGraph with a new snipe amount, the real boot; each position resumes on its own DEX router with its stored probe",
+    "fix_commit": "bec1872ba560b8b6f233d8edc61f8c4ebac4a082"
+  }
 }

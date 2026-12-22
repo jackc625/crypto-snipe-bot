@@ -31,7 +31,7 @@
     }
   ],
   "sibling_sites_checked": "Other unit tests of reconnect or restart: anti-rug/detectorRegistry and detectorEvaluator use a stub wsProvider with no events; no unit test drives src/bot.ts onRestart, startDexListener reconnect, or the anti-rug handleWsClose path.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -60,5 +60,11 @@
     "simulates full onRestart flow: WS reconnect + MEV check + DEX listener",
     "collects warning when MEV health check throws"
   ],
-  "escaped_regression": "Delete the removeWsProvider / getWsProvider calls from onRestart at src/bot.ts:1808-1852 (or leave the anti-rug subscription on the old provider, AUD-ANTIRUG-001): every case stays green because none of them runs bot.ts."
+  "escaped_regression": "Delete the removeWsProvider / getWsProvider calls from onRestart at src/bot.ts:1808-1852 (or leave the anti-rug subscription on the old provider, AUD-ANTIRUG-001): every case stays green because none of them runs bot.ts.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "chainRestart.test.ts deleted; the real onRestart runs through the booted bot's dashboard Start in test/realpath/modules/app/chainRestart.test.ts (unhealthy relay warning, DEX listeners resumed); its other cases are covered by test/realpath/wsOwner.test.ts AC-42 c/d",
+    "fix_commit": "b1c011416a0af54f827327d97d42c8ebe758f0d7"
+  }
 }
