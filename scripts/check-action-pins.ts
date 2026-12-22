@@ -23,6 +23,7 @@
 import './lib/requireNodeFloor.ts';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { must } from './lib/must.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const DEFAULT_DIR = path.join(REPO_ROOT, '.github', 'workflows');
@@ -53,7 +54,7 @@ export function scanWorkflowText(file: string, text: string): UsesLine[] {
         const code = l.replace(/\s+#.*$/, '');
         if (!ANY_USES_KEY.test(code)) return;
         const m = USES_LINE.exec(l);
-        const value = m ? m[1].trimEnd() : code.trim();
+        const value = m ? must(m[1], 'the value group of USES_LINE').trimEnd() : code.trim();
         out.push({ file, line: i + 1, value, pinned: m !== null && PINNED.test(value) });
     });
     return out;
@@ -70,7 +71,8 @@ export function workflowFiles(dir: string): string[] {
 
 function main(argv: string[]): number {
     const at = argv.indexOf('--dir');
-    const dir = at >= 0 && argv[at + 1] ? path.resolve(argv[at + 1]) : DEFAULT_DIR;
+    const given = at >= 0 ? argv[at + 1] : undefined;
+    const dir = given ? path.resolve(given) : DEFAULT_DIR;
     let files: string[];
     try {
         files = workflowFiles(dir);
