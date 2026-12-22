@@ -1253,8 +1253,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/integration/preflightInvocation.test.ts':
         'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, submission/txManager.ts; cast: 1',
     'test/integration/rails/notifierRefusalIntegration.test.ts': 'cast: 1',
-    'test/integration/txManager.test.ts':
-        'fake: @flashbots/ethers-provider-bundle, config/requiredEnv.ts, ethers, infra/db/index.ts, submission/mev/bloxroute.ts, submission/mev/flashbots.ts, submission/mev/passthrough.ts',
     'test/integration/v2HoneypotIntegration.test.ts':
         'fake: ethers, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 3',
     'test/integration/v3HoneypotIntegration.test.ts':
