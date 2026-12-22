@@ -111,15 +111,20 @@ export function forkUrlSecrets(url?: string): string[] {
     return typeof url === 'string' && url !== '' ? secretsOf(url) : [];
 }
 
+/** A caller's text as a string: an error path can hand over a value that is not one at run time. */
+function textOf(value: unknown): string {
+    return String(value);
+}
+
 /** True when `text` holds the fork URL or one of its derived parts (never says which). */
 export function containsForkSecret(text: string, url?: string): boolean {
-    const s = String(text);
+    const s = textOf(text);
     return forkUrlSecrets(url).some((secret) => s.includes(secret));
 }
 
 /** `text` with the fork URL (when given), its parts and any other non-loopback URL removed. */
 export function redactForkSecret(text: string, url?: string): string {
-    let out = String(text);
+    let out = textOf(text);
     if (typeof url === 'string' && url !== '') {
         for (const s of secretsOf(url)) out = out.split(s).join(MARK);
     }

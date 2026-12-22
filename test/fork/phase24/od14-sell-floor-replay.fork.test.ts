@@ -69,6 +69,7 @@ import {
     sendAndWait,
     FIXTURES,
 } from './forkKit.ts';
+import { must } from '../../helpers/must.ts';
 
 /** First real run is the operator's (archive reads through Hardhat): no measured time yet. */
 const CASE_TIMEOUT_MS = 600_000;
@@ -107,9 +108,9 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
         const held = await v2Buy(wallet, f.tokenAddress, ETH_SNIPE_AMOUNT_WEI, 'OD-14 ladys-routine');
         await approveMax(wallet, f.tokenAddress, f.routerAddress, 'OD-14 ladys-routine');
         const quote = await v2QuoteSell(provider, f.tokenAddress, held);
-        expect(quote, 'OD-14 ladys-routine setup: a fresh sell quote for the held amount').not.toBeNull();
-        const floor = floorFromQuote(quote!, ROUTINE_SLIPPAGE_BPS);
-        expect(floor <= quote!).toBe(true);
+        const sellQuote = must(quote, 'OD-14 ladys-routine setup: a fresh sell quote for the held amount');
+        const floor = floorFromQuote(sellQuote, ROUTINE_SLIPPAGE_BPS);
+        expect(floor <= sellQuote).toBe(true);
 
         const snap = await evmSnapshot(provider);
         const supporting = await v2Sell(wallet, f.tokenAddress, held, floor, 'supporting');
@@ -256,9 +257,9 @@ describe('OD-14 sell-floor replay (D-28, D-55)', () => {
             const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
             const tok = new ethers.Contract(f.tokenAddress, ERC20_RW_ABI, wallet);
             await setNextTimestamp(provider, t0 + 1);
-            await (await weth.getFunction('deposit')({ value: ETH_SNIPE_AMOUNT_WEI })).wait();
+            await ((await weth.getFunction('deposit')({ value: ETH_SNIPE_AMOUNT_WEI })) as ethers.ContractTransactionResponse).wait();
             await setNextTimestamp(provider, t0 + 2);
-            await (await weth.getFunction('approve')(V3_SWAP_ROUTER02, ETH_SNIPE_AMOUNT_WEI)).wait();
+            await ((await weth.getFunction('approve')(V3_SWAP_ROUTER02, ETH_SNIPE_AMOUNT_WEI)) as ethers.ContractTransactionResponse).wait();
             await setNextTimestamp(provider, t0 + 3);
             const buy = await sendAndWait(
                 () =>

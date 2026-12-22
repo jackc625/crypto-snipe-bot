@@ -160,8 +160,14 @@ function checkField(file: string, where: string, field: string, value: unknown):
         );
 }
 
-/** Read `file` and check every required field (element by element for an array). Returns the parsed JSON. */
-export function validateForkFixture<T = any>(file: string, requiredFields: readonly string[]): T {
+/** The field names of a fixture shape `T` (of its elements when `T` is a list). */
+export type FixtureField<T> = T extends readonly (infer E)[] ? keyof E & string : keyof T & string;
+
+/**
+ * Read `file` and check every required field (element by element for an array). Returns the parsed JSON as the
+ * caller's fixture shape `T`, whose field names the required fields are checked against at compile time.
+ */
+export function validateForkFixture<T>(file: string, requiredFields: readonly FixtureField<T>[]): T {
     if (!fs.existsSync(file)) throw new Error(`FORK_FIXTURE_INVALID ${file} (file): missing`);
     let data: unknown;
     try {

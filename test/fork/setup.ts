@@ -49,7 +49,9 @@ export async function setup() {
     });
 
     await new Promise<void>((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error('Hardhat node startup timeout (30s)')), 30000);
+        const timeout = setTimeout(() => {
+            reject(new Error('Hardhat node startup timeout (30s)'));
+        }, 30000);
         hardhatProcess.stdout?.on('data', (data: Buffer) => {
             if (data.toString().includes('Started HTTP')) {
                 clearTimeout(timeout);
@@ -116,7 +118,9 @@ export async function teardown() {
 
     // Wait for the process handle to close (bounded fallback so teardown can't hang).
     await new Promise<void>((resolve) => {
-        hardhatProcess.on('close', () => resolve());
+        hardhatProcess.on('close', () => {
+            resolve();
+        });
         setTimeout(resolve, 2000);
     });
 }

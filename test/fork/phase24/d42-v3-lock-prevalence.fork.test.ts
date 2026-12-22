@@ -21,6 +21,7 @@ import { HARDCODED_V3_ALLOWLIST } from '../../../src/chain/index.ts';
 import { pinFork, recordForkResult, validateForkFixture } from './forkResults.ts';
 import { V3_NPM, V3_NPM_ABI, localForkProvider, fixtureFile, getLogsChunked, FIXTURES } from './forkKit.ts';
 import { requireRealMainnetGate } from '../helpers/realMainnetGate.ts';
+import { must } from '../../helpers/must.ts';
 
 const POOL_EVENTS = new ethers.Interface([
     'event Mint(address sender, address indexed owner, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount, uint256 amount0, uint256 amount1)',
@@ -78,8 +79,8 @@ function targets(): Target[] {
 describe('D-42: locker-held V3 positions among the bot fixture pools', () => {
     it('each V3 fixture pool: positions opened in its window, held by a V3 locker or not', { timeout: 1_200_000 }, async (ctx) => {
         const lockers = HARDCODED_V3_ALLOWLIST.eth.map((e) => e.address.toLowerCase());
-        const mintTopic = POOL_EVENTS.getEvent('Mint')!.topicHash;
-        const incTopic = NPM_IFACE.getEvent('IncreaseLiquidity')!.topicHash;
+        const mintTopic = must(POOL_EVENTS.getEvent('Mint'), 'the Mint event of the V3 pool ABI').topicHash;
+        const incTopic = must(NPM_IFACE.getEvent('IncreaseLiquidity'), 'the IncreaseLiquidity event of the position manager ABI').topicHash;
         const all = targets();
         for (const t of all) {
             const forkBlock = await pinFork(provider, t.pinned, `D-42 ${t.file}`);
@@ -91,7 +92,9 @@ describe('D-42: locker-held V3 positions among the bot fixture pools', () => {
             let unmatched = 0;
             const lockerHolders = new Set<string>();
             for (const m of mints) {
-                const owner = ethers.getAddress(POOL_EVENTS.decodeEventLog('Mint', m.data, m.topics).owner);
+                const mintOwner: unknown = POOL_EVENTS.decodeEventLog('Mint', m.data, m.topics).owner;
+                if (typeof mintOwner !== 'string') throw new Error(`D-42 ${t.file}: a Mint log without an owner address`);
+                const owner = ethers.getAddress(mintOwner);
                 if (owner !== ethers.getAddress(V3_NPM)) {
                     if (lockers.includes(owner.toLowerCase())) {
                         lockerHeld++;

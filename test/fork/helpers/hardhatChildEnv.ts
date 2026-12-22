@@ -55,6 +55,7 @@ export function buildHardhatChildEnv(parentEnv: NodeJS.ProcessEnv): NodeJS.Proce
     const env: NodeJS.ProcessEnv = { ...parse(fs.readFileSync(path.join(REPO_ROOT, 'test', '.env.test'))) };
     // Removed after the sentinels are copied and before any parent key is applied; none of the
     // keys applied below can bring them back.
+    // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- test/unit/rails/forkShellOnly.test.ts (a) accepts the fallback variable's name only inside a DROPPED_KEYS list whose sole use is this delete loop
     for (const key of DROPPED_KEYS) delete env[key];
     for (const key of OS_ESSENTIAL_KEYS) {
         const value = parentEnv[key];

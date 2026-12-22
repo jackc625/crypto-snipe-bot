@@ -61,6 +61,7 @@ import {
     safeReason,
 } from './forkKit.ts';
 import { initForTest } from '../../rails/initSetup.ts';
+import { must } from '../../helpers/must.ts';
 
 const BUY_ETH = ethers.parseEther('0.05');
 
@@ -237,9 +238,10 @@ describe('D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sel
                 const label = `D-34 v3 ${c.token}`;
                 const forkBlock = await pinFork(provider, c.block, label);
                 await prepareFork(provider, wallet);
-                const checkerDeployed = (await provider.getCode(checker!)) !== '0x';
+                const checkerAddress = must(checker, 'the ETH HoneypotChecker address of the bot registry');
+                const checkerDeployed = (await provider.getCode(checkerAddress)) !== '0x';
                 const checkerProbes: Record<string, unknown>[] | null = checkerDeployed ? [] : null;
-                if (checkerProbes) for (const a of probeAmounts) checkerProbes.push(await checkerProbeV3(checker!, wallet.address, c.token, c.fee, a));
+                if (checkerProbes) for (const a of probeAmounts) checkerProbes.push(await checkerProbeV3(checkerAddress, wallet.address, c.token, c.fee, a));
 
                 const tok = new ethers.Contract(c.token, ERC20_RW_ABI, wallet);
                 const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
@@ -248,8 +250,8 @@ describe('D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sel
                 let held = 0n;
                 let buyReason: string | null = null;
                 try {
-                    await (await weth.getFunction('deposit')({ value: BUY_ETH })).wait();
-                    await (await weth.getFunction('approve')(V3_SWAP_ROUTER02, BUY_ETH)).wait();
+                    await ((await weth.getFunction('deposit')({ value: BUY_ETH })) as ethers.ContractTransactionResponse).wait();
+                    await ((await weth.getFunction('approve')(V3_SWAP_ROUTER02, BUY_ETH)) as ethers.ContractTransactionResponse).wait();
                     const before = (await tok.getFunction('balanceOf')(wallet.address)) as bigint;
                     const buy = await sendAndWait(
                         () =>

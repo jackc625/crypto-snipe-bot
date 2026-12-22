@@ -107,7 +107,7 @@ export async function prepareFork(provider: ethers.JsonRpcProvider, wallet: ethe
 function nodeRpcError(err: unknown): { message?: unknown; data?: unknown } | null {
     const e = err as { error?: unknown; info?: { error?: unknown } } | null;
     for (const c of [e?.error, e?.info?.error]) {
-        if (c && typeof c === 'object' && typeof (c as { message?: unknown }).message === 'string') return c as { message?: unknown; data?: unknown };
+        if (c && typeof c === 'object' && typeof (c as { message?: unknown }).message === 'string') return c;
     }
     return null;
 }
@@ -361,13 +361,13 @@ export async function createThinV3Pool(
     tokenAmount: bigint,
 ): Promise<{ pool: string; token0: string; token1: string; tokenId: bigint; liquidity: bigint }> {
     const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
-    await (await weth.getFunction('deposit')({ value: wethAmount })).wait();
-    await (await weth.getFunction('approve')(V3_NPM, ethers.MaxUint256)).wait();
+    await ((await weth.getFunction('deposit')({ value: wethAmount })) as ethers.ContractTransactionResponse).wait();
+    await ((await weth.getFunction('approve')(V3_NPM, ethers.MaxUint256)) as ethers.ContractTransactionResponse).wait();
     const tok = new ethers.Contract(token, ERC20_RW_ABI, wallet);
-    await (await tok.getFunction('approve')(V3_NPM, ethers.MaxUint256)).wait();
+    await ((await tok.getFunction('approve')(V3_NPM, ethers.MaxUint256)) as ethers.ContractTransactionResponse).wait();
     const [token0, token1] = token.toLowerCase() < WETH.toLowerCase() ? [token, WETH] : [WETH, token];
     const npm = new ethers.Contract(V3_NPM, V3_NPM_ABI, wallet);
-    await (await npm.getFunction('createAndInitializePoolIfNecessary')(token0, token1, fee, 1n << 96n)).wait();
+    await ((await npm.getFunction('createAndInitializePoolIfNecessary')(token0, token1, fee, 1n << 96n)) as ethers.ContractTransactionResponse).wait();
     const factory = new ethers.Contract(V3_FACTORY, V3_FACTORY_RW_ABI, wallet.provider);
     const pool = (await factory.getFunction('getPool')(token0, token1, fee)) as string;
     const [amount0Desired, amount1Desired] = token0 === WETH ? [wethAmount, tokenAmount] : [tokenAmount, wethAmount];
@@ -385,7 +385,7 @@ export async function createThinV3Pool(
         deadline: await deadlineFrom(wallet.provider as ethers.JsonRpcProvider),
     };
     const minted = (await npm.getFunction('mint').staticCall(params)) as [bigint, bigint, bigint, bigint];
-    await (await npm.getFunction('mint')(params)).wait();
+    await ((await npm.getFunction('mint')(params)) as ethers.ContractTransactionResponse).wait();
     return { pool, token0, token1, tokenId: minted[0], liquidity: minted[1] };
 }
 
@@ -551,7 +551,7 @@ export function zeroV2RemovalMins(data: string): string | null {
     }
     if (!parsed) return null;
     const p = parsed;
-    const args = p.fragment.inputs.map((input, i) => (/^amount.*Min$/.test(input.name) ? 0n : p.args[i]));
+    const args = p.fragment.inputs.map((input, i): unknown => (/^amount.*Min$/.test(input.name) ? 0n : p.args[i]));
     return V2_REMOVE_IFACE.encodeFunctionData(p.fragment, args);
 }
 
@@ -771,7 +771,7 @@ export async function evmSnapshot(provider: ethers.JsonRpcProvider): Promise<str
 }
 
 export async function evmRevert(provider: ethers.JsonRpcProvider, id: string): Promise<void> {
-    const ok = (await provider.send('evm_revert', [id])) as boolean;
+    const ok: unknown = await provider.send('evm_revert', [id]);
     if (ok !== true) throw new Error(`evm_revert ${id} failed`);
 }
 

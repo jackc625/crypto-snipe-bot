@@ -224,10 +224,7 @@ async function settleRechecks(env: Env): Promise<void> {
 }
 
 function opsSince(env: Env, mark: number): string[] {
-    return env.logs
-        .slice(mark)
-        .filter((l) => l.op !== null)
-        .map((l) => `${l.level}:${l.op}`);
+    return env.logs.slice(mark).flatMap((l) => (l.op === null ? [] : [`${l.level}:${l.op}`]));
 }
 
 function relaySummary(mark: number): Record<string, unknown> {
@@ -485,7 +482,9 @@ async function productionExit(
 ): Promise<ExitRun> {
     const giveUpMs = ee.exitGiveUpMs(env.ctx, reason);
     const giveUp = new AbortController();
-    const timer = setTimeout(() => giveUp.abort(), giveUpMs);
+    const timer = setTimeout(() => {
+        giveUp.abort();
+    }, giveUpMs);
     const started = Date.now();
     try {
         const run = await productionExitBody(env, pos, reason, amount, opts, giveUp.signal);
@@ -574,7 +573,7 @@ async function productionExitBody(
     const txBuilder =
         pos.dex.dexType === 'v3'
             ? ee.buildV3SellTx(pos.dex, pos.tokenAddress, ctx.chain.wethAddress, wallet.address, amount, pos.feeTier as number, gasLimit, () => minOutWei)
-            : ee.buildV2SellTx(pos.dex as DexConfigV2, pos.tokenAddress, ctx.chain.wethAddress, wallet.address, amount, gasLimit, () => minOutWei);
+            : ee.buildV2SellTx(pos.dex, pos.tokenAddress, ctx.chain.wethAddress, wallet.address, amount, gasLimit, () => minOutWei);
 
     // (5) The private sell through the chain's strategy (the capture relay is its relay hop), with fullSellLocked's
     // no-double-sell guard as afterMiss: it runs inside the sell's lock hold when the escalation did not land.
@@ -701,8 +700,8 @@ async function v3Buy(token: string, fee: number, amountIn: bigint, label: string
     const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
     const router = new ethers.Contract(V3_SWAP_ROUTER02, V3_ROUTER02_ABI, wallet);
     const tok = new ethers.Contract(token, ERC20_RW_ABI, wallet);
-    await (await weth.getFunction('deposit')({ value: amountIn, ...(await testSendFees()) })).wait();
-    await (await weth.getFunction('approve')(V3_SWAP_ROUTER02, amountIn, await testSendFees())).wait();
+    await ((await weth.getFunction('deposit')({ value: amountIn, ...(await testSendFees()) })) as ethers.ContractTransactionResponse).wait();
+    await ((await weth.getFunction('approve')(V3_SWAP_ROUTER02, amountIn, await testSendFees())) as ethers.ContractTransactionResponse).wait();
     const before = (await tok.getFunction('balanceOf')(wallet.address)) as bigint;
     const fees = await testSendFees();
     const buy = await sendAndWait(

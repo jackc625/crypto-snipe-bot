@@ -31,7 +31,6 @@ import { sendCtxAlert, sendTelegramAlert } from '../../../src/infra/notifier.ts'
 import type { ChainContext } from '../../../src/chain/index.ts';
 
 const req = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = req('../../rails/core.cjs') as {
     railsStatus(): {
         installed: boolean;
@@ -63,11 +62,16 @@ function fakeRoot(): { root: string; data: string } {
     return { root, data };
 }
 
+/** A thrown value's code or message as text (either may be a non-string at run time). */
+function textOf(value: unknown): string {
+    return String(value);
+}
+
 function codeOf(fn: () => unknown): string {
     try {
         fn();
     } catch (e) {
-        return String((e as { code?: unknown }).code ?? (e as Error).message);
+        return textOf((e as { code?: unknown }).code ?? (e as Error).message);
     }
     return 'NO-THROW';
 }

@@ -87,7 +87,9 @@ export class ForkCaptureRelay {
         this.server = server;
         await new Promise<void>((resolve, reject) => {
             server.once('error', reject);
-            server.listen(0, '127.0.0.1', () => resolve());
+            server.listen(0, '127.0.0.1', () => {
+                resolve();
+            });
         });
         const addr = server.address();
         if (addr === null || typeof addr === 'string') throw new Error('forkCaptureRelay: no loopback port');
@@ -99,7 +101,11 @@ export class ForkCaptureRelay {
         if (!server) return;
         this.server = null;
         server.closeAllConnections();
-        await new Promise<void>((resolve) => server.close(() => resolve()));
+        await new Promise<void>((resolve) => {
+            server.close(() => {
+                resolve();
+            });
+        });
     }
 
     /** The sequence number of the latest relay event (a mark to read later events from). */
@@ -195,7 +201,7 @@ export class ForkCaptureRelay {
                         results.push({ txHash: rec.hash, gasUsed: 0, error: 'execution reverted', revert: reason, fromAddress: tx.from, toAddress: tx.to });
                     }
                 }
-                const head = Number(await this.node.getBlockNumber());
+                const head = await this.node.getBlockNumber();
                 return {
                     result: {
                         bundleGasPrice: '0',
