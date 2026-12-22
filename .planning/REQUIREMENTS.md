@@ -99,7 +99,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 ### Code Quality (QUAL)
 
 - [ ] **QUAL-01**: ESLint reports zero errors and zero warnings under `strictTypeChecked` across `src/`, `test/`, `scripts/`, and `dashboard/`, with zero inline disables in `src/` (baseline: 350 errors / 22 warnings).
-- [ ] **QUAL-02**: No floating or misused promises remain; every former site is classified in the register and fixed per the agreed policy (no `await` added inside event handlers or poll loops in lint commits; listener identity preserved for `.off()`).
+- [x] **QUAL-02**: No floating or misused promises remain; every former site is classified in the register and fixed per the agreed policy (no `await` added inside event handlers or poll loops in lint commits; listener identity preserved for `.off()`).
 - [ ] **QUAL-03**: Contract calls use typed bindings with runtime asserts at money-math boundaries; no `as number` / `as bigint` casts on contract results (OD-20).
 - [x] **QUAL-04**: A single validated config module with read-through accessors is the only reader of `process.env`; no `process.env.X!` assertions outside it.
 - [x] **QUAL-05**: Poll loops cannot overlap (no concurrent `setInterval(async …)` cycles), and a disposables registry owns every timer.
@@ -261,7 +261,7 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | STRUCT-05 | Phase 27 | Complete |
 | STRUCT-06 | Phase 27 | Complete |
 | QUAL-01 | Phase 28 | Pending |
-| QUAL-02 | Phase 28 | Pending |
+| QUAL-02 | Phase 28 | Complete |
 | QUAL-03 | Phase 28 | Pending |
 | QUAL-04 | Phase 27 | Complete |
 | QUAL-05 | Phase 27 | Complete |

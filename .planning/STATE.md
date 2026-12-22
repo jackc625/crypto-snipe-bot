@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-40-PLAN.md
-last_updated: "2026-12-22T14:25:29.327Z"
+stopped_at: Completed 28-41-PLAN.md
+last_updated: "2026-12-22T15:00:25.316Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 0374f9a235a99d1b9044212a6062582d0cfc30bd
+state_head: 012432cc8d469aa750405dcd480943a8de65f011
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 210
+  completed_plans: 211
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 41 of 56
+Plan: 42 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -350,11 +350,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P38 | 150min | 3 tasks | 179 files |
 | Phase 28 P39 | 37 min | 3 tasks | 77 files |
 | Phase 28 P40 | 3h | 3 tasks | 72 files |
+| Phase 28 P41 | 40min | 3 tasks | 50 files |
 
 ## Session
 
-**Last session:** 2026-12-22T14:25:27.627Z
-**Stopped at:** Completed 28-40-PLAN.md
+**Last session:** 2026-12-22T15:00:23.613Z
+**Stopped at:** Completed 28-41-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -574,6 +575,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-39: fixedBug proof text stays byte-identical (ordering/boot AUD-BUY-038 keeps its ! under a named disable); the 4 triage index lines in proof text remain for 28-41
 - [Phase 28]: 28-40: test/unit stand-in casts replaced by real values (real chain context, real JsonRpcProvider on test/helpers/loopbackRpc.ts, or the real-path harness); 14 cases needing a signing wallet or fee market moved to test/realpath/modules/
 - [Phase 28]: 28-40: AUD-TX-077 (S4, owner phase 29) registered: decodeReceipt's null-gas-price guard never fires through ethers (a missing gas price reads 0n); knownBug test test/realpath/triage/AUD-TX-077.test.ts
+- [Phase 28]: 28-41: botModules imports each module by a literal import() and types its live view as the intersection of the namespaces, checked against BotModules (the cast-only PENDING entry removed; the PENDING map is empty)
+- [Phase 28]: 28-41: AUD-BUY-030's computed-index proof line carries @ts-ignore TS2532 with its reason (an @ts-expect-error would be unused until the 28-42 flip); the other three proof lines are typed outside the proof (byLength, a non-empty opEntries); phase24 hashes unchanged
 
 ### Blockers
 None
