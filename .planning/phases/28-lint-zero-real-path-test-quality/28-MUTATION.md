@@ -81,16 +81,16 @@ The `FloorRefused` message texts are "cannot matter" by the plan's own example, 
 
 ## affordability
 
-`src/risk/affordability.ts`, 66 mutants: 60 killed, 0 timeout, 5 survived, 1 no coverage. Score 90.91 (of covered: 92.31). 4 of 6 rows need a test. Owning plan: 28-48.
+`src/risk/affordability.ts`, 66 mutants: 60 killed, 0 timeout, 5 survived, 1 no coverage. Score 90.91 (of covered: 92.31). 4 of 6 rows needed a test; 28-48 closed them.
 
 | Place | Result | Mutator | Original → replacement | Class | Plan |
 |---|---|---|---|---|---|
-| affordability.ts:26:49 | survived | BlockStatement | `` { const d = ENV_NUMBER_SPECS[key]?.default; if (typeof d !== 'number') thro … NV_NUMBER_SPECS`); return d; } `` → `{}` | needs a test | 28-48 |
+| affordability.ts:26:49 | survived | BlockStatement | `` { const d = ENV_NUMBER_SPECS[key]?.default; if (typeof d !== 'number') thro … NV_NUMBER_SPECS`); return d; } `` → `{}` | caught by `test/realpath/modules/preflight/exitAffordability.test.ts` › "refuses to load when EXIT_GATE_SELL_GAS_BUFFER has no numeric default (never a made-up multiplier)" | 28-48 |
 | affordability.ts:27:15 | survived | OptionalChaining | `ENV_NUMBER_SPECS[key]?.default` → `ENV_NUMBER_SPECS[key].default` | cannot matter: equivalent: the function is private and called once, with the literal key EXIT_GATE_SELL_GAS_BUFFER that exists in ENV_NUMBER_SPECS; were the key gone, both forms throw at load | 28-48 |
-| affordability.ts:28:9 | survived | ConditionalExpression | `typeof d !== 'number'` → `false` | needs a test | 28-48 |
+| affordability.ts:28:9 | survived | ConditionalExpression | `typeof d !== 'number'` → `false` | caught by `test/realpath/modules/preflight/exitAffordability.test.ts` › "refuses to load when EXIT_GATE_SELL_GAS_BUFFER has no numeric default (never a made-up multiplier)" | 28-48 |
 | affordability.ts:28:48 | no coverage | StringLiteral | `` `affordability: ${key} has no numeric default in ENV_NUMBER_SPECS` `` → `` `` `` | cannot matter: only the wording of a thrown error; nothing parses it and the refusal is the same | 28-48 |
-| affordability.ts:40:23 | survived | StringLiteral | `'docs/operations/going-live.md'` → `""` | needs a test | 28-48 |
-| affordability.ts:240:24 | survived | StringLiteral | `'entry-exit-affordability'` → `""` | needs a test | 28-48 |
+| affordability.ts:40:23 | survived | StringLiteral | `'docs/operations/going-live.md'` → `""` | caught by `test/realpath/modules/preflight/exitAffordability.test.ts` › "Test 3b (fail closed on RPC error): a fee read that throws REFUSES" | 28-48 |
+| affordability.ts:240:24 | survived | StringLiteral | `'entry-exit-affordability'` → `""` | caught by `test/realpath/modules/preflight/exitAffordability.test.ts` › "Test 3b (fail closed on RPC error): a fee read that throws REFUSES" | 28-48 |
 
 ## gasMath
 

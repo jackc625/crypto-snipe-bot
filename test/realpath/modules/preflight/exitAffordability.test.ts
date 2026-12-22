@@ -17,10 +17,11 @@
 //
 // Only the harness mocks are in use (harness/setup.ts).
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseEther, parseUnits } from 'ethers';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../../harness/world.ts';
 import type { PreflightChain, PreflightResult } from '../../../../src/ops/preflight/index.ts';
+import { must } from '../../../helpers/must.ts';
 
 const TEST_TIMEOUT_MS = 60_000;
 
@@ -128,7 +129,10 @@ describe('checkEntryExitAffordability (buy-time entry gate) on the real path', (
         w.sc.node.failNext('eth_getBlockByNumber');
         const result = await w.gate();
         expect(result.passed).toBe(false);
-        expect(result.reason).toMatch(/^entry-exit-affordability \(snipe\): Fee read refused on eth: .* Refusing buy \(fail-closed\)/);
+        expect(result.check).toBe('entry-exit-affordability');
+        expect(result.reason).toMatch(
+            /^entry-exit-affordability \(snipe\): Fee read refused on eth: .* Refusing buy \(fail-closed\) — see docs\/operations\/going-live\.md$/,
+        );
         expect(result.details).toMatchObject({ mode: 'snipe', op: 'mev.fee.basefee-unavailable', feeMarket: 'eip1559' });
     });
 
@@ -141,6 +145,17 @@ describe('checkEntryExitAffordability (buy-time entry gate) on the real path', (
         // It prices a NORMAL-priced public sell: the private sell ceiling (e.g. 25 gwei) is not in the term.
         const wrongTerm = (sellGasLimit + approvalGasLimit) * (BASE_FEE_WEI + parseUnits('25', 'gwei'));
         expect(got).toBeLessThan(wrongTerm);
+    });
+
+    it('refuses to load when EXIT_GATE_SELL_GAS_BUFFER has no numeric default (never a made-up multiplier)', async () => {
+        vi.resetModules();
+        const { ENV_NUMBER_SPECS } = await import('../../../../src/config/envNumber.ts');
+        must(ENV_NUMBER_SPECS.EXIT_GATE_SELL_GAS_BUFFER, 'the EXIT_GATE_SELL_GAS_BUFFER spec').default = null;
+        await expect(import('../../../../src/risk/affordability.ts')).rejects.toThrow(
+            'affordability: EXIT_GATE_SELL_GAS_BUFFER has no numeric default in ENV_NUMBER_SPECS',
+        );
+        // Drop the changed module copies.
+        vi.resetModules();
     });
 
     it('Test 4b (buffer is env-tunable): EXIT_GATE_SELL_GAS_BUFFER override flows into the gate floor', { timeout: TEST_TIMEOUT_MS }, async () => {
