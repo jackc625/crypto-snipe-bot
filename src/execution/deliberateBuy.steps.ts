@@ -15,7 +15,7 @@ import type { NonceLockHeld } from '../infra/concurrency/nonceAuthority.ts';
 import type { DexConfigV2, ChainContext } from '../chain/index.ts';
 import { releaseRiskBudget } from '../risk/riskManager.ts';
 import { settingsEnv } from '../config/envNumber.ts';
-import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts';
+import { FloorRefused, floorFromQuote, pctToBps, v2QuoteOut } from '../submission/minOut.ts';
 import { inFlightBuys } from './buyState.ts';
 import {
     DeliberateBuyRefused,
@@ -96,7 +96,7 @@ export async function privateLegFloor(
             runner: ctx.wallet,
             role: 'shared',
         });
-        privMinOut = floorFromQuote(amounts[1], pctToBps(deliberateSlippagePct));
+        privMinOut = floorFromQuote(v2QuoteOut(amounts), pctToBps(deliberateSlippagePct));
     } catch (err) {
         const reason = err instanceof FloorRefused ? err.code : sanitizeReason(err instanceof Error ? err.message : String(err));
         ctx.log.error(

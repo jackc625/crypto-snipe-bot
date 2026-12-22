@@ -78,8 +78,10 @@ export function receivedInReceipt(receipt: ethers.TransactionReceipt, token: str
     let sum = 0n;
     let seen = false;
     for (const l of receipt.logs) {
-        if (l.address.toLowerCase() !== token.toLowerCase() || l.topics.length < 3 || l.topics[0] !== ERC20_TRANSFER_TOPIC) continue;
-        if (ethers.getAddress(ethers.dataSlice(l.topics[2], 12)).toLowerCase() !== wallet.toLowerCase()) continue;
+        // Plan 28-12 (AC-13): the recipient topic is read once; a log without it is not counted, as the length check skips it.
+        const to = l.topics[2];
+        if (l.address.toLowerCase() !== token.toLowerCase() || l.topics.length < 3 || to === undefined || l.topics[0] !== ERC20_TRANSFER_TOPIC) continue;
+        if (ethers.getAddress(ethers.dataSlice(to, 12)).toLowerCase() !== wallet.toLowerCase()) continue;
         sum += BigInt(l.data);
         seen = true;
     }
@@ -159,8 +161,10 @@ export function sentInReceipt(receipt: ethers.TransactionReceipt, token: string,
     let sum = 0n;
     let seen = false;
     for (const l of receipt.logs) {
-        if (l.address.toLowerCase() !== token.toLowerCase() || l.topics.length < 3 || l.topics[0] !== ERC20_TRANSFER_TOPIC) continue;
-        if (ethers.getAddress(ethers.dataSlice(l.topics[1], 12)).toLowerCase() !== wallet.toLowerCase()) continue;
+        // Plan 28-12 (AC-13): the sender topic is read once; a log without it is not counted, as the length check skips it.
+        const from = l.topics[1];
+        if (l.address.toLowerCase() !== token.toLowerCase() || l.topics.length < 3 || from === undefined || l.topics[0] !== ERC20_TRANSFER_TOPIC) continue;
+        if (ethers.getAddress(ethers.dataSlice(from, 12)).toLowerCase() !== wallet.toLowerCase()) continue;
         sum += BigInt(l.data);
         seen = true;
     }

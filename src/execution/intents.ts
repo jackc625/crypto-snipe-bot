@@ -72,7 +72,7 @@ export async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: b
                 role: 'held',
             });
             if (await aboveDust(ctx, row.token, balance)) {
-                const lastHash = hashes.length ? hashes[hashes.length - 1].hash : null;
+                const lastHash = hashes.at(-1)?.hash ?? null;
                 return await recordLandedIntent(ctx, row, { hash: lastHash ?? 'unconfirmed', block: null, held: true, received: null, balance }, live);
             }
             // Every hash the intent recorded (its own, a takeover, the cancel) is ours: only a transaction that is

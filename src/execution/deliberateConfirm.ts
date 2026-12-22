@@ -277,7 +277,7 @@ export async function confirmDeliberateBuy(
         parts[0] === 'BUY' &&
         parts[1] === instruction.amountText &&
         parts[2] === chain.name &&
-        parts[3].toLowerCase() === instruction.token.toLowerCase();
+        parts[3]?.toLowerCase() === instruction.token.toLowerCase();
     if (!confirmed) {
         logDeliberateRefused(ctx, instruction, 'confirmation', [], line === null ? 'no confirmation (end of input)' : 'the confirmation line does not match');
         io.write(`  Not confirmed (${line === null ? 'end of input' : 'the line does not match'}); nothing was sent.\n`);

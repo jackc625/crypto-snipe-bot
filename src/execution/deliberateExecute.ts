@@ -159,7 +159,7 @@ async function deliberateOutcomeAfterError(ctx: ChainContext, token: string, run
     if (d.kind === 'intent') {
         watchIntent(ctx, id);
         const own = ownIntentHashes(getBuyIntent.get(id) ?? row);
-        return own.length ? own[own.length - 1].hash : null;
+        return own.at(-1)?.hash ?? null;
     }
     if (d.kind === 'open') {
         watchIntent(ctx, id);

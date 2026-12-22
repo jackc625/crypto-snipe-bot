@@ -19,7 +19,7 @@ import { ERC20_ABI, PAIR_ABI, ROUTER_ABI } from '../infra/abis.ts';
 import { readContract } from '../infra/contractRead.ts';
 import type { DexConfigV2, ChainContext } from '../chain/index.ts';
 import { recordSnipe } from '../risk/riskManager.ts';
-import { floorFromQuote, pctToBps } from '../submission/minOut.ts';
+import { floorFromQuote, pctToBps, v2QuoteOut } from '../submission/minOut.ts';
 import { readBuyRecordInputs, writeLandedBuy, reportBuyRecordGaps } from './buyRecord.ts';
 import { endInFlightBuy } from './buyState.ts';
 import { armPositionMonitoring } from './armPosition.ts';
@@ -221,7 +221,7 @@ export async function snipeFloorV2(ctx: ChainContext, routerAddress: string, amo
             runner: ctx.wallet,
             role: 'shared',
         });
-        minOut = floorFromQuote(amountsOut[1], pctToBps(ROUTINE_SLIPPAGE_PERCENT));
+        minOut = floorFromQuote(v2QuoteOut(amountsOut), pctToBps(ROUTINE_SLIPPAGE_PERCENT));
     } catch (err) {
         await skipBuyNoFloor(ctx, targetToken, 'v2', err);
         return null;
