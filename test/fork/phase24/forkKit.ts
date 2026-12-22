@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
 import { FORK_ONLY_TEST_KEY, requireRealMainnetGate } from '../helpers/realMainnetGate.ts';
+import { must } from '../../helpers/must.ts';
 
 const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
 
@@ -157,8 +158,7 @@ export function safeReason(err: unknown): string {
     } else {
         reason = String(e?.shortMessage ?? e?.message ?? err);
     }
-    reason = reason
-        .split('\n')[0]
+    reason = must(reason.split('\n')[0], 'the first line of the revert reason')
         .replace(/0x[0-9a-fA-F]{65,}/g, (m) => `${m.slice(0, 10)}...(${(m.length - 2) / 2} bytes)`)
         .slice(0, 240);
     return /:\/\/|https?:|wss?:/i.test(reason) ? 'revert (message withheld: it held a URL)' : reason;
@@ -714,11 +714,10 @@ export async function replayTx(
             const times = prefixTimestamps(prefixTxs.length, tx.blockTimestamp, latest?.timestamp ?? 0);
             let reverted = 0;
             let feesRaised = 0;
-            for (let i = 0; i < prefixTxs.length; i++) {
-                const p = prefixTxs[i];
+            for (const [i, p] of prefixTxs.entries()) {
                 await provider.send('hardhat_impersonateAccount', [p.from]);
                 impersonated.add(p.from);
-                await setNextTimestamp(provider, times.prefix[i]);
+                await setNextTimestamp(provider, must(times.prefix[i], `the timestamp of block prefix transaction ${String(i)}`));
                 const fee = replayFeeFields(p.fees, await nextBlockBaseFee(provider));
                 if (fee.source !== 'original') feesRaised++;
                 // Only top up a sender that could not pay for its own transaction here; a real balance is kept.
@@ -859,7 +858,8 @@ export async function v2QuoteSell(provider: ethers.JsonRpcProvider, token: strin
     const router = new ethers.Contract(V2_ROUTER, V2_ROUTER_RW_ABI, provider);
     try {
         const a = (await router.getFunction('getAmountsOut')(amount, [token, WETH])) as bigint[];
-        return a[1];
+        // A quote without its WETH output is no quote (the null this function returns for a failed quote).
+        return must(a[1], 'the WETH output of getAmountsOut');
     } catch {
         return null;
     }

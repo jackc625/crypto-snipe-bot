@@ -78,7 +78,7 @@ function targets(): Target[] {
 
 describe('D-42: locker-held V3 positions among the bot fixture pools', () => {
     it('each V3 fixture pool: positions opened in its window, held by a V3 locker or not', { timeout: 1_200_000 }, async (ctx) => {
-        const lockers = HARDCODED_V3_ALLOWLIST.eth.map((e) => e.address.toLowerCase());
+        const lockers = must(HARDCODED_V3_ALLOWLIST.eth, 'the eth V3 locker allowlist').map((e) => e.address.toLowerCase());
         const mintTopic = must(POOL_EVENTS.getEvent('Mint'), 'the Mint event of the V3 pool ABI').topicHash;
         const incTopic = must(NPM_IFACE.getEvent('IncreaseLiquidity'), 'the IncreaseLiquidity event of the position manager ABI').topicHash;
         const all = targets();
@@ -108,7 +108,7 @@ describe('D-42: locker-held V3 positions among the bot fixture pools', () => {
                     unmatched++;
                     continue;
                 }
-                const tokenId = BigInt(inc.topics[1]);
+                const tokenId = BigInt(must(inc.topics[1], 'the tokenId topic of IncreaseLiquidity'));
                 let holder: string | null = null;
                 try {
                     holder = ethers.getAddress(String(await npm.getFunction('ownerOf')(tokenId)));

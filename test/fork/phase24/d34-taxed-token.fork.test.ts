@@ -150,7 +150,7 @@ describe('D-34: taxed V2 tokens under the plain and the fee-on-transfer-safe sel
             let quotedBuy: bigint;
             let held: bigint;
             try {
-                quotedBuy = ((await router.getFunction('getAmountsOut')(BUY_ETH, [WETH, c.token])) as bigint[])[1];
+                quotedBuy = must(((await router.getFunction('getAmountsOut')(BUY_ETH, [WETH, c.token])) as bigint[])[1], 'the token output of getAmountsOut');
                 held = await v2Buy(wallet, c.token, BUY_ETH, label);
             } catch (err) {
                 // A candidate that cannot be bought at its block is recorded as such (data), not hidden.

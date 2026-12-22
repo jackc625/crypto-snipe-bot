@@ -46,6 +46,8 @@ function secretsOf(url: string): string[] {
     const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/(?:([^@/?#]*)@)?([^/?#]*)([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/.exec(url);
     if (m) {
         const [, , userinfo, host, pathPart, query, hash] = m;
+        // Both groups always take part in a match (each may be empty); a missing one is a broken pattern, refused.
+        if (host === undefined || pathPart === undefined) throw new Error('redactForkUrl: the URL pattern matched without its host or path group');
         add(host + pathPart + (query !== undefined ? `?${query}` : ''), 1);
         add(host + pathPart, pathPart.length > 1 ? 1 : Number.MAX_SAFE_INTEGER);
         for (const seg of pathPart.split('/')) add(seg, 8);
@@ -80,6 +82,8 @@ function isLoopbackHost(rest: string): boolean {
     // rest is what follows "://": [userinfo@]host[:port][/...]
     const afterUser = rest.replace(/^[^@/?#]*@/, '');
     const host = afterUser.startsWith('[') ? afterUser.slice(0, afterUser.indexOf(']') + 1) : afterUser.split(/[:/?#]/)[0];
+    // split() always returns at least one element; a missing one is refused, never read as a host.
+    if (host === undefined) throw new Error('redactForkUrl: no host part in the URL');
     const h = host.toLowerCase();
     return h === '127.0.0.1' || h === 'localhost' || h === '[::1]';
 }

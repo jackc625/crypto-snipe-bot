@@ -1220,8 +1220,6 @@ export function reportSuiteScan(scan: SuiteScan, io: Io, pending: Readonly<Recor
  * entry in the commit that converts its file; never add one (code review checks it; 28-54 requires the map empty).
  */
 export const PENDING: Readonly<Record<string, string>> = Object.freeze({
-    'test/fork/rails/forkRails.fork.test.ts': 'cast: 1',
-    'test/fork/realMainnetGate.fork.test.ts': 'cast: 1',
     'test/helpers/botModules.ts': 'cast: 1',
     'test/integration/fixtures/startupFailureChild.ts': 'cast: 1',
     'test/integration/rails/notifierRefusalIntegration.test.ts': 'cast: 1',

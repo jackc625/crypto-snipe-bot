@@ -104,6 +104,7 @@ import {
     FIXTURES,
 } from './forkKit.ts';
 import { initForTest } from '../../rails/initSetup.ts';
+import { must } from '../../helpers/must.ts';
 
 // DB isolation: set BEFORE any src/ module loads (src/utils/db.ts binds its SQLite file to DB_PATH at
 // import; the src modules are imported lazily in beforeAll). The real data/ folder is never touched.
@@ -301,7 +302,7 @@ function calldataSansDeadline(raw: string): { data: string; deadline: bigint } |
     const p2 = v2.parseTransaction({ data: tx.data });
     if (p2) {
         const inputs = p2.fragment.inputs;
-        if (inputs.length === 0 || inputs[inputs.length - 1].name !== 'deadline') return null;
+        if (inputs.length === 0 || must(inputs[inputs.length - 1], 'the last input of the router function').name !== 'deadline') return null;
         const args = [...p2.args];
         const deadline = args[args.length - 1] as bigint;
         args[args.length - 1] = 0n;
@@ -309,7 +310,7 @@ function calldataSansDeadline(raw: string): { data: string; deadline: bigint } |
     }
     const v3 = new ethers.Interface(abis.V3_SWAP_ROUTER_ABI);
     const p3 = v3.parseTransaction({ data: tx.data });
-    if (p3 && p3.name === 'multicall' && p3.fragment.inputs.length === 2 && p3.fragment.inputs[0].name === 'deadline') {
+    if (p3 && p3.name === 'multicall' && p3.fragment.inputs.length === 2 && must(p3.fragment.inputs[0], 'the first multicall input').name === 'deadline') {
         return { data: v3.encodeFunctionData(p3.fragment, [0n, p3.args[1]]), deadline: p3.args[0] as bigint };
     }
     return null;
@@ -326,12 +327,17 @@ function compareAttempts(raws: string[]): Record<string, unknown> {
     const txs = raws.map((r) => ethers.Transaction.from(r));
     const ok = parsed.every((p) => p !== null);
     const ps = parsed as { data: string; deadline: bigint }[];
+    // raws holds at least two attempts here, so the first and each previous one exist.
+    const firstPs = must(ps[0], 'the first parsed attempt');
+    const firstTx = must(txs[0], 'the first signed attempt');
     return {
         signed: raws.length,
-        sameExceptDeadline: ok ? ps.every((p) => p.data === ps[0].data) : null,
-        deadlinesRise: ok ? ps.every((p, i) => i === 0 || p.deadline > ps[i - 1].deadline) : null,
-        sameNonce: txs.every((t) => t.nonce === txs[0].nonce),
-        tipsRise: txs.every((t, i) => i === 0 || (t.maxPriorityFeePerGas ?? 0n) >= (txs[i - 1].maxPriorityFeePerGas ?? 0n)),
+        sameExceptDeadline: ok ? ps.every((p) => p.data === firstPs.data) : null,
+        deadlinesRise: ok ? ps.every((p, i) => i === 0 || p.deadline > must(ps[i - 1], 'the previous parsed attempt').deadline) : null,
+        sameNonce: txs.every((t) => t.nonce === firstTx.nonce),
+        tipsRise: txs.every(
+            (t, i) => i === 0 || (t.maxPriorityFeePerGas ?? 0n) >= (must(txs[i - 1], 'the previous signed attempt').maxPriorityFeePerGas ?? 0n),
+        ),
         notSwap: ok ? null : 'an attempt is not a swap with a deadline',
     };
 }
@@ -616,7 +622,7 @@ async function productionExitBody(
     );
     relay.withholdNext(0);
     const sellTxs = relay.txsSince(sellMark);
-    const lastSigned = sellTxs.length > 0 ? sellTxs[sellTxs.length - 1] : null;
+    const lastSigned = sellTxs.length > 0 ? must(sellTxs[sellTxs.length - 1], 'the last signed sell') : null;
     out.privateSell = {
         landed: priv.landed,
         txHash: priv.txHash ?? null,
@@ -963,7 +969,10 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
                 let quotedBuy: bigint;
                 let held: bigint;
                 try {
-                    quotedBuy = ((await quoter.getFunction('getAmountsOut')(TAXED_BUY_ETH, [WETH, c.token])) as bigint[])[1];
+                    quotedBuy = must(
+                        ((await quoter.getFunction('getAmountsOut')(TAXED_BUY_ETH, [WETH, c.token])) as bigint[])[1],
+                        'the token output of getAmountsOut',
+                    );
                     held = await v2Buy(wallet, c.token, TAXED_BUY_ETH, label, await testSendFees());
                 } catch (err) {
                     recordForkResult(ctx, {
@@ -982,8 +991,7 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
                 // exit.sell-tax.assumed-max). Each runs the whole exit: floor, approval, requote, sell.
                 const variants: { name: string; sellTaxBps?: number }[] = [{ name: 'measured-tax', sellTaxBps: buyTaxBps }, { name: 'chain-max-tax' }];
                 let snapshot = await evmSnapshot(provider);
-                for (let i = 0; i < variants.length; i++) {
-                    const v = variants[i];
+                for (const [i, v] of variants.entries()) {
                     if (i > 0) {
                         // Back to the post-buy state (evm_revert consumes the snapshot, so it is taken again).
                         await evmRevert(provider, snapshot);
@@ -1042,8 +1050,7 @@ describe('Post-fix production sell replay (24-16 Task 7; L380, L379; D-28, D-34,
             ];
             const exits: Record<string, unknown>[] = [];
             let snapshot = await evmSnapshot(provider);
-            for (let i = 0; i < variants.length; i++) {
-                const v = variants[i];
+            for (const [i, v] of variants.entries()) {
                 if (i > 0) {
                     await evmRevert(provider, snapshot);
                     snapshot = await evmSnapshot(provider);

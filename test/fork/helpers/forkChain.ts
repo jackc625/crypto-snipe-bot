@@ -10,7 +10,7 @@
 // to the test's own recorder.
 
 import pino from 'pino';
-import type { ethers } from 'ethers';
+import { ethers } from 'ethers';
 import { must } from '../../helpers/must.ts';
 import type { ChainConfig, ChainContext, DexConfigV2, DexConfigV3 } from '../../../src/chain/index.ts';
 
@@ -50,6 +50,14 @@ export function forkEthChain(chainModule: ChainModule): ChainConfig {
 /** A context on the local fork with no WebSocket (the detector and listeners take their HTTP paths). */
 export function forkEthContext(chain: ChainConfig, provider: ethers.JsonRpcProvider, wallet: ethers.Wallet, log: pino.Logger): ChainContext {
     return { chain, httpProvider: provider, wsProvider: null, wallet, log };
+}
+
+/**
+ * A real JSON-RPC provider on the test env's refused sentinel RPC (127.0.0.1:1) with a fixed network: it answers
+ * getNetwork() without a request and is sent nothing, so a node-free fork file can hand the bot a real provider.
+ */
+export function offlineProvider(chainId: number): ethers.JsonRpcProvider {
+    return new ethers.JsonRpcProvider('http://127.0.0.1:1', chainId, { staticNetwork: ethers.Network.from(chainId) });
 }
 
 /** A real pino logger that writes nothing. */

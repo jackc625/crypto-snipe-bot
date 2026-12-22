@@ -101,8 +101,8 @@ Files the gate holds in `PENDING` only for the D-10 cast rule (a hand-built obje
 | File | Casts | Plan | Outcome | Note |
 |---|---:|---|---|---|
 | test/fixtures/api.fixtures.ts | 3 | 28-41 | rewritten by 28-23 | the three DexConfig casts removed (contextual typing), the helpers only the deleted API tests used deleted (createDisconnectedChainContext, createMockBscMultiDexContext, createMockTradeRow), createMockChainContext built of real parts (no `as any`); the PENDING entry removed |
-| test/fork/rails/forkRails.fork.test.ts | 1 | 28-30 | pending | – |
-| test/fork/realMainnetGate.fork.test.ts | 1 | 28-30 | pending | – |
+| test/fork/rails/forkRails.fork.test.ts | 1 | 28-30 | rewritten | the hand-built ChainContext cast replaced by the bot's own eth chain on a real provider that is sent nothing (test/fork/helpers/forkChain.ts offlineProvider) and a throwaway wallet; the PENDING entry removed |
+| test/fork/realMainnetGate.fork.test.ts | 1 | 28-30 | rewritten | the getNetwork() stub cast replaced by real JsonRpcProviders with a fixed network (offlineProvider); ALLOW_REAL_MAINNET through vi.stubEnv; the key checked by its Hardhat #0 address (AUD-TESTI-018); the PENDING entry removed |
 | test/helpers/botModules.ts | 1 | 28-41 | pending | – |
 | test/integration/fixtures/startupFailureChild.ts | 1 | 28-41 | pending | – |
 | test/integration/rails/notifierRefusalIntegration.test.ts | 1 | 28-41 | pending | – |
