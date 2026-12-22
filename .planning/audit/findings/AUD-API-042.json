@@ -1,0 +1,67 @@
+{
+  "id": "AUD-API-042",
+  "title": "The dashboard broadcast's bounded quotes go out in one JSON-RPC batch on the chain's provider, so one quote the node does not answer within RPC_TIMEOUT_MS makes every position quoted in the same batch a failed quote too",
+  "kind": "finding",
+  "area": "src",
+  "slice": "API",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/api/helpers/positions.ts",
+    "src/infra/providers/index.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/api/helpers/positions.ts:118@d83b5fd5cd7e1c5d6a2d01c7b27e99a9b11fd837",
+      "note": "every position is valued in one Promise.all, so the quotes of the positions without a fresh probe price start in the same tick"
+    },
+    {
+      "type": "code",
+      "ref": "src/api/helpers/positions.ts:199-206@d83b5fd5cd7e1c5d6a2d01c7b27e99a9b11fd837",
+      "note": "each such quote is bounded by RPC_TIMEOUT_MS (withTimeout) and a quote that does not answer in time is sent as quote-failed"
+    },
+    {
+      "type": "code",
+      "ref": "src/infra/providers/index.ts:103@d83b5fd5cd7e1c5d6a2d01c7b27e99a9b11fd837",
+      "note": "the chain's JsonRpcProvider is created with ethers' default batch options (batchStallTime 10 ms, batchMaxCount 100), so calls made within 10 ms share one JSON-RPC request, which a node answers as a whole"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-API-042.test.ts (28-24, Node 26.15.0, the realpath harness)",
+      "note": "ETH V2 snipe with a fresh probe price, a sushiswap-v2 position whose router's quote the node parks and a uniswap-v2 position whose router answers: at RPC_TIMEOUT_MS the uniswap-v2 position is sent with valueWei null and valueReason quote-failed (knownBug batched-quote-fails-with-hung-quote)"
+    }
+  ],
+  "sibling_sites_checked": "GET /api/positions (the same helper without reuseExitQuotes) batches its quotes the same way but waits for them unbounded, so the same hang holds that answer until the node or ethers gives up. The exit poll's probe quotes (src/exit/pollStrategy.ts:184 boundedProbePrice) go through the same provider; a probe batched with a parked dashboard quote would wait with it until its own RPC_TIMEOUT_MS bound (not reproduced). Every chain context has its own provider, so a hang on one chain's node does not touch another chain's quotes.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 28-24 executor under the operator's standing instruction not to interrupt for grading. Display only: while one quote hangs, the broadcast shows the positions quoted with it as quote-failed for that tick, and the next broadcast quotes again. AC-37 holds (every position is still sent). The trigger is a node that answers part of the work late; a node that is slow for every call fails every quote whatever the batching.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-API-012"
+  ],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: decide whether a dashboard quote should be independent of the others (send each broadcast quote as its own request, for example a provider with batchMaxCount 1 for the dashboard, or a per-position bound below the batch's) or whether the whole-batch failure is accepted; the knownBug test asserts the independent behavior.",
+  "reported_by": [
+    "claude (28-24 executor)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "d83b5fd5cd7e1c5d6a2d01c7b27e99a9b11fd837",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-24, NAC-7); knownBug batched-quote-fails-with-hung-quote in test/realpath/triage/AUD-API-042.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-EXIT-054); owner phase 29",
+    "test_id": "AUD-API-042"
+  }
+}
