@@ -248,14 +248,10 @@ function holdForRun(lock: WalletLock, key: string, holder: Holder): void {
     const remainingMs = startedAt + boundMs - Date.now();
     if (remainingMs <= 0) return;
     const h: RunHold = { run, timer: null, detachAbort: null };
-    const timer = once(
-        'nonce.lock.run-hold-bound',
-        remainingMs,
-        () => {
-            endRunHold(key, run, 'bound');
-        },
-        { unref: true },
-    );
+    const onBound = (): void => {
+        endRunHold(key, run, 'bound');
+    };
+    const timer = once('nonce.lock.run-hold-bound', remainingMs, onBound, { unref: true });
     h.timer = timer;
     const signal = holder.signal;
     if (signal) {
