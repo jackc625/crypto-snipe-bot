@@ -1,0 +1,50 @@
+{
+  "version": "1.0",
+  "timestamp": "2026-12-22T16:13:39.225Z",
+  "session_id": "715bcad4-347d-4d6a-a85c-081ee27ea08e",
+  "role": null,
+  "role_id": null,
+  "phase": "28",
+  "phase_name": "Lint-Zero & Real-Path Test Quality",
+  "phase_dir": ".planning/phases/28-lint-zero-real-path-test-quality",
+  "plan": 45,
+  "task": 0,
+  "total_tasks": 56,
+  "status": "paused",
+  "completed_tasks": [
+    {"id": "28-01..28-04", "name": "decision cards, start counts, D-15 stop 1 (operator: proposed-plus-red-proof; 8 old scripts deleted), tools + lefthook + wave-gate.sh", "status": "done", "commit": "2c9b0f34"},
+    {"id": "28-05..28-12", "name": "typed contract reads, OD-20 behavior commit (2edc37ed), src/ lint zero (cond aside), src + dashboard index-clean", "status": "done", "commit": "181d9b0c"},
+    {"id": "28-13", "name": "W1 gate PASS under operator ruling (39 ethers-faking files allowed to fail; run 2 at eacca1b3, 3353 tests, 114 failures all in allowed files, recordings equal)", "status": "done", "commit": "521b85a4"},
+    {"id": "28-14..28-33", "name": "fake-ban gate for 4 suites; every faking test rewritten on the real path; findings closed; carried items R16 settled", "status": "done", "commit": "f6a4c45f"},
+    {"id": "28-34", "name": "W2 gate PASS first run (533 files, 3112/3112, recordings 152/152, census 17/0)", "status": "done", "commit": "bb7fd2f7"},
+    {"id": "28-35..28-44", "name": "scripts/ and test/ lint+index+cast clean, PENDING empty, root noUncheckedIndexedAccess on (0393345f), src cond rule zero, lint zero everywhere and blocking (CI + lefthook), per-folder type-coverage gate blocking", "status": "done", "commit": "aea9350a"}
+  ],
+  "remaining_tasks": [
+    {"id": "28-45", "name": "W3 wave gate (one full run; lint and type-coverage now block)", "status": "not_started"},
+    {"id": "28-46", "name": "six fast-check property tests (R10, D-17 seed rule)", "status": "not_started"},
+    {"id": "28-47", "name": "Stryker once over six calculation modules in a throwaway clone (SPEC-forced heavy item)", "status": "not_started"},
+    {"id": "28-48..28-49", "name": "close unnoticed breaks in the six calculation modules, then Stryker re-check per plan", "status": "not_started"},
+    {"id": "28-50", "name": "coverage-floor gate; one coverage measurement", "status": "not_started"},
+    {"id": "28-51", "name": "D-15 stop 2: operator answers the won't-fix list and unreachable-branch list together (plus IN-95, honeypot fixtures, AUD-TESTQ-011..016)", "status": "not_started"},
+    {"id": "28-52..28-54", "name": "reachable coverage gaps closed; floors stored and blocking in CI", "status": "not_started"},
+    {"id": "28-55", "name": "W4 wave gate with coverage", "status": "not_started"},
+    {"id": "28-56", "name": "D-15 stop 3: operator runs the fork suite once on the final code commit", "status": "not_started"},
+    {"id": "phase-gates", "name": "verify_phase_goal: code review (ONE agent), regression gate, verifier (ONE agent); then the phase-end operator items batch", "status": "not_started"}
+  ],
+  "blockers": [],
+  "async_jobs": [],
+  "human_actions_pending": [
+    {"action": "Phase-end batch of operator items collected by the orchestrator (listed in .continue-here.md: anti-rug listener crash policy, AUD-EXIT-054 S2, AUD-API-042 S4, AUD-TX-077 S4, telegram two-chain routing coverage, layout render cases, proof-line handling call, stale src comments)", "context": "Collected during 28-01..28-44 per the no-severity-interrupts rule; none blocks the next plan", "blocking": false},
+    {"action": "D-15 stop 2 at 28-51 and stop 3 (fork run) at 28-56", "context": "Planned operator stops", "blocking": false}
+  ],
+  "decisions": [
+    {"decision": "Old scripts: proposed-plus-red-proof (delete 8, keep and clean revert-proof.ts and check-knownbug-flips.ts)", "rationale": "operator answer at 28-02 (D-15 stop 1)", "phase": "28"},
+    {"decision": "W1 gate allowed failures only in the 39 ethers-faking unit/integration files in gate/W1-ALLOWED-FAILURES.txt; W2 required zero (met)", "rationale": "operator 'Allow those 39 (Recommended)' after 28-07", "phase": "28"},
+    {"decision": "UI safety gate skipped for all of Phase 28", "rationale": "operator 'You can just skip it can't you' after 28-09 touched dashboard/src (no UI-SPEC; no visual change in this phase)", "phase": "28"},
+    {"decision": "Index errors inside fixedBug proof text: type the variable outside the proof call, else a rule-named @ts-expect-error comment (proof hash ignores comments) instead of assertion-edit records", "rationale": "orchestrator call so the root flag could flip at 28-42; reported to operator, who may override", "phase": "28"},
+    {"decision": "No per-plan full test run (the workflow's post-merge test gate) and executors read reference files themselves instead of inlined embeds", "rationale": "CLAUDE.md forbids full runs outside wave gates; inlining 130 KB per dispatch would exhaust orchestrator context", "phase": "28"}
+  ],
+  "uncommitted_files": [],
+  "next_action": "In a fresh session run /gsd-execute-phase 28; it resumes at 28-45 (W3 gate). First read .planning/phases/28-lint-zero-real-path-test-quality/.continue-here.md (blocking constraints, executor prompt shape) and rebuild the scratchpad root-pin guard as it describes.",
+  "context_notes": "Operator asked to pause for the day after 28-44 and not to auto-compact. Sequential executors on the main tree (use_worktrees false), one gsd-executor (opus) per plan, background dispatch, spot-check + schema-drift gate after each plan. State tokens + minutes before each spawn; keep reports short and plain; one AskUserQuestion per operator decision; check each agent's output against CLAUDE.md before reporting it done."
+}
