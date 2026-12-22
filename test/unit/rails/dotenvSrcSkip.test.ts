@@ -116,7 +116,8 @@ function expectScriptReachedKeyCheck(result: CliResult, entries: LedgerEntry[]):
 }
 
 describe('dotenv gate at the reachable sites (SAFE-02 src layer, D-01)', () => {
-    it('in src/, only the env loader names dotenv; the config module and the notifier do not (plan 25-15)', () => {
+    // Plan 28-50: parsing all of src/ takes about 4 s in a full run and more than the unit project's 5 s with coverage on.
+    it('in src/, only the env loader names dotenv; the config module and the notifier do not (plan 25-15)', { timeout: 30_000 }, () => {
         const mods = loadRepoModules(['src']);
         const loader = moduleExporting(mods, 'loadEnvOnce');
         // Plan 27-17 (OD-63): the config module the boot loads is the settings validation (the legacy CONFIG module is gone).

@@ -26,6 +26,8 @@ const DOMAINS = ['infra', 'config', 'chain', 'safety', 'risk', 'submission', 'ex
 const GONE = ['utils', 'env', 'guards'];
 const MIN_TS_FILES = 100;
 const MIN_BODY_STATEMENTS = 2;
+// Plan 28-50: the scan below takes about 2.4 s in a full run and more than the unit project's 5 s with coverage on.
+const SCAN_TIMEOUT_MS = 30_000;
 
 interface Entry {
     /** Path below src/, forward slashes. */
@@ -107,7 +109,7 @@ describe('STRUCT-01: the 13-domain layout of src/ (AC-1, AC-2, AC-3)', () => {
         expect(problems).toEqual([]);
     });
 
-    it(`AC-3: no function body of ${String(MIN_BODY_STATEMENTS)} or more statements exists twice under src/`, () => {
+    it(`AC-3: no function body of ${String(MIN_BODY_STATEMENTS)} or more statements exists twice under src/`, { timeout: SCAN_TIMEOUT_MS }, () => {
         const seen = new Map<string, string[]>();
         let bodies = 0;
         for (const f of tsFiles) {
