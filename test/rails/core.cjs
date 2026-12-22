@@ -23,7 +23,9 @@
 //   (2) .env block: any fs content access to <protected root>/.env or .env.*, or the same names
 //       under <protected root>/contracts/ (25-REVIEW PRE-C3) (except
 //       .env.example) fails with an ENOENT-coded RAIL_ENV_BLOCKED error, which dotenv
-//       swallows exactly as it swallows a missing file today (D-04).
+//       swallows exactly as it swallows a missing file today (D-04). process.loadEnvFile, which
+//       reads its file in native code past the fs wrappers, gets the same check through its own
+//       wrapper (railLoadEnvFile; AUD-TESTQ-004, 22-REVIEW IN-01).
 //   (3) data fs block: every content-reading/-writing fs API on a path canonically inside
 //       <protected root>/data/ throws RAIL_DATA_TRIPWIRE ("protects the live bot data
 //       folder"). Metadata (stat, lstat, exists, readdir, access, opendir) stays allowed.
@@ -809,7 +811,7 @@ function checkFsCall(api, idxs, envRead, ancestor, args) {
             if (maybeEnv(abs)) {
                 const hit = protectedEnvHit(c);
                 if (hit) {
-                    const readLike = envRead && /^(readFile|open|openAsBlob|createReadStream|ReadStream)/.test(baseApi);
+                    const readLike = envRead && /^(readFile|open|openAsBlob|createReadStream|ReadStream|loadEnvFile)/.test(baseApi);
                     ledgerAppend({ kind: readLike ? 'env-read-blocked' : 'env-write-blocked', target: hit });
                     return envBlockedError(api, abs);
                 }
@@ -844,6 +846,19 @@ function makeFsWrapper(api, idxs, envRead, ancestor, form) {
             }
             return Reflect.apply(orig, this, args);
         };
+}
+
+// AUD-TESTQ-004 (22-REVIEW IN-01): process.loadEnvFile(path) reads and applies its file in native code,
+// so none of the fs wrappers sees it. This wrapper puts the same .env and data checks in front of it;
+// with no path Node reads ./.env, so that is the path checked then. The rails' own sentinel load
+// (loadEnvFiles, then applyEnv: scrub first, then the test/.env.test values) does not use it.
+function makeLoadEnvFileWrapper(orig) {
+    return function railLoadEnvFile(...args) {
+        const checked = args.length === 0 || args[0] === undefined ? ['.env'] : args;
+        const err = checkFsCall('loadEnvFile', [0], true, false, checked);
+        if (err) throw err;
+        return Reflect.apply(orig, this, args);
+    };
 }
 
 function makeStreamClassProxy(Cls, api, envRead) {
@@ -888,6 +903,10 @@ function installFsBlocks(st) {
     const WS = makeStreamClassProxy(fs.WriteStream, 'WriteStream', true);
     fs.ReadStream = RS;
     fs.WriteStream = WS;
+    replaceMethod(process, 'loadEnvFile', makeLoadEnvFileWrapper, 'process.loadEnvFile');
+    if (typeof process.loadEnvFile === 'function' && !process.loadEnvFile[WRAP_MARK]) {
+        throw new Error('SAFE-02 rails install failed: process.loadEnvFile is not wrapped');
+    }
     // Fail closed: verify the core wrappers really are in place.
     for (const k of ['readFileSync', 'readFile', 'openSync', 'open', 'createReadStream', 'writeFileSync', 'rmSync', 'renameSync']) {
         if (!fs[k] || !fs[k][WRAP_MARK]) throw new Error('SAFE-02 rails install failed: fs.' + k + ' is not wrapped');

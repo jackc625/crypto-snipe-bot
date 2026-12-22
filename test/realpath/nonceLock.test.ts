@@ -837,8 +837,14 @@ describe('nonce lock: the takeover lending primitive (D-57, D-58; 24-12 builds t
         return import('../../src/infra/concurrency/nonceAuthority.ts');
     }
     const isSell = (op: string): boolean => op === 'antirug.sell';
+    // AUD-TESTI-033: a bounded fake-time window (the bodies make no RPC call), so a lender that never
+    // resumes fails here, naming the wait, instead of hanging until the test timeout.
     const settle = async (...ps: Promise<unknown>[]): Promise<void> => {
-        await Promise.allSettled(ps);
+        let settled = false;
+        void Promise.allSettled(ps).then(() => {
+            settled = true;
+        });
+        await stepUntilTrue(() => settled, { stepMs: 10, maxSteps: 100, what: "the case's lock calls (the lender included) all settling" });
         await stepFor(10, 1);
     };
 

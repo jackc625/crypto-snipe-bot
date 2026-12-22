@@ -139,8 +139,11 @@ describe('realpath harness: restart on a temp-file database (plan 23-27 Task 1)'
 
     it('a database file outside the OS temp folder is refused before any src/ import, and no file is created for it', async () => {
         const pid = process.pid;
+        // AUD-TESTI-031: the absolute example sits in a fixed folder at the root of the temp folder's
+        // drive, which no temp folder contains; one built from the checkout would lie inside the temp
+        // folder (and be accepted, rightly) whenever the checkout does.
         const outside = [
-            path.join(REPO_ROOT, 'test', 'realpath', `refused-${pid}.db`),
+            path.join(path.parse(os.tmpdir()).root, 'csb-realpath-refused', `refused-${pid}.db`),
             path.join(os.tmpdir(), '..', `refused-escape-${pid}.db`),
             `refused-relative-${pid}.db`,
             os.tmpdir(),
