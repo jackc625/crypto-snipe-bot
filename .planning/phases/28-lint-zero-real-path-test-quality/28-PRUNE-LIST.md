@@ -233,9 +233,9 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 253 | 1082 |
+| unit | 1335 | 0 | 258 | 1077 |
 | integration | 280 | 0 | 163 | 117 |
-| realpath | 1263 | 237 | 0 | 1500 |
+| realpath | 1263 | 242 | 0 | 1505 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -273,3 +273,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 - 28-26: test/integration/exitMonitor.test.ts (22 cases) moved to test/realpath/modules/exit/exitMonitor.test.ts as 4 cases on the real poll loop (AUD-TESTI-010): "no premature sell" rewritten as the in-band case, "stale price data recovery" as the failed-quote case (3 merged into it), "different chains do not block each other" as the other-locks case (1 merged), "registerExitMonitor then clearAllTimersForToken works" as the monitor-timer case (2 merged); 12 are covered (rows above): the two threshold cases are in-test arithmetic deleted with their real decision in pollExitStrategy.test.ts, the four pure-function cases are the same real calls in test/unit/exitEngine.test.ts, and six sell-lock cases are controlRoutes.test.ts's held-lock force sell. The finding's added first-quote-failure case already exists: test/realpath/triage/AUD-EXIT-002.test.ts (AUD-EXIT-002 fixed). With 28-26 the five Table B files' 32 cases are all accounted for: 22 + 3 + 3 + 1 + 3 (exitMonitor, v2HoneypotIntegration, v3HoneypotIntegration, v3LiquidityWait, honeypotDispatch).
 - 28-27: test/unit/safetyBank/checkTokenMetadataForChain.test.ts (3 cases) moved to test/realpath/modules/safety/checkTokenMetadataForChain.test.ts as 3 cases: 2 rewritten (the reverting symbol(), decimals 99), 1 merged (row above), and the token without tradingEnabled() new (the plan names it: the optional probe keeps today's meaning, D-06).
 - 28-27: test/unit/safetyBank/hasMaxWalletOrTxLimitsForChain.test.ts (3 cases) moved to test/realpath/modules/safety/hasMaxWalletOrTxLimitsForChain.test.ts as 4 cases: 2 rewritten, 1 merged (row above), and the empty-answer and out-of-type probe cases new (the plan names the probes answered empty, with a value and over range, D-06; a uint256 has no over-range word, so the out-of-type answer is a 31-byte one, which ethers cannot decode).
+- 28-27: test/unit/safetyBank/isLiquidityLockedForChain.test.ts (5 cases) moved to test/realpath/modules/safety/isLiquidityLockedForChain.test.ts as 5 rewritten cases (the real Unicrypt and GoPlus providers through the scenario routes, the LP reads on the fake node).
