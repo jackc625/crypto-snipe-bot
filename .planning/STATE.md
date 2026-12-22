@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-16-PLAN.md
-last_updated: "2026-12-22T03:55:31.390Z"
+stopped_at: Completed 28-17-PLAN.md
+last_updated: "2026-12-22T04:16:53.526Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: e5645553bab5946e388914938074ce7b4812efcf
+state_head: 3b5d21890618b17e87338567feb489dfaaf1474e
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 186
+  completed_plans: 187
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 17 of 56
+Plan: 18 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -326,11 +326,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P14 | 15min | 3 tasks | 6 files |
 | Phase 28 P15 | 25min | 3 tasks | 15 files |
 | Phase 28 P16 | 23min | 3 tasks | 20 files |
+| Phase 28 P17 | 19min | 3 tasks | 14 files |
 
 ## Session
 
-**Last session:** 2026-12-22T03:55:29.870Z
-**Stopped at:** Completed 28-16-PLAN.md
+**Last session:** 2026-12-22T04:16:51.984Z
+**Stopped at:** Completed 28-17-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -494,6 +495,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-15: exitWorker and exitWorkerRealPath merged into test/realpath/modules/exit/exitWorker.test.ts; worker queue order observed with empty-token exits on the real executor
 - [Phase 28]: 28-16: AUD-EXIT-054 registered (S2, STRAND, owner phase 29): the V2 public fallback signs its swap on its approval's nonce when the approval's receipt is seen within ethers' 250 ms request cache; knownBug test test/realpath/triage/AUD-EXIT-054.test.ts
 - [Phase 28]: 28-16: AUD-EXIT-054 confirmed with set-triage --phase 24 --outcome confirmed (check.ts takes phase-28 records only as fixed or operator-wont-fix; AUD-BUY-069 precedent)
+- [Phase 28]: 28-17: the private attempt budget is tested on the ETH Flashbots route; with the real settle helper a passthrough send is held on its nonce and never resubmitted
+- [Phase 28]: 28-17: AUD-TESTU-016's branch list is taken from executeFullSell's code (every return false of it, fullSellLocked and their steps): 21 real-path cases
 
 ### Blockers
 None
