@@ -111,7 +111,7 @@ async function snipeNewPair(
 
     const dexRouter = new Contract(dex.routerAddress, ROUTER_ABI, ctx.wallet);
 
-    const minOut = await snipeFloorV2(ctx, dexRouter, amountIn, path, targetToken);
+    const minOut = await snipeFloorV2(ctx, dex.routerAddress, amountIn, path, targetToken);
     if (minOut === null) return;
 
     // Phase 20 / OPS-LIVE-08 D-KILLSWITCH-CP2 — post-bundle-build, pre-submit.

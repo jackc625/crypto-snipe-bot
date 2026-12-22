@@ -1,4 +1,4 @@
-import { ethers, Contract } from 'ethers';
+import { ethers } from 'ethers';
 import { ROUTINE_SLIPPAGE_PERCENT } from '../config/envNumber.ts';
 import {
     isLiquidityLockedForChain,
@@ -15,7 +15,8 @@ import { buildV2NewTokenAlert } from './newTokenAlert.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { getPauseState } from '../infra/db/index.ts';
 import type { InsertTradeParams } from '../infra/db/index.ts';
-import { ERC20_ABI, PAIR_ABI } from '../infra/abis.ts';
+import { ERC20_ABI, PAIR_ABI, ROUTER_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { DexConfigV2, ChainContext } from '../chain/index.ts';
 import { recordSnipe } from '../risk/riskManager.ts';
 import { floorFromQuote, pctToBps } from '../submission/minOut.ts';
@@ -121,24 +122,30 @@ export async function safetyBankV2(
         isMutableTokenForChain(ctx, targetToken),
     ]);
 
-    const tokenContract = new Contract(targetToken, ERC20_ABI, ctx.httpProvider);
-
+    // Plan 28-06 (QUAL-03): the candidate's metadata through readContract (role candidate). decimals is
+    // a bigint from the chain or the alert-text default 18 (it feeds only buildV2NewTokenAlert).
+    const meta = { address: targetToken, abi: ERC20_ABI, args: [], runner: ctx.httpProvider, role: 'candidate' } as const;
     let symbol = '?',
         name = '?',
-        decimals = 18;
+        decimals: number | bigint = 18;
     try {
-        [symbol, name, decimals] = await Promise.all([tokenContract.symbol(), tokenContract.name(), tokenContract.decimals()]);
+        [symbol, name, decimals] = await Promise.all([
+            readContract(ctx, { ...meta, fn: 'symbol' }),
+            readContract(ctx, { ...meta, fn: 'name' }),
+            readContract(ctx, { ...meta, fn: 'decimals' }),
+        ]);
     } catch (e) {
         ctx.log.debug({ err: e, token: targetToken }, 'Failed to fetch token metadata, using defaults');
     }
 
-    const lp = new Contract(pairAddress, PAIR_ABI, ctx.httpProvider);
+    const lp = { address: pairAddress, abi: PAIR_ABI, args: [], runner: ctx.httpProvider, role: 'candidate' } as const;
 
     let nativeLiquidity = '?';
     try {
-        const [token0Addr, reserves] = await Promise.all([lp.token0(), lp.getReserves()]);
+        const [token0Addr, reserves] = await Promise.all([readContract(ctx, { ...lp, fn: 'token0' }), readContract(ctx, { ...lp, fn: 'getReserves' })]);
 
-        const wethReserve = token0Addr.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? reserves.reserve0 : reserves.reserve1;
+        // reserves[0] and reserves[1] are the Result's reserve0 and reserve1.
+        const wethReserve = token0Addr.toLowerCase() === ctx.chain.wethAddress.toLowerCase() ? reserves[0] : reserves[1];
         nativeLiquidity = ethers.formatEther(wethReserve);
     } catch (e) {
         ctx.log.debug({ err: e, token: targetToken, pair: pairAddress }, 'Failed to fetch LP reserve data');
@@ -199,14 +206,22 @@ export async function safetyBankV2(
     return { symbol, safeEvidence };
 }
 
-export async function snipeFloorV2(ctx: ChainContext, dexRouter: Contract, amountIn: bigint, path: string[], targetToken: string): Promise<bigint | null> {
+export async function snipeFloorV2(ctx: ChainContext, routerAddress: string, amountIn: bigint, path: string[], targetToken: string): Promise<bigint | null> {
     // Plan 24-11 Task 4 (AUD-BUY-003, OD-15, D-09): fail closed. A quote that fails or is 0, or a
     // slippage setting that leaves no floor, skips the buy at once with an alert; there is no retry and
     // no default of 0 (was: minOut 0n on any failure, an unbounded swap). The floor is integer basis
     // points through the one helper (floorFromQuote: rounded down, never above the quote, never 0).
     let minOut: bigint;
     try {
-        const amountsOut = await dexRouter.getAmountsOut(amountIn, path);
+        // Plan 28-06 (QUAL-03): through readContract (role shared), from the wallet as the router Contract did.
+        const amountsOut = await readContract(ctx, {
+            address: routerAddress,
+            abi: ROUTER_ABI,
+            fn: 'getAmountsOut',
+            args: [amountIn, path],
+            runner: ctx.wallet,
+            role: 'shared',
+        });
         minOut = floorFromQuote(amountsOut[1], pctToBps(ROUTINE_SLIPPAGE_PERCENT));
     } catch (err) {
         await skipBuyNoFloor(ctx, targetToken, 'v2', err);
@@ -274,8 +289,14 @@ export async function recordAndArmSnipeV2(ctx: ChainContext, dex: DexConfigV2, r
     // mislead the operator into believing the trade settled.
 
     // Capture token balance for exit engine (D-07: original buy amount needed for partial sells)
-    const exitTokenContract = new Contract(targetToken, ERC20_ABI, ctx.wallet);
-    const originalTokenAmount: bigint = await exitTokenContract.balanceOf(ctx.wallet.address);
+    const originalTokenAmount = await readContract(ctx, {
+        address: targetToken,
+        abi: ERC20_ABI,
+        fn: 'balanceOf',
+        args: [ctx.wallet.address],
+        runner: ctx.wallet,
+        role: 'held',
+    });
 
     // Phase 21.3 / Plan 21.3-05 (STOP-THE-LINE-06): the register->monitor
     // wiring lives in the SINGLE shared armPositionMonitoring helper (this

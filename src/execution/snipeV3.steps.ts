@@ -33,6 +33,7 @@ import { sendCtxAlert } from '../infra/notifier.ts';
 import { getPauseState } from '../infra/db/index.ts';
 import type { InsertTradeParams } from '../infra/db/index.ts';
 import { ERC20_ABI, V3_QUOTER_V2_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { DexConfigV3, ChainContext } from '../chain/index.ts';
 import { recordSnipe } from '../risk/riskManager.ts';
 import { floorFromQuote, pctToBps } from '../submission/minOut.ts';
@@ -182,12 +183,18 @@ export async function safetyBankV3(
         isMutableTokenForChain(ctx, targetToken),
     ]);
 
-    const tokenContract = new Contract(targetToken, ERC20_ABI, ctx.httpProvider);
+    // Plan 28-06 (QUAL-03): the candidate's metadata through readContract (role candidate). name and
+    // decimals feed no field here; the reads stay so the requests do not change.
+    const meta = { address: targetToken, abi: ERC20_ABI, args: [], runner: ctx.httpProvider, role: 'candidate' } as const;
     let symbol = '?',
         name = '?',
-        decimals = 18;
+        decimals: number | bigint = 18;
     try {
-        [symbol, name, decimals] = await Promise.all([tokenContract.symbol(), tokenContract.name(), tokenContract.decimals()]);
+        [symbol, name, decimals] = await Promise.all([
+            readContract(ctx, { ...meta, fn: 'symbol' }),
+            readContract(ctx, { ...meta, fn: 'name' }),
+            readContract(ctx, { ...meta, fn: 'decimals' }),
+        ]);
     } catch (e) {
         ctx.log.debug({ err: e, token: targetToken }, 'Failed to fetch token metadata, using defaults');
     }
@@ -245,7 +252,6 @@ export async function snipeFloorV3(ctx: ChainContext, dex: DexConfigV3, targetTo
     // D-09): fail closed exactly as the V2 path; no default of 0.
     let minOut: bigint;
     try {
-        const quoter = new Contract(dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
         const quoteParams = {
             tokenIn: ctx.chain.wethAddress,
             tokenOut: targetToken,
@@ -253,7 +259,15 @@ export async function snipeFloorV3(ctx: ChainContext, dex: DexConfigV3, targetTo
             fee: feeTier,
             sqrtPriceLimitX96: 0n,
         };
-        const [expectedOut] = await quoter.quoteExactInputSingle.staticCall(quoteParams);
+        // Plan 28-06 (QUAL-03): the quoter through readContract (role shared).
+        const [expectedOut] = await readContract(ctx, {
+            address: dex.quoterAddress,
+            abi: V3_QUOTER_V2_ABI,
+            fn: 'quoteExactInputSingle',
+            args: [quoteParams],
+            runner: ctx.httpProvider,
+            role: 'shared',
+        });
         minOut = floorFromQuote(expectedOut, pctToBps(ROUTINE_SLIPPAGE_PERCENT));
     } catch (err) {
         await skipBuyNoFloor(ctx, targetToken, 'v3', err);
@@ -335,8 +349,14 @@ export async function recordAndArmSnipeV3(ctx: ChainContext, dex: DexConfigV3, r
     // log + alert (same rationale as V2 handler — see comment there).
 
     // Capture token balance for exit engine (D-07)
-    const exitTokenContract = new Contract(targetToken, ERC20_ABI, ctx.wallet);
-    const originalTokenAmount: bigint = await exitTokenContract.balanceOf(ctx.wallet.address);
+    const originalTokenAmount = await readContract(ctx, {
+        address: targetToken,
+        abi: ERC20_ABI,
+        fn: 'balanceOf',
+        args: [ctx.wallet.address],
+        runner: ctx.wallet,
+        role: 'held',
+    });
 
     // Phase 19 / Plan 19-05 — parallel anti-rug attach (V3) through the shared
     // helper, which threads poolAddress + feeTier into registerAntiRugPosition
