@@ -3,8 +3,8 @@
 // Phase 26 plan 26-15 (TOOL-02, SPEC R2; D-03, D-05 and its correction, D-09, D-10). ESLint 10 with
 // typescript-eslint's strictTypeChecked preset over src/, test/, scripts/ and dashboard/src, on the
 // TypeScript 6 alias (the `typescript` package; typescript-eslint does not support TypeScript 7 yet,
-// TOOL-F1). `npm run lint` (scripts/lint-report.ts) reports the counts; lint does not block the build
-// on violations until Phase 31, and Phase 28 burns the count down to zero.
+// TOOL-F1). `npm run lint` (scripts/lint-report.ts) fails on any error or warning, in CI and in the
+// pre-commit hook, since Phase 28 brought the count to zero (28-43).
 //
 // typescript-eslint is pinned to an exact version: its strict presets may change their rules outside
 // a major version (D-03), and the Phase 26 baseline is measured against this one.
