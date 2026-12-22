@@ -10,6 +10,7 @@ import { createScenario, stepFor, v2AmountOut, type Scenario, type ScenarioOptio
 import { heldPosition, type HeldPosition } from '../../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, installSellPath, sellRouterOf, sellsSubmitted, type DecodedSell } from '../../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, listen, opEntries, waitAntiRugArmed } from '../../triage/fixtures/AUD-EXIT-002-position.ts';
+import type { ExitBudget } from '../../../../src/exit/exitBudget.ts';
 import type { FullSellReason, PositionRef } from '../../../../src/exit/exitEngine.ts';
 
 export interface SellReport {
@@ -81,7 +82,7 @@ export interface RunningSell {
 }
 
 /** Start the real executeFullSell of the scenario's token; `result()` is its answer once settled. */
-export function startSell(sc: Scenario, reason: FullSellReason, ref: PositionRef, opts: { signal?: AbortSignal; report?: SellReport } = {}): RunningSell {
+export function startSell(sc: Scenario, reason: FullSellReason, ref: PositionRef, opts: { report?: SellReport; budget?: ExitBudget } = {}): RunningSell {
     let settled = false;
     let value: boolean | 'threw' = 'threw';
     sc.graph.exitEngine.executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, reason, ref, `test ${reason}`, opts).then(
@@ -147,6 +148,23 @@ export function blockOf(sc: Scenario, hash: string): number {
     const b = sc.node.submitted.find((s) => s.hash === hash)?.block;
     if (b == null) throw new Error(`blockOf: ${hash} is not mined`);
     return b;
+}
+
+/** A 0-value transaction of the bot's wallet at `nonce`, sent from outside the bot (its owner's own wallet app); its hash. */
+export async function walletElsewhere(sc: Scenario, nonce: number): Promise<string> {
+    const raw = await sc.wallet.signTransaction({
+        type: 2,
+        chainId: sc.node.chainId,
+        nonce,
+        to: sc.wallet.address,
+        value: 0n,
+        gasLimit: 21_000n,
+        maxFeePerGas: 500_000_000_000n,
+        maxPriorityFeePerGas: 50_000_000_000n,
+    });
+    const answer = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_sendRawTransaction', params: [raw] })) as { result?: string; error?: unknown };
+    if (typeof answer.result !== 'string') throw new Error(`walletElsewhere: the node refused it: ${JSON.stringify(answer.error)}`);
+    return answer.result;
 }
 
 /** One empty block per 12 s of fake time until `until()` holds (at most `max` blocks). */
