@@ -75,6 +75,7 @@ import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import { registerHooks } from 'module';
 import { pathToFileURL } from 'url';
+import { must } from './lib/must.ts';
 
 /** A bad argument, or a run or repository the check cannot judge. Exit 2. */
 class UsageError extends Error {}
@@ -92,6 +93,7 @@ const RECORDING_EXT_RE = /\.(?:jsonl|json)$/;
 /** The outcomes compareRecording records (test/realpath/harness/serializer.ts RecordedOutcome, WR-28). */
 export const OUTCOMES = ['match', 'written', 'differs', 'absent', 'error'] as const;
 export type Outcome = (typeof OUTCOMES)[number];
+const isOutcome = (x: unknown): x is Outcome => typeof x === 'string' && (OUTCOMES as readonly string[]).includes(x);
 /** What each outcome other than 'match' means for the judged run (the violation line's tail). */
 const NOT_A_MATCH: Record<Exclude<Outcome, 'match'>, { label: string; why: string }> = {
     written: { label: 'WRITTEN', why: 're-recorded in this run (an update run), so not compared' },
@@ -255,19 +257,19 @@ export function readRunRecord(root: string, runId: string): RunRecord {
                 throw new UsageError(`record file ${e.name} of run ${runId}, line ${i + 1}: not JSON: ${JSON.stringify(line.slice(0, 120))}`);
             }
             // WR-28: {"path","result"} exactly; a bare path (a serializer from before WR-28) cannot be judged.
-            const rec = v as { path?: unknown; result?: unknown } | null;
-            const keys = rec !== null && typeof rec === 'object' && !Array.isArray(rec) ? Object.keys(rec).sort().join(',') : '';
-            if (keys !== 'path,result' || typeof rec!.result !== 'string' || !(OUTCOMES as readonly string[]).includes(rec!.result)) {
+            const rec = v !== null && typeof v === 'object' && !Array.isArray(v) && 'path' in v && 'result' in v ? v : null;
+            const keys = rec !== null ? Object.keys(rec).sort().join(',') : '';
+            const result = rec?.result;
+            if (rec === null || keys !== 'path,result' || !isOutcome(result)) {
                 throw new UsageError(
                     `record file ${e.name} of run ${runId}, line ${i + 1}: ${JSON.stringify(line.slice(0, 120))} is not a {path, result} record (result one of ${OUTCOMES.join(', ')})`,
                 );
             }
-            const p = rec!.path;
+            const p = rec.path;
             if (typeof p !== 'string' || !safeRecordedPath(p))
                 throw new UsageError(
                     `record file ${e.name} of run ${runId}, line ${i + 1}: ${JSON.stringify(line.slice(0, 120))} is not a recording path relative to the folder`,
                 );
-            const result = rec!.result as Outcome;
             paths.set(p, (paths.get(p) ?? 0) + 1);
             const byResult = outcomes.get(p) ?? new Map<Outcome, number>();
             byResult.set(result, (byResult.get(result) ?? 0) + 1);
@@ -302,12 +304,12 @@ export function runIdFromLog(file: string): string {
     let started = false;
     let finished = false;
     for (const m of text.matchAll(RAILS_LINE_RE)) {
-        ids.add(m[1]);
+        ids.add(must(m[1], 'the run id group of RAILS_LINE_RE'));
         if (m[2] === 'realpath' && !m[3] && m[4] === 'ledger') started = true;
         if (m[2] === 'realpath' && m[3] && m[4] === 'summary') finished = true;
     }
     // Any other "[SAFE-02 rails] run <id>" mention also counts towards the one-run rule.
-    for (const m of text.matchAll(/\[SAFE-02 rails\] run (\S+)/g)) ids.add(m[1]);
+    for (const m of text.matchAll(/\[SAFE-02 rails\] run (\S+)/g)) ids.add(must(m[1], 'the run id group of a rails line'));
     if (ids.size === 0)
         throw new UsageError(
             `--run-log ${JSON.stringify(file)} names no run (no "[SAFE-02 rails] run <id>" line): not the output of a railed vitest invocation`,
@@ -316,7 +318,7 @@ export function runIdFromLog(file: string): string {
         throw new UsageError(
             `--run-log ${JSON.stringify(file)} names ${ids.size} runs (${[...ids].sort().join(', ')}); it must be the output of one vitest invocation`,
         );
-    const [id] = [...ids];
+    const id = must([...ids][0], 'the one run id');
     if (!started) throw new UsageError(`--run-log ${JSON.stringify(file)}: run ${id} did not run the realpath project (no "project realpath" start line)`);
     if (!finished)
         throw new UsageError(`--run-log ${JSON.stringify(file)}: the realpath project of run ${id} did not finish (no "project realpath finished" line)`);
@@ -344,7 +346,7 @@ export function soleRunId(root: string, env: NodeJS.ProcessEnv): string {
             `--sole-run needs exactly one run in ${root}, found ${runs.length}${runs.length ? ` (${runs.join(', ')})` : ''}; give --run-id <id> to judge one`,
         );
     }
-    return validRunId(runs[0], `--sole-run run folder`);
+    return validRunId(must(runs[0], 'the one run folder'), `--sole-run run folder`);
 }
 
 // ---------------------------------------------------------------------------
@@ -376,7 +378,7 @@ export function judge(repoRoot: string, root: string, runId: string, gitEnv: Nod
     for (const p of [...record.outcomes.keys()].sort()) {
         for (const o of OUTCOMES) {
             if (o === 'match') continue;
-            const n = record.outcomes.get(p)!.get(o) ?? 0;
+            const n = must(record.outcomes.get(p), `the outcomes of ${p}`).get(o) ?? 0;
             if (n > 0) notMatched.push({ path: p, outcome: o, calls: n });
         }
     }
@@ -407,8 +409,9 @@ export interface GateIo {
 }
 
 function parseSelection(argv: string[], io: GateIo): Selection {
-    if (argv.length === 2 && argv[0] === '--run-id') return { runId: validRunId(argv[1], '--run-id'), how: '--run-id' };
-    if (argv.length === 2 && argv[0] === '--run-log') return { runId: runIdFromLog(argv[1]), how: `--run-log ${JSON.stringify(argv[1])}` };
+    const value = argv.length === 2 ? must(argv[1], 'the second argument') : undefined;
+    if (value !== undefined && argv[0] === '--run-id') return { runId: validRunId(value, '--run-id'), how: '--run-id' };
+    if (value !== undefined && argv[0] === '--run-log') return { runId: runIdFromLog(value), how: `--run-log ${JSON.stringify(value)}` };
     if (argv.length === 1 && argv[0] === '--sole-run') return { runId: soleRunId(io.recordsRoot, io.env), how: '--sole-run (the only run in this CI job)' };
     throw new UsageError(
         `give exactly one of --run-id <id>, --run-log <file>, --sole-run (got ${JSON.stringify(argv)}); the check never guesses which run to judge\n${HELP}`,
@@ -441,7 +444,7 @@ export function gate(argv: string[], io: GateIo): number {
         );
     for (const p of j.notTracked)
         say.error(
-            `NOT TRACKED ${JSON.stringify(p)}: compared in run ${sel.runId} (${j.record.paths.get(p)} call(s)) but git does not track ${RECORDINGS_PREFIX}${p}`,
+            `NOT TRACKED ${JSON.stringify(p)}: compared in run ${sel.runId} (${must(j.record.paths.get(p), `the call count of ${p}`)} call(s)) but git does not track ${RECORDINGS_PREFIX}${p}`,
         );
     for (const p of j.tracked.caseVariants) say.error(`CASE VARIANT ${JSON.stringify(p)}: tracked under a letter-case variant of ${RECORDINGS_PREFIX}`);
     say.log(
@@ -646,21 +649,22 @@ function withProcess<T>(tmp: string, patch: Record<string, string | undefined>, 
     const saved: Record<string, string | undefined> = {};
     for (const k of Object.keys(all)) saved[k] = process.env[k];
     const stderr: string[] = [];
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- kept only to be put back on process.stderr unchanged; never called unbound
     const origWrite = process.stderr.write;
     for (const [k, v] of Object.entries(all)) {
-        if (v === undefined) delete process.env[k];
+        if (v === undefined) Reflect.deleteProperty(process.env, k);
         else process.env[k] = v;
     }
-    process.stderr.write = ((chunk: unknown) => {
+    process.stderr.write = (chunk: unknown) => {
         stderr.push(String(chunk));
         return true;
-    }) as typeof process.stderr.write;
+    };
     try {
         return fn(stderr);
     } finally {
         process.stderr.write = origWrite;
         for (const [k, v] of Object.entries(saved)) {
-            if (v === undefined) delete process.env[k];
+            if (v === undefined) Reflect.deleteProperty(process.env, k);
             else process.env[k] = v;
         }
     }
@@ -745,12 +749,13 @@ async function selfTestCases(): Promise<CaseOutcome[]> {
             const root = path.join(m.tmp, RECORD_DIRNAME);
             const files = fs.existsSync(path.join(root, runId)) ? fs.readdirSync(path.join(root, runId)) : [];
             const fileRe = new RegExp(`^${process.pid}-[0-9a-f]{8}\\.txt$`);
-            const expectFile = files.length === 1 && fileRe.test(files[0]) ? files[0] : '';
+            const only = files.length === 1 ? files[0] : undefined;
+            const expectFile = only !== undefined && fileRe.test(only) ? only : '';
             // The real serializer wrote under os.tmpdir() (pointed at m.tmp); a record folder name that differs
             // from RECORD_DIRNAME (25-REVIEW WR-35) fails here, with no source-text read.
             if (!expectFile)
                 problems.push(
-                    `record files ${JSON.stringify(files)}, expected one matching ${fileRe}: the serializer did not write under ${RECORD_DIRNAME}/${runId}, so its record folder name may differ from the check's`,
+                    `record files ${JSON.stringify(files)}, expected one matching ${String(fileRe)}: the serializer did not write under ${RECORD_DIRNAME}/${runId}, so its record folder name may differ from the check's`,
                 );
             const lines = files.length ? fs.readFileSync(path.join(root, runId, expectFile), 'utf8') : '';
             // WR-28: each call's outcome, recorded after the compare decided (a throw included).
@@ -859,7 +864,8 @@ async function selfTestCases(): Promise<CaseOutcome[]> {
                 });
                 if (JSON.stringify(res.r) !== '["match","match"]') problems.push(`${label}: results ${JSON.stringify(res.r)}`);
                 const lines = res.stderr.join('').split('\n').filter(Boolean);
-                if (lines.length !== 1 || !re.test(lines[0])) problems.push(`${label}: stderr ${JSON.stringify(lines)}`);
+                const only = lines.length === 1 ? lines[0] : undefined;
+                if (only === undefined || !re.test(only)) problems.push(`${label}: stderr ${JSON.stringify(lines)}`);
                 notes.push(`${label}: 1 stderr line`);
             }
             const root = path.join(m.tmp, RECORD_DIRNAME);
@@ -1221,44 +1227,98 @@ async function selfTestCases(): Promise<CaseOutcome[]> {
         try {
             const variants: [string, (dir: string) => void, RegExp][] = [
                 ['empty run folder', () => undefined, /holds no comparison/],
-                ['empty file', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), ''), /record file 1-0000000d\.txt of run run-broken is empty/],
-                ['incomplete last line', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '"a.jsonl"\n"b.js'), /ends in an incomplete line/],
-                ['not JSON', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), 'a.jsonl\n'), /line 1: not JSON/],
+                [
+                    'empty file',
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), '');
+                    },
+                    /record file 1-0000000d\.txt of run run-broken is empty/,
+                ],
+                [
+                    'incomplete last line',
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), '"a.jsonl"\n"b.js');
+                    },
+                    /ends in an incomplete line/,
+                ],
+                [
+                    'not JSON',
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), 'a.jsonl\n');
+                    },
+                    /line 1: not JSON/,
+                ],
                 // WR-28: {path, result} exactly; a bare path (the format before WR-28) cannot be judged.
-                ['a bare path (no outcome)', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '"a.jsonl"\n'), /is not a \{path, result\} record/],
-                ['no result', (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl"}\n'), /is not a \{path, result\} record/],
+                [
+                    'a bare path (no outcome)',
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), '"a.jsonl"\n');
+                    },
+                    /is not a \{path, result\} record/,
+                ],
+                [
+                    'no result',
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl"}\n');
+                    },
+                    /is not a \{path, result\} record/,
+                ],
                 [
                     'an unknown result',
-                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl","result":"ok"}\n'),
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl","result":"ok"}\n');
+                    },
                     /is not a \{path, result\} record/,
                 ],
                 [
                     'an extra key',
-                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl","result":"match","note":1}\n'),
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"a.jsonl","result":"match","note":1}\n');
+                    },
                     /is not a \{path, result\} record/,
                 ],
                 [
                     'a path that is not a string',
-                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":1,"result":"match"}\n'),
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":1,"result":"match"}\n');
+                    },
                     /is not a recording path/,
                 ],
                 [
                     'escaping path',
-                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"../a.jsonl","result":"match"}\n'),
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"../a.jsonl","result":"match"}\n');
+                    },
                     /is not a recording path/,
                 ],
                 [
                     'backslash path',
-                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"env\\\\FOO.json","result":"match"}\n'),
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":"env\\\\FOO.json","result":"match"}\n');
+                    },
                     /is not a recording path/,
                 ],
                 [
                     'wrong extension',
-                    (d) => fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":".gitattributes","result":"match"}\n'),
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0000000d.txt'), '{"path":".gitattributes","result":"match"}\n');
+                    },
                     /is not a recording path/,
                 ],
-                ['stray file', (d) => fs.writeFileSync(path.join(d, 'notes.md'), 'x\n'), /unexpected entry "notes\.md"/],
-                ['file name not <pid>-<token>.txt', (d) => fs.writeFileSync(path.join(d, '1-0.txt'), '"a.jsonl"\n'), /unexpected entry "1-0\.txt"/],
+                [
+                    'stray file',
+                    (d) => {
+                        fs.writeFileSync(path.join(d, 'notes.md'), 'x\n');
+                    },
+                    /unexpected entry "notes\.md"/,
+                ],
+                [
+                    'file name not <pid>-<token>.txt',
+                    (d) => {
+                        fs.writeFileSync(path.join(d, '1-0.txt'), '"a.jsonl"\n');
+                    },
+                    /unexpected entry "1-0\.txt"/,
+                ],
             ];
             for (const [label, make, re] of variants) {
                 const dir = path.join(root, 'run-broken');
