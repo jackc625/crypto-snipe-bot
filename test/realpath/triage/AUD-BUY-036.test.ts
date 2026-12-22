@@ -55,7 +55,7 @@ function logged(msg: string, from = 0): Array<Record<string, unknown> | undefine
 }
 
 async function httpListener(sc: Scenario<'v2'>): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling').length === 1, { what: 'the HTTP DEX poller starting' });
 }
 

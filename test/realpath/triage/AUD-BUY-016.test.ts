@@ -107,7 +107,7 @@ async function finishBuy(sc: Scenario<'v2'>): Promise<void> {
 
 async function startListener(sc: Scenario<'v2'>): Promise<void> {
     const { node, dex } = sc;
-    await sc.graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, dex);
     await stepUntilTrue(
         () =>
             node.subscriptions.some(

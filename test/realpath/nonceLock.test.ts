@@ -423,7 +423,7 @@ async function buyHoldsLockWhenRugged(opts: { allowanceShort: boolean }): Promis
     if (opts.allowanceShort) refuseApproveAtBuy(sc);
     const pos = await heldPosition(sc);
     if (!opts.allowanceShort) node.setRead(sc.token, 'allowance(address,address)', () => encodeResult(['uint256'], [MaxUint256]));
-    await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, b.dex);
     await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
     await stepFor(31_000, 100);
     const bRouter = getAddress(b.dex.routerAddress);

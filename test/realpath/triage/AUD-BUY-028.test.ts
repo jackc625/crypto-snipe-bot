@@ -201,7 +201,7 @@ interface Decision {
 // "not checked" and no isBlacklisted; a removed gate cannot refuse, so only a true isBlacklisted counts.)
 async function launchAndDecide(sc: Scenario<'v2'>, lockUrl: string): Promise<Decision> {
     const { node, dex } = sc;
-    await sc.graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, dex);
     await stepUntilTrue(
         () =>
             node.subscriptions.some(

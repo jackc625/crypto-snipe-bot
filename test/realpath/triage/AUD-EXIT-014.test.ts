@@ -397,7 +397,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             // approval at buy time (approve-at-buy) is refused once and fails.
             refuseApproveAtBuy(sc);
             const pos = await heldPosition(sc);
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             const wallet = getAddress(sc.wallet.address);

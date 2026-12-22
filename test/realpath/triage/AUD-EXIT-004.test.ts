@@ -444,7 +444,7 @@ describe('AUD-EXIT-004: sell approvals go public with default fees, outside the 
             expect(windowMs).toBe(51_000);
             const b = secondLaunch(sc);
             const a = await heldPosition(sc);
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
             // Past SNIPE_COOLDOWN_MS (30 s in test/.env.test), so B's snipe is not refused by the cooldown.
             await stepFor(31_000, 100);

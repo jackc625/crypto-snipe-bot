@@ -129,14 +129,14 @@ export async function bootFromResume(
     for (const ctx of contexts) {
         if (stopped('DEX listeners')) return;
         for (const dex of ctx.chain.dexes) {
-            await startDexListener(ctx, dex, registry);
+            await startDexListener(ctx, dex);
         }
         ctx.log.info({ dexCount: ctx.chain.dexes.length }, 'Chain listeners started');
     }
     if (stopped('API server')) return;
 
     // 7.5. Build onRestart callback for chain restart via dashboard (revised D-09)
-    const onRestart = (ctx: ChainContext): Promise<{ warnings: string[] }> => restartChainListeners(ctx, registry);
+    const onRestart = (ctx: ChainContext): Promise<{ warnings: string[] }> => restartChainListeners(ctx);
 
     // 7.6. Declare telegram handle before starting API server (closure captures mutable reference)
     let telegramHandle: TelegramListenerHandle = { client: null, connected: false };
@@ -183,7 +183,7 @@ export async function bootFromResume(
     }
 }
 
-async function restartChainListeners(ctx: ChainContext, registry: Map<string, ChainConfig>): Promise<{ warnings: string[] }> {
+async function restartChainListeners(ctx: ChainContext): Promise<{ warnings: string[] }> {
     const warnings: string[] = [];
 
     // D-11 (Phase 24 plan 24-07, D-38): the chain's WebSocket owner alone builds and reconnects
@@ -245,6 +245,13 @@ async function restartChainListeners(ctx: ChainContext, registry: Map<string, Ch
         warnings.push(`MEV health check failed: ${err instanceof Error ? err.message : String(err)}`);
     }
 
+    // Plan 28-11 (QUAL-01): a DEX whose restart failed: its warning and error line (a queued owner outcome or a throw).
+    const restartFailed = (dexName: string, err: unknown): void => {
+        const msg = `Failed to restart ${dexName}: ${err instanceof Error ? err.message : String(err)}`;
+        warnings.push(msg);
+        ctx.log.error({ err, dex: dexName }, 'Failed to restart DEX listener');
+    };
+
     // Re-attach listeners per DEX (D-12: collect per-DEX results). A WebSocket chain's were queued
     // above; a chain without one starts its HTTP poller per DEX. A destroyed owner starts none.
     for (const dex of wsOwnerDestroyed ? [] : ctx.chain.dexes) {
@@ -252,15 +259,16 @@ async function restartChainListeners(ctx: ChainContext, registry: Map<string, Ch
             const queued = wsReattach.get(dex.name);
             if (queued) {
                 const err = await queued;
-                if (err !== null) throw err;
+                if (err !== null) {
+                    restartFailed(dex.name, err);
+                    continue;
+                }
             } else {
-                await startDexListener(ctx, dex, registry);
+                await startDexListener(ctx, dex);
             }
             ctx.log.info({ dex: dex.name }, 'DEX listener restarted');
         } catch (err) {
-            const msg = `Failed to restart ${dex.name}: ${err instanceof Error ? err.message : String(err)}`;
-            warnings.push(msg);
-            ctx.log.error({ err, dex: dex.name }, 'Failed to restart DEX listener');
+            restartFailed(dex.name, err);
         }
     }
 

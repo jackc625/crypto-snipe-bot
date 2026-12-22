@@ -84,7 +84,7 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
             await waitAntiRugArmed(sc);
 
             // P2: token B on sushiswap-v2, launched past the 30 s per-chain snipe cooldown, bought and armed.
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             await b.fire();
@@ -146,7 +146,7 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
 
             // First start: the HTTP DEX poller finds the snipe; it is bought and armed.
             let fromLog = recordedLogs().length;
-            await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
             await stepUntilTrue(
                 () =>
                     recordedLogs()

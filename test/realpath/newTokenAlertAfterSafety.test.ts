@@ -26,7 +26,7 @@ const MUTABLE_TOKEN_CODE = DISPATCHER_PREFIX + [...ERC20_SELECTORS, SET_TAX].map
 
 /** Start the real listener and wait for its factory subscription. */
 async function listen(sc: Scenario): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             sc.node.subscriptions.some(

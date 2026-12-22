@@ -112,7 +112,7 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
             encodeResult(['uint256'], [String(args[0]).toLowerCase() === DEAD.toLowerCase() ? (lpSupply * 95n) / 100n : 0n]),
         );
 
-        await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, dex);
         await stepUntilTrue(
             () =>
                 node.subscriptions.some(
@@ -214,7 +214,7 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
         node.setRead(abPool, 'liquidity()', encodeResult(['uint128'], [liquidity]));
         node.setRead(abPool, 'slot0()', encodeResult(['uint160', 'int24', 'uint16', 'uint16', 'uint16', 'uint8', 'bool'], [sqrtPriceX96, 0, 0, 1, 1, 0, true]));
 
-        await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, dex);
         await stepUntilTrue(
             () =>
                 node.subscriptions.some(

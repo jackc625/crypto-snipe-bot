@@ -10,7 +10,7 @@
 //   detector  the real startChainAntiRugListener(ctx) (src/anti-rug/detector.ts) arms the socket's
 //             close handler, which runs the private handleWsClose; that builds the new
 //             WebSocketProvider in its reconnect loop.
-//   dex-v3    the real startDexListener(ctx, dex, registry) (src/bot.ts) with the registry's first
+//   dex-v3    the real startDexListener(ctx, dex) (src/bot.ts) with the registry's first
 //             V3 dex (isDexV3): its handleWsCloseV3 builds the new provider.
 //   dex-v2    the same with the first V2 dex (isDexV2): its handleWsClose builds the new provider.
 //   boot      the real getWsProvider (src/utils/provider.ts), the call createChainContext makes at
@@ -125,7 +125,7 @@ async function main(): Promise<void> {
         } else {
             const dex = site === 'dex-v3' ? cfg.dexes.find(reg.isDexV3) : cfg.dexes.find(reg.isDexV2);
             if (!dex) return setupError(`the real registry has no ${site} dex on eth`);
-            await bot.startDexListener(ctx, dex, registry);
+            await bot.startDexListener(ctx, dex);
             await until(() => chain.logSubscriptions >= 1, 10_000, `the ${site} listener's eth_subscribe`);
         }
         mark(`ARMED ${site}`);

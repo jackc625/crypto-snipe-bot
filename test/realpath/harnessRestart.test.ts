@@ -47,7 +47,7 @@ function opLogged(op: string, from = 0): boolean {
  */
 async function buyAndArm(sc: Scenario<'v2'>): Promise<{ buyHash: string }> {
     const { node, graph, ctx, dex } = sc;
-    await graph.bot.startDexListener(ctx, dex, sc.registry);
+    await graph.bot.startDexListener(ctx, dex);
     await stepUntilTrue(
         () =>
             node.subscriptions.some(

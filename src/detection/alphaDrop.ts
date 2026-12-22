@@ -94,7 +94,7 @@ export async function handleAlphaDropForChain(ctx: ChainContext, tokenAddress: s
                     const token0 = await readContract(ctx, { ...pair, fn: 'token0' });
                     const token1 = await readContract(ctx, { ...pair, fn: 'token1' });
                     // The bot's handler, passed in by the bot (plan 25-18): no import of the bot here.
-                    const outcome = await handlers.handleNewPairForChain(ctx, dex as DexConfigV2, token0, token1, pairAddress);
+                    const outcome = await handlers.handleNewPairForChain(ctx, dex, token0, token1, pairAddress);
                     return outcome === 'evaluated' ? 'routed' : 'skipped-transient';
                 }
             }

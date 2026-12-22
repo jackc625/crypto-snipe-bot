@@ -78,7 +78,7 @@ describe('AUD-ANTIRUG-025: a restart drops the anti-rug WebSocket subscription o
         expect(lockers.length).toBeGreaterThanOrEqual(2);
 
         // A real snipe, armed (AC-01 path): trades row, exit monitor, anti-rug subscription, cursor at head.
-        await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => subscribedTo(sc, sc.dex.factoryAddress), { what: 'the listener subscribing to PairCreated on the factory' });
         await sc.fireNewPair();
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });

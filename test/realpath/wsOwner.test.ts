@@ -129,7 +129,7 @@ async function settleSubscriptions(sc: Scenario): Promise<void> {
 }
 
 async function startDex(sc: Scenario, dex: DexConfig): Promise<void> {
-    await stepUntil(sc.graph.bot.startDexListener(sc.ctx, dex, sc.registry));
+    await stepUntil(sc.graph.bot.startDexListener(sc.ctx, dex));
     await stepUntilTrue(() => covering(sc, dex.factoryAddress) === 1, { what: `the ${dex.name} factory subscription` });
 }
 

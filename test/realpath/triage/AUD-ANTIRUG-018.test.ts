@@ -78,7 +78,7 @@ function cursor(sc: Scenario): number | undefined {
 /** startMultiChainBot for a chain without a WebSocket URL: the DEX poller, then the two resumes. */
 async function boot(sc: Scenario<'v2'>): Promise<void> {
     const fromLog = recordedLogs().length;
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             recordedLogs()

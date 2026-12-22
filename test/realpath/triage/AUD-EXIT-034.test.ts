@@ -51,7 +51,7 @@ describe('AUD-EXIT-034: a buy on the nonce freed during the no-double-sell guard
             const b = secondLaunch(sc);
             const pos = await heldPosition(sc);
             node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: "B's listener subscribing to PairCreated" });
 
             const router = sellRouterOf(sc);

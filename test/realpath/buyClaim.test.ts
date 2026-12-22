@@ -124,7 +124,7 @@ describe('AC-29: one submission per chain:token whatever detects it (AUD-BUY-004
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
         // The HTTP poller of the same chain, started before the launch so its next tick finds it.
         const httpCtx = Object.create(sc.ctx, { wsProvider: { value: null } }) as typeof sc.ctx;
-        await sc.graph.bot.startDexListener(httpCtx, sc.dex, sc.registry);
+        await sc.graph.bot.startDexListener(httpCtx, sc.dex);
         await stepUntilTrue(() => msgCount('Listening for PairCreated events via HTTP polling') === 1, { what: 'the HTTP poller starting' });
         const from = recordedLogs().length;
         const { sim } = await firstBuyParked(sc);
@@ -331,7 +331,7 @@ describe('TH-BUY-10: each HTTP poller skips a tick while one runs and dispatches
         async () => {
             // MAX_OPEN_POSITIONS=0 stops a dispatched pair at the risk gate, so no buy is left in flight.
             const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', MAX_OPEN_POSITIONS: '0' } })) as Scenario<'v2'>;
-            await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
             await stepUntilTrue(() => msgCount('Listening for PairCreated events via HTTP polling') === 1, { what: 'the HTTP poller starting' });
             const logsHeld = sc.node.hold('eth_getLogs');
             await sc.fireNewPair();
@@ -354,7 +354,7 @@ describe('TH-BUY-10: each HTTP poller skips a tick while one runs and dispatches
 
     it('one tick whose range returns the same pair twice dispatches it once', { timeout: CASE_TIMEOUT_MS }, async () => {
         const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', MAX_OPEN_POSITIONS: '0' } })) as Scenario<'v2'>;
-        await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => msgCount('Listening for PairCreated events via HTTP polling') === 1, { what: 'the HTTP poller starting' });
         // The launch's PairCreated is held until a second copy of it is stored in the same block, so
         // the next tick's range returns the pair twice.
@@ -408,7 +408,7 @@ async function raceTwoTokens(overrides: Record<string, string>): Promise<{ lande
     const b = secondLaunch(sc);
     const sim = sc.node.hold('eth_callBundle');
     await listen(sc);
-    await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, b.dex);
     await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
     await sc.fireNewPair();
     await stepUntilTrue(() => sim.parkedNow === 1, { what: "token A's simulation being held", maxSteps: 20_000 });
@@ -488,7 +488,7 @@ describe('AC-30: concurrent events for different tokens never exceed a risk cap 
             // Stage 3: landed with its trades row (the arming's balance read after the row).
             const armed = sc.node.hold('eth_call', { selector: 'balanceOf(address)', to: sc.token, after: () => rows() === 1 });
             await listen(sc);
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
             await sc.fireNewPair();
             await stepUntilTrue(() => checker.parkedNow === 1, { what: 'the buy reserved and waiting on its honeypot check', maxSteps: 20_000 });
@@ -582,7 +582,7 @@ describe('AC-30 and D-02: a buy preempted by an anti-rug sell releases its slot 
             })) as Scenario<'v2'>;
             const b = secondLaunch(sc);
             await heldPosition(sc);
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             const bRouter = getAddress(b.dex.routerAddress);

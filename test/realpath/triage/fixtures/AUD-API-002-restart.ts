@@ -373,7 +373,7 @@ export async function withRealBoot(
 /** Boot step 4 of startMultiChainBot for the scenario chain: every DEX listener, in order. */
 export async function bootListeners(sc: Scenario): Promise<void> {
     for (const dex of sc.ctx.chain.dexes) {
-        await sc.graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+        await sc.graph.bot.startDexListener(sc.ctx, dex);
         await stepUntilTrue(() => subscribedTo(sc, dex.factoryAddress), { what: `the ${dex.name} listener subscribing to its factory` });
     }
 }

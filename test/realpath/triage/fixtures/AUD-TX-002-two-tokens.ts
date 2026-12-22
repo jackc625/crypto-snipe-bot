@@ -300,7 +300,7 @@ export function secondV2Launch(sc: Scenario<'v3'>): SecondV2Launch {
         token1,
         reserves,
         async listen() {
-            await sc.graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, dex);
             await stepUntilTrue(() => subscribedTo(sc, dex.factoryAddress), { what: `the listener subscribing to the ${dex.name} factory` });
         },
         async fire() {

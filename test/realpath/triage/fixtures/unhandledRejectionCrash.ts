@@ -10,7 +10,7 @@
 // file never calls handleNewV3PoolForChain: it only pushes a real-encoded PoolCreated log to the
 // listener's own subscription.
 //
-// What runs: the real startDexListener(ctx, dex, registry) on the registry's first V3 dex over the
+// What runs: the real startDexListener(ctx, dex) on the registry's first V3 dex over the
 // bot's real WebSocketProvider (createChainContext on the loopback WebSocket port). The chain
 // pushes PoolCreated(WETH, token, 3000, 60, pool) in block 100, and eth_getLogs answers one
 // real-encoded Mint on that pool in the same block, so on the healthy path the real
@@ -137,7 +137,7 @@ async function main(): Promise<void> {
     const ctx = reg.createChainContext(cfg);
     await until(() => chain.wsConnectedAfter(0), 10_000, 'the bot WebSocket to connect');
 
-    await bot.startDexListener(ctx, dex, registry);
+    await bot.startDexListener(ctx, dex);
     await until(() => chain.logSubscriptions >= 1, 10_000, "the V3 listener's eth_subscribe");
     mark('ARMED dex-v3');
     if (mode !== 'healthy') {
@@ -230,7 +230,7 @@ async function mainV2(mode: Mode): Promise<void> {
     const ctx = reg.createChainContext(cfg);
     await until(() => chain.wsConnectedAfter(0), 10_000, 'the bot WebSocket to connect');
 
-    await bot.startDexListener(ctx, dex, registry);
+    await bot.startDexListener(ctx, dex);
     await until(() => chain.logSubscriptions >= 1, 10_000, "the V2 listener's eth_subscribe");
     mark('ARMED dex-v2');
 

@@ -43,7 +43,7 @@ function newTokenAlertLines(): string[] {
 
 async function launchAndBuy(sc: Scenario<'v2'>): Promise<void> {
     const { node, dex, graph } = sc;
-    await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+    await graph.bot.startDexListener(sc.ctx, dex);
     await stepUntilTrue(
         () =>
             node.subscriptions.some(

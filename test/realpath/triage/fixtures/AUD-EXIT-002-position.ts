@@ -59,7 +59,7 @@ export function subscribedTo(sc: Scenario, address: string): boolean {
 
 /** Start the real listener for the scenario's DEX and wait for its factory subscription. */
 export async function listen(sc: Scenario): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(() => subscribedTo(sc, sc.dex.factoryAddress), { what: 'the listener subscribing to the factory' });
 }
 

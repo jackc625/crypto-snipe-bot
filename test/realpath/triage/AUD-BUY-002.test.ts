@@ -106,7 +106,7 @@ function opEntries(op: string, from = 0): Array<Record<string, unknown>> {
 
 /** Start the real listener and wait for its factory subscription (PairCreated or PoolCreated). */
 async function listen(sc: Scenario): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             sc.node.subscriptions.some(

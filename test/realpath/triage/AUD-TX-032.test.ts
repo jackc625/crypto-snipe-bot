@@ -88,7 +88,7 @@ describe('AUD-TX-032: a routine sell escalation that steps aside for an anti-rug
             node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
             // B: sniped 31 s later (past SNIPE_COOLDOWN_MS), landed and armed, its router allowance in place.
             node.setRead(b.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             await b.fire();

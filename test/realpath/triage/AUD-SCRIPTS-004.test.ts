@@ -327,7 +327,7 @@ describe('AUD-SCRIPTS-004: the deliberate buy runs no buy guard and asks for no 
             const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { MAX_OPEN_POSITIONS: '1' } })) as Scenario<'v2'>;
             sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
             const b = secondLaunch(sc);
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: "the bot subscribing to PairCreated on B's factory" });
             const instruction = { chain: 'eth', token: getAddress(sc.token), amountWei: parseEther('0.01'), amountText: '0.01' };
             const t = scriptedIo();

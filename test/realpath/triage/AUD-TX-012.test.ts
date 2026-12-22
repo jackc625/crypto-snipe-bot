@@ -171,7 +171,7 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
             // The second wallet operation: token B launches and the bot's snipe of B takes the wallet's
             // nonce lock (31 s after the first, past the 30 s snipe cooldown); its bundle is not included,
             // so the escalation keeps the lock.
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(
                 () => node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(b.dex.factoryAddress.toLowerCase())),
                 {

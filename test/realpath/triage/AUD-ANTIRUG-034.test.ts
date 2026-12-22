@@ -59,7 +59,7 @@ describe('AUD-ANTIRUG-034: a heartbeat before the first backfill moves the check
             const owner = sc.ctx.wsOwner!;
             const fromLog = recordedLogs().length;
             // A real snipe of token B on the restarted bot (past the per-chain 30 s snipe cooldown).
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to its factory' });
             await stepFor(31_000, 100);
             // The first queued change holds the owner's queue until anti-rug's registration is queued behind it.

@@ -145,7 +145,7 @@ describe.each([
         const { node } = sc;
         const b: SecondLaunch = secondLaunch(sc);
         await listen(sc);
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+        await sc.graph.bot.startDexListener(sc.ctx, b.dex);
         await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
 
         const launches: Record<'A' | 'B', Launch> = {

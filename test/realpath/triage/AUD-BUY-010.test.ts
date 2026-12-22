@@ -95,7 +95,7 @@ describe('AUD-BUY-010: risk limits are checked long before the snipe is recorded
         expect(openPositions()).toBe(0);
         const sim = node.hold('eth_callBundle');
         await listen(sc);
-        await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+        await sc.graph.bot.startDexListener(sc.ctx, b.dex);
         await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
 
         // Token A: its handler passes canSnipe and is parked inside the wallet lock at its simulation.

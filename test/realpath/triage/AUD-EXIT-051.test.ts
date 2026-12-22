@@ -70,7 +70,7 @@ describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes
             const b = await heldPosition(sc);
             node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
             node.setRead(a.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-            await sc.graph.bot.startDexListener(sc.ctx, a.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, a.dex);
             await stepUntilTrue(() => subscribedTo(sc, a.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             await a.fire();

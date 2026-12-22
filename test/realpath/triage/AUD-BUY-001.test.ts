@@ -347,7 +347,7 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
     it('control: a normal base V3 snipe in the running bot arms both protections, read through the same registries', async () => {
         const sc = await createScenario({ chain: 'base', dexType: 'v3' });
         const { node, graph, dex, token, pair } = sc;
-        await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, dex);
         await stepUntilTrue(() => subscribedTo(node, dex.factoryAddress), { what: 'the listener subscribing to PoolCreated on the factory' });
         await sc.fireNewPool();
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot sending its base V3 buy publicly', maxSteps: 20_000 });

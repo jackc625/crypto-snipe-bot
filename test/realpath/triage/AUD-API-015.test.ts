@@ -41,7 +41,7 @@ describe('AUD-API-015: Emergency Sell All keeps buying', () => {
             const { node } = sc;
             const b = secondLaunch(sc as Scenario<'v2'>);
             const pos = await heldPosition(sc);
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
             // The per-chain snipe cooldown passes, so B qualifies when it launches.
             await stepFor(31_000, 100);

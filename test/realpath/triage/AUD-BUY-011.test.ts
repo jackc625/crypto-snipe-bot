@@ -127,7 +127,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
         expect(sc.ctx.wsProvider).toBeNull();
-        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling').length === 1, { what: 'the HTTP poller starting' });
         const { dash, cookie } = await dashboardFor(sc);
         await stopChain(dash, cookie);
@@ -156,7 +156,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
             overrides: { ...LOOPBACK_DASHBOARD_ENV, TELEGRAM_ALLOWED_SENDERS: '111222333', TELEGRAM_ALLOWED_CHANNELS: '-1001112223334' },
         });
         const { node, graph, dex, pair, token } = sc;
-        await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, dex);
         await stepUntilTrue(
             () =>
                 node.subscriptions.some(
@@ -250,7 +250,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
     it('Start is idempotent on an HTTP chain: started again after Stop it runs one poller, and a pair launched while the chain was stopped is not bought', async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
-        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling').length === 1, { what: 'the HTTP poller starting' });
         const { dash, cookie } = await dashboardFor(sc);
         await stopChain(dash, cookie);
@@ -265,10 +265,10 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
         // "already running".
         const start = await dash.request('POST', '/api/chains/eth/start', { cookie });
         expect(start.status).toBe(200);
-        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
-        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, sc.dex);
+        await graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling').length === 2, { what: 'the HTTP poller starting again' });
-        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepFor(1_000);
         expect(logged('Listening for PairCreated events via HTTP polling')).toHaveLength(2);
         expect(opLogged('dex.http-poller.already-running')).toEqual([{ op: 'dex.http-poller.already-running', dex: sc.dex.name, chain: 'eth' }]);

@@ -32,7 +32,7 @@ function opLogged(op: string): boolean {
 
 /** Start the real listener and wait for its factory subscription. */
 async function listen(sc: Scenario): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             sc.node.subscriptions.some(

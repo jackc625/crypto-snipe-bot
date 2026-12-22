@@ -75,7 +75,7 @@ function dbEntries(entries: readonly TimelineEntry[], table: string, op?: DbEntr
 async function driveBuy(opts: { holdSend?: boolean } = {}): Promise<{ sc: Scenario<'v2'>; buyHash: string; submittedAt: number | null }> {
     const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
     const { node, graph, ctx, dex } = sc;
-    await graph.bot.startDexListener(ctx, dex, sc.registry);
+    await graph.bot.startDexListener(ctx, dex);
     await stepUntilTrue(
         () =>
             node.subscriptions.some(

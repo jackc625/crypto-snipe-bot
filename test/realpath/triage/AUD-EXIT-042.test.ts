@@ -50,7 +50,7 @@ describe('AUD-EXIT-042: a lock wait that ends after a signature is counted as ex
             const b = secondLaunch(sc);
             const pos = await heldPosition(sc);
             node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: "B's listener subscribing to PairCreated" });
 
             const bRouter = getAddress(b.dex.routerAddress);

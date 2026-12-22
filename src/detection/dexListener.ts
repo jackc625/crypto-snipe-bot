@@ -4,13 +4,13 @@ import type { WsSubscriber } from '../infra/providers/index.ts';
 import { getLogsChunked } from '../infra/logRange.ts';
 import { withinRpcTimeout } from '../infra/boundedRequest.ts';
 import { FACTORY_ABI, V3_FACTORY_ABI } from '../infra/abis.ts';
-import { type ChainConfig, type DexConfig, type DexConfigV2, type DexConfigV3, type ChainContext, isDexV3 } from '../chain/index.ts';
+import { type DexConfig, type DexConfigV2, type DexConfigV3, type ChainContext, isDexV3 } from '../chain/index.ts';
 import { contain } from '../infra/escalate.ts';
 import type { MintSocketProvider } from '../infra/providers/socketTypes.ts';
 import { dexWsSubscriberName, dexAlertQuietly } from './dexAlert.ts';
 import { handleNewPairForChain } from '../execution/snipeV2.ts';
 import { handleNewV3PoolForChain } from '../execution/snipeV3.ts';
-import { startHttpPollingListener } from './httpPolling.ts';
+import { eventTopic, startHttpPollingListener } from './httpPolling.ts';
 
 /** The socket internals of a WebSocketProvider the acknowledged factory subscription uses. */
 interface FactorySocketProvider extends MintSocketProvider {
@@ -43,7 +43,7 @@ async function watchFactoryEvents(
     provider: WebSocketProvider,
     abi: readonly string[],
     eventName: string,
-    onEvent: (args: readonly any[], log: ethers.Log | undefined) => void,
+    onEvent: (args: readonly unknown[], log: ethers.Log | undefined) => void,
     onSubscribed: () => void,
 ): Promise<() => void | Promise<void>> {
     const sp = provider as unknown as Partial<FactorySocketProvider>;
@@ -63,7 +63,7 @@ async function watchFactoryEvents(
     }
     const socket = sp as FactorySocketProvider;
     const iface = new ethers.Interface(abi);
-    const topic = iface.getEvent(eventName)!.topicHash;
+    const topic = eventTopic(iface, eventName);
     const unsubscribe = (subscriptionId: unknown): void => {
         if (!socket.destroyed)
             void Promise.resolve()
@@ -123,19 +123,19 @@ async function watchFactoryEvents(
                 );
             },
         )
-        .catch((err: unknown) =>
+        .catch((err: unknown) => {
             ctx.log.error(
                 { dex: dex.name, err: err instanceof Error ? err.message : String(err), op: 'dex.ws.subscribe-handler-failed' },
                 'Handling the DEX factory subscription answer failed',
-            ),
-        );
+            );
+        });
     return () => {
         active = false;
         if (id !== null) unsubscribe(id);
     };
 }
 
-export async function startDexListener(ctx: ChainContext, dex: DexConfig, _registry: Map<string, ChainConfig>): Promise<void> {
+export async function startDexListener(ctx: ChainContext, dex: DexConfig): Promise<void> {
     const wsProvider = ctx.wsProvider;
     if (!wsProvider) {
         ctx.log.warn({ dex: dex.name }, 'No WebSocket URL configured, using HTTP polling fallback');
@@ -160,13 +160,21 @@ export async function startDexListener(ctx: ChainContext, dex: DexConfig, _regis
     await owner.register(subscriber);
 }
 
+/**
+ * Plan 28-11 (QUAL-01): a decoded factory-event address. ethers decodes an address argument as its string, so
+ * String() returns it unchanged; the event's fee and tick spacing stay unknown (Number(fee) reads the bigint).
+ */
+function addressArg(value: unknown): string {
+    return String(value);
+}
+
 /** The DEX listener as a WebSocket owner subscriber (V2 PairCreated or V3 PoolCreated). */
 export function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber {
     const v3 = isDexV3(dex);
     const eventName = v3 ? 'PoolCreated' : 'PairCreated';
     const abi = v3 ? V3_FACTORY_ABI : FACTORY_ABI;
     // V3: Subscribe to PoolCreated events (V3-01, D-06: all fee tiers)
-    const v3Listener = (token0: string, token1: string, fee: bigint, _tickSpacing: bigint, pool: string, event: any): void => {
+    const v3Listener = (token0: string, token1: string, fee: unknown, _tickSpacing: unknown, pool: string, event: { log?: ethers.Log }): void => {
         const feeTier = Number(fee);
         const blockNumber = event?.log?.blockNumber ?? 0;
         // AUD-BUY-005 (D-01): the handler is un-awaited; contain its rejection here.
@@ -203,8 +211,8 @@ export function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber
                 abi,
                 eventName,
                 (args, log) => {
-                    if (v3) v3Listener(args[0], args[1], args[2], args[3], args[4], { log });
-                    else v2Listener(args[0], args[1], args[2]);
+                    if (v3) v3Listener(addressArg(args[0]), addressArg(args[1]), args[2], args[3], addressArg(args[4]), { log });
+                    else v2Listener(addressArg(args[0]), addressArg(args[1]), addressArg(args[2]));
                 },
                 () => {
                     if (reconnect) {
@@ -237,7 +245,7 @@ export function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber
                 return;
             }
             const iface = new ethers.Interface(abi);
-            const topic = iface.getEvent(eventName)!.topicHash;
+            const topic = eventTopic(iface, eventName);
             const logs = await getLogsChunked(
                 ctx.httpProvider,
                 { address: dex.factoryAddress, topics: [topic] },
@@ -253,8 +261,8 @@ export function dexWsSubscriber(ctx: ChainContext, dex: DexConfig): WsSubscriber
                 const parsed = iface.parseLog(log);
                 if (!parsed) continue;
                 const a = parsed.args;
-                if (v3) v3Listener(a[0], a[1], a[2], a[3], a[4], { log });
-                else v2Listener(a[0], a[1], a[2]);
+                if (v3) v3Listener(addressArg(a[0]), addressArg(a[1]), a[2], a[3], addressArg(a[4]), { log });
+                else v2Listener(addressArg(a[0]), addressArg(a[1]), addressArg(a[2]));
             }
         },
         onLifecycle: (event) => {

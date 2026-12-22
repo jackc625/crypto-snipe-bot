@@ -108,7 +108,7 @@ function errorText(e: unknown): string {
 
 /** Start the real listener and wait for its PairCreated subscription (as AC-01 does). */
 async function listen(sc: Scenario): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             sc.node.subscriptions.some(
@@ -163,7 +163,7 @@ describe('realpath harness', () => {
         // the antirug_dryrun_events table; plan 24-28 Task 4 (D-259): schema 18, the chain_stop table.
         expect(graph.db.pragma('user_version', { simple: true })).toBe(18);
 
-        await graph.bot.startDexListener(ctx, dex, sc.registry);
+        await graph.bot.startDexListener(ctx, dex);
         await stepUntilTrue(
             () =>
                 node.subscriptions.some(

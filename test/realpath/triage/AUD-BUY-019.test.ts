@@ -36,7 +36,7 @@ describe('AUD-BUY-019: factory events are processed at the head only; a log the 
         expect(sc.node.head).toBe(launch.block);
 
         // The poller starts one block late: its head reads begin at launch.block + 1.
-        await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => recordedLogs().some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'), {
             what: 'the HTTP poller starting',
         });
