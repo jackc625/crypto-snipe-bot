@@ -32,14 +32,16 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/bot/watchdog.test.ts › emits op:watchdog.abort pino log + sendCtxAlert with a remediation pointer | test/realpath/modules/exit/watchdog.test.ts › a worker exit whose fallback sell is never mined is given up at its bound with watchdog.abort and an alert, the position stays held, and the next queued exit runs (merged: the same hung exit's watchdog.abort log and its alert text) | 28-16 |
 | unit | test/unit/bot/watchdog.test.ts › processes the next queued exit after the first submit is watchdog-aborted | test/realpath/modules/exit/watchdog.test.ts › a worker exit whose fallback sell is never mined is given up at its bound with watchdog.abort and an alert, the position stays held, and the next queued exit runs (merged: the next queued exit closes after the abort, while the stuck sell still holds the wallet lock) | 28-16 |
 | unit | test/unit/bot/watchdog.test.ts › leaks no timer after a fast submit (finally clearTimeout) | test/realpath/modules/exit/watchdog.test.ts › a worker exit that lands under its bound passes through: sold, no watchdog.abort or alert even past the bound, and no budget timer left (merged: the 'exit.watchdog-budget' timer is gone from the live timer registry after the settled submit) | 28-16 |
+| unit | test/unit/exitEngine/antiRugBounded.test.ts › a timed-out anti-rug exit still records toward the circuit breaker (a consumed trigger slot) | test/realpath/modules/exit/antiRugBounded.test.ts › a stalled anti-rug exit is freed at its bound: false, the bounded-abort log and alert, a failure toward the breaker, and the position still held (merged: the same stalled exit records exit-fired-failure in the breaker's recent triggers) | 28-16 |
+| unit | test/unit/exitEngine/antiRugBounded.test.ts › a FAST anti-rug submit (resolves under budget) passes its value straight through (no false-abort) | test/realpath/characterization/dispatchAntiRugExit.test.ts › pins 218:128, 368:39, 383:68, 285:4 — live, an intent position: a dispatch the watchdog aborts while the alert fails, a dispatch that sells, then the tripped breaker (step 2: the live dispatch that sells returns 'sold', success true, and the breaker records exit-fired-success) | 28-16 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 36 | 1299 |
+| unit | 1335 | 0 | 39 | 1296 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 23 | 0 | 1286 |
+| realpath | 1263 | 24 | 0 | 1287 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
