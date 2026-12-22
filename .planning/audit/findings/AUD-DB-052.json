@@ -1,0 +1,61 @@
+{
+  "id": "AUD-DB-052",
+  "title": "A native amount above its maximum by less than a JavaScript number can hold at that size is accepted: the parser compares it as a number, the bot uses the text (ETH_SNIPE_AMOUNT 1000 ETH + 1 wei passes the 1000 maximum)",
+  "kind": "finding",
+  "area": "src",
+  "slice": "DB",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C01",
+    "C18"
+  ],
+  "files": [
+    "src/config/schema/fields.ts",
+    "src/chain/registry.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/config/schema/fields.ts:45-49@db8784d9a2ae137c58a3bdaa4826acbf4f9af738",
+      "note": "acceptsNumber compares Number(text) with min and max; 1000.000000000000000001 reads as 1000"
+    },
+    {
+      "type": "code",
+      "ref": "src/chain/registry.ts:59-61@db8784d9a2ae137c58a3bdaa4826acbf4f9af738",
+      "note": "chainText keeps the operator's text for SNIPE_AMOUNT, MAX_CAPITAL, MIN_LIQUIDITY and GAS_BUFFER, which the bot hands to parseEther"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-DB-052.test.ts (28-46, Node 26.15.0)",
+      "note": "readChainEnvSetting accepts ETH_SNIPE_AMOUNT=1000.000000000000000001 and parseEther of its text is 1000 ETH + 1 wei (knownBug amount-above-maximum-accepted)"
+    }
+  ],
+  "sibling_sites_checked": "All 55 numeric specs (34 global, 21 per chain): only the four with 18 decimals (SNIPE_AMOUNT, MAX_CAPITAL, MIN_LIQUIDITY, GAS_BUFFER) allow a step finer than a number holds at their maximum. The 9-decimal gwei settings are exact at their maximums, and settings with no decimals limit are used as the parsed number, which is the maximum itself. At the lower limit (0) every step is distinct and refused.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 28-46 executor under the operator's standing instruction not to interrupt for grading. It needs an operator who sets a value at the very top of the range (1000 ETH a snipe) with a digit beyond the 10th decimal; the amount used is then above the maximum by less than 0.0000000000001 ETH (SNIPE_AMOUNT) or 0.0000000001 ETH (MAX_CAPITAL, MIN_LIQUIDITY).",
+  "duplicate_of": null,
+  "related": [],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: compare a setting that has maxDecimals exactly (its text as a scaled integer against min and max) instead of as a number; the knownBug test asserts the refusal, and stepped() in test/unit/properties/envParsers.property.test.ts can then use the smallest step the setting allows.",
+  "reported_by": [
+    "claude (28-46 executor)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "db8784d9a2ae137c58a3bdaa4826acbf4f9af738",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-46, NAC-7); knownBug amount-above-maximum-accepted in test/realpath/triage/AUD-DB-052.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-TX-077); owner phase 29",
+    "test_id": "AUD-DB-052"
+  }
+}
