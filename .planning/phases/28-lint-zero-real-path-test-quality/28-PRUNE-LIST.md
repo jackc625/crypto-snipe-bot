@@ -80,14 +80,16 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/positionsHelper.test.ts › shows no value (quote-failed) and priceStale when queryPrice returns null | test/realpath/triage/AUD-API-016.test.ts › quote-fail-shows-hwm: when the live quote fails, the position value shown is the high-water mark (fixed: no value, quote-failed, priceStale, no unrealized P&L) | 28-19 |
 | unit | test/unit/positionsHelper.test.ts › does not quote a legacy row (dex_name null) on any DEX: no value, reason quote-failed | test/realpath/triage/AUD-API-029.test.ts › legacy-row-quoted-first-dex: a position row with no dex_name is quoted on the first DEX of its pool type (fixed: not quoted, quote-failed) | 28-19 |
 | unit | test/unit/positionsHelper.test.ts › queries all open positions prices in parallel via Promise.all | test/realpath/modules/api/positionsHelper.test.ts › every open position is listed and quoted for its own held amount on its DEX, and a closed position is left out (merged: one quote per open position) | 28-19 |
+| unit | test/unit/mevStrategies/flashbotsBundleHash.test.ts › T-21-01-03: the bundle-mapping log does NOT leak the signed raw transaction | test/realpath/modules/submission/flashbotsBundleHash.test.ts › a bundle mined in its target block logs flashbots.bundle.included with the bundle hash of the signed transactions the relay received, the mined hash and its block, and no signed transaction or auth key (merged: the log text carries neither the recorded signed transaction nor the auth key) | 28-20 |
+| unit | test/unit/mevStrategies/flashbotsBundleHash.test.ts › the included-bundle log includes the target block (on-chain-resolvable) | test/realpath/modules/submission/flashbotsBundleHash.test.ts › a bundle mined in its target block logs flashbots.bundle.included ... (merged: the log's block is the block the node mined the transaction in) | 28-20 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 148 | 1187 |
+| unit | 1335 | 0 | 151 | 1184 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 106 | 0 | 1369 |
+| realpath | 1263 | 107 | 0 | 1370 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
