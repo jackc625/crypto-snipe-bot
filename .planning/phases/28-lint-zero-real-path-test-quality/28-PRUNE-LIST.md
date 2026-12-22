@@ -228,14 +228,15 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | integration | test/integration/exitMonitor.test.ts › Phase 1 harm-prevention: FIX-01 exit-monitor sell-lock prevents double-sell race › release-then-re-acquire works (lock is not permanently sticky) | test/realpath/characterization/controlRoutes.test.ts › controlRoutes characterization (27-24, AC-16) › pins 118:12 and 167:71 — force sell of a held position: a chain not running, an unresolved DEX, a held sell lock, a sell that throws, then a sell that lands (after the release the later force sells acquire the lock and run, the last one lands) | 28-26 |
 | unit | test/unit/safetyBank/checkTokenMetadataForChain.test.ts › exercises the underlying behavior — a structured warn log was emitted with check tag (D-04 observable effect) | test/realpath/modules/safety/checkTokenMetadataForChain.test.ts › a token whose symbol() reverts is refused (false), with the warn log tagged check metadata (merged: the same reverting symbol() logs Metadata check failed with check metadata) | 28-27 |
 | unit | test/unit/safetyBank/hasMaxWalletOrTxLimitsForChain.test.ts › exercises the underlying behavior — a structured warn log was emitted with check tag (D-04 observable effect) | test/realpath/modules/safety/hasMaxWalletOrTxLimitsForChain.test.ts › a token whose totalSupply() reverts is refused (true), with the warn log tagged check maxLimits (merged: the same reverting totalSupply() logs Max wallet/tx check failed with check maxLimits) | 28-27 |
+| unit | test/unit/safetyBank/isLiquiditySufficientForChain.test.ts › exercises the underlying behavior — a structured warn log was emitted with check tag (D-04 observable effect) | test/realpath/modules/safety/isLiquiditySufficientForChain.test.ts › a pair whose getReserves() reverts is refused (false), with the warn log tagged check liquidity (merged: the same reverting getReserves() logs Error checking liquidity with check liquidity) | 28-27 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 258 | 1077 |
+| unit | 1335 | 0 | 261 | 1074 |
 | integration | 280 | 0 | 163 | 117 |
-| realpath | 1263 | 242 | 0 | 1505 |
+| realpath | 1263 | 244 | 0 | 1507 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -274,3 +275,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-27: test/unit/safetyBank/checkTokenMetadataForChain.test.ts (3 cases) moved to test/realpath/modules/safety/checkTokenMetadataForChain.test.ts as 3 cases: 2 rewritten (the reverting symbol(), decimals 99), 1 merged (row above), and the token without tradingEnabled() new (the plan names it: the optional probe keeps today's meaning, D-06).
 - 28-27: test/unit/safetyBank/hasMaxWalletOrTxLimitsForChain.test.ts (3 cases) moved to test/realpath/modules/safety/hasMaxWalletOrTxLimitsForChain.test.ts as 4 cases: 2 rewritten, 1 merged (row above), and the empty-answer and out-of-type probe cases new (the plan names the probes answered empty, with a value and over range, D-06; a uint256 has no over-range word, so the out-of-type answer is a 31-byte one, which ethers cannot decode).
 - 28-27: test/unit/safetyBank/isLiquidityLockedForChain.test.ts (5 cases) moved to test/realpath/modules/safety/isLiquidityLockedForChain.test.ts as 5 rewritten cases (the real Unicrypt and GoPlus providers through the scenario routes, the LP reads on the fake node).
+- 28-27: test/unit/safetyBank/isLiquiditySufficientForChain.test.ts (3 cases) moved to test/realpath/modules/safety/isLiquiditySufficientForChain.test.ts as 2 cases: 2 rewritten, 1 merged (row above).
