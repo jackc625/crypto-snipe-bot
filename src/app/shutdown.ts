@@ -116,7 +116,7 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
     // Disconnect Telegram client (D-20)
     if (resources.telegramHandle) {
         if (resources.telegramHandle.client) {
-            resources.telegramHandle.client.disconnect().catch((e) => {
+            resources.telegramHandle.client.disconnect().catch((e: unknown) => {
                 log.warn({ err: e }, 'Error disconnecting Telegram client');
             });
         }
@@ -147,7 +147,9 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
                         ctx.log.warn({ err: e, op: 'shutdown.ws.remove-listeners-failed' }, 'Error removing the WebSocket listeners during shutdown');
                     });
                     if (ctx.wsOwner) {
-                        ctx.wsOwner.destroy().catch((e) => ctx.log.warn({ err: e }, 'Error destroying the WebSocket owner during shutdown'));
+                        ctx.wsOwner.destroy().catch((e: unknown) => {
+                            ctx.log.warn({ err: e }, 'Error destroying the WebSocket owner during shutdown');
+                        });
                     } else {
                         Promise.resolve(ctx.wsProvider.destroy()).catch((e: unknown) => {
                             ctx.log.warn({ err: e, op: 'shutdown.ws.destroy-failed' }, 'Error destroying WebSocket provider during shutdown');
@@ -184,12 +186,19 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
             const work = drain.fn();
             if (work === null) continue;
             waiting.push(drain);
-            waits.push(Promise.resolve(work).catch((err: unknown) => log.warn({ err, drain: name, op: 'shutdown.drain.failed' }, 'A shutdown drain failed')));
+            waits.push(
+                Promise.resolve(work).catch((err: unknown) => {
+                    log.warn({ err, drain: name, op: 'shutdown.drain.failed' }, 'A shutdown drain failed');
+                }),
+            );
         } catch (err) {
             log.warn({ err, drain: name, op: 'shutdown.drain.failed' }, 'A shutdown drain failed');
         }
     }
-    if (waits.length === 0) return closeAndExit();
+    if (waits.length === 0) {
+        closeAndExit();
+        return;
+    }
     const deadlineMs = Math.floor(graceMs * SHUTDOWN_DRAIN_SHARE);
     log.info({ op: 'shutdown.drains', count: waits.length, deadlineMs }, 'Waiting for in-flight work before closing the database');
     return new Promise<void>((resolve, reject) => {
@@ -211,10 +220,19 @@ function runShutdownCleanup(resources: ShutdownResources, graceMs: number, b: Sh
                 closeAndExit();
                 resolve();
             } catch (e) {
-                reject(e);
+                // Plan 28-11 (QUAL-01): the one reader (twoStageShutdown's failed) logs e.message of an Error and
+                // String(e) of anything else, so a non-Error wrapped in an Error of that text logs the same line.
+                reject(e instanceof Error ? e : new Error(String(e)));
             }
         };
-        const deadline = once('shutdown.drain-deadline', deadlineMs, () => proceed(true), { unref: true });
+        const deadline = once(
+            'shutdown.drain-deadline',
+            deadlineMs,
+            () => {
+                proceed(true);
+            },
+            { unref: true },
+        );
         // Plan 28-09 (QUAL-02, AC-7): allSettled never rejects; a throw from this callback is logged with its
         // op, as the process handler logged it during a shutdown before, and the deadline still proceeds.
         Promise.allSettled(waits)
@@ -254,7 +272,9 @@ function onUnhandledRejection(reason: unknown): void {
     log.error({ op: 'process.unhandled-rejection', err: reason, chains }, 'Unhandled rejection: alerting and starting the controlled shutdown');
     const alert = sendTelegramAlert(
         `*BOT STOPPED* after an unhandled error (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/app/main.ts (going-live.md section 8; not npm start).`,
-    ).catch((e: unknown) => log.warn({ err: e, op: 'process.unhandled-rejection.alert-failed' }, 'The shutdown alert could not be sent'));
+    ).catch((e: unknown) => {
+        log.warn({ err: e, op: 'process.unhandled-rejection.alert-failed' }, 'The shutdown alert could not be sent');
+    });
     beginControlledShutdown('unhandled-rejection', [alert]);
 }
 
@@ -290,7 +310,9 @@ function onUncaughtException(err: unknown, origin: string): void {
     log.error({ op: 'process.uncaught-exception', err, origin, chains }, 'Uncaught exception: alerting and starting the controlled shutdown');
     const alert = sendTelegramAlert(
         `*BOT STOPPED* after an uncaught exception (${what}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/app/main.ts (going-live.md section 8; not npm start).`,
-    ).catch((e: unknown) => log.warn({ err: e, op: 'process.uncaught-exception.alert-failed' }, 'The shutdown alert could not be sent'));
+    ).catch((e: unknown) => {
+        log.warn({ err: e, op: 'process.uncaught-exception.alert-failed' }, 'The shutdown alert could not be sent');
+    });
     if (!beginControlledShutdown('uncaught-exception', [alert])) {
         log.fatal({ op: 'process.uncaught-exception.no-shutdown' }, 'Uncaught exception with no shutdown object: exiting now');
         process.exit(1);

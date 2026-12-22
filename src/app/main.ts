@@ -130,6 +130,14 @@ function parseDeliberateFlags(argv: readonly string[]) {
     });
 }
 
+/**
+ * Plan 28-11 (QUAL-01): the `name` of a parsed package.json, or undefined when it is not an object with one (as
+ * src/infra/repoRoot.ts packageName; the entry imports nothing stateful, SAFE-04, so it keeps its own copy).
+ */
+function packageName(parsed: unknown): unknown {
+    return typeof parsed === 'object' && parsed !== null && 'name' in parsed ? parsed.name : undefined;
+}
+
 /** The repository root as src/utils/repoRoot.ts findRepoRoot finds it: the nearest package.json named crypto-snipe-bot above this file, real path. */
 function bootRepoRoot(): string {
     let dir = path.dirname(path.resolve(import.meta.filename));
@@ -138,7 +146,7 @@ function bootRepoRoot(): string {
         if (fs.existsSync(pkg)) {
             let name: unknown;
             try {
-                name = JSON.parse(fs.readFileSync(pkg, 'utf8')).name;
+                name = packageName(JSON.parse(fs.readFileSync(pkg, 'utf8')));
             } catch {
                 name = undefined;
             }
@@ -215,25 +223,26 @@ export function escalateStartupFailure(err: unknown, io: StartupFailureIo = { st
  * returned promise resolves once the start finished or its failure was handled.
  */
 export function observeStart(start: () => unknown, onFailure: (err: unknown) => void): Promise<void> {
+    const failed = (err: unknown): void => {
+        try {
+            onFailure(err);
+        } catch (e) {
+            // The failure handler itself failed: report both where nothing else can fail.
+            process.stderr.write(
+                `The bot could not start: ${err instanceof Error ? err.message : String(err)} (and its escalation failed: ${e instanceof Error ? e.message : String(e)})\n`,
+            );
+        }
+    };
     let result: Promise<unknown>;
     try {
         result = Promise.resolve(start());
     } catch (err) {
-        result = Promise.reject(err);
+        // Plan 28-11 (QUAL-01): a synchronous throw is handled one microtask later, as the rejection was.
+        return Promise.resolve().then(() => {
+            failed(err);
+        });
     }
-    return result.then(
-        () => undefined,
-        (err: unknown) => {
-            try {
-                onFailure(err);
-            } catch (e) {
-                // The failure handler itself failed: report both where nothing else can fail.
-                process.stderr.write(
-                    `The bot could not start: ${err instanceof Error ? err.message : String(err)} (and its escalation failed: ${e instanceof Error ? e.message : String(e)})\n`,
-                );
-            }
-        },
-    );
+    return result.then(() => undefined, failed);
 }
 
 function noWalletError(): Error & { code: string } {

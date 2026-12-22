@@ -162,7 +162,9 @@ function alertRebaselineOnce(ctx: ChainContext, tradeId: number, key: string, me
     if (!keys) rebaselineAlerted.set(tradeId, (keys = new Set()));
     if (keys.has(key)) return;
     keys.add(key);
-    sendCtxAlert(ctx, message).catch((err: unknown) => ctx.log.warn({ err, op: 'antirug.alert.failed', tradeId }, 'Anti-rug alert could not be sent'));
+    sendCtxAlert(ctx, message).catch((err: unknown) => {
+        ctx.log.warn({ err, op: 'antirug.alert.failed', tradeId }, 'Anti-rug alert could not be sent');
+    });
 }
 
 /**
