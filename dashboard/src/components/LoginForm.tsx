@@ -9,7 +9,7 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.SubmitEvent) => {
     e.preventDefault();
     setError('');
     setLoading(true);
@@ -56,7 +56,9 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
             id="apiKey"
             type="password"
             value={apiKey}
-            onChange={(e) => setApiKey(e.target.value)}
+            onChange={(e) => {
+              setApiKey(e.target.value);
+            }}
             placeholder="Enter your dashboard API key"
             className="mb-4 w-full rounded border border-border bg-surface px-3 py-2 text-sm text-text placeholder-text-disabled focus:border-accent focus:outline-none"
             autoFocus

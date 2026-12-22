@@ -72,9 +72,23 @@ export function PositionTable({ positions, onForceSell, onAntiRugBadgeClick }: P
                 key={rowKey(pos, index)}
                 position={pos}
                 expanded={expandedRow === rowKey(pos, index)}
-                onToggle={() => toggleRow(rowKey(pos, index))}
-                onForceSell={tradeId !== null ? () => onForceSell(tradeId, pos.token, pos.chain) : undefined}
-                onAntiRugBadgeClick={onAntiRugBadgeClick && tradeId !== null ? () => onAntiRugBadgeClick(tradeId, pos.token, pos.chain) : undefined}
+                onToggle={() => {
+                  toggleRow(rowKey(pos, index));
+                }}
+                onForceSell={
+                  tradeId !== null
+                    ? () => {
+                        onForceSell(tradeId, pos.token, pos.chain);
+                      }
+                    : undefined
+                }
+                onAntiRugBadgeClick={
+                  onAntiRugBadgeClick && tradeId !== null
+                    ? () => {
+                        onAntiRugBadgeClick(tradeId, pos.token, pos.chain);
+                      }
+                    : undefined
+                }
                 exitMode={getExitMode(pos)}
                 timeHeld={getTimeHeld(pos)}
               />

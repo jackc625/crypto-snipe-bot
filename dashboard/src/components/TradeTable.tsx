@@ -108,35 +108,75 @@ export function TradeTable({ trades, pagination, onPageChange }: TradeTableProps
           <thead>
             <tr className="border-b border-border text-left">
               {/* Core columns */}
-              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('token')}>
+              <th
+                className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none"
+                onClick={() => {
+                  handleSort('token');
+                }}
+              >
                 Token{sortIndicator('token')}
               </th>
-              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('chain')}>
+              <th
+                className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none"
+                onClick={() => {
+                  handleSort('chain');
+                }}
+              >
                 Chain{sortIndicator('chain')}
               </th>
               <th className="px-3 py-2 text-xs text-text-muted">Status</th>
-              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('pnl')}>
+              <th
+                className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none"
+                onClick={() => {
+                  handleSort('pnl');
+                }}
+              >
                 P&L{sortIndicator('pnl')}
               </th>
               {/* Timing columns */}
-              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('buyTime')}>
+              <th
+                className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none"
+                onClick={() => {
+                  handleSort('buyTime');
+                }}
+              >
                 Buy Time{sortIndicator('buyTime')}
               </th>
-              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('sellTime')}>
+              <th
+                className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none"
+                onClick={() => {
+                  handleSort('sellTime');
+                }}
+              >
                 Sell Time{sortIndicator('sellTime')}
               </th>
-              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('durationHeld')}>
+              <th
+                className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none"
+                onClick={() => {
+                  handleSort('durationHeld');
+                }}
+              >
                 Duration{sortIndicator('durationHeld')}
               </th>
               {/* Amounts columns */}
-              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('buyCost')}>
+              <th
+                className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none"
+                onClick={() => {
+                  handleSort('buyCost');
+                }}
+              >
                 Entry Cost{sortIndicator('buyCost')}
               </th>
               <th className="px-3 py-2 text-xs text-text-muted">Exit Revenue</th>
               <th className="px-3 py-2 text-xs text-text-muted">Buy Gas</th>
               <th className="px-3 py-2 text-xs text-text-muted">Sell Gas</th>
               {/* Exit columns */}
-              <th className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none" onClick={() => handleSort('poolType')}>
+              <th
+                className="cursor-pointer px-3 py-2 text-xs text-text-muted select-none"
+                onClick={() => {
+                  handleSort('poolType');
+                }}
+              >
                 Pool Type{sortIndicator('poolType')}
               </th>
               <th className="px-3 py-2 text-xs text-text-muted">Fee Tier</th>
@@ -162,7 +202,7 @@ export function TradeTable({ trades, pagination, onPageChange }: TradeTableProps
                       >
                         {trade.action === 'closed' ? 'closed' : 'open'}
                       </span>
-                      {(trade.sellCount ?? 0) > 1 && <span className="text-xs text-text-muted">({trade.sellCount} sells)</span>}
+                      {trade.sellCount > 1 && <span className="text-xs text-text-muted">({trade.sellCount} sells)</span>}
                     </div>
                   </td>
                   <td className={`px-3 py-2 font-mono ${pnlColor(trade.pnl)}`}>{formatPnL(trade.pnl)}</td>
@@ -200,14 +240,18 @@ export function TradeTable({ trades, pagination, onPageChange }: TradeTableProps
         </span>
         <div className="flex gap-2">
           <button
-            onClick={() => onPageChange(pagination.page - 1)}
+            onClick={() => {
+              onPageChange(pagination.page - 1);
+            }}
             disabled={pagination.page <= 1}
             className="rounded bg-surface-lighter px-3 py-1.5 text-xs text-text-muted transition-colors hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
           >
             Previous
           </button>
           <button
-            onClick={() => onPageChange(pagination.page + 1)}
+            onClick={() => {
+              onPageChange(pagination.page + 1);
+            }}
             disabled={pagination.page >= pagination.totalPages}
             className="rounded bg-surface-lighter px-3 py-1.5 text-xs text-text-muted transition-colors hover:text-text disabled:cursor-not-allowed disabled:opacity-50"
           >

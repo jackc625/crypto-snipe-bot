@@ -34,7 +34,13 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       <div role="alert" className="rounded-lg border border-l-4 border-loss bg-surface-light p-4">
         <p className="text-sm font-bold text-loss">{this.props.label ?? 'The dashboard'} failed to render.</p>
         <p className="mt-1 text-xs text-text-muted">{error.message}</p>
-        <button type="button" onClick={() => this.setState({ error: null })} className="mt-2 text-xs text-accent underline">
+        <button
+          type="button"
+          onClick={() => {
+            this.setState({ error: null });
+          }}
+          className="mt-2 text-xs text-accent underline"
+        >
           Try again
         </button>
       </div>

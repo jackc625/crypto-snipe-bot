@@ -30,7 +30,7 @@ const centerTextPlugin: Plugin<'doughnut'> = {
   afterDraw(chart, _args, options) {
     const { ctx, width, height } = chart;
     const meta = chart.getDatasetMeta(0);
-    if (!meta || !meta.data.length) return;
+    if (!meta.data.length) return;
     const lines = (options as { lines?: string[] } | undefined)?.lines ?? [];
 
     ctx.save();
@@ -46,7 +46,9 @@ const centerTextPlugin: Plugin<'doughnut'> = {
     ctx.font = lines.length > 1 ? '700 14px Inter, sans-serif' : '700 20px Inter, sans-serif';
     ctx.fillStyle = '#f1f5f9';
     const step = lines.length > 1 ? 16 : 22;
-    lines.forEach((line, i) => ctx.fillText(line, width / 2, height / 2 + 12 + i * step));
+    lines.forEach((line, i) => {
+      ctx.fillText(line, width / 2, height / 2 + 12 + i * step);
+    });
 
     ctx.restore();
   },

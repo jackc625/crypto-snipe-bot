@@ -68,9 +68,13 @@ function CopyAddress({ address }: { address: string }) {
   // Plan 24-28 (AUD-DASH-023): the write is awaited (dashboard/src/lib/copyText.ts); "copied" only when it succeeded.
   const [copyState, setCopyState] = useState<CopyResult | 'idle'>('idle');
   const copy = async () => {
-    const result = await copyText(navigator.clipboard?.writeText.bind(navigator.clipboard), address);
+    // Plan 28-12 (D-11): an insecure context has no navigator.clipboard, whatever the DOM types say.
+    const clipboard = navigator.clipboard as Clipboard | undefined;
+    const result = await copyText(clipboard?.writeText.bind(clipboard), address);
     setCopyState(result);
-    setTimeout(() => setCopyState('idle'), 2000);
+    setTimeout(() => {
+      setCopyState('idle');
+    }, 2000);
   };
   return (
     <span className="whitespace-nowrap">
@@ -100,7 +104,9 @@ export function FrontrunDistributionPanel({ chain }: FrontrunDistributionPanelPr
   // Outcomes are written by the server an hour after each detection, with no push.
   useEffect(() => {
     const t = setInterval(refetch, REFRESH_MS);
-    return () => clearInterval(t);
+    return () => {
+      clearInterval(t);
+    };
   }, [refetch]);
 
   const events = useMemo(() => (data && data.chain === chain ? data.events : []), [data, chain]);

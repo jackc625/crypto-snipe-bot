@@ -13,7 +13,9 @@ export function TimeRangeSelector({ value, onChange }: TimeRangeSelectorProps) {
         return (
           <button
             key={range}
-            onClick={() => onChange(range)}
+            onClick={() => {
+              onChange(range);
+            }}
             className={`px-3 py-1.5 text-xs transition-colors ${isActive ? 'bg-accent text-white' : 'bg-surface-lighter text-text-muted hover:text-text'}`}
           >
             {range}

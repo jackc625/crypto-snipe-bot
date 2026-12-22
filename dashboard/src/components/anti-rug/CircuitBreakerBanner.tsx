@@ -61,7 +61,9 @@ export function CircuitBreakerBanner({ trips, onResetClick }: CircuitBreakerBann
               <button
                 key={chain}
                 type="button"
-                onClick={() => onResetClick(chain)}
+                onClick={() => {
+                  onResetClick(chain);
+                }}
                 className="inline-flex items-center gap-2 rounded bg-surface-lighter px-2 py-1 transition-opacity hover:opacity-80"
               >
                 <ChainBadge chain={chain} />
