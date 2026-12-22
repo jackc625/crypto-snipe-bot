@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-21-PLAN.md
-last_updated: "2026-12-22T05:46:49.378Z"
+stopped_at: Completed 28-22-PLAN.md
+last_updated: "2026-12-22T06:10:17.022Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: b73b62ac35e68c2609c3af8f8c3a95917f72c0d8
+state_head: 6228371034b67b77b334d9f6d357f7434bd5ec58
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 191
+  completed_plans: 192
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 22 of 56
+Plan: 23 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -331,11 +331,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P19 | 24min | 3 tasks | 16 files |
 | Phase 28 P20 | 15min | 3 tasks | 23 files |
 | Phase 28 P21 | 21min | 3 tasks | 14 files |
+| Phase 28 P22 | 30min | 3 tasks | 16 files |
 
 ## Session
 
-**Last session:** 2026-12-22T05:46:47.669Z
-**Stopped at:** Completed 28-21-PLAN.md
+**Last session:** 2026-12-22T06:10:15.302Z
+**Stopped at:** Completed 28-22-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -513,6 +514,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-21: dryRunTimestamp stays a unit test on the real statements; the listener's stamp is pinned by test/realpath/triage/AUD-ANTIRUG-024.test.ts
 - [Phase 28]: 28-21: anti-rug evaluator cases call the real evaluateRugSignals with real ethers Log objects (no mined log, so the live subscription adds no second evaluation)
 - [Phase 28]: 28-21: the anti-rug subscription lists a pair once per position on it; diagnosed harmless, not registered
+- [Phase 28]: 28-22: botWiring Tests 22-26 were mocked call-order checks since 23-18, not source text; each logged as rewritten or covered by a named real-path test
+- [Phase 28]: 28-22: AUD-TESTI-005 false/pending/one-dispatch-per-rug cases already on the real path (AUD-ANTIRUG-004, -003); only the exit that throws added, no duplicates
 
 ### Blockers
 None
