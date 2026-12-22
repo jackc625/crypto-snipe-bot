@@ -1,8 +1,9 @@
 // test/fixtures/api.fixtures.ts
-// Shared mock fixtures for API route tests.
-// Creates typed mock ChainContext objects without importing production modules
-// that require live DB/network connections.
+// Shared fixtures for API route tests: a ChainConfig as the registry builds it for ETH, and a ChainContext of
+// real parts on it. Imports no bot module that needs the database or the network.
 
+import { JsonRpcProvider, Network, Wallet, id } from 'ethers';
+import pino from 'pino';
 import type { ChainContext, ChainConfig, DexConfigV2, DexConfigV3 } from '../../src/chain/index.ts';
 import { STRATEGY_CHAIN } from '../helpers/strategyChain.ts';
 
@@ -59,33 +60,24 @@ export function createMockChainConfig(overrides: Partial<ChainConfig> = {}): Cha
     };
 }
 
-/** Create a minimal mock ChainContext for testing */
+/** The test wallet's private key: a fixed 32-byte value, derived here so no key is written out in the file. */
+const TEST_WALLET_KEY = id('test.fixtures.api.wallet');
+
+/**
+ * A ChainContext made of real parts: the ChainConfig above, a real ethers JsonRpcProvider on the config's
+ * httpRpcUrl (static network, so it sends nothing until it is asked; a test that reads the chain points
+ * httpRpcUrl at its own loopback node), no WebSocket, a real Wallet and a silent pino logger.
+ * Phase 28 plan 28-23 (D-10): no hand-built stand-in cast to an ethers or src/ type.
+ */
 export function createMockChainContext(overrides: Partial<ChainConfig> = {}): ChainContext {
     const chain = createMockChainConfig(overrides);
+    const network = Network.from(chain.chainId);
     return {
         chain,
-        httpProvider: {
-            getBlockNumber: async () => 12345678,
-        } as any,
-        wsProvider: {
-            removeAllListeners: () => {},
-        } as any,
-        wallet: {
-            address: '0x1234567890abcdef1234567890abcdef12345678',
-        } as any,
-        log: {
-            info: () => {},
-            warn: () => {},
-            error: () => {},
-            fatal: () => {},
-            debug: () => {},
-            child: () => ({
-                info: () => {},
-                warn: () => {},
-                error: () => {},
-                debug: () => {},
-            }),
-        } as any,
+        httpProvider: new JsonRpcProvider(chain.httpRpcUrl, network, { staticNetwork: network, batchMaxCount: 1 }),
+        wsProvider: null,
+        wallet: new Wallet(TEST_WALLET_KEY),
+        log: pino({ level: 'silent' }),
     };
 }
 
