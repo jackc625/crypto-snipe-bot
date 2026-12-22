@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-17-PLAN.md
-last_updated: "2026-12-22T04:16:53.526Z"
+stopped_at: Completed 28-18-PLAN.md
+last_updated: "2026-12-22T04:38:02.064Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 3b5d21890618b17e87338567feb489dfaaf1474e
+state_head: da39b3420379f4faf2f9eb691ea8c05316021b2b
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 187
+  completed_plans: 188
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 18 of 56
+Plan: 19 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -327,11 +327,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P15 | 25min | 3 tasks | 15 files |
 | Phase 28 P16 | 23min | 3 tasks | 20 files |
 | Phase 28 P17 | 19min | 3 tasks | 14 files |
+| Phase 28 P18 | 19min | 3 tasks | 15 files |
 
 ## Session
 
-**Last session:** 2026-12-22T04:16:51.984Z
-**Stopped at:** Completed 28-17-PLAN.md
+**Last session:** 2026-12-22T04:38:00.484Z
+**Stopped at:** Completed 28-18-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -497,6 +498,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-16: AUD-EXIT-054 confirmed with set-triage --phase 24 --outcome confirmed (check.ts takes phase-28 records only as fixed or operator-wont-fix; AUD-BUY-069 precedent)
 - [Phase 28]: 28-17: the private attempt budget is tested on the ETH Flashbots route; with the real settle helper a passthrough send is held on its nonce and never resubmitted
 - [Phase 28]: 28-17: AUD-TESTU-016's branch list is taken from executeFullSell's code (every return false of it, fullSellLocked and their steps): 21 real-path cases
+- [Phase 28]: 28-18: the arm-monitoring cases drive the deliberate buy through the in-bot startup step runDeliberateBuy and read the running bot's monitor timer, exit_state poll, LP baseline, anti-rug registration and restart scan (AUD-TESTU-006)
+- [Phase 28]: 28-18: the arm-monitoring landed-not-ours case uses the wallet's own transaction at the attempt's nonce, so 'arms nothing' is asserted only where nothing of the buy landed
+- [Phase 28]: 28-18: noDoubleBuyReconcile gets no concurrent-trigger case: the old file had none and AUD-SCRIPTS-004's race case covers a same-token snipe during a deliberate buy
 
 ### Blockers
 None
