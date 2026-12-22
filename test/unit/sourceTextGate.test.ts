@@ -103,10 +103,10 @@ const RECORDING_READERS: Record<string, string> = {
  * (see the third test).
  */
 const ALLOW_LIST: Record<string, string> = {
-    'test/unit/dashboard/pauseBanner.test.ts':
+    'test/unit/dashboard/anti-rug/displayComponents.test.ts':
         'SPEC Requirement 8 named exception to CHAR-06 (AC-37 "apart from the 3 named dashboard tests"): dashboard component source-text tests, moved to Phase 28 (TEST-07) because converting them needs a browser-simulation test library.',
-    'test/unit/dashboard/anti-rug/displayComponents.test.ts': 'SPEC Requirement 8 named exception to CHAR-06, as pauseBanner.test.ts (Phase 28, TEST-07).',
-    'test/unit/dashboard/anti-rug/interactiveComponents.test.ts': 'SPEC Requirement 8 named exception to CHAR-06, as pauseBanner.test.ts (Phase 28, TEST-07).',
+    'test/unit/dashboard/anti-rug/interactiveComponents.test.ts':
+        'SPEC Requirement 8 named exception to CHAR-06, as displayComponents.test.ts (Phase 28, TEST-07).',
 };
 
 interface ReadSite {

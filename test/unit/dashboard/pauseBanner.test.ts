@@ -1,234 +1,128 @@
+// @vitest-environment jsdom
 // test/unit/dashboard/pauseBanner.test.ts
-// Phase 20 / Plan 20-06 — PauseBanner.tsx source-grep guards (D-PAUSE-UI).
+// Phase 20 / Plan 20-06 — PauseBanner.tsx (D-PAUSE-UI), rendered.
 //
-// These tests follow the established dashboard test pattern from Plan 19-06
-// (test/unit/dashboard/anti-rug/displayComponents.test.ts + interactiveComponents.test.ts):
-// source-text grep guards rather than React render tests, because the project
-// does not include @testing-library/react / jsdom in dashboard/package.json or
-// the root devDependencies. Comment from displayComponents.test.ts line 6-8 is
-// the project-locked rationale:
-//   "These tests are source-text grep guards that verify every UI-SPEC verbatim
-//    copy string ships in the component source. They are NOT React render tests
-//    (the dashboard does not currently include @testing-library/react in
-//    dashboard/package.json — the operator-visual checker in Plan 19-07 covers
-//    runtime behaviour via fork+browser drill)."
+// Plan 28-32 (D-20, AUD-TESTU-022): these were source-text checks; they now render the banner inside the real
+// WebSocketProvider with @testing-library/react, against a test HTTP and WebSocket server on 127.0.0.1
+// (test/helpers/dashboardServer.ts), and check what the screen shows and what a press does.
 //
-// Six behavioural contracts (mirrors the plan's 6 RTL test scenarios verbatim):
-//   Test 1: paused=false → component returns null (early return)
+// Six behavioral contracts:
+//   Test 1: paused=false → component returns null
 //   Test 2: paused=true → renders BOT PAUSED + pausedBy + reason + Resume button
 //   Test 3: pausedAt unix-second formatting (toLocaleString())
-//   Test 4: Resume button POSTs /api/controls/resume with credentials: 'include'
+//   Test 4: Resume button POSTs /api/controls/resume with credentials: 'include'; the WS push, not the answer,
+//           hides the banner
 //   Test 5: useWs().pauseState === null → component returns null (initial state)
-//   Test 6: card-idiom red-alert classes (bg-surface-light border-loss border-l-4 rounded-lg) — NOT full-bleed (per 20-10 cosmetic restyle)
-//
-// Plus interface-shape guards on WebSocketContext + useWebSocket + Layout + api.ts.
+//   Test 6: card-idiom red-alert classes (bg-surface-light border-loss border-l-4 rounded-lg) — NOT full-bleed
+//           (per 20-10 cosmetic restyle)
 
-import { describe, it, expect } from 'vitest';
-import { readFileSync, existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { WebSocketProvider } from '../../../dashboard/src/hooks/WebSocketContext.tsx';
+import { PauseBanner } from '../../../dashboard/src/components/PauseBanner.tsx';
+import { pointPageAt, startDashboardServer, type Answer, type DashboardServer } from '../../helpers/dashboardServer.ts';
+import { must } from '../../helpers/must.ts';
 
-function readDashboardSrc(relPath: string): string {
-    const p = resolve(import.meta.dirname, '../../../dashboard/src', relPath);
-    if (!existsSync(p)) return '';
-    return readFileSync(p, 'utf-8').replace(/\r\n/g, '\n');
+const PAUSED = { paused: true, pausedAt: 1_767_225_600, pausedBy: 'dashboard', reason: 'operator break' };
+const RESUMED = { paused: false, pausedAt: null, pausedBy: null, reason: null };
+
+let server: DashboardServer;
+let restorePage: () => void;
+
+beforeEach(async () => {
+    server = await startDashboardServer();
+    restorePage = pointPageAt(server.url);
+});
+
+afterEach(async () => {
+    cleanup();
+    vi.restoreAllMocks();
+    restorePage();
+    await server.close();
+});
+
+function renderBanner() {
+    return render(createElement(WebSocketProvider, { children: createElement(PauseBanner) }));
 }
 
-// ---------------------------------------------------------------------------
-// PauseBanner.tsx — card-idiom red-alert banner (D-PAUSE-UI; restyled in 20-10)
-// ---------------------------------------------------------------------------
+function served(method: string, path: string): number {
+    return server.requests.filter((r) => r.method === method && r.path === path).length;
+}
 
 describe('Phase 20 — PauseBanner.tsx', () => {
-    const src = readDashboardSrc('components/PauseBanner.tsx');
-
-    it('exists at the expected location', () => {
-        expect(src.length).toBeGreaterThan(0);
+    it('Test 5: renders nothing while the pause state is unknown (null), then the banner once GET /api/controls/pause says paused', async () => {
+        let release: ((a: Answer) => void) | undefined;
+        server.answer('GET', '/api/controls/pause', () => new Promise<Answer>((resolve) => (release = resolve)));
+        const { container } = renderBanner();
+        await waitFor(() => {
+            expect(served('GET', '/api/controls/pause')).toBe(1);
+        });
+        expect(container.innerHTML).toBe('');
+        must(release, 'the held GET /api/controls/pause answer')({ status: 200, body: PAUSED });
+        expect(await screen.findByText(/BOT PAUSED/)).toBeTruthy();
     });
 
-    it('Test 1: returns null when pauseState is null or paused is false', () => {
-        // Plan's verbatim early-return expression
-        expect(src).toContain('if (!pauseState || !pauseState.paused) return null');
+    it('Test 1: renders nothing when paused is false', async () => {
+        server.answer('GET', '/api/controls/pause', { status: 200, body: PAUSED });
+        const { container } = renderBanner();
+        await screen.findByText(/BOT PAUSED/);
+        server.push('pause_state_change', RESUMED);
+        await waitFor(() => {
+            expect(container.innerHTML).toBe('');
+        });
     });
 
-    it('Test 2: renders BOT PAUSED headline per D-PAUSE-UI banner copy', () => {
-        // Banner copy: "BOT PAUSED — since {ts} by {pausedBy}"
-        expect(src).toContain('BOT PAUSED');
+    it('Test 2: shows BOT PAUSED with who paused it, the reason and a Resume button', async () => {
+        server.answer('GET', '/api/controls/pause', { status: 200, body: PAUSED });
+        renderBanner();
+        const heading = await screen.findByRole('heading', { name: /BOT PAUSED/ });
+        expect(heading.textContent).toMatch(/ by dashboard$/);
+        expect(screen.getByText('operator break')).toBeTruthy();
+        expect(screen.getByRole('button', { name: 'Resume' })).toBeTruthy();
     });
 
-    it('Test 2: renders the Resume button per D-PAUSE-UI', () => {
-        expect(src).toContain('Resume');
+    it('Test 3: shows pausedAt (unix seconds) as new Date(ts * 1000).toLocaleString()', async () => {
+        server.answer('GET', '/api/controls/pause', { status: 200, body: PAUSED });
+        renderBanner();
+        const heading = await screen.findByRole('heading', { name: /BOT PAUSED/ });
+        expect(heading.textContent).toContain(`since ${new Date(PAUSED.pausedAt * 1000).toLocaleString()} by`);
     });
 
-    it('Test 2: reads pausedBy from pauseState', () => {
-        // Interpolation of pausedBy (with unknown fallback)
-        expect(src).toMatch(/pauseState\.pausedBy/);
+    it('Test 4: Resume POSTs /api/controls/resume with credentials include; the answer leaves the banner up and the WS push hides it', async () => {
+        const fetchCalls = vi.spyOn(globalThis, 'fetch');
+        server.answer('GET', '/api/controls/pause', { status: 200, body: PAUSED });
+        server.answer('POST', '/api/controls/resume', { status: 200, body: { ok: true } });
+        const user = userEvent.setup();
+        renderBanner();
+        await user.click(await screen.findByRole('button', { name: 'Resume' }));
+        await waitFor(() => {
+            expect(served('POST', '/api/controls/resume')).toBe(1);
+        });
+        expect(fetchCalls).toHaveBeenCalledWith('/api/controls/resume', expect.objectContaining({ method: 'POST', credentials: 'include' }));
+        // The 200 is taken (the button is enabled again) and the banner stays: the component does not clear the
+        // pause itself.
+        await waitFor(() => {
+            expect(screen.getByRole('button', { name: 'Resume' }).hasAttribute('disabled')).toBe(false);
+        });
+        expect(screen.getByText(/BOT PAUSED/)).toBeTruthy();
+        server.push('pause_state_change', RESUMED);
+        await waitFor(() => {
+            expect(screen.queryByText(/BOT PAUSED/)).toBeNull();
+        });
     });
 
-    it('Test 2: reads reason from pauseState with no-reason-provided fallback', () => {
-        // Interpolation of reason (with explicit fallback string per D-PAUSE-UI banner copy)
-        expect(src).toMatch(/pauseState\.reason/);
-    });
-
-    it('Test 3: formats pausedAt unix seconds as a human-readable date', () => {
-        // `new Date(ts * 1000).toLocaleString()` per plan action
-        expect(src).toMatch(/new Date\([^)]*\* 1000\)/);
-        expect(src).toContain('toLocaleString');
-    });
-
-    it('Test 4: Resume button POSTs /api/controls/resume with credentials include', () => {
-        expect(src).toContain('/api/controls/resume');
-        expect(src).toMatch(/method:\s*['"]POST['"]/);
-        expect(src).toMatch(/credentials:\s*['"]include['"]/);
-    });
-
-    it('Test 4: Resume POST does NOT setState/setPauseState locally (WS event drives unmount)', () => {
-        // After the fetch, the component must NOT mutate pauseState in any way:
-        // the WS pause_state_change event from broadcaster drives the unmount.
-        // Concretely, the body of handleResume contains no setPauseState call.
-        expect(src).not.toMatch(/setPauseState\s*\(/);
-    });
-
-    it('Test 5: subscribes to useWs() pauseState (initial null state implicit)', () => {
-        // Per plan's key_link pattern: `const { pauseState } = useWs();`
-        expect(src).toMatch(/useWs\(\)/);
-        expect(src).toMatch(/pauseState/);
-    });
-
-    it('Test 6: card-idiom red-alert classes ship (not full-bleed)', () => {
-        // 20-10 cosmetic restyle: the banner is now a contained dashboard card
-        // (bg-surface-light + border + rounded-lg + p-4) with a red left-border
-        // alarm accent (border-loss border-l-4), NOT the old full-bleed bg-loss slab.
-        expect(src).toContain('bg-surface-light');
-        expect(src).toContain('border-loss');
-        expect(src).toContain('border-l-4');
-        expect(src).toContain('rounded-lg');
-        // The removed full-bleed negative margins must be gone.
-        expect(src).not.toContain('-mx-4 sm:-mx-6 lg:-mx-8');
-    });
-
-    it('Test 6: Resume button uses the solid dashboard button style', () => {
-        // 20-10: Resume is now a solid bg-accent button, not underlined text.
-        // Both classes in one class string, in any order (prettier-plugin-tailwindcss sorts classes).
-        expect(src).toMatch(/\bbg-accent\b[^`"]*\btext-white\b|\btext-white\b[^`"]*\bbg-accent\b/);
-    });
-
-    it('imports a lucide-react pause-family icon for visual parity with CB banner', () => {
-        // Plan action prescribes PauseCircle (or any pause-family lucide-react icon)
-        expect(src).toMatch(/from\s+['"]lucide-react['"]/);
-    });
-});
-
-// ---------------------------------------------------------------------------
-// WebSocketContext.tsx — pauseState field added to context value
-// ---------------------------------------------------------------------------
-
-describe('Phase 20 — WebSocketContext.tsx', () => {
-    const src = readDashboardSrc('hooks/WebSocketContext.tsx');
-
-    it('exists at the expected location', () => {
-        expect(src.length).toBeGreaterThan(0);
-    });
-
-    it('extends WebSocketContextValue with a pauseState field', () => {
-        // Plan must_haves.artifacts: WebSocketContextValue extended with pauseState
-        expect(src).toMatch(/pauseState:/);
-    });
-
-    it('imports PauseState from ../types/api', () => {
-        // Plan action: `import the new PauseState type from '../types/api'`
-        expect(src).toContain('PauseState');
-    });
-});
-
-// ---------------------------------------------------------------------------
-// useWebSocket.ts — pause_state_change WS dispatch case + initial state load
-// ---------------------------------------------------------------------------
-
-describe('Phase 20 — useWebSocket.ts', () => {
-    const src = readDashboardSrc('hooks/useWebSocket.ts');
-
-    it('exists at the expected location', () => {
-        expect(src.length).toBeGreaterThan(0);
-    });
-
-    it('handles the pause_state_change WS event', () => {
-        // Plan key_link pattern: `case 'pause_state_change': setPauseState(...)`
-        expect(src).toContain('pause_state_change');
-    });
-
-    it('exposes pauseState in the hook return value', () => {
-        expect(src).toMatch(/pauseState/);
-    });
-
-    it('hydrates initial pauseState via GET /api/controls/pause', () => {
-        // Plan must_haves.truths: "Initial state loaded via useApi('/api/controls/pause') GET on dashboard mount"
-        expect(src).toContain('/api/controls/pause');
-    });
-
-    it('imports PauseState type', () => {
-        expect(src).toContain('PauseState');
-    });
-});
-
-// ---------------------------------------------------------------------------
-// Layout.tsx — PauseBanner mounted above main content
-// ---------------------------------------------------------------------------
-
-describe('Phase 20 — Layout.tsx', () => {
-    const src = readDashboardSrc('components/Layout.tsx');
-
-    it('exists at the expected location', () => {
-        expect(src.length).toBeGreaterThan(0);
-    });
-
-    it('imports the PauseBanner component', () => {
-        // Plan must_haves.artifacts: <PauseBanner /> mounted above <main>
-        expect(src).toMatch(/import\s*\{[^}]*PauseBanner[^}]*\}\s*from\s*['"]\.\/PauseBanner['"]/);
-    });
-
-    it('mounts <PauseBanner /> JSX', () => {
-        expect(src).toContain('<PauseBanner');
-    });
-});
-
-// ---------------------------------------------------------------------------
-// api.ts — PauseState + PauseStateChangePayload type exports
-// ---------------------------------------------------------------------------
-
-describe('Phase 20 — api.ts types', () => {
-    const src = readDashboardSrc('types/api.ts');
-
-    it('exists at the expected location', () => {
-        expect(src.length).toBeGreaterThan(0);
-    });
-
-    it('exports PauseState interface', () => {
-        // Plan action: PauseState { paused, pausedAt, pausedBy, reason }
-        expect(src).toMatch(/export\s+interface\s+PauseState\b/);
-    });
-
-    it('exports PauseStateChangePayload interface', () => {
-        expect(src).toMatch(/export\s+interface\s+PauseStateChangePayload\b/);
-    });
-
-    it('PauseState includes the 4 required fields', () => {
-        // paused / pausedAt / pausedBy / reason
-        const pauseStateBlock = src.match(/export\s+interface\s+PauseState\b[\s\S]*?\n\}/);
-        expect(pauseStateBlock).not.toBeNull();
-        const block = pauseStateBlock![0];
-        expect(block).toMatch(/paused\s*:/);
-        expect(block).toMatch(/pausedAt\s*:/);
-        expect(block).toMatch(/pausedBy\s*:/);
-        expect(block).toMatch(/reason\s*:/);
-    });
-
-    it('pausedBy uses the 4-sentinel union from Plan 20-04 (dashboard | cli | preflight | manual)', () => {
-        // Anchors to paused_by canonical set per Plan 20-04 / D-PAUSE-SHAPE
-        const pauseStateBlock = src.match(/export\s+interface\s+PauseState\b[\s\S]*?\n\}/);
-        expect(pauseStateBlock).not.toBeNull();
-        const block = pauseStateBlock![0];
-        expect(block).toMatch(/dashboard/);
-        expect(block).toMatch(/cli/);
-        expect(block).toMatch(/preflight/);
-        expect(block).toMatch(/manual/);
+    it('Test 6: a card-idiom red alert (not full-bleed) with a solid accent Resume button and a lucide pause icon', async () => {
+        server.answer('GET', '/api/controls/pause', { status: 200, body: PAUSED });
+        const { container } = renderBanner();
+        await screen.findByText(/BOT PAUSED/);
+        const card = must(container.firstElementChild, 'the banner card');
+        for (const cls of ['bg-surface-light', 'border-loss', 'border-l-4', 'rounded-lg']) expect(card.classList.contains(cls)).toBe(true);
+        expect(card.className).not.toMatch(/-mx-4|sm:-mx-6|lg:-mx-8/);
+        const resume = screen.getByRole('button', { name: 'Resume' });
+        expect(resume.classList.contains('bg-accent')).toBe(true);
+        expect(resume.classList.contains('text-white')).toBe(true);
+        expect(card.querySelector('svg.lucide[class*="pause"]')).not.toBeNull();
     });
 });
