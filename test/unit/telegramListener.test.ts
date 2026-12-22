@@ -51,6 +51,9 @@ vi.mock('../../src/infra/logger.ts', () => ({
 import { startTelegramListener } from '../../src/detection/telegramListener.ts';
 import { handleAlphaDropForChain, type AlphaDropHandlers } from '../../src/detection/alphaDrop.ts';
 
+/** Plan 28-13: captured before any test fakes the timers. */
+const realSetImmediate = globalThis.setImmediate;
+
 // Plan 25-18 (CLEAN-03): the bot's alpha-drop handlers are a required listener option. alphaDrop is
 // mocked here, so these fakes are never called; the routing test checks the listener hands this
 // very object to handleAlphaDropForChain.
@@ -124,6 +127,14 @@ describe('startTelegramListener', () => {
         expect(result.client).not.toBeNull();
     });
 
+    // Plan 28-13: since 28-09 the client's listener returns nothing (the async handler runs behind it, its
+    // rejection logged), as gramjs's update loop never awaited it; deliver the message, then let the
+    // handler's promise chain run out before asserting (the real setImmediate: this file fakes the timers).
+    const dispatch = async (handler: (event: unknown) => void, event: unknown): Promise<void> => {
+        handler(event);
+        await new Promise<void>((resolve) => realSetImmediate(resolve));
+    };
+
     // FIX-09 whitelist tests: test through the actual event handler callback
     // captured from client.addEventHandler mock
     describe('whitelist enforcement via event handler', () => {
@@ -141,7 +152,7 @@ describe('startTelegramListener', () => {
             const eventHandler = addEventHandlerMock.mock.calls[0][0];
 
             // Simulate a message from non-whitelisted sender/channel
-            await eventHandler({
+            await dispatch(eventHandler, {
                 message: {
                     senderId: { toString: () => '999' },
                     message: '0xaaaa567890abcdef1234567890abcdef12345678',
@@ -172,7 +183,7 @@ describe('startTelegramListener', () => {
             const eventHandler = addEventHandlerMock.mock.calls[0][0];
 
             // Sender 111 IS in whitelist, channel 888 is NOT -- OR logic allows it
-            await eventHandler({
+            await dispatch(eventHandler, {
                 message: {
                     senderId: { toString: () => '111' },
                     message: '0xbbbb567890abcdef1234567890abcdef12345678',
@@ -203,7 +214,7 @@ describe('startTelegramListener', () => {
             const eventHandler = addEventHandlerMock.mock.calls[0][0];
 
             // Sender 999 is NOT in whitelist, channel 333 IS -- OR logic allows it
-            await eventHandler({
+            await dispatch(eventHandler, {
                 message: {
                     senderId: { toString: () => '999' },
                     message: '0xcccc567890abcdef1234567890abcdef12345678',
@@ -237,7 +248,7 @@ describe('startTelegramListener', () => {
             const eventHandler = addEventHandlerMock.mock.calls[0][0];
 
             // No sender or channel is allowed when both lists are empty
-            await eventHandler({
+            await dispatch(eventHandler, {
                 message: {
                     senderId: { toString: () => '999' },
                     message: '0xdddd567890abcdef1234567890abcdef12345678',
@@ -277,7 +288,7 @@ describe('startTelegramListener', () => {
             expect(addEventHandlerMock).toHaveBeenCalledOnce();
             const eventHandler = addEventHandlerMock.mock.calls[0][0];
 
-            await eventHandler({
+            await dispatch(eventHandler, {
                 message: {
                     senderId: { toString: () => '111' },
                     message: 'Check this token 0xeeee567890abcdef1234567890abcdef12345678',
