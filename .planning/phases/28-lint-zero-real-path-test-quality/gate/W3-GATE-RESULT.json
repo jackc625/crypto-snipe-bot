@@ -1,0 +1,133 @@
+{
+  "wave": "W3",
+  "head": "61f46eb17f6c95588b2fb470536efda423aa5351",
+  "node": "v26.15.0",
+  "started": "2026-12-22T16:38:07Z",
+  "finished": "2026-12-22T16:50:49Z",
+  "steps": [
+    {
+      "name": "node --version",
+      "command": "node --version",
+      "exit": 0
+    },
+    {
+      "name": "npm run typecheck",
+      "command": "npm run typecheck",
+      "exit": 0
+    },
+    {
+      "name": "full railed suite",
+      "command": "node scripts/verify-prod-untouched.ts --require-ledger --expect-projects unit,integration,realpath --report /c/Users/jackc/AppData/Local/Temp/csb-28-W3-run2/vitest.json -- node node_modules/vitest/vitest.mjs run --project unit --project integration --project realpath --reporter=verbose --reporter=json --outputFile.json=/c/Users/jackc/AppData/Local/Temp/csb-28-W3-run2/vitest.json",
+      "exit": 0
+    },
+    {
+      "name": "check-recordings-compared --run-log",
+      "command": "node scripts/check-recordings-compared.ts --run-log /c/Users/jackc/AppData/Local/Temp/csb-28-W3-run2/vitest.log",
+      "exit": 0
+    },
+    {
+      "name": "check-realpath-mocks",
+      "command": "node scripts/check-realpath-mocks.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-vi-mock-paths",
+      "command": "node scripts/check-vi-mock-paths.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-signing-census",
+      "command": "node scripts/check-signing-census.ts",
+      "exit": 0
+    },
+    {
+      "name": "check-signing-census --check-floor-history",
+      "command": "node scripts/check-signing-census.ts --check-floor-history",
+      "exit": 0
+    },
+    {
+      "name": "check-commit-taxonomy",
+      "command": "node scripts/check-commit-taxonomy.ts",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:smoke",
+      "command": "npm run check:smoke",
+      "exit": 0
+    },
+    {
+      "name": "check.ts --stage triage",
+      "command": "node .planning/audit/tools/check.ts --stage triage",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:deps",
+      "command": "npm run check:deps",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:sizes -- --files",
+      "command": "npm run check:sizes -- --files",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:sizes -- --functions",
+      "command": "npm run check:sizes -- --functions",
+      "exit": 0
+    },
+    {
+      "name": "npm run format:check",
+      "command": "npm run format:check",
+      "exit": 0
+    },
+    {
+      "name": "npm run lint",
+      "command": "npm run lint",
+      "exit": 0
+    },
+    {
+      "name": "npm run check:type-coverage",
+      "command": "npm run check:type-coverage",
+      "exit": 0
+    },
+    {
+      "name": "check-coverage-floors (W4 and W4R only)",
+      "command": "node scripts/check-coverage-floors.ts /c/Users/jackc/AppData/Local/Temp/csb-28-W3-run2/coverage/coverage-final.json",
+      "exit": null
+    },
+    {
+      "name": "npm run check:pins",
+      "command": "npm run check:pins",
+      "exit": 0
+    },
+    {
+      "name": "ban .todo test stubs",
+      "command": "bash -c ! grep -rEn 'it\\.todo\\s*\\(|test\\.todo\\s*\\(|describe\\.todo\\s*\\(' test/",
+      "exit": 0
+    },
+    {
+      "name": "ban root-level operator-facing docs",
+      "command": "bash -c test ! -e GOING-LIVE.md && test ! -e HONEYPOT-SIM-BRIEFING.md",
+      "exit": 0
+    },
+    {
+      "name": "contracts tsc --noEmit",
+      "command": "bash -c cd contracts && npx --no-install tsc --noEmit",
+      "exit": 0
+    },
+    {
+      "name": "src scripts test dashboard contracts clean",
+      "command": "git status --porcelain src scripts test dashboard contracts",
+      "exit": 0
+    }
+  ],
+  "suite": {
+    "files": 536,
+    "tests": 3112,
+    "passed": 3112,
+    "failed": 0,
+    "skipped": 0
+  },
+  "census": "check-signing-census: 17 transaction-signing sites (locked 15, unlocked 2, unknown 0, dead 0), floor 17; excluded 0 by auditor and 20 by census; message-signing 1; files src 257, scripts 37; 0 problem(s)",
+  "gate_fail": 0
+}
