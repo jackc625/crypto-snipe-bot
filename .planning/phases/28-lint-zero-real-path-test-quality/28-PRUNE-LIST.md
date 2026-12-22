@@ -291,3 +291,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 - 28-28: test/unit/preflight/walletBalance.test.ts (6 cases) moved to test/realpath/modules/preflight/walletBalance.test.ts as 6 rewritten cases (unit to realpath: the check reads the balance through the chain's provider, D-07).
 - 28-28: with 28-28 the eight Table B preflight files' 53 cases are all accounted for: 4 + 10 + 5 + 15 + 3 + 4 + 6 + 6 (staleData, crossEnvRules, antiRugLiveGate, exitAffordability, honeypotCheckerCode, mevHealth, rpcHealth, walletBalance): 51 rewritten, 2 covered.
 - 28-29: test/unit/chainRegistry.test.ts (16 cases) is rewritten in place with no case change (it stays a unit test: the registry builds its config from settings and builds no provider, D-07).
+- 28-29: test/unit/chainRegistry/antiRugConfig.test.ts is rewritten in place with no case change (it stays a unit test: the registry builds its config from settings and builds no provider, D-07).
