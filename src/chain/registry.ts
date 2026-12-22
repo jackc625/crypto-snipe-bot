@@ -199,7 +199,11 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
     // Plan 24-12 Task 5 (AUD-TX-019, D-17): every cross-key rule message of every chain, refused together.
     const crossKeyMessages: string[] = [];
 
-    for (const [chainName, template] of Object.entries(CHAIN_TEMPLATES)) {
+    for (const chainName of VALID_CHAIN_NAMES) {
+        // Plan 28-13: read by name (VALID_CHAIN_NAMES is CHAIN_TEMPLATES' keys, so it is always set), so the
+        // env-read scan (test/unit/envExampleReadSync.test.ts) resolves the template's env keys.
+        const template = CHAIN_TEMPLATES[chainName];
+        if (template === undefined) throw new Error(`chain registry: no template for ${chainName}`);
         const isEnabled = enabledRaw.includes(chainName);
 
         // Read per-chain env vars
