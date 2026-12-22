@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-37-PLAN.md
-last_updated: "2026-12-22T12:12:37.881Z"
+stopped_at: Completed 28-38-PLAN.md
+last_updated: "2026-12-22T13:04:05.096Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 86a2d6191ac6e9dd6f2285c8b8c0333ad7436806
+state_head: f51ecd0f737184ecc3decddd459de6a61a196377
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 207
+  completed_plans: 208
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 38 of 56
+Plan: 39 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -347,11 +347,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P35 | 22min | 3 tasks | 18 files |
 | Phase 28 P36 | 75min | 3 tasks | 15 files |
 | Phase 28 P37 | 85 min | 3 tasks | 117 files |
+| Phase 28 P38 | 150min | 3 tasks | 179 files |
 
 ## Session
 
-**Last session:** 2026-12-22T12:12:36.236Z
-**Stopped at:** Completed 28-37-PLAN.md
+**Last session:** 2026-12-22T13:04:03.284Z
+**Stopped at:** Completed 28-38-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -564,6 +565,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-37: fixedBug correct/actual text is never edited for lint; a hit there gets an eslint-disable-next-line naming PROTOCOL.md section 10 (printer hash strips comments)
 - [Phase 28]: 28-37: four index reads inside fixedBug actual values (AUD-ANTIRUG-001:161, -005:103, AUD-BUY-030:311, -057:55) stay for 28-43 (assertion-edit record needed)
 - [Phase 28]: 28-37: no-unnecessary-type-assertion autofix is judged without noUncheckedIndexedAccess; re-run the flag typecheck after it and use must() where the flag needs the assertion
+- [Phase 28]: 28-38: railed child fixtures build a real ChainContext (buildChainRegistry + createChainContext, HTTP side only, fixtures/childChainContext.ts) instead of a hand-built object cast to never
+- [Phase 28]: 28-38: fixedBug proof text stays byte-identical; index reads in it are made clean by typing the variable outside the call (tuple, length-typed union, undefined-accepting helper); lint hits in it get a rule-named disable
+- [Phase 28]: 28-38: fixtures/scriptsStatic.ts mirrors the signing census's getFunction('m')(...) and .send forms (28-36 moved recover-sell-ladys to them; AUD-SCRIPTS-002 was failing)
 
 ### Blockers
 None
