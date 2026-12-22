@@ -38,6 +38,7 @@
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { must } from '../../../helpers/must.ts';
 
 const core = createRequire(import.meta.filename)('../../../rails/core.cjs') as { railsStatus(): { envBlockInstalled: boolean } };
 
@@ -57,7 +58,7 @@ async function load(id: string, query = ''): Promise<unknown> {
     try {
         return await import(url);
     } catch (err) {
-        return fail(4, `import of ${id} failed: ${String((err as Error).message)}`);
+        return fail(4, `import of ${id} failed: ${String((err as { message?: unknown }).message)}`);
     }
 }
 
@@ -87,8 +88,8 @@ if (
 }
 if (flags.some((f) => f !== '--drop-log-level' && f !== '--dotenv-shell')) fail(2, `unknown flag in ${JSON.stringify(flags)}`);
 const loaderPath = srcModule(loaderArg);
-const firstOpts = VARIANTS[firstArg];
-const secondOpts = VARIANTS[secondArg];
+const firstOpts = must(VARIANTS[must(firstArg, 'the first variant argument')], 'the first config variant');
+const secondOpts = must(VARIANTS[must(secondArg, 'the second variant argument')], 'the second config variant');
 if (!core.railsStatus().envBlockInstalled) fail(3, 'the .env block is not installed');
 
 const flag = VITEST_CASES[vitestCase];
@@ -128,7 +129,7 @@ async function run(): Promise<void> {
     loader.initConfig(firstOpts);
     const firstAdded = addedSince(beforeFirst);
     const values = Object.fromEntries(WATCHED.map((k) => [k, process.env[k] ?? null]));
-    for (const k of firstAdded) delete process.env[k];
+    for (const k of firstAdded) Reflect.deleteProperty(process.env, k);
 
     const beforeSecond = keysNow();
     let refused = '';
@@ -149,7 +150,7 @@ async function run(): Promise<void> {
     process.stdout.write(`\n${JSON.stringify(dotenvShell ? { firstAdded, values, secondAdded, parseFast } : { firstAdded, values, secondAdded })}\n`);
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });

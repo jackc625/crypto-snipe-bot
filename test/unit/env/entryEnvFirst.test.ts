@@ -32,6 +32,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { loadRepoModules, moduleExporting, reachable, REPO_ROOT, resolveSpecifier, type RepoModule } from '../../helpers/sourceGraph.ts';
+import { must } from '../../helpers/must.ts';
 
 type Variant = 'plain' | 'legacy-log-order';
 
@@ -96,25 +97,29 @@ function isIdentifierCall(node: ts.Node, name: string): node is ts.CallExpressio
 
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
     visit(node);
-    ts.forEachChild(node, (c) => walk(c, visit));
+    ts.forEachChild(node, (c) => {
+        walk(c, visit);
+    });
 }
 
 /** The variant a config init call selects: no argument is plain; { holdBack: ['LOG_LEVEL'] } is legacy-log-order. */
 function callVariant(call: ts.CallExpression): Variant | 'other' {
     const args = call.arguments;
     if (args.length === 0) return 'plain';
-    const [arg] = args;
-    if (args.length !== 1 || !ts.isObjectLiteralExpression(arg) || arg.properties.length !== 1) return 'other';
-    const [p] = arg.properties;
-    const holdsLogLevelOnly =
-        ts.isPropertyAssignment(p) &&
-        ts.isIdentifier(p.name) &&
-        p.name.text === 'holdBack' &&
-        ts.isArrayLiteralExpression(p.initializer) &&
-        p.initializer.elements.length === 1 &&
-        ts.isStringLiteralLike(p.initializer.elements[0]) &&
-        p.initializer.elements[0].text === 'LOG_LEVEL';
-    return holdsLogLevelOnly ? 'legacy-log-order' : 'other';
+    if (args.length !== 1) return 'other';
+    const arg = must(args[0], 'the config init argument');
+    if (!ts.isObjectLiteralExpression(arg) || arg.properties.length !== 1) return 'other';
+    const p = must(arg.properties[0], 'the config init option');
+    if (
+        !ts.isPropertyAssignment(p) ||
+        !ts.isIdentifier(p.name) ||
+        p.name.text !== 'holdBack' ||
+        !ts.isArrayLiteralExpression(p.initializer) ||
+        p.initializer.elements.length !== 1
+    )
+        return 'other';
+    const entry = must(p.initializer.elements[0], 'the holdBack entry');
+    return ts.isStringLiteralLike(entry) && entry.text === 'LOG_LEVEL' ? 'legacy-log-order' : 'other';
 }
 
 /** Every call of `name` in a module, at any depth. */
@@ -193,7 +198,7 @@ function dotenvLoaderUses(sf: ts.SourceFile): { line: number; what: string; call
             if (ts.isStringLiteral(ref) && isDotenvConfigEntry(ref.text)) at(node, `import = require('${ref.text}')`);
         } else if (
             ts.isCallExpression(node) &&
-            node.arguments.length >= 1 &&
+            node.arguments[0] !== undefined &&
             ts.isStringLiteralLike(node.arguments[0]) &&
             ((ts.isIdentifier(node.expression) && node.expression.text === 'require') || node.expression.kind === ts.SyntaxKind.ImportKeyword)
         ) {
@@ -278,13 +283,14 @@ describe('every env-loading entry calls the shared config init first; env-free s
         for (const [file, variant] of Object.entries(ENV_ENTRIES)) {
             const m = mods.get(file);
             expect(m, `${file} exists`).toBeDefined();
+            const mod = must(m, `module ${file}`);
             if (file === 'src/app/main.ts') {
-                const [first] = m!.sf.statements;
+                const first = must(mod.sf.statements[0], `${file}: its first statement`);
                 expect(ts.isImportDeclaration(first) && first.importClause === undefined, `${file}: the first statement is a side-effect import`).toBe(true);
                 const target = resolveSpecifier(file, ((first as ts.ImportDeclaration).moduleSpecifier as ts.StringLiteral).text);
                 expect(target, `${file}: the first import is the bot's Node floor`).toBe(moduleExporting(mods, 'BOT_NODE_FLOOR').file);
             }
-            const imports = m!.sf.statements.filter(
+            const imports = mod.sf.statements.filter(
                 (st): st is ts.ImportDeclaration =>
                     ts.isImportDeclaration(st) &&
                     resolveSpecifier(file, (st.moduleSpecifier as ts.StringLiteral).text) === loader.file &&
@@ -293,12 +299,12 @@ describe('every env-loading entry calls the shared config init first; env-free s
                     st.importClause.namedBindings.elements.some((e) => e.name.text === 'initConfig' && e.propertyName === undefined),
             );
             expect(imports, `${file}: imports initConfig from the loader module`).toHaveLength(1);
-            const calls = callsOf(m!.sf, 'initConfig');
+            const calls = callsOf(mod.sf, 'initConfig');
             expect(calls, `${file}: one config init call`).toHaveLength(1);
-            const first = firstEntryStatement(file, m!);
+            const first = firstEntryStatement(file, mod);
             const firstIsTheCall = first !== undefined && ts.isExpressionStatement(first) && first.expression === calls[0];
             expect(firstIsTheCall, `${file}: the config init is the first statement the entry runs`).toBe(true);
-            expect(callVariant(calls[0]), `${file}: the config init's variant`).toBe(variant);
+            expect(callVariant(must(calls[0], `${file}: the config init call`)), `${file}: the config init's variant`).toBe(variant);
         }
     });
 
@@ -313,8 +319,7 @@ describe('every env-loading entry calls the shared config init first; env-free s
             const viaLoader = [...reached.entries()].filter(([f]) => loaderFiles.has(f)).map(([, p]) => p.join(' -> '));
             expect(viaLoader, `${file} reaches a loader module`).toEqual([]);
             const configSpecs = [...reached.keys()].flatMap((f) =>
-                mods
-                    .get(f)!
+                must(mods.get(f), `module ${f}`)
                     .specifiers.filter(isDotenvConfigEntry)
                     .map((s) => `${f}: ${s}`),
             );
@@ -340,7 +345,8 @@ describe('every env-loading entry calls the shared config init first; env-free s
             .filter((u) => u.uses.length > 0)
             .map((u) => `${u.file}: ${u.uses.map((x) => `${x.what} (line ${x.line})`).join(', ')}`);
         expect(users).toHaveLength(1);
-        expect(users[0].startsWith(`${loader.file}: `), users[0]).toBe(true);
+        const user = must(users[0], 'the one dotenv loader user');
+        expect(user.startsWith(`${loader.file}: `), user).toBe(true);
     });
 
     it("(e) the named contracts exception: exactly CONTRACTS_ENV_ENTRIES use dotenv's loader under contracts/, each by explicit path", () => {
@@ -351,7 +357,7 @@ describe('every env-loading entry calls the shared config init first; env-free s
         for (const u of users) {
             const calls = u.uses.filter((x) => x.call !== undefined);
             expect(calls.length, `${u.file}: one dotenv config call`).toBe(1);
-            const [arg] = calls[0].call!.arguments;
+            const [arg] = must(must(calls[0], `${u.file}: the dotenv config call`).call, `${u.file}: the dotenv config call expression`).arguments;
             const hasPath =
                 arg !== undefined &&
                 ts.isObjectLiteralExpression(arg) &&
