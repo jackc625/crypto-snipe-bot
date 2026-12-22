@@ -1240,9 +1240,7 @@ export function reportSuiteScan(scan: SuiteScan, io: Io, pending: Readonly<Recor
  * 28-41). Their violations are counted, not printed; an entry whose file is clean or gone fails the gate. Remove an
  * entry in the commit that converts its file; never add one (code review checks it; 28-54 requires the map empty).
  */
-export const PENDING: Readonly<Record<string, string>> = Object.freeze({
-    'test/helpers/botModules.ts': 'cast: 1',
-});
+export const PENDING: Readonly<Record<string, string>> = Object.freeze({});
 
 // ---------------------------------------------------------------------------------------------
 // Self-test: temp files outside the repo, one case each

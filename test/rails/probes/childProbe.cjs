@@ -19,6 +19,7 @@
 //                        'http://127.0.0.1:9/test-written' into process.env, then call
 //                        installRails again with the current mode before reporting
 
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS rail file loads its modules with require() */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');

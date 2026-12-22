@@ -65,13 +65,17 @@ if (!core.railsStatus().dbWrapperInstalled) refuse('rails DB tripwire not instal
 if (process.env.VITEST !== 'true') refuse('VITEST is not set; refusing to load src modules');
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
-const [mode, ...modulePaths] = process.argv.slice(2);
-if (!MODES.includes(mode) || modulePaths.length === 0) {
+const args = process.argv.slice(2);
+const modeArg = args.at(0);
+const modulePaths = args.slice(1);
+const firstPath = modulePaths.at(0);
+if (modeArg === undefined || !MODES.includes(modeArg) || firstPath === undefined) {
     refuse(`usage: <${MODES.join('|')}> <module path>, got ${JSON.stringify(process.argv.slice(2))}`);
 }
+const mode: string = modeArg;
 
 const realPaths = modulePaths.map((p) => path.resolve(REPO_ROOT, p));
-const realPath = realPaths[0];
+const realPath = path.resolve(REPO_ROOT, firstPath);
 
 /** Import one file, by its path as given; `query` makes it a URL of its own. */
 function load(file: string, query = ''): Promise<unknown> {
@@ -110,7 +114,8 @@ async function loadSecond(aliasPath: string, loadAlias: () => Promise<unknown>):
 }
 
 function swapFirstLetterCase(name: string): string {
-    const first = name[0];
+    const first = name.at(0);
+    if (first === undefined) throw new Error('duplicateLoadProbe: the module file name is empty');
     const swapped = first === first.toUpperCase() ? first.toLowerCase() : first.toUpperCase();
     return swapped + name.slice(1);
 }
@@ -189,7 +194,7 @@ async function run(): Promise<void> {
     process.exit(0);
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });

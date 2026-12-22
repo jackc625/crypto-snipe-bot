@@ -51,6 +51,7 @@
 // The src-layer guards (22-09 db.ts, 22-10 notifier.ts) and the DB tripwire (which is NOT
 // fast-pathed) still cover src/utils/db.ts.
 
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS rail file loads its modules with require() */
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
@@ -1434,6 +1435,7 @@ function applyEnv(st) {
         if (SCRUB_PREFIX_RE.test(k) || DOTENV_PREFIX_RE.test(k) || SECRET_NAME_RE.test(k)) del.add(k);
     }
     for (const k of del) {
+        // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- the scrub removes each listed key by name; the rail's own code stays as it was
         if (!isEssentialKey(k)) delete process.env[k];
     }
     for (const [k, v] of Object.entries(st.sentinels)) {
@@ -1443,6 +1445,7 @@ function applyEnv(st) {
     if (st.mode === 'fork') {
         for (const k of FORK_SHELL_KEYS) {
             if (forkShellValues.has(k)) process.env[k] = forkShellValues.get(k);
+            // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- a fork shell key marked delete is removed by name; the rail's own code stays as it was
             else if (FORK_SHELL_ABSENT[k] === 'delete') delete process.env[k];
             else process.env[k] = '';
             ledgerAppend({ kind: 'fork-shell-key', target: { key: k, state: forkShellValues.has(k) ? 'preserved' : 'absent' } });

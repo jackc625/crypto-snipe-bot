@@ -15,6 +15,7 @@
 //   { pid, ledgerName, ledgerPathAfterReinstall, plantedFiles, kinds, plantedSeen, ownSeen,
 //     explicitRunIdKinds, ownPidKinds, foreignPid }
 
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS rail file loads its modules with require() */
 const fs = require('fs');
 const path = require('path');
 

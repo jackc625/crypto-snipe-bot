@@ -92,6 +92,6 @@ const BASE_L1_FEE_ORACLE = '0x420000000000000000000000000000000000000F';
  */
 export function withL1FeeOracle(inner: (tx: { to?: string | null; data?: string | null }) => Promise<string>, l1FeeWei = 0n) {
     return vi.fn(async (tx: { to?: string | null; data?: string | null }) =>
-        String(tx?.to ?? '').toLowerCase() === BASE_L1_FEE_ORACLE.toLowerCase() ? '0x' + l1FeeWei.toString(16).padStart(64, '0') : inner(tx),
+        (tx?.to ?? '').toLowerCase() === BASE_L1_FEE_ORACLE.toLowerCase() ? '0x' + l1FeeWei.toString(16).padStart(64, '0') : inner(tx),
     );
 }

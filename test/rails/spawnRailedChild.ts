@@ -101,7 +101,7 @@ function findRepoRoot(start: string): string {
         const pkg = path.join(dir, 'package.json');
         if (fs.existsSync(pkg)) {
             try {
-                if (JSON.parse(fs.readFileSync(pkg, 'utf8')).name === 'crypto-snipe-bot') return dir;
+                if ((JSON.parse(fs.readFileSync(pkg, 'utf8')) as { name?: unknown }).name === 'crypto-snipe-bot') return dir;
             } catch {
                 /* keep walking */
             }
@@ -314,7 +314,7 @@ export function checkSpawnLimits(cmd: string, args: string[], opts: SpawnRailedO
 
     // [limit: ledgerRunId]
     if (o.ledgerRunId !== undefined && (typeof o.ledgerRunId !== 'string' || !LEDGER_RUN_ID_RE.test(o.ledgerRunId))) {
-        refuse('ledgerRunId', `${JSON.stringify(o.ledgerRunId)} does not match ${LEDGER_RUN_ID_RE}`);
+        refuse('ledgerRunId', `${JSON.stringify(o.ledgerRunId)} does not match ${String(LEDGER_RUN_ID_RE)}`);
     }
 }
 
@@ -405,8 +405,12 @@ export function spawnRailedChildAsync(cmd: string, args: string[], opts: SpawnRa
         cleanup(p.overridesDir);
         throw e;
     }
-    child.once('close', () => cleanup(p.overridesDir));
-    child.once('error', () => cleanup(p.overridesDir));
+    child.once('close', () => {
+        cleanup(p.overridesDir);
+    });
+    child.once('error', () => {
+        cleanup(p.overridesDir);
+    });
     if (opts.input !== undefined && child.stdin) child.stdin.end(opts.input);
     return child;
 }
@@ -712,8 +716,9 @@ function watchPosixTree(pid: number): ProcessTreeWatch {
     const table = posixChildrenTable();
     if (table === null) return failedWatch('the process table could not be read (ps -A -o pid=,ppid=), so the process tree is unknown');
     const watched = [pid];
-    for (let i = 0; i < watched.length; i++) {
-        for (const c of table.get(watched[i]) ?? []) if (!watched.includes(c)) watched.push(c);
+    // for-of reads the length at each step, so a child pushed here is walked too.
+    for (const w of watched) {
+        for (const c of table.get(w) ?? []) if (!watched.includes(c)) watched.push(c);
     }
     return {
         watched,

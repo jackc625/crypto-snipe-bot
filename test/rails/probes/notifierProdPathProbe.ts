@@ -35,7 +35,7 @@ const FAKE_VALUE = 'from-fake-env-file';
 
 function loaded(): boolean {
     const hit = process.env[FAKE_KEY] === FAKE_VALUE;
-    delete process.env[FAKE_KEY];
+    Reflect.deleteProperty(process.env, FAKE_KEY);
     return hit;
 }
 
@@ -43,7 +43,7 @@ async function load(id: string, importer: () => Promise<unknown>): Promise<unkno
     try {
         return await importer();
     } catch (err) {
-        process.stderr.write(`notifierProdPathProbe: import of ${id} failed: ${String((err as Error).message)}\n`);
+        process.stderr.write(`notifierProdPathProbe: import of ${id} failed: ${(err as Error).message}\n`);
         process.exit(4);
     }
 }
@@ -56,7 +56,9 @@ async function run(): Promise<void> {
     }
 
     // test/rails/probes/ is three levels below the repo root.
-    await load('../../../src/config/loadEnv.ts', async () => (await import('../../../src/config/loadEnv.ts')).initConfig());
+    await load('../../../src/config/loadEnv.ts', async () => {
+        (await import('../../../src/config/loadEnv.ts')).initConfig();
+    });
     const loaderLoadedEnv = loaded();
     // Plan 27-17 (OD-63): the settings validation module, the config module the boot loads (the legacy CONFIG module is gone).
     await initChildLogger();
@@ -88,7 +90,7 @@ async function run(): Promise<void> {
     const realPost = axios.post.bind(axios);
     (axios as unknown as { post: unknown }).post = (url: string, body: unknown) => {
         const u = new URL(url);
-        calls.push({ host: u.hostname, tokenInPath: u.pathname === `/bot${process.env.TELEGRAM_BOT_TOKEN}/sendMessage` });
+        calls.push({ host: u.hostname, tokenInPath: u.pathname === `/bot${String(process.env.TELEGRAM_BOT_TOKEN)}/sendMessage` });
         return realPost(`http://127.0.0.1:${port}/sendMessage`, body);
     };
 
@@ -101,7 +103,11 @@ async function run(): Promise<void> {
     await notifier.sendTelegramAlert('failing').then(() => {
         failurePathResolved = true;
     });
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) => {
+        server.close(() => {
+            resolve();
+        });
+    });
 
     const ledger = core.readLedger();
     process.stdout.write(
@@ -119,7 +125,7 @@ async function run(): Promise<void> {
     );
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });
