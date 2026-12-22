@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-20-PLAN.md
-last_updated: "2026-12-22T05:25:32.544Z"
+stopped_at: Completed 28-21-PLAN.md
+last_updated: "2026-12-22T05:46:49.378Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 77f9bb0f3393dacc497d82223c9d5e4796ad8ef9
+state_head: b73b62ac35e68c2609c3af8f8c3a95917f72c0d8
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 190
+  completed_plans: 191
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 21 of 56
+Plan: 22 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -330,11 +330,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P18 | 19min | 3 tasks | 15 files |
 | Phase 28 P19 | 24min | 3 tasks | 16 files |
 | Phase 28 P20 | 15min | 3 tasks | 23 files |
+| Phase 28 P21 | 21min | 3 tasks | 14 files |
 
 ## Session
 
-**Last session:** 2026-12-22T05:25:30.887Z
-**Stopped at:** Completed 28-20-PLAN.md
+**Last session:** 2026-12-22T05:46:47.669Z
+**Stopped at:** Completed 28-21-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -509,6 +510,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-20: AUD-TESTU-011's sell-ceiling assertion is a real-path case (test/realpath/modules/submission/inclusionReconciliationConfig.test.ts); the unit config file cannot reach a real strategy without fakes
 - [Phase 28]: 28-20: the realpath harness keeps a relay call's HTTP request headers on its RelayEntry (the X-Flashbots-Signature check)
 - [Phase 28]: 28-20: AUD-TESTI-003's never-mined case asserts the replacement within PUBLIC_TX_WAIT_MS and its reconcile (Phase 24 replaces a never-mined public transaction; there is no time-out to assert)
+- [Phase 28]: 28-21: dryRunTimestamp stays a unit test on the real statements; the listener's stamp is pinned by test/realpath/triage/AUD-ANTIRUG-024.test.ts
+- [Phase 28]: 28-21: anti-rug evaluator cases call the real evaluateRugSignals with real ethers Log objects (no mined log, so the live subscription adds no second evaluation)
+- [Phase 28]: 28-21: the anti-rug subscription lists a pair once per position on it; diagnosed harmless, not registered
 
 ### Blockers
 None
