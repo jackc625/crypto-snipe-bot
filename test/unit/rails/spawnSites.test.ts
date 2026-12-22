@@ -6,7 +6,8 @@
 //   (a) any way of loading child_process, worker_threads or cluster (a worker thread or cluster
 //       worker escapes the per-process rails) or a third-party spawner: static import, namespace,
 //       renamed or destructured binding, export-from, import-equals, dynamic import(), require,
-//       createRequire(...)(...), vi.importActual / vi.importMock;
+//       createRequire(...)(...), vi.importActual / vi.importMock, and any use of
+//       process.getBuiltinModule, which loads a built-in with no import or require;
 //   (b) any require / import() whose specifier is not a string literal (it cannot be checked),
 //       except an import() of a computed path in the files named in COMPUTED_IMPORT_FILES;
 //   (c) any call named spawn, spawnSync, exec, execSync, execFile, execFileSync or fork, bare
@@ -161,10 +162,17 @@ function scanSource(file: string, source: string, allowComputedImport = false): 
             }
             if (name !== undefined && SPAWN_CALLEES.has(name) && !isSafeExec(callee, name)) add(node, `call to ${name}()`);
         }
+        if (isGetBuiltinModule(node)) add(node, 'use of process.getBuiltinModule');
         ts.forEachChild(node, visit);
     };
     visit(sf);
     return offences;
+}
+
+/** The name itself, so a member call, a destructured or renamed binding and `process['getBuiltinModule']` all match. */
+function isGetBuiltinModule(node: ts.Node): boolean {
+    if (ts.isElementAccessExpression(node)) return literalOf(node.argumentExpression) === 'getBuiltinModule';
+    return ts.isIdentifier(node) && node.text === 'getBuiltinModule';
 }
 
 function isSafeExec(callee: ts.Expression, name: string): boolean {
@@ -246,6 +254,9 @@ describe('spawn-site gate (SAFE-02 D-03)', () => {
         expect(flagged('await import(dynamicName);\n')).toBe(true);
         expect(flagged('await import(dynamicName as string);\n')).toBe(true);
         expect(flagged("await import('child_process' as string);\n")).toBe(true);
+        expect(flagged("process.getBuiltinModule('child_process');\n")).toBe(true);
+        expect(flagged("const { getBuiltinModule: load } = process;\nload('child_process');\n")).toBe(true);
+        expect(flagged("process['getBuiltinModule']('child_process');\n")).toBe(true);
         expect(flagged("proc.fork('x');\n")).toBe(true);
         expect(flagged("unknownThing.exec('ls');\n")).toBe(true);
     });
