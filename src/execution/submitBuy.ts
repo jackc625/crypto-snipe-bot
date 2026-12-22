@@ -1,4 +1,5 @@
 import { sendCtxAlert } from '../infra/notifier.ts';
+import { mayBeMissing } from '../infra/guardReads.ts';
 import { insertBuyIntent, appendIntentHash, resolveBuyIntent, getBuyIntent } from '../infra/db/index.ts';
 import type { BroadcastHandle } from '../submission/mev/types.ts';
 import { BuyGasAboveMaxError } from '../submission/mev/types.ts';
@@ -113,7 +114,7 @@ export async function submitBuyTx(
     broadcast: BroadcastHandle | undefined,
     intent: BuyIntentHandle,
 ): Promise<string> {
-    if (!intent) throw new Error('submitBuyTx: a buy needs its write-ahead intent (D-12); nothing was signed');
+    if (!mayBeMissing(intent)) throw new Error('submitBuyTx: a buy needs its write-ahead intent (D-12); nothing was signed');
     // AUD-TX-027 (OD-72, D-18): every snipe's gas limit is capped at the chain maxGasLimit; a buy whose
     // estimate exceeds it is skipped before anything is signed.
     const txBuilder = cappedBuyBuilder(ctx, rawTxBuilder, intent.token, intent.source, () => {

@@ -1,4 +1,5 @@
 import { ethers } from 'ethers';
+import { mayBeMissing } from '../infra/guardReads.ts';
 import { ROUTINE_SLIPPAGE_PERCENT } from '../config/envNumber.ts';
 import {
     isLiquidityLockedForChain,
@@ -255,7 +256,7 @@ export async function recordAndArmSnipeV2(ctx: ChainContext, dex: DexConfigV2, r
         // (single atomic write, no schema change, no extra UPDATE). The
         // `?? 'mev_bundle'` is a belt-and-suspenders null-guard; with the
         // Promise<string> return from 21.1-05 this is always the real hash.
-        txHash: realHash ?? 'mev_bundle',
+        txHash: mayBeMissing(realHash) ?? 'mev_bundle',
         block: null,
         timestamp: Math.floor(Date.now() / 1000),
         // Plan 24-09 Task 8 (AUD-DB-002, D-21): a buy row stores its native cost in wei.

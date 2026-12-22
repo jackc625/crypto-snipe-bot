@@ -181,7 +181,7 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
                     `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain; it could still land, so the position stays pending and monitored while the bot re-checks each block.`,
                 );
             }
-            await sleepMs(ctx.chain.blockTimeMs ?? 12_000);
+            await sleepMs(ctx.chain.blockTimeMs);
         }
     };
     return {

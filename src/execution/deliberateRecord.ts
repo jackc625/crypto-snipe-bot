@@ -1,4 +1,5 @@
 import { ethers } from 'ethers';
+import { mayBeMissing } from '../infra/guardReads.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { FACTORY_ABI, ERC20_ABI } from '../infra/abis.ts';
 import { readContract } from '../infra/contractRead.ts';
@@ -10,7 +11,7 @@ import type { DeliberateRun } from './deliberateGuards.ts';
 
 /** The chain's inclusion re-check settings (as src/utils/txManager.ts sendTxWithRetry fills them). */
 export function deliberateFinality(ctx: ChainContext): { depth: number; blockTimeMs: number; alert: (msg: string) => Promise<void> } {
-    return { depth: ctx.chain.confirmDepth ?? 3, blockTimeMs: ctx.chain.blockTimeMs ?? 12_000, alert: (msg: string) => sendCtxAlert(ctx, msg) };
+    return { depth: ctx.chain.confirmDepth, blockTimeMs: ctx.chain.blockTimeMs, alert: (msg: string) => sendCtxAlert(ctx, msg) };
 }
 
 // Record a successful deliberate buy in the trades audit trail. Kept separate so
@@ -35,7 +36,7 @@ function recordDeliberateBuy(
             token: targetToken.toLowerCase(),
             chain: ctx.chain.name,
             action: 'buy',
-            txHash: txHash ?? 'mev_bundle',
+            txHash: mayBeMissing(txHash) ?? 'mev_bundle',
             block: null,
             timestamp: Math.floor(Date.now() / 1000),
             amountIn: amountInWei.toString(), // Plan 24-09 Task 8 (AUD-DB-002, D-21): native cost in wei

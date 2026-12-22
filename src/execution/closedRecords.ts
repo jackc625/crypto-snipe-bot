@@ -56,7 +56,7 @@ export function startClosedRecordWriter(ctx: ChainContext, row: BuyIntentRow, so
                 `*[CLOSED POSITION NOT RECORDED YET]* \`${row.token}\` on ${ctx.chain.name}: the position closed, but its trades rows cannot be written yet (${errText(err)}); retried each block.`,
             );
             if (isShuttingDown()) return void closedWriters.delete(row.id);
-            once('buy.closed-record-retry', ctx.chain.blockTimeMs ?? 12_000, tick, { unref: true });
+            once('buy.closed-record-retry', ctx.chain.blockTimeMs, tick, { unref: true });
         });
     };
     tick();

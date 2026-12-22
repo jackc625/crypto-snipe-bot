@@ -93,7 +93,7 @@ export async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: b
                 );
                 return { kind: 'resolved', state: 'landed-not-ours' };
             }
-            const depth = ctx.chain.confirmDepth ?? 3;
+            const depth = ctx.chain.confirmDepth;
             const since = unresolvedSince.get(row.id) ?? head;
             unresolvedSince.set(row.id, since);
             if (head - since >= 2 * depth) {
@@ -154,7 +154,7 @@ export function watchIntent(ctx: ChainContext, id: number): void {
     const tick = (): void => {
         once(
             'buy.intent-watch',
-            ctx.chain.blockTimeMs ?? 12_000,
+            ctx.chain.blockTimeMs,
             () => {
                 void (async () => {
                     if (isShuttingDown()) return void watchedIntents.delete(id);

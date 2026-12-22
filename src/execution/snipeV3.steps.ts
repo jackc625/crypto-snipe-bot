@@ -1,4 +1,5 @@
 import { ethers, Contract } from 'ethers';
+import { mayBeMissing } from '../infra/guardReads.ts';
 import { ROUTINE_SLIPPAGE_PERCENT } from '../config/envNumber.ts';
 import {
     // Plan 18-CR-01b fix-along: `checkHoneypotForChain` was dropped from the
@@ -319,7 +320,7 @@ export async function recordAndArmSnipeV3(ctx: ChainContext, dex: DexConfigV3, r
         // at insert time (no schema change, no extra UPDATE). The
         // `?? 'mev_bundle'` null-guard is belt-and-suspenders; with the
         // Promise<string> return from 21.1-05 this is always the real hash.
-        txHash: realHash ?? 'mev_bundle',
+        txHash: mayBeMissing(realHash) ?? 'mev_bundle',
         block: null,
         timestamp: Math.floor(Date.now() / 1000),
         // Plan 24-09 Task 8 (AUD-DB-002, D-21): a buy row stores its native cost in wei.

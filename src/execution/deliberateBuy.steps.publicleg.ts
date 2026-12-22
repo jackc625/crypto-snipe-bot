@@ -1,4 +1,5 @@
 import { ethers } from 'ethers';
+import { mayBeMissing } from '../infra/guardReads.ts';
 import type { Contract, TransactionReceipt } from 'ethers';
 import { sanitizeReason } from '../safety/honeypot/sanitize.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
@@ -161,7 +162,7 @@ export async function deliberatePublicLeg(
         startInclusionRecheck({
             hash: txHash,
             submittedNonce: mined.nonce,
-            receipt: mined.receipt ?? null,
+            receipt: mayBeMissing(mined.receipt) ?? null,
             lastTargetBlock: null,
             wallet: ctx.wallet,
             provider: ctx.httpProvider,

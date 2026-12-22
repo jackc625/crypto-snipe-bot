@@ -366,7 +366,7 @@ export function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, trade
                 'Arming the landed buy failed; retried at the next block',
             );
             if (isShuttingDown()) return;
-            once('buy.arm-retry', ctx.chain.blockTimeMs ?? 12_000, () => void run(), { unref: true });
+            once('buy.arm-retry', ctx.chain.blockTimeMs, () => void run(), { unref: true });
         });
     // The returned promise settles once the first attempt did (armed, or its retry scheduled).
     return run();
