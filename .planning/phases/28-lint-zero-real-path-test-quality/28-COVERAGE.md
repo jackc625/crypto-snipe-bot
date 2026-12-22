@@ -791,12 +791,12 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 25 | `startAntiRugEscape#if (pending.rugEventId !== rugEventId)#1` | reachable (money): a rug event whose confirm step failed after its escape began is evaluated again |
-| 31 | `startAntiRugEscape#if (pending.inFlight)#1` | reachable (money): a second rug event hits the position while its failed escape waits for the next block |
-| 61 | `attemptAntiRugEscape#err instanceof Error ? err.message : String(err)#0` | reachable (money): the anti-rug exit fails on a database error before the sell |
-| 110 | `onEscapeBlock#if (pending.lastBlock !== null && block <= pending.lastBlock)#0` | reachable (money): the node's block number goes back by one and comes forward again |
-| 120 | `onEscapeBlock#if (pending.blocksSeen > retryBlocks)#0` | reachable (money): an anti-rug exit keeps failing until its retry window ends |
-| 174 | `logEscapeTickerFailed#err instanceof Error ? err.message : String(err)#0` | reachable (money): an anti-rug exit fails and the block-listener install for its retry is refused |
+| 25 | `startAntiRugEscape#if (pending.rugEventId !== rugEventId)#1` | reachable (money): a rug event whose confirm step failed after its escape began is evaluated again. **Covered (28-53):** `modules/anti-rug/escapeGaps.test.ts`, of a rug whose confirm gate lost its block listener |
+| 31 | `startAntiRugEscape#if (pending.inFlight)#1` | reachable (money): a second rug event hits the position while its failed escape waits for the next block. **Covered (28-53):** `modules/anti-rug/escapeGaps.test.ts`, waits for the next block when a second rug |
+| 61 | `attemptAntiRugEscape#err instanceof Error ? err.message : String(err)#0` | reachable (money): the anti-rug exit fails on a database error before the sell. **not reached (28-53):** the dispatch contains every error of the exit itself (src/anti-rug/exitTrigger.ts:260-288), and the breaker's database reads and writes are contained too (src/anti-rug/circuitBreaker.ts:118-128, 151-163), so nothing is thrown to this catch |
+| 110 | `onEscapeBlock#if (pending.lastBlock !== null && block <= pending.lastBlock)#0` | reachable (money): the node's block number goes back by one and comes forward again. **Covered (28-53):** `modules/anti-rug/escapeGaps.test.ts`, is retried once per block |
+| 120 | `onEscapeBlock#if (pending.blocksSeen > retryBlocks)#0` | reachable (money): an anti-rug exit keeps failing until its retry window ends. **Covered (28-53):** `modules/anti-rug/escapeGaps.test.ts`, is retried once per block |
+| 174 | `logEscapeTickerFailed#err instanceof Error ? err.message : String(err)#0` | reachable (money): an anti-rug exit fails and the block-listener install for its retry is refused. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, a live anti-rug exit fails and the listener for its retries is refused |
 | 188 | `_getPendingEscapeForTesting#pendingEscapes.get(chain)?.values() ?? []#0` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
 | 188 | `_getPendingEscapeForTesting#pendingEscapes.get(chain)?.values() ?? []#1` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
 | 189 | `_getPendingEscapeForTesting#if (positionKey(p.position.ref) === key)#0` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
@@ -810,9 +810,9 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 124 | `claim#if (ev.status === 'unsafe')#0` | reachable (money): two V2 rug logs of one transaction are both judged unsafe |
-| 135 | `markUnknown#if (ev.status === 'closed-safe')#0` | reachable (money): an evaluation fails after its event was already closed as safe |
-| 136 | `markUnknown#if (ev.status !== 'open')#0` | reachable (money): an evaluation fails after another log of the event was judged unsafe |
+| 124 | `claim#if (ev.status === 'unsafe')#0` | reachable (money): two V2 rug logs of one transaction are both judged unsafe. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, V2: two Burns of one transaction |
+| 135 | `markUnknown#if (ev.status === 'closed-safe')#0` | reachable (money): an evaluation fails after its event was already closed as safe. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, the event was closed as safe while a read of it was still out |
+| 136 | `markUnknown#if (ev.status !== 'open')#0` | reachable (money): an evaluation fails after another log of the event was judged unsafe. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, the evaluation of one log fails after another log |
 | 205 | `_getPendingV3BurnForTesting#if (p.poolAddress === pool && (!found \|\| p.burnBlockNumber >= found.burnBlockNumber))#1` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
 | 205 | `_getPendingV3BurnForTesting#p.poolAddress === pool && (!found \|\| p.burnBlockNumber >= found.burnBlockNumber)#2` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
 | 88 | `v3PositionKey#t[1] ?? ''#1` | proposed unreachable: a pool's Burn and Collect logs always carry three indexed values (Uniswap V3 pool code) |
@@ -889,18 +889,18 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 152 | `retryRugEvent#if (r.lastBlock !== null && block <= r.lastBlock)#0` | reachable (money): the node's block number goes back by one and comes forward again |
-| 92 | `closeCompleteRugEvents#if (transfer && !ev.logs.some((l) => l.topics[0] === PAIR_BURN_TOPIC))#0` | reachable (money): an LP transfer to the pool whose burn never comes |
-| 105 | `closeCompleteRugEvents#if (ev.status !== 'open' && block - ev.blockNumber > retention)#0` | reachable (money): a handled rug event grows older than the kept block range |
-| 107 | `closeCompleteRugEvents#if (perPosition.size === 0)#0` | reachable (money): a handled rug event grows older than the kept block range |
-| 152 | `retryRugEvent#r.lastBlock !== null && block <= r.lastBlock#1` | reachable (money): a rug event's retry succeeds on the next block |
-| 155 | `retryRugEvent#if (!r.due && !r.inFlight)#0` | reachable (money): a rug event's retry succeeds on the next block |
-| 163 | `retryRugEvent#if (r.blocksSeen > retryBlocks)#0` | reachable (money): a rug event cannot be evaluated until its retry window ends |
-| 235 | `logTickerFailed#err instanceof Error ? err.message : String(err)#0` | reachable (money): the rug-event ticker's block-listener install is refused |
-| 112 | `closeCompleteRugEvents#if (ticker)#1` | reachable (money): the rug-event ticker's install throws at once, and the log poller closes the chain's last rug event |
-| 71 | `closeCompleteRugEvents#if (p.watcherFailed && p.position.chain === chainName && block >= p.timeoutBlockNumber)#0` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window |
-| 71 | `closeCompleteRugEvents#p.watcherFailed && p.position.chain === chainName && block >= p.timeoutBlockNumber#1` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window |
-| 71 | `closeCompleteRugEvents#p.watcherFailed && p.position.chain === chainName && block >= p.timeoutBlockNumber#2` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window |
+| 152 | `retryRugEvent#if (r.lastBlock !== null && block <= r.lastBlock)#0` | reachable (money): the node's block number goes back by one and comes forward again. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, the reads keep failing: each block counts once |
+| 92 | `closeCompleteRugEvents#if (transfer && !ev.logs.some((l) => l.topics[0] === PAIR_BURN_TOPIC))#0` | reachable (money): an LP transfer to the pool whose burn never comes. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, an LP move into the pair whose Burn never comes |
+| 105 | `closeCompleteRugEvents#if (ev.status !== 'open' && block - ev.blockNumber > retention)#0` | reachable (money): a handled rug event grows older than the kept block range. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, a handled event is forgotten |
+| 107 | `closeCompleteRugEvents#if (perPosition.size === 0)#0` | reachable (money): a handled rug event grows older than the kept block range. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, a handled event is forgotten |
+| 152 | `retryRugEvent#r.lastBlock !== null && block <= r.lastBlock#1` | reachable (money): a rug event's retry succeeds on the next block. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, a retry that finds the pool untouched |
+| 155 | `retryRugEvent#if (!r.due && !r.inFlight)#0` | reachable (money): a rug event's retry succeeds on the next block. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, a retry that finds the pool untouched |
+| 163 | `retryRugEvent#if (r.blocksSeen > retryBlocks)#0` | reachable (money): a rug event cannot be evaluated until its retry window ends. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, the reads keep failing: each block counts once |
+| 235 | `logTickerFailed#err instanceof Error ? err.message : String(err)#0` | reachable (money): the rug-event ticker's block-listener install is refused. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, its block listener is refused: that is logged |
+| 112 | `closeCompleteRugEvents#if (ticker)#1` | reachable (money): the rug-event ticker's install throws at once, and the log poller closes the chain's last rug event. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, its listener throws at once |
+| 71 | `closeCompleteRugEvents#if (p.watcherFailed && p.position.chain === chainName && block >= p.timeoutBlockNumber)#0` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, its block listener is refused: one alert, nothing is sent at once |
+| 71 | `closeCompleteRugEvents#p.watcherFailed && p.position.chain === chainName && block >= p.timeoutBlockNumber#1` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, its block listener is refused: one alert, nothing is sent at once |
+| 71 | `closeCompleteRugEvents#p.watcherFailed && p.position.chain === chainName && block >= p.timeoutBlockNumber#2` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, its block listener is refused: one alert, nothing is sent at once |
 | 202 | `retryRugEvent#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 235 | `logTickerFailed#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 34 | `rugEventFor#mayBeMissing(logEvent.transactionHash) ?? ''#1` | proposed unreachable: ethers logs always carry their transaction hash (type Log) |
@@ -920,27 +920,27 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 91 | `onConfirmBlock#if (gate.lastBlock !== null && currentBlock <= gate.lastBlock)#0` | reachable (money): the node's block number goes back by one and comes forward again |
-| 151 | `installFailed#if (gate.done)#0` | reachable (money): the confirm gate's block-listener install is refused after the listener already ran |
-| 201 | `blockListenerFailed#if (blockListenerAlerted.has(alertKey))#0` | reachable (money): the confirm gate's block-listener install is refused twice for one rug event (one alert) |
+| 91 | `onConfirmBlock#if (gate.lastBlock !== null && currentBlock <= gate.lastBlock)#0` | reachable (money): the node's block number goes back by one and comes forward again. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, its re-read fails at the confirm block |
+| 151 | `installFailed#if (gate.done)#0` | reachable (money): the confirm gate's block-listener install is refused after the listener already ran. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, the refusal comes after the gate already confirmed the rug |
+| 201 | `blockListenerFailed#if (blockListenerAlerted.has(alertKey))#0` | reachable (money): the confirm gate's block-listener install is refused twice for one rug event (one alert). **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, its block listener is refused twice for one rug event |
 | 195 | `blockListenerFailed#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 
 ### src/anti-rug/signals/evaluate.ts
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 105 | `evaluateV2MultiSignal#if (event && !event.claim())#0` | reachable (money): two V2 rug logs of one transaction are both judged unsafe |
-| 195 | `evaluateV3MultiSignal#if (event && !event.claim())#0` | reachable (money): two V3 rug logs of one transaction are both judged unsafe |
-| 219 | `evaluateV3MultiSignal#err instanceof Error ? err.message : String(err)#0` | reachable (money): the V3 pool read fails while a rug log is evaluated |
-| 232 | `evaluateV3MultiSignal#if (event)#0` | reachable (money): the V3 pool read fails while a rug log is evaluated |
-| 233 | `evaluateV3MultiSignal#if (claimed)#1` | reachable (money): the V3 pool read fails while a rug log is evaluated |
-| 233 | `evaluateV3MultiSignal#if (claimed)#0` | reachable (money): the head read fails after a V3 rug was judged unsafe |
-| 278 | `runTimeout#if (!pending \|\| pending.burnBlockNumber !== burnBlockNumber)#0` | reachable (money): a second burn of the same V3 position arrives inside the grace window |
-| 289 | `runTimeout#if (!isRegistered(position))#0` | reachable (money): the V3 position closes inside the grace window |
-| 349 | `watcherFailed#if (!pending \|\| pending.blockHandler !== blockHandler)#1` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window |
-| 349 | `watcherFailed#!pending \|\| pending.blockHandler !== blockHandler#0` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window |
-| 349 | `watcherFailed#!pending \|\| pending.blockHandler !== blockHandler#1` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window |
-| 349 | `watcherFailed#if (!pending \|\| pending.blockHandler !== blockHandler)#0` | reachable (money): the V3 grace watcher's install is refused after a Collect or a later burn took its place |
+| 105 | `evaluateV2MultiSignal#if (event && !event.claim())#0` | reachable (money): two V2 rug logs of one transaction are both judged unsafe. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, V2: two Burns of one transaction |
+| 195 | `evaluateV3MultiSignal#if (event && !event.claim())#0` | reachable (money): two V3 rug logs of one transaction are both judged unsafe. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, V3: two Collects of one transaction |
+| 219 | `evaluateV3MultiSignal#err instanceof Error ? err.message : String(err)#0` | reachable (money): the V3 pool read fails while a rug log is evaluated. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, V3: the pool read fails while a Collect is judged |
+| 232 | `evaluateV3MultiSignal#if (event)#0` | reachable (money): the V3 pool read fails while a rug log is evaluated. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, V3: the pool read fails while a Collect is judged |
+| 233 | `evaluateV3MultiSignal#if (claimed)#1` | reachable (money): the V3 pool read fails while a rug log is evaluated. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, V3: the pool read fails while a Collect is judged |
+| 233 | `evaluateV3MultiSignal#if (claimed)#0` | reachable (money): the head read fails after a V3 rug was judged unsafe. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, V3: the head read of the confirm gate fails |
+| 278 | `runTimeout#if (!pending \|\| pending.burnBlockNumber !== burnBlockNumber)#0` | reachable (money): a second burn of the same V3 position arrives inside the grace window. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, the refusal comes after the listener was already added (a second Burn itself never gets here: its arrival removes the first watcher, evaluate.ts:265-267) |
+| 289 | `runTimeout#if (!isRegistered(position))#0` | reachable (money): the V3 position closes inside the grace window. **Covered (28-53):** `modules/anti-rug/rugEventGaps.test.ts`, a V3 position sold inside the grace window |
+| 349 | `watcherFailed#if (!pending \|\| pending.blockHandler !== blockHandler)#1` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, its block listener is refused: one alert, nothing is sent at once |
+| 349 | `watcherFailed#!pending \|\| pending.blockHandler !== blockHandler#0` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, its block listener is refused: one alert, nothing is sent at once |
+| 349 | `watcherFailed#!pending \|\| pending.blockHandler !== blockHandler#1` | reachable (money): the V3 grace watcher's block-listener install is refused, and the next blocks end the grace window. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, its block listener is refused: one alert, nothing is sent at once |
+| 349 | `watcherFailed#if (!pending \|\| pending.blockHandler !== blockHandler)#0` | reachable (money): the V3 grace watcher's install is refused after a Collect or a later burn took its place. **Covered (28-53):** `modules/anti-rug/blockListenerRefused.test.ts`, the refusal comes after the Collect took the Burn |
 | 132 | `evaluateV2MultiSignal#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 219 | `evaluateV3MultiSignal#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 47 | `evaluateV2MultiSignal#if (!destination)#0` | proposed unreachable: the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code) |
@@ -954,18 +954,18 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 142 | `evaluateV2Signals#position.baseline.v2Token1Reserve ?? '0'#1` | reachable (money): an old V2 baseline row without its second reserve |
-| 164 | `evaluateV2Signals#baselineReserve1 === 0n ? 10000n : (currentReserve1 * 10000n) / baselineReserve1#0` | reachable (money): an old V2 baseline row without its second reserve |
-| 149 | `evaluateV2Signals#baselineSupply === 0n ? 0n : 10000n - (currentSupply * 10000n) / baselineSupply#0` | reachable (money): a V2 baseline that was read as 0 |
-| 163 | `evaluateV2Signals#baselineReserve0 === 0n ? 10000n : (currentReserve0 * 10000n) / baselineReserve0#0` | reachable (money): a V2 baseline that was read as 0 |
-| 207 | `v3Signal3ReferenceAmount#if (r > 0n)#1` | reachable (money): a rug on a V3 position that holds under 1000 raw units (999 and 1) |
-| 208 | `v3Signal3ReferenceAmount#heldRaw > 0n ? 1n : 0n#0` | reachable (money): a rug on a V3 position that holds under 1000 raw units (999 and 1) |
-| 324 | `evaluateV3Signals#referenceAmount === heldAmount ? referenceOut : await quote(heldAmount)#0` | reachable (money): a rug on a V3 position that holds under 1000 raw units (999 and 1) |
-| 264 | `evaluateV3Signals#baselineLiquidity === 0n ? 0n : 10000n - (currentLiquidity * 10000n) / baselineLiquidity#0` | reachable (money): a V3 baseline whose active liquidity was 0 |
-| 309 | `evaluateV3Signals#if (heldAmount === 0n)#0` | reachable (money): a rug on a V3 position whose tokens are already gone |
-| 314 | `evaluateV3Signals#position.feeTier ?? position.baseline.v3FeeTier ?? 3000#1` | reachable (money): a rug on an old V3 position without a fee tier |
-| 342 | `evaluateV3Signals#errMsg.toLowerCase().includes('reverted') \|\| errMsg.toLowerCase().includes('insufficient')#1` | reachable (money): the V3 price quote fails with a network error, not a revert |
-| 343 | `evaluateV3Signals#if (!isRevert)#0` | reachable (money): the V3 price quote fails with a network error, not a revert |
+| 142 | `evaluateV2Signals#position.baseline.v2Token1Reserve ?? '0'#1` | reachable (money): an old V2 baseline row without its second reserve. **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, a baseline row without its second reserve |
+| 164 | `evaluateV2Signals#baselineReserve1 === 0n ? 10000n : (currentReserve1 * 10000n) / baselineReserve1#0` | reachable (money): an old V2 baseline row without its second reserve. **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, a baseline row without its second reserve |
+| 149 | `evaluateV2Signals#baselineSupply === 0n ? 0n : 10000n - (currentSupply * 10000n) / baselineSupply#0` | reachable (money): a V2 baseline that was read as 0. **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, a baseline read as 0 has nothing to measure a removal against |
+| 163 | `evaluateV2Signals#baselineReserve0 === 0n ? 10000n : (currentReserve0 * 10000n) / baselineReserve0#0` | reachable (money): a V2 baseline that was read as 0. **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, a baseline read as 0 has nothing to measure a removal against |
+| 207 | `v3Signal3ReferenceAmount#if (r > 0n)#1` | reachable (money): a rug on a V3 position that holds under 1000 raw units (999 and 1). **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, holding 999 raw units, then 1, then 0 |
+| 208 | `v3Signal3ReferenceAmount#heldRaw > 0n ? 1n : 0n#0` | reachable (money): a rug on a V3 position that holds under 1000 raw units (999 and 1). **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, holding 999 raw units, then 1, then 0 |
+| 324 | `evaluateV3Signals#referenceAmount === heldAmount ? referenceOut : await quote(heldAmount)#0` | reachable (money): a rug on a V3 position that holds under 1000 raw units (999 and 1). **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, holding 999 raw units, then 1, then 0 |
+| 264 | `evaluateV3Signals#baselineLiquidity === 0n ? 0n : 10000n - (currentLiquidity * 10000n) / baselineLiquidity#0` | reachable (money): a V3 baseline whose active liquidity was 0. **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, a baseline whose active liquidity was 0 |
+| 309 | `evaluateV3Signals#if (heldAmount === 0n)#0` | reachable (money): a rug on a V3 position whose tokens are already gone. **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, holding 999 raw units, then 1, then 0 |
+| 314 | `evaluateV3Signals#position.feeTier ?? position.baseline.v3FeeTier ?? 3000#1` | reachable (money): a rug on an old V3 position without a fee tier. **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, a position with no fee tier of its own |
+| 342 | `evaluateV3Signals#errMsg.toLowerCase().includes('reverted') \|\| errMsg.toLowerCase().includes('insufficient')#1` | reachable (money): the V3 price quote fails with a network error, not a revert. **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, a price quote the node does not answer gives no verdict |
+| 343 | `evaluateV3Signals#if (!isRevert)#0` | reachable (money): the V3 price quote fails with a network error, not a revert. **Covered (28-53):** `modules/anti-rug/signalRules.test.ts`, a price quote the node does not answer gives no verdict |
 | 341 | `evaluateV3Signals#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 78 | `decodeDestination#if (indexed === undefined)#0` | proposed unreachable: the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code) |
 | 85 | `decodeDestination#if (indexed === undefined) [2]#0` | proposed unreachable: the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code) |
