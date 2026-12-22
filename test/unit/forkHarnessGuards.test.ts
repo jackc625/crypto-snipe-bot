@@ -75,7 +75,9 @@ function lineOf(sf: ts.SourceFile, node: ts.Node): number {
 
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
     visit(node);
-    node.forEachChild((c) => walk(c, visit));
+    node.forEachChild((c) => {
+        walk(c, visit);
+    });
 }
 
 /** The leftmost identifier of a callee chain: `it`, `it.each([..])`, `describe.each(..)` → `it` / `describe`. */
@@ -280,7 +282,7 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
     describe('static', () => {
         it('AC-28 static: the scan sees the fork test files', () => {
             expect(forkFiles.length).toBeGreaterThan(10);
-            expect(forkFiles.map(rel)).toContain('test/fork/snipeLifecycle.test.ts');
+            expect(forkFiles.map(rel)).toContain('test/fork/antiRugDetector.fork.test.ts');
         });
 
         it('AC-28 static: no fork test file holds a console.warn guard or an early return in a test or hook body', () => {
@@ -402,7 +404,7 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
         it('AC-28 zero-executed: NODE_FREE_FORK_FILES equals the static NODE_FREE list, each with a reason', async () => {
             const { NODE_FREE_FORK_FILES } = await import('../../scripts/run-fork-suite.ts');
             expect(Object.keys(NODE_FREE_FORK_FILES).sort()).toEqual([...NODE_FREE.keys()].sort());
-            for (const reason of Object.values(NODE_FREE_FORK_FILES)) expect(String(reason).trim()).not.toBe('');
+            for (const reason of Object.values(NODE_FREE_FORK_FILES)) expect(reason.trim()).not.toBe('');
         });
     });
 
@@ -417,7 +419,9 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
         async function withChainIdNode(chainIdHex: string, fn: (url: string) => Promise<void>): Promise<void> {
             const server = http.createServer((req, res) => {
                 let body = '';
-                req.on('data', (d) => (body += d));
+                req.on('data', (d: Buffer) => {
+                    body += d.toString();
+                });
                 req.on('end', () => {
                     type Req = { id: number; method: string };
                     const parsed = JSON.parse(body) as Req | Req[];
@@ -429,11 +433,19 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
                     res.end(JSON.stringify(Array.isArray(parsed) ? parsed.map(one) : one(parsed)));
                 });
             });
-            await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+            await new Promise<void>((resolve) => {
+                server.listen(0, '127.0.0.1', () => {
+                    resolve();
+                });
+            });
             try {
                 await fn(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
             } finally {
-                await new Promise<void>((resolve) => server.close(() => resolve()));
+                await new Promise<void>((resolve) => {
+                    server.close(() => {
+                        resolve();
+                    });
+                });
             }
         }
 
