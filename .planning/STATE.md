@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-43-PLAN.md
-last_updated: "2026-12-22T16:03:41.460Z"
+stopped_at: Completed 28-44-PLAN.md
+last_updated: "2026-12-22T16:12:56.460Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 4fd7af5881570889cd524fe7191ff3ca44eff457
+state_head: 3cd6a196144975e2b7e05e33acefd7aa8d8f911e
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 213
+  completed_plans: 214
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 44 of 56
+Plan: 45 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -353,11 +353,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P41 | 40min | 3 tasks | 50 files |
 | Phase 28 P42 | 19min | 3 tasks | 54 files |
 | Phase 28 P43 | 41m | 3 tasks | 114 files |
+| Phase 28 P44 | 8m | 3 tasks | 6 files |
 
 ## Session
 
-**Last session:** 2026-12-22T16:03:39.659Z
-**Stopped at:** Completed 28-43-PLAN.md
+**Last session:** 2026-12-22T16:12:54.453Z
+**Stopped at:** Completed 28-44-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -584,6 +585,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-43: scripts/ and test/ import src/infra/guardReads.ts (no twin); the fork config closure may not reach src/, so test/fork/setup.ts keeps a rule-named disable comment
 - [Phase 28]: 28-43: lint-report exits 1 on any lint error or warning and 2 on an unsound run (was 1); CI step Lint (QUAL-01, CI-01 part moved from Phase 31) blocks; lefthook lints staged files
 - [Phase 28]: 28-43: fixedBug proof lines with a condition hit keep their text and carry a rule-named disable comment (6 lines in 5 files); phase24 check PASS
+- [Phase 28]: 28-44: test/ type coverage includes the four dashboard render tests checked by test/unit/dashboard/tsconfig.json
+- [Phase 28]: 28-44: type-coverage floors src 99.3, test 99.5, scripts 99.5, dashboard/src 99.6; a missing floors file fails the gate (exit 2)
 
 ### Blockers
 None
