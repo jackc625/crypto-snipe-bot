@@ -1995,7 +1995,9 @@ class Census {
                 reason: `contract method ${method ?? '(computed)'} used as a value at ${this.loc(call)}; where it is invoked cannot be followed`,
             });
         }
-        if (method === null) return this.mk(call, api, 'tx-signing', this.typeText(rt), { type_unresolved: true, runner, origins: traced });
+        // Plan 28-05 (QUAL-03): staticCall, estimateGas and populateTransaction never sign, whatever the
+        // method, so they are excluded before the computed-name check (src/infra/contractRead.ts reads
+        // through getFunction(fn).staticCall with the function name as a parameter).
         if (op in METHOD_OPS_EXCLUDED)
             return this.mk(call, api, 'tx-signing', this.typeText(rt), {
                 excluded: true,
@@ -2004,6 +2006,7 @@ class Census {
                 runner,
                 origins: traced,
             });
+        if (method === null) return this.mk(call, api, 'tx-signing', this.typeText(rt), { type_unresolved: true, runner, origins: traced });
         const mut = this.mutabilityOf(origins, method);
         if (mut === 'view')
             return this.mk(call, api, 'tx-signing', this.typeText(rt), {
