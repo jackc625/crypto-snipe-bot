@@ -8,7 +8,9 @@
 // the working tree, the TypeScript compiler API extracts the title path of each describe/it/test
 // call. A base title missing at HEAD is `missing`, unless a rails-test-edits.json entry for that
 // file records it as title_before (then it is `renamed`), or unless it was moved to another file by
-// an operator ruling (then it is `moved`, see below). A base file missing at HEAD is
+// an operator ruling (then it is `moved`, see below). title_before/title_after rename the last title
+// level only; title_path_before/title_path_after (Phase 28 plan 28-33) give the full title path
+// (levels joined with ' > '), so a rename of a describe level is followed too. A base file missing at HEAD is
 // `missing_file`. From the Vitest JSON report, every HEAD title of a base file under test/unit/
 // or test/integration/ must have passed; base files under test/fork/ are compared by title only
 // and recorded as not_run_by_design. Titles that are computed at run time (a .each table, a
@@ -125,6 +127,9 @@ export interface Edit {
     file: string;
     title_before?: string;
     title_after?: string;
+    /** The full title path before and after (levels joined with ' > '): follows a describe-level rename. */
+    title_path_before?: string;
+    title_path_after?: string;
     moved_to?: string;
     title?: string;
     operator_ruling?: string;
@@ -208,6 +213,11 @@ export function compareFile(base: Extracted, head: Extracted, renames: Edit[], s
     const movedNotExecuted: Array<{ title: string; status: string }> = [];
     for (const t of base.titles) {
         if (headSet.has(t)) continue;
+        const pathRec = renames.find((e) => e.title_path_before === t && typeof e.title_path_after === 'string' && headSet.has(e.title_path_after));
+        if (pathRec?.title_path_after !== undefined) {
+            renamed.push({ title_before: t, title_after: pathRec.title_path_after });
+            continue;
+        }
         const parts = t.split(' > ');
         const own = parts[parts.length - 1];
         const rec = renames.find((e) => e.title_before === own && typeof e.title_after === 'string');
