@@ -15,8 +15,10 @@
 
 import { describe, expect, it } from 'vitest';
 import { Interface, getAddress } from 'ethers';
+import { recordedAlerts } from '../../harness/capture.ts';
 import { revertWith } from '../../harness/chain.ts';
 import { createScenario, stepUntil, type Scenario } from '../../harness/world.ts';
+import { opEntries } from '../../triage/fixtures/AUD-EXIT-002-position.ts';
 import { must } from '../../../helpers/must.ts';
 
 /** The HoneypotChecker's calls and errors, written here independently of src/safety/honeypot/abi.ts. */
@@ -54,6 +56,25 @@ describe('honeypot dispatch on the real path (src/safety/honeypot/index.ts simul
         ).toBe(true);
         expect(checkerCalls(sc, 'checkV3')).toEqual([]);
     });
+
+    it(
+        'a cut-short answer of the checker is unsafe, and is logged and alerted once like any refused contract answer (28-REVIEW IN-01)',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario<'v2'>({ chain: 'eth', dexType: 'v2' });
+            const short = CHECKER.encodeErrorResult('RoundtripResult', [100n, 200n, 7]).slice(0, -64);
+            sc.node.setRead(sc.checker, 'checkV2(address,address,uint256)', () => revertWith(short));
+            const { simulateHoneypotRoundtrip } = await dispatch();
+
+            const result = await stepUntil(simulateHoneypotRoundtrip(sc.ctx, sc.dex, sc.token));
+
+            expect(result.verdict).toBe('unsafe');
+            expect(opEntries('contract-read.bad-result')).toContainEqual(
+                expect.objectContaining({ address: sc.checker, fn: 'RoundtripResult', role: 'shared' }),
+            );
+            expect(recordedAlerts().filter((a) => a.message.includes('*Contract answer refused*') && a.message.includes('RoundtripResult'))).toHaveLength(1);
+        },
+    );
 
     it(
         'a V3 DEX: the round trips go to the deployed checker as checkV3 calls carrying the fee tier passed (10000), and its answer is decoded into the verdict',

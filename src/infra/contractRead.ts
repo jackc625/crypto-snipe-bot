@@ -130,7 +130,15 @@ export class CheckedInterface extends Interface {
     }
 
     override parseError(data: BytesLike): ErrorDescription | null {
-        const parsed = super.parseError(data);
+        let parsed: ErrorDescription | null;
+        try {
+            parsed = super.parseError(data);
+        } catch (e) {
+            // The selector is one of the ABI's errors and its arguments cannot be decoded (cut short): ethers throws
+            // BUFFER_OVERRUN here, not the BAD_DATA it gives an undecodable function answer (28-REVIEW IN-01).
+            const raw = hexlify(data);
+            throw new ContractResultError(this.getError(raw.slice(0, 10))?.name ?? 'an error result', raw, 'not decodable as its declared type', e);
+        }
         if (parsed !== null) checkRaw(parsed.fragment.inputs, data, parsed.args, parsed.name, 4);
         return parsed;
     }
