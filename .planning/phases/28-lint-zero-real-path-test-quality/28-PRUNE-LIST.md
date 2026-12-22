@@ -25,14 +25,16 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/exitEngineZeroBalance.test.ts › does NOT call sendTxWithRetry when balance is zero (no on-chain sell needed) | test/realpath/characterization/fullSellLocked.test.ts › pins 509:8 — a wallet that holds none of the token when the exit starts is a genuine close: nothing signed (nothing submitted to the node) | 28-15 |
 | unit | test/unit/exitEngineZeroBalance.test.ts › does NOT record a trade row when balance is zero | test/realpath/characterization/fullSellLocked.test.ts › pins 509:8 — a wallet that holds none of the token when the exit starts is a genuine close: nothing signed (no sell row) | 28-15 |
 | unit | test/unit/exitEngineZeroBalance.test.ts › non-zero balance still proceeds to on-chain sell (control case) | test/realpath/scenarios/flashbots-v2.test.ts › flashbots-v2-trailing: a V2 Flashbots buy rises past 2x, falls back past the trailing stop, and the private sell is mined (the private sell mined, its sell row written) | 28-15 |
+| unit | test/unit/exitEngineSell.test.ts › submits sell tx and inserts a sell row when invoked with reason="stop-loss" | test/realpath/scenarios/flashbots-v2.test.ts › flashbots-v2-stop-loss: a V2 Flashbots buy falls about 41 percent, past the 25 percent stop-loss, and the private sell is mined (exit.full.executed with reason stop-loss, the private sell mined, its sell row with the receipt amount out) | 28-15 |
+| unit | test/unit/exitEngineSell.test.ts › insertTrade is called with action="partial_sell" and non-null amountOut from decodeReceipt | test/realpath/modules/exit/exitEngineSell.test.ts › a landed partial sell records the receipt amount out, gas cost and block, and returns true (the old file duplicated its own "executePartialSell — receipt decoding integration" case, rewritten there) | 28-15 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 7 | 1328 |
+| unit | 1335 | 0 | 12 | 1323 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 1 | 0 | 1264 |
+| realpath | 1263 | 4 | 0 | 1267 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
