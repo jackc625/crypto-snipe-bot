@@ -67,6 +67,7 @@ const ENV_FREE_SCRIPTS: Readonly<Record<string, string>> = {
     'scripts/check-recordings-compared.ts': 'gate that a realpath run compared every recording; reads only the shell env (CI)',
     'scripts/check-signing-census.ts': 'signing-census gate over the source of src/ and scripts/; needs no .env setting',
     'scripts/check-sizes.ts': 'file and function size gate over the source of src/; needs no .env setting',
+    'scripts/check-type-coverage.ts': 'per-folder type-coverage gate: runs type-coverage over the four folders and judges the counts; reads no env at all',
     'scripts/check-vi-mock-paths.ts': 'CI gate that every vi.mock path exists; reads no env at all',
     'scripts/deliberate-buy.ts': 'thin launcher: starts src/main.ts as a child process, which loads .env itself; reads no env',
     'scripts/forensic-db.ts': 'read-only report on a copy of a backed-up database; its header rules out dotenv and src/ imports',
