@@ -208,9 +208,9 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 244 | 1091 |
+| unit | 1335 | 0 | 247 | 1088 |
 | integration | 280 | 0 | 135 | 145 |
-| realpath | 1263 | 220 | 0 | 1483 |
+| realpath | 1263 | 223 | 0 | 1486 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -242,3 +242,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 - 28-25: test/integration/killswitchCheckpoints.test.ts (8 cases: CP1, CP2, CP3 and not paused, on V2 and on V3) moved to test/realpath/wiring/killswitchCheckpoints.test.ts as 4 cases in a loop over V2 and V3 (8 runs, all rewritten; the count above is the static one). The V3 safety bank quotes the pool before CP1 (the V2 bank does not), so CP1's "before the quote" is asserted as no quote after the checkpoint line, on both.
 - 28-25: test/integration/pauseFlow.test.ts (9 cases) moved to test/realpath/wiring/pauseFlow.test.ts as 2 cases: Test 5 is the running bot's pause and resume case, Test 9 the restart case (its CP1 on a bot started paused is test/realpath/wiring/killswitchCheckpoints.test.ts's CP1 case, a pause row persisted before the boot); the other 7 are in the rows above (6 merged, Test 4 covered by the recorded schema). With 28-25 the five Table B files' 37 cases are all accounted for: 3 + 13 + 4 + 8 + 9 (preflightInvocation, pauseCli, midRunWalletCheck, killswitchCheckpoints, pauseFlow).
 - 28-26: test/integration/v3LiquidityWait.test.ts (1 case) is covered (row above); test/realpath/modules/safety/v3LiquidityWait.test.ts (1 case) is new, the delayed Mint the plan names: the launch mined in two blocks (PoolCreated, then the Mint 5 s later) and the bot's V3 handler buying once the Mint arrives.
+- 28-26: test/unit/honeypotDispatch.test.ts (3 cases) moved to test/realpath/modules/safety/honeypotDispatch.test.ts as 3 rewritten cases (unit to realpath: the real checker module sends its round trips through the chain context's provider, so it cannot run in place without the fake chain).
