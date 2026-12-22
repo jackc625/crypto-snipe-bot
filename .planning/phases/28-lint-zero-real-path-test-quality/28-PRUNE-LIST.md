@@ -34,14 +34,17 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/bot/watchdog.test.ts › leaks no timer after a fast submit (finally clearTimeout) | test/realpath/modules/exit/watchdog.test.ts › a worker exit that lands under its bound passes through: sold, no watchdog.abort or alert even past the bound, and no budget timer left (merged: the 'exit.watchdog-budget' timer is gone from the live timer registry after the settled submit) | 28-16 |
 | unit | test/unit/exitEngine/antiRugBounded.test.ts › a timed-out anti-rug exit still records toward the circuit breaker (a consumed trigger slot) | test/realpath/modules/exit/antiRugBounded.test.ts › a stalled anti-rug exit is freed at its bound: false, the bounded-abort log and alert, a failure toward the breaker, and the position still held (merged: the same stalled exit records exit-fired-failure in the breaker's recent triggers) | 28-16 |
 | unit | test/unit/exitEngine/antiRugBounded.test.ts › a FAST anti-rug submit (resolves under budget) passes its value straight through (no false-abort) | test/realpath/characterization/dispatchAntiRugExit.test.ts › pins 218:128, 368:39, 383:68, 285:4 — live, an intent position: a dispatch the watchdog aborts while the alert fails, a dispatch that sells, then the tripped breaker (step 2: the live dispatch that sells returns 'sold', success true, and the breaker records exit-fired-success) | 28-16 |
+| unit | test/unit/exitEngine/exitInclusionLadder.test.ts › Test 1 (LADYS no-double-sell — CANONICAL): private reported not-included but reconcileInclusion finds it INCLUDED → public fallback ABORTED | test/realpath/characterization/fullSellLocked.test.ts › pins 828:69, 886:23, 887:29, 949:12, 1154:20, 1154:58, 1176:54 — a private sell the strategy could not see (receipt index lagging) is found included by the guard once the receipt shows: no fallback, closed, watched on its own nonce (relanded, alerted, then final) | 28-16 |
+| unit | test/unit/exitEngine/exitInclusionLadder.test.ts › Test 3 (abort on zero balance): re-fetched balanceOf returns 0 → public fallback aborts (no swap submitted) | test/realpath/modules/exit/exitEngineSell.test.ts › a close with no new transaction (the guard re-reads 0 after the private sell missed, so no fallback) decodes nothing and records nulls (exit.fallback.aborted.zero-held, no fallback sent, true) | 28-16 |
+| unit | test/unit/exitEngine/exitInclusionLadder.test.ts › AUD-EXIT-024: with a reset-required token over a short non-zero allowance, the private-leg and the public-fallback approvals each reset to 0 first | test/realpath/triage/AUD-EXIT-024.test.ts › nonzero-allowance-replaced-directly (the exit-time approval resets to 0 first) and test/realpath/characterization/publicFallbackV2.test.ts › pins 151:27 (the else: reset first) (the fallback's approval resets to 0 first, settled, then approves) | 28-16 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 39 | 1296 |
+| unit | 1335 | 0 | 47 | 1288 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 24 | 0 | 1287 |
+| realpath | 1263 | 30 | 0 | 1293 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -49,3 +52,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-03 (operator answer to the old-scripts list, AC-40): the eight deleted scripts had no test that only tested them, so no case was deleted. `test/unit/env/entryEnvFirst.test.ts` lost list entries (data), not cases.
 - 28-15: a case moved to another suite counts as deleted in its old suite and added in its new one; a case covered by a real-path test (D-09) counts as deleted only, with its row above.
 - 28-15: test/unit/exitEngine.test.ts (35 cases) tests pure functions only, so it stays in the unit suite with its fakes removed (D-07); no case moved or deleted.
+- 28-16: the inclusion ladder's old reason-aware attempts and slippage cases are rewritten per reason (a routine exit and an anti-rug exit, each with its private attempt count and its fallback floor). test/realpath/triage/AUD-EXIT-054.test.ts (1 case) is new: the knownBug test of the finding the ladder rewrite found (section 8).
