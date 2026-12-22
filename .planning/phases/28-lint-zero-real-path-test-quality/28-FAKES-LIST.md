@@ -147,7 +147,7 @@ Files the gate holds in `PENDING` only for the D-10 cast rule (a hand-built obje
 | test/unit/logRange.test.ts | 1 | 28-40 | pending | – |
 | test/unit/mevStrategies/gasMultiplier.test.ts | 4 | 28-40 | pending | – |
 | test/unit/mevStrategies/gasPriceCeiling.test.ts | 14 | 28-40 | pending | – |
-| test/unit/mevStrategies/inclusionReconciliationConfig.test.ts | 3 | 28-40 | pending | also edited by 28-20; the plan that clears its casts removes the entry |
+| test/unit/mevStrategies/inclusionReconciliationConfig.test.ts | 3 | 28-40 | pending | edited by 28-20 (header corrected, AUD-TESTU-013; env through vi.stubEnv; the two process.exit-mock casts gone; the sell ceiling a private sell signs is asserted in test/realpath/modules/submission/inclusionReconciliationConfig.test.ts, AUD-TESTU-011); the one stand-in cast left (a chain with no tip schedule) is 28-40's, which removes the entry |
 | test/unit/nodeFloor.test.ts | 1 | 28-40 | pending | – |
 | test/unit/rails/notifierRefusal.test.ts | 1 | 28-40 | pending | – |
 | test/unit/thirdPartyHttpFence.test.ts | 1 | 28-40 | pending | – |

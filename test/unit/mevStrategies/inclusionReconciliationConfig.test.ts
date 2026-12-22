@@ -1,17 +1,12 @@
 // test/unit/mevStrategies/inclusionReconciliationConfig.test.ts
-// Phase 21.1 Plan 21.1-01 / Task 2 — Wave-0 Nyquist RED stub file (config half).
+// The MEV settings the inclusion-reconciliation fix reads (STOP-THE-LINE-02 / D-ENV-EXAMPLE [USER-BINDING]), each
+// asserted to CONTROL the parsed ReconcileConfig (not merely to be present), mirroring the env-var-controls-behavior
+// idiom in test/unit/configEnvVar.test.ts. Every case runs (none is skipped). Pure config parsing and fee math:
+// buildReconcileConfig, computeAffordablePriorityFee and computePublicExitReserveWei are called directly.
 //
-// Failing-test contract (RED before GREEN; Phase 20-00 wave-0-stub pattern) for
-// the FIVE new MEV env vars that the inclusion-reconciliation fix introduces
-// (STOP-THE-LINE-02 / D-ENV-EXAMPLE [USER-BINDING]). One `it.skip` per var,
-// asserting the var CONTROLS BEHAVIOR (not merely that it is present) — mirroring
-// the env-var-controls-behavior idiom in test/unit/configEnvVar.test.ts.
-//
-// Every test is `it.skip` (skipped, NOT failing-red) so the Wave-0 commit keeps
-// `npx vitest run --project unit` green-with-skips. Bodies are placeholders until
-// the GREEN wave (plan 21.1-04 — the shared reconciliation helper + config) wires
-// each var. D-04's no-hollow-fill rule applies to ENABLED tests, not skipped
-// scaffolds.
+// What a private sell actually signs at is not provable here: these cases call buildReconcileConfig with the leg
+// they name. The real sell's signed tip ceiling is asserted on the real path in
+// test/realpath/modules/submission/inclusionReconciliationConfig.test.ts (plan 28-20, AUD-TESTU-011).
 //
 // New vars (RESEARCH §Q7 recommended defaults; global / non-chain-prefixed,
 // matching MID_RUN_CHECK_INTERVAL_SEC / STALE_WARN_SEC, NOT the per-chain ETH_*
@@ -27,7 +22,7 @@
 //   MEV_RESERVE_SELL_GAS      (default true)  — when true, a buy's affordability bound
 //                              reserves the eventual sell (sells reserve nothing).
 //
-// Cited analog: test/unit/configEnvVar.test.ts — the logger mock, the REQUIRED_ENV fixture, setEnv/cleanup, and the
+// Cited analog: test/unit/configEnvVar.test.ts — the logger mock, the REQUIRED_ENV fixture, and the
 // `await import('../../src/config')` re-import idiom under vi.resetModules().
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -62,16 +57,14 @@ const REQUIRED_ENV: Record<string, string> = {
     DASHBOARD_API_KEY: 'test-dashboard-key',
 };
 
-const envKeysToClean: string[] = [];
-
-function setEnv(key: string, value: string): void {
-    process.env[key] = value;
-    envKeysToClean.push(key);
+// Every env value goes through vi.stubEnv and is put back by vi.unstubAllEnvs() after each case (AUD-TESTU-015).
+function setEnv(key: string, value: string | undefined): void {
+    vi.stubEnv(key, value);
 }
 
-const mockExit = vi.spyOn(process, 'exit').mockImplementation((() => {
+const mockExit = vi.spyOn(process, 'exit').mockImplementation(() => {
     throw new Error('process.exit called');
-}) as never);
+});
 
 beforeEach(() => {
     vi.resetModules();
@@ -79,21 +72,14 @@ beforeEach(() => {
         setEnv(key, value);
     }
     mockExit.mockClear();
-    mockExit.mockImplementation((() => {
+    mockExit.mockImplementation(() => {
         throw new Error('process.exit called');
-    }) as never);
+    });
 });
 
 afterEach(() => {
-    for (const key of envKeysToClean) {
-        delete process.env[key];
-    }
-    envKeysToClean.length = 0;
+    vi.unstubAllEnvs();
 });
-
-// Reference the harness so tsc/lint stay clean while every test is skipped.
-void setEnv;
-void mockExit;
 
 // A representative per-chain sell gas limit (ETH template: ctx.chain.gas.maxGasLimit).
 const SELL_GAS_LIMIT = 300_000n;
@@ -135,7 +121,7 @@ describe('MEV_CONFIRM_WINDOW_MS env var', () => {
     });
 
     it('defaults to 45000 when MEV_CONFIRM_WINDOW_MS is unset', async () => {
-        delete process.env.MEV_CONFIRM_WINDOW_MS;
+        setEnv('MEV_CONFIRM_WINDOW_MS', undefined);
         const cfg = await loadReconcileConfig();
         expect(cfg.confirmWindowMs).toBe(45000);
     });
@@ -149,7 +135,7 @@ describe('MEV_CONFIRM_POLL_MS env var', () => {
     });
 
     it('defaults to 4000 when MEV_CONFIRM_POLL_MS is unset', async () => {
-        delete process.env.MEV_CONFIRM_POLL_MS;
+        setEnv('MEV_CONFIRM_POLL_MS', undefined);
         const cfg = await loadReconcileConfig();
         expect(cfg.pollMs).toBe(4000);
     });
@@ -170,7 +156,7 @@ describe('Buy-leg priority-fee ceiling (default leg)', () => {
 
     it('defaults to 25 gwei when MEV_BUY_MAX_PRIORITY_FEE_GWEI is unset (the 21.3 raised default)', async () => {
         const { parseUnits } = await import('ethers');
-        delete process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI;
+        setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', undefined);
         const cfg = await loadReconcileConfig();
         expect(cfg.maxPriorityFeeCeilingWei).toBe(parseUnits('25', 'gwei'));
     });
@@ -204,8 +190,8 @@ describe('<PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (pe
     it('defaults per chain when unset: ETH 1 / 1 gwei, BSC 0.1, Base and Arbitrum 0.01', async () => {
         const { parseUnits } = await import('ethers');
         for (const p of ['ETH', 'BSC', 'BASE', 'ARB']) {
-            delete process.env[`${p}_PRIORITY_FEE_STEP_GWEI`];
-            delete process.env[`${p}_PRIORITY_FEE_FLOOR_GWEI`];
+            setEnv(`${p}_PRIORITY_FEE_STEP_GWEI`, undefined);
+            setEnv(`${p}_PRIORITY_FEE_FLOOR_GWEI`, undefined);
         }
         const { readChainGweiWei } = await import('../../../src/config/envNumber.ts');
         const want: Record<'ETH' | 'BSC' | 'BASE' | 'ARB', string> = { ETH: '1', BSC: '0.1', BASE: '0.01', ARB: '0.01' };
@@ -222,9 +208,7 @@ describe('<PREFIX>_PRIORITY_FEE_STEP_GWEI / <PREFIX>_PRIORITY_FEE_FLOOR_GWEI (pe
         const { STRATEGY_CHAIN } = await import('../../helpers/strategyChain.ts');
         const { buildReconcileConfig } = await import('../../../src/submission/mev/reconciliation.ts');
         await initForTest();
-        const { priorityFeeStepWei: _s, priorityFeeFloorWei: _f, ...gas } = STRATEGY_CHAIN.base.gas;
-        void _s;
-        void _f;
+        const gas = Object.fromEntries(Object.entries(STRATEGY_CHAIN.base.gas).filter(([k]) => k !== 'priorityFeeStepWei' && k !== 'priorityFeeFloorWei'));
         expect(() => buildReconcileConfig(process.env, SELL_GAS_LIMIT, 3, 'buy', { name: 'base', gas } as never)).toThrow(/no tip schedule for chain base/);
     });
 });
@@ -237,7 +221,7 @@ describe('MEV_RESERVE_SELL_GAS env var', () => {
     });
 
     it('defaults to true (reserve ON) when MEV_RESERVE_SELL_GAS is unset', async () => {
-        delete process.env.MEV_RESERVE_SELL_GAS;
+        setEnv('MEV_RESERVE_SELL_GAS', undefined);
         const cfg = await loadReconcileConfig();
         expect(cfg.reserveSellGas).toBe(true);
     });
@@ -270,7 +254,7 @@ describe('MEV_SELL_MAX_PRIORITY_FEE_GWEI env var (Finding A — independent sell
 
     it('Test 5 — sell ceiling defaults to 25 gwei when MEV_SELL_MAX_PRIORITY_FEE_GWEI is unset', async () => {
         const { parseUnits } = await import('ethers');
-        delete process.env.MEV_SELL_MAX_PRIORITY_FEE_GWEI;
+        setEnv('MEV_SELL_MAX_PRIORITY_FEE_GWEI', undefined);
         const cfg = await loadReconcileConfig('sell');
         expect(cfg.maxPriorityFeeCeilingWei).toBe(parseUnits('25', 'gwei'));
     });
@@ -314,7 +298,7 @@ describe('the leg rules (plan 24-12, AUD-TX-010, OD-55, D-17)', () => {
 describe('MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy ceiling)', () => {
     it('(a) buy ceiling defaults to 25 gwei when MEV_BUY_MAX_PRIORITY_FEE_GWEI is unset', async () => {
         const { parseUnits } = await import('ethers');
-        delete process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI;
+        setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', undefined);
         setEnv('MEV_SELL_MAX_PRIORITY_FEE_GWEI', '5'); // the sell ceiling pinned to 5 — must NOT be the buy ceiling
         const cfg = await loadReconcileConfig('buy');
         expect(cfg.maxPriorityFeeCeilingWei).toBe(parseUnits('25', 'gwei'));
@@ -350,7 +334,7 @@ describe('MEV_BUY_MAX_PRIORITY_FEE_GWEI env var (21.3 — independent higher buy
 
     it('the default leg (no leg arg) is the BUY leg — the 3 existing strategy callers read the 25-gwei buy ceiling', async () => {
         const { parseUnits } = await import('ethers');
-        delete process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI; // default 25
+        setEnv('MEV_BUY_MAX_PRIORITY_FEE_GWEI', undefined); // default 25
         setEnv('MEV_SELL_MAX_PRIORITY_FEE_GWEI', '25');
         const cfg = await loadReconcileConfig(); // no leg → 'buy'
         expect(cfg.maxPriorityFeeCeilingWei).toBe(parseUnits('25', 'gwei'));
@@ -417,7 +401,7 @@ describe('(d) the affordability clamp STILL binds on a thin wallet (the buy rais
 
 describe('Test 3 — affordability bound STILL binds at a 10x market rate (try harder, never overspend)', () => {
     it('clamps a 25-gwei sell ceiling down to the affordable 8-gwei bound', async () => {
-        const { parseUnits, parseEther } = await import('ethers');
+        const { parseUnits } = await import('ethers');
         const { computeAffordablePriorityFee } = await import('../../../src/submission/mev/reconciliation.ts');
         await initForTest();
 
@@ -462,8 +446,6 @@ describe('Test 3 — affordability bound STILL binds at a 10x market rate (try h
         // sell ceiling and the 10x market desire.
         expect(result.priorityFeeWei < sellCeilingWei).toBe(true);
         expect(result.priorityFeeWei < parseUnits('250', 'gwei')).toBe(true);
-        // Sanity: parseEther import exercised (keeps the helper honest about wei math).
-        void parseEther;
     });
 });
 

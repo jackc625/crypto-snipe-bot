@@ -103,7 +103,7 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 |-------|------:|------:|--------:|----:|
 | unit | 1335 | 0 | 176 | 1159 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 119 | 0 | 1382 |
+| realpath | 1263 | 120 | 0 | 1383 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -118,3 +118,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 - 28-19: test/realpath/wiring/ is new (D-08): exitFailedHeldResume.test.ts and twoStageSigint.test.ts drive the whole bot through test/realpath/wiring/inProcessBoot.ts (the real startMultiChainBot in process, the signal listeners it added handed to the test). In test/realpath/modules/app/periodicChecks.test.ts the old "check that rejects" cases use the real triggers the code has: the real MEV strategies never reject (each catches its own error), so the tick's rejection comes from its alert failing; the same for the wallet check.
 - 28-20: test/realpath/harness/chain.ts records a relay call's HTTP request headers on its RelayEntry (`headers`, names lower-cased), so test/realpath/modules/submission/flashbotsMultiBuilder.test.ts can check the X-Flashbots-Signature header the old file checked on its FetchRequest fake; nothing else in the harness changed (the timeline record is unchanged).
 - 28-20: test/unit/mevStrategies/inclusionReconciliation.test.ts's D-RECORD-REAL-HASH handler case is split in two (V2 landed, V3 landed under a held lock; the V2 held-lock wait is test/realpath/modules/buy/buyNonceLock.test.ts), its STOP-THE-LINE-03 case keeps the export and src checks as one case and moves the safety simulation's eth_call check into the V2 case, and its stranded-exit case keeps the unaffordable refusal on the real path; that case's pure clamp half (computeAffordablePriorityFee) is the clamp cases of test/unit/mevStrategies/inclusionReconciliationConfig.test.ts ((d), Test 3 and the exit-reserve bound case).
+- 28-20: test/realpath/modules/submission/inclusionReconciliationConfig.test.ts (1 case) is new: the sell tip ceiling a real private sell signs at (AUD-TESTU-011 recommendation). test/unit/mevStrategies/inclusionReconciliationConfig.test.ts keeps its 25 config cases.

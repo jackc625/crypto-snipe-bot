@@ -44,7 +44,8 @@
   **What Phase 24 must do:** the AUD-API-002 fix changes `onRestart`, so the fixture's hash check then fails by design ("onRestart changed"). Phase 24 replaces the mirror with the real path (the dashboard Start callback reached without a mirror) and removes the fixture's entry from `ALLOW_LIST` in `test/unit/sourceTextGate.test.ts` in the same change.
 
 - `test/unit/mevStrategies/inclusionReconciliation.test.ts` fails a strict type check in three helper-logic tests it already had (TS2345: `affordableFeeInputs()` lacks the now-required `chainPriorityWei` of `computeAffordablePriorityFee`'s input)
-  status: open
+  status: resolved
+  **Closed by 28-20 (8b17a20f1eae41ed55a01692040228d185805d5a):** the file is deleted and rewritten as `test/realpath/modules/submission/inclusionReconciliation.test.ts`, which calls no helper with a hand-built input (the real strategies and snipe handlers run on the fake chain) and type-checks clean under `npm run typecheck` and `--noUncheckedIndexedAccess`; the three helper-logic tests' cases are rewritten or listed with their covering test in `.planning/phases/28-lint-zero-real-path-test-quality/28-PRUNE-LIST.md`.
   **Found by:** plan 23-19 (2026-11-12), a strict scratch tsconfig over the files it converted. The same three errors are present in the file at HEAD before 23-19 (checked on a copy of the HEAD version); 23-19 changed none of those lines, and its own new code type-checks clean.
   **What:** no tsconfig compiles test/, so the error never surfaces (the AUD-TESTU-008 class). At run time the missing field is `undefined`, so these tests may exercise a different fee path than their names say; that is for the fixing plan to judge.
   **Why deferred:** outside 23-19's conversion scope (scope boundary rule). A Phase 28 test-hygiene plan that adds a test tsconfig should fix it with the rest of that class (see also the `test/fixtures/api.fixtures.ts` entry above).
