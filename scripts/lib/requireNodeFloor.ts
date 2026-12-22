@@ -30,6 +30,7 @@ const TOOLS: ReadonlyMap<string, Tool> = new Map<string, Tool>([
     ['check-recordings-compared', { exitCode: 2 }],
     ['check-signing-census', { exitCode: 2 }],
     ['check-sizes', { exitCode: 2 }],
+    ['check-type-coverage', { exitCode: 2 }],
     ['check-vi-mock-paths', { exitCode: 2 }],
     ['db-init', {}],
     ['db-upgrade', { code: 'DB_UPGRADE_BAD_RUNTIME' }],
