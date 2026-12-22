@@ -26,6 +26,7 @@
 
 import { spawn } from 'child_process';
 import * as path from 'path';
+import { must } from './lib/must.ts';
 
 function usage(msg: string): never {
     process.stderr.write(`\nERROR: ${msg}\n`);
@@ -40,7 +41,9 @@ function usage(msg: string): never {
 function main(): void {
     const args = process.argv.slice(2);
     if (args.length !== 3) usage(`expected exactly 3 arguments <chain> <tokenAddress> <amountEth>, got ${args.length}`);
-    const [chain, token, amount] = args;
+    const chain = must(args[0], 'the <chain> argument');
+    const token = must(args[1], 'the <tokenAddress> argument');
+    const amount = must(args[2], 'the <amountEth> argument');
     const root = path.resolve(import.meta.dirname, '..');
     const mainEntry = path.join(root, 'src', 'app', 'main.ts');
     const child = spawn(process.execPath, [mainEntry, '--deliberate-buy', '--chain', chain, '--token', token, '--amount', amount], {
