@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-30-PLAN.md
-last_updated: "2026-12-22T09:21:43.778Z"
+stopped_at: Completed 28-31-PLAN.md
+last_updated: "2026-12-22T09:42:33.950Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 43eb767f0c43753980319587f9b61a33fa9ad100
+state_head: 2c6006a388bcf05a6588915a62cba93112587953
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 200
+  completed_plans: 201
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 31 of 56
+Plan: 32 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -340,11 +340,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P28 | 15min | 3 tasks | 13 files |
 | Phase 28 P29 | 17min | 3 tasks | 17 files |
 | Phase 28 P30 | 50min | 3 tasks | 42 files |
+| Phase 28 P31 | 18min | 3 tasks | 16 files |
 
 ## Session
 
-**Last session:** 2026-12-22T09:21:42.026Z
-**Stopped at:** Completed 28-30-PLAN.md
+**Last session:** 2026-12-22T09:42:32.130Z
+**Stopped at:** Completed 28-31-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -541,6 +542,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-29: three db.test.ts P&L cases covered (D-09) by AUD-DB-002 › partial-sell-makes-exposure-negative and AUD-DB-013 › exposure-subtracts-proceeds / partial-sell-charged-full-cost
 - [Phase 28]: 28-30: antiRugDetector fork test carries no vi.mock; it asserts the bot's own records (breaker trigger record, rug event status, rows) and rugs real pairs and pools built from RugPull.sol
 - [Phase 28]: 28-30: honeypot fork cases assert the reasons a real funded pool gives; the three unpinned honeypot fixtures go to the 28-51 list (new mainnet data)
+- [Phase 28]: 28-31: AUD-TESTQ-004 fixed by wrapping process.loadEnvFile with the fs dot-env and data checks (railLoadEnvFile), not by moving the rails' sentinel load onto it; scrub-then-load unchanged
+- [Phase 28]: 28-31: the whole real-path per-test teardown runs from onTestFinished (registered in setup.ts beforeEach); stepping helpers stop on harnessState().testGeneration
 
 ### Blockers
 None
