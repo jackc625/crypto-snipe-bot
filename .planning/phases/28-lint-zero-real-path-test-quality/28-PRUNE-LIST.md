@@ -56,14 +56,15 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/exitEngine/opEnrichment.test.ts › urgency hard exit emits exit.trigger.urgency | test/realpath/scenarios/flashbots-v2.test.ts › flashbots-v2-urgency: a V2 Flashbots buy whose price never moves is sold by the urgency exit once the 30-minute window passes (exit.trigger.urgency logged) | 28-17 |
 | unit | test/unit/bot/buyNonceLock.test.ts › exposes submitBuyTx (the nonce-locked buy-submit seam) | test/realpath/modules/buy/buyNonceLock.test.ts › a snipe signs and records nothing while another op holds the wallet lock, then signs one buy after the release and records the hash it signed (merged: the snipe's submit is submitBuyTx, run on the real lock) | 28-18 |
 | unit | test/unit/bot/buyNonceLock.test.ts › submitBuyTx returns the real hash from sendTxWithRetry | test/realpath/modules/buy/buyNonceLock.test.ts › a snipe signs and records nothing while another op holds the wallet lock, then signs one buy after the release and records the hash it signed (merged: the buy row records the hash submitBuyTx returned, equal to the one signed buy's hash) | 28-18 |
+| unit | test/unit/bot/deliberateBuyAffordability.test.ts › HI-01: when gas stays calm the pre-broadcast re-check passes and the public buy broadcasts exactly once | test/realpath/characterization/deliberateBuyBody.test.ts › pins 253:4 (false arm), 462:125 and 462:143 (the unpinned arm), 463:56 (true arm) and 523:137 (false arm), with the public-mined path (...): at the scenario's calm fees the live re-check passes and the one public buy is mined, recorded and returned | 28-18 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 87 | 1248 |
+| unit | 1335 | 0 | 92 | 1243 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 69 | 0 | 1332 |
+| realpath | 1263 | 73 | 0 | 1336 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
