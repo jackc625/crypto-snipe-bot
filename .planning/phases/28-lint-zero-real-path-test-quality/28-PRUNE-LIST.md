@@ -234,9 +234,9 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 261 | 1074 |
+| unit | 1335 | 0 | 264 | 1071 |
 | integration | 280 | 0 | 163 | 117 |
-| realpath | 1263 | 244 | 0 | 1507 |
+| realpath | 1263 | 247 | 0 | 1510 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -276,3 +276,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 - 28-27: test/unit/safetyBank/hasMaxWalletOrTxLimitsForChain.test.ts (3 cases) moved to test/realpath/modules/safety/hasMaxWalletOrTxLimitsForChain.test.ts as 4 cases: 2 rewritten, 1 merged (row above), and the empty-answer and out-of-type probe cases new (the plan names the probes answered empty, with a value and over range, D-06; a uint256 has no over-range word, so the out-of-type answer is a 31-byte one, which ethers cannot decode).
 - 28-27: test/unit/safetyBank/isLiquidityLockedForChain.test.ts (5 cases) moved to test/realpath/modules/safety/isLiquidityLockedForChain.test.ts as 5 rewritten cases (the real Unicrypt and GoPlus providers through the scenario routes, the LP reads on the fake node).
 - 28-27: test/unit/safetyBank/isLiquiditySufficientForChain.test.ts (3 cases) moved to test/realpath/modules/safety/isLiquiditySufficientForChain.test.ts as 2 cases: 2 rewritten, 1 merged (row above).
+- 28-27: test/unit/safetyBank/simulateSwapForChain.test.ts (3 cases) moved to test/realpath/modules/safety/simulateSwapForChain.test.ts as 3 rewritten cases (its network-error case is the gateway HTTP 502, the harness transport outage). With it test/unit/safetyBank/ is removed. test/fixtures/tokenSafety.fixtures.ts stays: no safety-bank file imported it, and test/unit/helpers.smoke.test.ts still does.
