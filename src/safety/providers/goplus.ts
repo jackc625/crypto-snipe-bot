@@ -55,12 +55,18 @@ export function goplusFlagSet(v: unknown): boolean {
  * every V2 snipe for about 47 s when GoPlus did not answer. A failed read counts no GoPlus lock (fail
  * closed for the gate).
  */
+/** GoPlus's token_security answer: code 1 is success; result maps the lower-case token address. */
+interface GoPlusReply {
+    code?: number;
+    result?: Record<string, GoPlusTokenResult> | null;
+}
+
 async function fetchGoPlusTokenSecurity(chainId: number, tokenAddress: string): Promise<GoPlusTokenResult | null> {
     try {
         const timeoutMs = rpcTimeoutMs();
         const { data } = await withTimeout(
             () =>
-                axios.get(`${GOPLUS_BASE_URL}/token_security/${chainId}`, {
+                axios.get<GoPlusReply>(`${GOPLUS_BASE_URL}/token_security/${chainId}`, {
                     params: { contract_addresses: tokenAddress },
                     timeout: timeoutMs,
                 }),
@@ -139,7 +145,7 @@ export async function goplusLocks(ctx: ChainContext, tokenAddress: string, pairA
         }
         for (const detail of details) {
             const amount = lpBaseUnits(detail.amount);
-            const end = parseInt(String(detail.end_time), 10);
+            const end = parseInt(detail.end_time, 10);
             const unlockTs = Number.isFinite(end) ? end : null;
             records.push({
                 provider: 'goplus',

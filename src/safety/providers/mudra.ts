@@ -31,7 +31,7 @@ export async function mudraLocks(ctx: ChainContext, pairAddress: string): Promis
         const timeoutMs = rpcTimeoutMs();
         ({ data } = await withTimeout(
             () =>
-                axios.get(`https://api.mudra.website/api/v1/locker/pair/${pairAddress}`, {
+                axios.get<{ data?: { locks?: unknown } }>(`https://api.mudra.website/api/v1/locker/pair/${pairAddress}`, {
                     timeout: timeoutMs,
                 }),
             timeoutMs,

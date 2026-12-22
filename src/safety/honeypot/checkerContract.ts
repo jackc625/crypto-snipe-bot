@@ -41,7 +41,7 @@
 // `src/utils/honeypot/types.ts` enforces this at the type level (HONEY-06).
 
 import { ethers } from 'ethers';
-import type { ChainContext, DexConfig, DexConfigV3 } from '../../chain/index.ts';
+import type { ChainContext, DexConfig } from '../../chain/index.ts';
 import type { HoneypotProbeResult, HoneypotResult } from './types.ts';
 import { HONEYPOT_CHECKER_ABI } from './abi.ts';
 import { sanitizeReason } from './sanitize.ts';
@@ -108,7 +108,7 @@ function isConfigBugError(e: unknown): boolean {
     // ish" message substring; the standalone v6 type-alias token would trip
     // the ETH6-01 lint test (test/unit/ethersV5PatternsAbsent.test.ts) which
     // bans the v5 class name. The code-based check covers the same case.
-    const code = (e as any).code;
+    const code = 'code' in e ? e.code : undefined;
     return (
         code === 'INVALID_ARGUMENT' ||
         code === 'NUMERIC_FAULT' ||
@@ -385,7 +385,7 @@ export async function simulateViaContractV3(
             };
         }
 
-        const v3Dex = dex as DexConfigV3;
+        const v3Dex = dex;
         const snipeWei = ethers.parseEther(ctx.chain.snipeAmount);
         const amounts: Probes<bigint> = [snipeWei / 100n, snipeWei / 2n, snipeWei];
 

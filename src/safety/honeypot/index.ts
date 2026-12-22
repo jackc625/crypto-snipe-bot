@@ -66,7 +66,7 @@ export async function simulateHoneypotRoundtrip(ctx: ChainContext, dex: DexConfi
                 const _exhaustive: never = dex;
                 return {
                     verdict: 'unknown',
-                    reason: `unknown-dex-type:${String((_exhaustive as DexConfig).dexType)}`,
+                    reason: `unknown-dex-type:${(_exhaustive as DexConfig).dexType}`,
                     evidence: { method: 'on-chain-contract' },
                 };
             }
@@ -74,7 +74,7 @@ export async function simulateHoneypotRoundtrip(ctx: ChainContext, dex: DexConfi
     }
 
     if (cfg.method === 'eth_simulateV1') {
-        return simulateViaSimulator(ctx, dex, token);
+        return simulateViaSimulator();
     }
 
     return {

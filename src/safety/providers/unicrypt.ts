@@ -49,7 +49,7 @@ export async function unicryptLocks(ctx: ChainContext, pairAddress: string): Pro
         // V2 safety bank.
         const timeoutMs = rpcTimeoutMs();
         ({ data } = await withTimeout(
-            () => axios.get(`${UNICRYPT_API}${pairAddress}?chainId=${ctx.chain.chainId}`, { timeout: timeoutMs }),
+            () => axios.get<{ locks?: unknown }>(`${UNICRYPT_API}${pairAddress}?chainId=${ctx.chain.chainId}`, { timeout: timeoutMs }),
             timeoutMs,
             'unicrypt lock check',
         ));

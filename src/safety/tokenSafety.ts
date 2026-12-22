@@ -170,7 +170,7 @@ export async function checkTokenMetadataForChain(ctx: ChainContext, tokenAddress
         if (!name || name.length < 2) return false;
         // decimals is the uint8 as a bigint (ethers returns every integer as a bigint).
         if (decimals < 6n || decimals > 18n) return false;
-        if (tradingEnabled === false) return false;
+        if (!tradingEnabled) return false;
 
         return true;
     } catch (e) {
@@ -200,7 +200,7 @@ export async function simulateSwapForChain(ctx: ChainContext, dexRouter: string,
             overrides: { value: amountIn },
         });
         return true;
-    } catch (e: any) {
+    } catch (e: unknown) {
         ctx.log.warn({ err: e, token: tokenAddress, check: 'swapSimulation' }, 'Swap simulation failed');
         return false;
     }

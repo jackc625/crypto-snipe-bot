@@ -70,7 +70,11 @@ export async function waitForLiquidity(ctx: ChainContext, poolAddress: string, b
 /** The V3 pool's Mint event topic (computed at first use). */
 let v3MintTopic: string | null = null;
 function mintTopic(): string {
-    if (v3MintTopic === null) v3MintTopic = new ethers.Interface(V3_POOL_ABI).getEvent('Mint')!.topicHash;
+    if (v3MintTopic === null) {
+        const mint = new ethers.Interface(V3_POOL_ABI).getEvent('Mint');
+        if (mint === null) throw new Error('V3_POOL_ABI has no Mint event');
+        v3MintTopic = mint.topicHash;
+    }
     return v3MintTopic;
 }
 
@@ -106,12 +110,16 @@ async function watchPoolMints(ctx: ChainContext, pool: string, onMint: () => voi
         };
     }
     const contract = new Contract(pool, V3_POOL_ABI, ws || ctx.httpProvider);
-    const listener = (): void => onMint();
+    const listener = (): void => {
+        onMint();
+    };
     await contract.on('Mint', listener);
     return () => {
         void Promise.resolve()
             .then(() => contract.off('Mint', listener))
-            .catch((err: unknown) => ctx.log.warn({ err, pool, op: 'dex.v3.mint-watch.stop-failed' }, 'The Mint watch could not be removed'));
+            .catch((err: unknown) => {
+                ctx.log.warn({ err, pool, op: 'dex.v3.mint-watch.stop-failed' }, 'The Mint watch could not be removed');
+            });
     };
 }
 

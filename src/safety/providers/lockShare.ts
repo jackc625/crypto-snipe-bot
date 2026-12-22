@@ -112,9 +112,9 @@ export function computeLockedShare(input: LockedShareInput): LockedShareResult {
             continue;
         }
         let providers = byLocker.get(locker);
-        if (!providers) byLocker.set(locker, (providers = new Map()));
+        if (!providers) byLocker.set(locker, (providers = new Map<string, Map<string, bigint>>()));
         let keys = providers.get(lock.provider);
-        if (!keys) providers.set(lock.provider, (keys = new Map()));
+        if (!keys) providers.set(lock.provider, (keys = new Map<string, bigint>()));
         if (!keys.has(lock.lockKey)) keys.set(lock.lockKey, lock.amount);
     }
 
