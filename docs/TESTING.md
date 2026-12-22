@@ -106,7 +106,7 @@ Branch coverage is judged per money-path area by `scripts/check-coverage-floors.
 | nonce | `src/infra/concurrency/` |
 | submission | `src/submission/` |
 
-Coverage is collected from `src/**/*.ts` with `src/dashboard/**` and any `*.d.ts` files excluded. Reports are written to `./coverage/` in `text`, `html`, and `json-summary` formats; open `coverage/index.html` in a browser for the per-file breakdown.
+Coverage is collected from `src/**/*.ts` with any `*.d.ts` files excluded. Reports are written to `./coverage/` in `text`, `html`, and `json-summary` formats; open `coverage/index.html` in a browser for the per-file breakdown.
 
 ## CI Integration
 
