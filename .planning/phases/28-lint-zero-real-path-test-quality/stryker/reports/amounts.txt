@@ -1,0 +1,262 @@
+12:19:21 (12700) INFO ProjectReader Found 1 of 3656 file(s) to be mutated.
+12:19:22 (12700) INFO Instrumenter Instrumented 1 source file(s) with 121 mutant(s)
+12:19:22 (12700) INFO ConcurrencyTokenProvider Creating 6 test runner process(es).
+12:19:23 (12700) INFO Sandbox In place mode is enabled, Stryker will be overriding YOUR files. Find your backup at: .stryker-tmp\backup-fJkPjk
+12:19:25 (12700) INFO DryRunExecutor Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+12:19:42 (12700) INFO DryRunExecutor Initial test run succeeded. Ran 8 tests in 16 seconds (net 14187.350400000003 ms, overhead 2489.649599999997 ms).
+
+All tests
+  triage
+    AUD-API-033.test.ts
+      ~ AUD-API-033: the Total P&L card and the P&L series add ETH and BNB > total-pnl-card-sums-currencies: the positions carry no currency, and the Overview Total P&L card adds every position's P&L into one figure [line 103] (covered 97)
+      ~ AUD-API-033: the Total P&L card and the P&L series add ETH and BNB > pnl-series-sums-currencies: GET /api/risk/pnl publishes one running series over the ETH and the BNB sell events [line 131] (covered 96)
+    AUD-DB-002.test.ts
+      ✓ AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ETH with wei > ordinary-loss-not-counted: after a real buy and a real stop-loss sell at a loss above the daily limit, the loss is not counted and canSnipe still allows the next snipe [line 64] (killed 24)
+      ✓ AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ETH with wei > partial-sell-makes-exposure-negative: after a real buy and a real 2x partial sell of a quarter, total exposure is hugely negative and canSnipe allows a snipe the exposure cap should refuse [line 133] (killed 9)
+  amountReaders.test.ts
+    ✓ amount readers: every stored amount is read in its unit and reported in ETH (plan 24-09, D-21, AUD-DB-002) > the P&L query and the positions, trades (JSON and CSV), risk and health endpoints report the stored wei / 1e18 after a real buy and partial sell [line 81] (killed 19)
+    ~ amount readers: every stored amount is read in its unit and reported in ETH (plan 24-09, D-21, AUD-DB-002) > the share sold is soldTokenUnits / original_token_amount for an open position of a 18-decimal token [line 179] (covered 38)
+    ~ amount readers: every stored amount is read in its unit and reported in ETH (plan 24-09, D-21, AUD-DB-002) > the share sold is soldTokenUnits / original_token_amount for an open position of a 6-decimal token [line 179] (covered 38)
+    ✓ amount readers: every stored amount is read in its unit and reported in ETH (plan 24-09, D-21, AUD-DB-002) > the readers are action-specific: the sell readers read every sell-side kind and refuse a buy row; buyCostWei refuses a sell-side row [line 194] (killed 23)
+
+[NoCoverage] StringLiteral
+src/infra/amounts.ts:43:76
+-       return row.id !== undefined ? `trades row ${row.id} (${row.action})` : `a ${row.action} row`;
++       return row.id !== undefined ? `trades row ${row.id} (${row.action})` : ``;
+
+[NoCoverage] ConditionalExpression
+src/infra/amounts.ts:64:60
+-       if (row.action !== 'buy' && !(row.action === 'fail' && row.amount_in !== null)) {
++       if (row.action !== 'buy' && !(row.action === 'fail' && true)) {
+
+[NoCoverage] EqualityOperator
+src/infra/amounts.ts:64:60
+-       if (row.action !== 'buy' && !(row.action === 'fail' && row.amount_in !== null)) {
++       if (row.action !== 'buy' && !(row.action === 'fail' && row.amount_in === null)) {
+
+[NoCoverage] StringLiteral
+src/infra/amounts.ts:67:48
+-       if (row.amount_in == null) throw new Error(`buyCostWei: ${rowName(row)} has no amount_in`);
++       if (row.amount_in == null) throw new Error(``);
+
+[NoCoverage] StringLiteral
+src/infra/amounts.ts:99:47
+-       if (row.action !== 'buy') throw new Error(`buyGasWei: ${rowName(row)} is not a buy row`);
++       if (row.action !== 'buy') throw new Error(``);
+
+[NoCoverage] StringLiteral
+src/infra/amounts.ts:111:47
+-       if (row.action !== 'buy') throw new Error(`positionTokenUnits: ${rowName(row)} is not a buy row`);
++       if (row.action !== 'buy') throw new Error(``);
+
+[NoCoverage] StringLiteral
+src/infra/amounts.ts:132:55
+-       if (!Number.isFinite(n) || n < 0) throw new Error(`ethNumberToWei: ${n} is not a non-negative finite amount`);
++       if (!Number.isFinite(n) || n < 0) throw new Error(``);
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:43:12
+-       return row.id !== undefined ? `trades row ${row.id} (${row.action})` : `a ${row.action} row`;
++       return true ? `trades row ${row.id} (${row.action})` : `a ${row.action} row`;
+
+[Survived] StringLiteral
+src/infra/amounts.ts:56:120
+-       if (!isSellSide(row)) throw new Error(`${reader}: ${rowName(row)} is not a sell-side row (${SELL_SIDE_ACTIONS.join(', ')})`);
++       if (!isSellSide(row)) throw new Error(`${reader}: ${rowName(row)} is not a sell-side row (${SELL_SIDE_ACTIONS.join("")})`);
+
+[Survived] Regex
+src/infra/amounts.ts:40:20
+-   const INTEGER_RE = /^(0|[1-9][0-9]*)$/;
++   const INTEGER_RE = /(0|[1-9][0-9]*)$/;
+
+[Survived] Regex
+src/infra/amounts.ts:40:20
+-   const INTEGER_RE = /^(0|[1-9][0-9]*)$/;
++   const INTEGER_RE = /^(0|[1-9][0-9]*)/;
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:64:35
+-       if (row.action !== 'buy' && !(row.action === 'fail' && row.amount_in !== null)) {
++       if (row.action !== 'buy' && !(false)) {
+
+[Survived] StringLiteral
+src/infra/amounts.ts:64:50
+-       if (row.action !== 'buy' && !(row.action === 'fail' && row.amount_in !== null)) {
++       if (row.action !== 'buy' && !(row.action === "" && row.amount_in !== null)) {
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:67:9
+-       if (row.amount_in == null) throw new Error(`buyCostWei: ${rowName(row)} has no amount_in`);
++       if (false) throw new Error(`buyCostWei: ${rowName(row)} has no amount_in`);
+
+[Survived] StringLiteral
+src/infra/amounts.ts:73:26
+-       requireSellSide(row, 'sellProceedsWei');
++       requireSellSide(row, "");
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:74:9
+-       if (row.amount_out === null || row.amount_out === undefined) return null;
++       if (false) return null;
+
+[Survived] LogicalOperator
+src/infra/amounts.ts:74:9
+-       if (row.amount_out === null || row.amount_out === undefined) return null;
++       if (row.amount_out === null && row.amount_out === undefined) return null;
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:74:9
+-       if (row.amount_out === null || row.amount_out === undefined) return null;
++       if (false || row.amount_out === undefined) return null;
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:74:36
+-       if (row.amount_out === null || row.amount_out === undefined) return null;
++       if (row.amount_out === null || false) return null;
+
+[Survived] StringLiteral
+src/infra/amounts.ts:75:28
+-       return parseUnits(row, 'amount_out', row.amount_out);
++       return parseUnits(row, "", row.amount_out);
+
+[Survived] StringLiteral
+src/infra/amounts.ts:80:26
+-       requireSellSide(row, 'soldTokenUnits');
++       requireSellSide(row, "");
+
+[Survived] StringLiteral
+src/infra/amounts.ts:82:28
+-       return parseUnits(row, 'amount_in', row.amount_in);
++       return parseUnits(row, "", row.amount_in);
+
+[Survived] StringLiteral
+src/infra/amounts.ts:87:26
+-       requireSellSide(row, 'gasWei');
++       requireSellSide(row, "");
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:88:9
+-       if (row.gas_cost === null || row.gas_cost === undefined) return 0n;
++       if (false) return 0n;
+
+[Survived] LogicalOperator
+src/infra/amounts.ts:88:9
+-       if (row.gas_cost === null || row.gas_cost === undefined) return 0n;
++       if (row.gas_cost === null && row.gas_cost === undefined) return 0n;
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:88:9
+-       if (row.gas_cost === null || row.gas_cost === undefined) return 0n;
++       if (false || row.gas_cost === undefined) return 0n;
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:88:34
+-       if (row.gas_cost === null || row.gas_cost === undefined) return 0n;
++       if (row.gas_cost === null || false) return 0n;
+
+[Survived] StringLiteral
+src/infra/amounts.ts:89:28
+-       return parseUnits(row, 'gas_cost', row.gas_cost);
++       return parseUnits(row, "", row.gas_cost);
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:99:9
+-       if (row.action !== 'buy') throw new Error(`buyGasWei: ${rowName(row)} is not a buy row`);
++       if (false) throw new Error(`buyGasWei: ${rowName(row)} is not a buy row`);
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:100:9
+-       if (row.buy_gas_wei === null || row.buy_gas_wei === undefined) return 0n;
++       if (false) return 0n;
+
+[Survived] LogicalOperator
+src/infra/amounts.ts:100:9
+-       if (row.buy_gas_wei === null || row.buy_gas_wei === undefined) return 0n;
++       if (row.buy_gas_wei === null && row.buy_gas_wei === undefined) return 0n;
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:100:9
+-       if (row.buy_gas_wei === null || row.buy_gas_wei === undefined) return 0n;
++       if (false || row.buy_gas_wei === undefined) return 0n;
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:100:37
+-       if (row.buy_gas_wei === null || row.buy_gas_wei === undefined) return 0n;
++       if (row.buy_gas_wei === null || false) return 0n;
+
+[Survived] StringLiteral
+src/infra/amounts.ts:101:28
+-       return parseUnits(row, 'buy_gas_wei', row.buy_gas_wei);
++       return parseUnits(row, "", row.buy_gas_wei);
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:111:9
+-       if (row.action !== 'buy') throw new Error(`positionTokenUnits: ${rowName(row)} is not a buy row`);
++       if (false) throw new Error(`positionTokenUnits: ${rowName(row)} is not a buy row`);
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:112:9
+-       if (row.position_token_units === null || row.position_token_units === undefined) return null;
++       if (false) return null;
+
+[Survived] LogicalOperator
+src/infra/amounts.ts:112:9
+-       if (row.position_token_units === null || row.position_token_units === undefined) return null;
++       if (row.position_token_units === null && row.position_token_units === undefined) return null;
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:112:9
+-       if (row.position_token_units === null || row.position_token_units === undefined) return null;
++       if (false || row.position_token_units === undefined) return null;
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:112:46
+-       if (row.position_token_units === null || row.position_token_units === undefined) return null;
++       if (row.position_token_units === null || false) return null;
+
+[Survived] StringLiteral
+src/infra/amounts.ts:113:28
+-       return parseUnits(row, 'position_token_units', row.position_token_units);
++       return parseUnits(row, "", row.position_token_units);
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:132:9
+-       if (!Number.isFinite(n) || n < 0) throw new Error(`ethNumberToWei: ${n} is not a non-negative finite amount`);
++       if (false) throw new Error(`ethNumberToWei: ${n} is not a non-negative finite amount`);
+
+[Survived] LogicalOperator
+src/infra/amounts.ts:132:9
+-       if (!Number.isFinite(n) || n < 0) throw new Error(`ethNumberToWei: ${n} is not a non-negative finite amount`);
++       if (!Number.isFinite(n) && n < 0) throw new Error(`ethNumberToWei: ${n} is not a non-negative finite amount`);
+
+[Survived] ConditionalExpression
+src/infra/amounts.ts:132:32
+-       if (!Number.isFinite(n) || n < 0) throw new Error(`ethNumberToWei: ${n} is not a non-negative finite amount`);
++       if (!Number.isFinite(n) || false) throw new Error(`ethNumberToWei: ${n} is not a non-negative finite amount`);
+
+[Survived] EqualityOperator
+src/infra/amounts.ts:132:32
+-       if (!Number.isFinite(n) || n < 0) throw new Error(`ethNumberToWei: ${n} is not a non-negative finite amount`);
++       if (!Number.isFinite(n) || n <= 0) throw new Error(`ethNumberToWei: ${n} is not a non-negative finite amount`);
+
+[Survived] StringLiteral
+src/infra/amounts.ts:136:71
+-       return ethers.parseEther(`${String(whole)}.${frac.slice(0, 18) || '0'}`);
++       return ethers.parseEther(`${String(whole)}.${frac.slice(0, 18) || ""}`);
+
+[Survived] MethodExpression
+src/infra/amounts.ts:136:50
+-       return ethers.parseEther(`${String(whole)}.${frac.slice(0, 18) || '0'}`);
++       return ethers.parseEther(`${String(whole)}.${frac || '0'}`);
+
+Ran 2.82 tests per mutant on average.
+------------|------------------|----------|-----------|------------|----------|----------|
+            | % Mutation score |          |           |            |          |          |
+File        |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+------------|--------|---------|----------|-----------|------------|----------|----------|
+All files   |  61.98 |   65.79 |       75 |         0 |         39 |        7 |        0 |
+ amounts.ts |  61.98 |   65.79 |       75 |         0 |         39 |        7 |        0 |
+------------|--------|---------|----------|-----------|------------|----------|----------|
+12:22:17 (12700) INFO JsonReporter Your report can be found at: file:///C:/Users/jackc/AppData/Local/Temp/csb-28-stryker/stryker/amounts.report.json
+12:22:17 (12700) INFO MutationTestExecutor Done in 2 minutes and 56 seconds.
+12:22:18 (12700) INFO Sandbox Resetting your original files from .stryker-tmp\backup-fJkPjk.

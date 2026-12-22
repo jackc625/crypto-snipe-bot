@@ -6,6 +6,7 @@
     "coverageAnalysis": "perTest",
     "inPlace": true,
     "concurrency": 6,
+    "timeoutMS": 60000,
     "allowConsoleColors": false,
     "reporters": ["clear-text", "json"],
     "clearTextReporter": { "allowColor": false, "logTests": false },

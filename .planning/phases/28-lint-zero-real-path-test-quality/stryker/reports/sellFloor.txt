@@ -1,0 +1,530 @@
+12:33:21 (8280) INFO ProjectReader Found 1 of 3664 file(s) to be mutated.
+12:33:21 (8280) INFO Instrumenter Instrumented 1 source file(s) with 195 mutant(s)
+12:33:22 (8280) INFO ConcurrencyTokenProvider Creating 6 test runner process(es).
+12:33:22 (8280) INFO Sandbox In place mode is enabled, Stryker will be overriding YOUR files. Find your backup at: .stryker-tmp\backup-Fg4mkf
+12:33:23 (8280) INFO DryRunExecutor Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+12:34:35 (8280) INFO DryRunExecutor Initial test run succeeded. Ran 69 tests in 1 minute and 11 seconds (net 68112.036 ms, overhead 3829.964000000007 ms).
+
+All tests
+  triage
+    AUD-API-004.test.ts
+      ✓ AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings > emergency-sell-runs-in-request: with the sell held, the POST does not answer within 1 s and gives no job id [line 220] (killed 14)
+      ~ AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings > double-submit-sells-twice: two presses run without one shared job [line 237] (covered 72)
+      ~ AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings > emergency-sell-uses-routine-settings: the emergency sell carries the routine floor, attempts, gas multiplier, leg and lane [line 260] (covered 68)
+      ✓ AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings > emergency-taxed-v2-floor-not-net: a V2 position with a measured 5% sell tax gets the routine floor of the net quote, not the 15% one [line 311] (killed 7)
+      ~ AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings > no-per-position-budget: a position held past its budget is not given up, and its sell signs once the wallet frees [line 336] (covered 68)
+      ~ AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings > budget-runs-from-first-acquisition: an approval-then-sell position has no budget from its approval acquisition, and its swap signs late [line 382] (covered 68)
+      ✓ AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings > budget-expiry-after-broadcast-final: a sell broadcast and settling past its budget has no job record [line 421] (killed 9)
+      ~ AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings > no-job-progress: there is no GET of a running Emergency Sell All job [line 479] (covered 72)
+      ~ AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings > emergency-approval-uses-routine-leg: in a base-fee spike between the two ceilings, the emergency exit-time approval is refused at the routine ceiling and no sell goes out [line 497] (covered 68)
+      ~ AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings > emergency-takes-over-settling-public-buy: Emergency Sell All waits behind a settling public buy and never signs on its nonce [line 533] (covered 45)
+      ~ AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits > (a) with the wallet stuck takeoverBlocked behind an anti-rug transaction, the position reads blocked with the stuck nonce and owner op and spends no budget; (b) it sells once the mark clears [line 626] (covered 72)
+      ~ AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits > (c) a public buy stuck at the routine ceiling (takeoverBlocked false) blocks no position: the job's sell takes the stuck nonce over [line 674] (covered 45)
+      ~ AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits > (e) a budget expired before a takeover body runs: the body signs nothing, the grant is left unsettled and the settling transaction keeps its nonce [line 738] (covered 68)
+      ~ AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits > (f) AC-24: a job position queued behind a settling anti-rug sell reads waiting-for-wallet naming antirug.sell, never blocked, and signs on the next nonce once that sell mines [line 786] (covered 45)
+      ~ AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits > (g) AC-24 mirror: an anti-rug exit dispatched while the job's sell settles signs nothing on that nonce and sells on the next one after it [line 831] (covered 45)
+      ~ AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits > (h) an Emergency Sell All approval wrap is lent the nonce of a settling approve-at-buy: it re-sends the approval on it, approve-at-buy ends with that re-sent approval landed as its own, with no failure and no retry, and the sell follows on the next nonce [line 880] (covered 45)
+      ~ AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits > (d) a position waiting behind a test op holding the wallet reads waiting-for-wallet naming that op, then sells once the op releases [line 968] (covered 72)
+      ✓ AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits > (i) an unusable emergency sell quote signs nothing: failed-held no-sell-quote, no failure counted, routine exits not paused, the position stays armed [line 996] (killed 1)
+      ✓ AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits > budget covers the miss confirmation: a missed private sell waits out the no-double-sell guard, reaches its public fallback inside the budget and sells [line 1024] (killed 1)
+      ~ AUD-API-004 plain cases: what a job position reads, and outcomes that are not failed exits > (j) five emergency jobs ending at a held sell quote and five ending wallet-busy sign nothing, count no failure and leave routine exits unpaused [line 1080] (covered 96)
+    AUD-EXIT-001.test.ts
+      ✓ AUD-EXIT-001: private sells accept any output (RC-03) > v2-full-private-sell-no-output-floor: a V2 stop-loss sell is sent privately with amountOutMin 0 [line 251] (killed 2)
+      ~ AUD-EXIT-001: private sells accept any output (RC-03) > v3-full-private-sell-no-output-floor: a V3 stop-loss sell is sent privately with amountOutMinimum 0 [line 279] (covered 46)
+      ~ AUD-EXIT-001: private sells accept any output (RC-03) > v2-partial-private-sell-no-output-floor: a V2 take-profit partial sell is sent privately with amountOutMin 0 [line 306] (covered 68)
+      ~ AUD-EXIT-001: private sells accept any output (RC-03) > v3-partial-private-sell-no-output-floor: a V3 take-profit partial sell is sent privately with amountOutMinimum 0 [line 330] (covered 42)
+      ✓ AUD-EXIT-001: private sells accept any output (RC-03) > v2-routine-sell-no-sell-quote-sends-zero-floor: a V2 urgency exit whose held-amount sell quote fails is sent with no floor [line 355] (killed 14)
+      ~ AUD-EXIT-001: private sells accept any output (RC-03) > v3-routine-sell-no-sell-quote-sends-zero-floor: a V3 urgency exit whose held-amount sell quote fails is sent with no floor [line 371] (covered 56)
+      ~ AUD-EXIT-001: private sells accept any output (RC-03) > v2-taxed-routine-sell-no-net-floor: a V2 stop-loss sell of a position with a measured 5 percent sell tax carries no net-of-tax floor [line 393] (covered 73)
+      ✓ AUD-EXIT-001: private sells accept any output (RC-03) > no-sell-quote-retries-past-routine-max-failures: a V2 urgency exit with no sell quote for 7 polls is never counted or paused, and sells floored once the quote answers [line 502] (killed 13)
+      ~ AUD-EXIT-001: private sells accept any output (RC-03) > no-sell-quote-retries-past-routine-max-failures-v3: a V3 urgency exit with no QuoterV2 sell quote for 7 polls is never counted or paused, and sells floored once the quote answers [line 510] (covered 82)
+      ✓ AUD-EXIT-001: private sells accept any output (RC-03) > resumed-v2-position-assumes-max-sell-tax: a V2 position resumed with no measured sell tax floors its sell net of the chain maximum, logged once [line 522] (killed 7)
+    AUD-EXIT-002.test.ts
+      ✓ AUD-EXIT-002: a failed first quote leaves a held position with no exit monitor (RC-07) > first-quote-failure-leaves-position-unmonitored: with getAmountsOut failing from monitor start, the held position is still monitored (unbaselined) and the operator is alerted once [line 188] (killed 2)
+      ~ AUD-EXIT-002: a failed first quote leaves a held position with no exit monitor (RC-07) > first-quote-transient-failure-leaves-position-unmonitored: after one failed getAmountsOut at monitor start the monitor is armed and baselines on the next good quote [line 199] (covered 22)
+    AUD-EXIT-007.test.ts
+      ~ AUD-EXIT-007: exits with nowhere to go leave a held position with no poll timer > v3-private-not-landed-leaves-no-poll: a dashboard force-sell of a V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled [line 171] (covered 46)
+      ~ AUD-EXIT-007: exits with nowhere to go leave a held position with no poll timer > unknown-dex-leaves-no-poll: a dashboard force-sell that reaches the unknown-dex return (a V3 row with no fee tier) keeps the position polled and records the failed exit [line 219] (covered 6)
+      ~ AUD-EXIT-007: exits with nowhere to go leave a held position with no poll timer > emergency-sell-v3-not-landed-leaves-no-poll: a dashboard emergency-sell of a V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled [line 260] (covered 45)
+      ~ AUD-EXIT-007: exits with nowhere to go leave a held position with no poll timer > antirug-v3-not-landed-leaves-no-poll: a live anti-rug exit of a rugged V3 position whose private sell does not land and whose public fallback has no floor keeps the position polled [line 303] (covered 30)
+      ✓ AUD-EXIT-007: exits with nowhere to go leave a held position with no poll timer > v3-public-fallback-sells-with-floor: a V3 force-sell whose private attempts miss falls back to one public exactInputSingle floored at its fresh quote, within the leg ceiling, and closes the position [line 368] (killed 4)
+      ~ AUD-EXIT-007: exits with nowhere to go leave a held position with no poll timer > no-public-v3-sell-without-floor: a V3 fallback whose fresh quote fails signs no public transaction [line 423] (covered 46)
+      ~ AUD-EXIT-007: exits with nowhere to go leave a held position with no poll timer > yielded-partial-records-no-failure: a partial sell that yields to anti-rug before signing records no failure; only the dispatch's failed sell counts [line 446] (covered 76)
+      ~ AUD-EXIT-007: exits with nowhere to go leave a held position with no poll timer > presign-throw-counted-and-pauses: an exit that throws before signing on every poll is counted, alerted twice in all, routine-paused, and anti-rug still sells [line 516] (covered 80)
+      ✓ AUD-EXIT-007: exits with nowhere to go leave a held position with no poll timer > unknown-dex-alerts-once-per-streak: an unknown-DEX refusal on every poll alerts once, then once for the pause, and the paused polls neither count nor alert [line 585] (killed 9)
+    AUD-EXIT-030.test.ts
+      ✓ AUD-EXIT-030: the V2 public fallback sells with amountOutMin 0 for every exit reason > v2-fallback-stop-loss-zero-quote: a stop-loss whose V2 fallback quote is 0 sells publicly at amountOutMin 0 [line 198] (killed 7)
+      ~ AUD-EXIT-030: the V2 public fallback sells with amountOutMin 0 for every exit reason > v2-fallback-stop-loss-floor-rounds-to-zero: a stop-loss whose V2 fallback floor rounds to 0 sells publicly at amountOutMin 0 [line 206] (covered 69)
+      ~ AUD-EXIT-030: the V2 public fallback sells with amountOutMin 0 for every exit reason > v2-fallback-operator-sell-zero-quote: a dashboard force-sell whose V2 fallback quote is 0 sells publicly at amountOutMin 0 [line 214] (covered 69)
+      ~ AUD-EXIT-030: the V2 public fallback sells with amountOutMin 0 for every exit reason > v2-fallback-operator-sell-floor-rounds-to-zero: a dashboard force-sell whose V2 fallback floor rounds to 0 sells publicly at amountOutMin 0 [line 222] (covered 69)
+      ✓ AUD-EXIT-030: the V2 public fallback sells with amountOutMin 0 for every exit reason > v2-fallback-operator-emergency-zero-quote: Emergency Sell All whose V2 fallback quote is 0 sells publicly at amountOutMin 0 [line 230] (killed 6)
+      ~ AUD-EXIT-030: the V2 public fallback sells with amountOutMin 0 for every exit reason > v2-fallback-operator-emergency-floor-rounds-to-zero: Emergency Sell All whose V2 fallback floor rounds to 0 sells publicly at amountOutMin 0 [line 238] (covered 68)
+      ~ AUD-EXIT-030: the V2 public fallback sells with amountOutMin 0 for every exit reason > v2-fallback-anti-rug-zero-quote: an anti-rug escape whose V2 fallback quote is 0 sells publicly at amountOutMin 0 [line 246] (covered 57)
+      ~ AUD-EXIT-030: the V2 public fallback sells with amountOutMin 0 for every exit reason > v2-fallback-anti-rug-floor-rounds-to-zero: an anti-rug escape whose V2 fallback floor rounds to 0 sells publicly at amountOutMin 0 [line 254] (covered 57)
+    AUD-EXIT-031.test.ts
+      ~ AUD-EXIT-031: the V2 public fallback floor uses the gross reserve quote > taxed-v2-fallback-gross-floor-reverts: a stop-loss of a V2 position with a measured 7 percent sell tax reaches a public fallback whose gross-quote floor the router refuses, so the position is not sold [line 86] (covered 84)
+    AUD-EXIT-037.test.ts
+      ✓ AUD-EXIT-037: a promotion that arrives during the public fallback leaves it priced as a routine sell > promotion-during-fallback-priced-routine: an anti-rug exit that promotes the routine exit while its fallback runs, in a base-fee spike between the ceilings, gets the fallback refused on the routine ceiling [line 40] (killed 10)
+    AUD-EXIT-045.test.ts
+      ✓ AUD-EXIT-045: the Emergency fallback slippage can differ from the private Emergency floor > emergency-fallback-slippage-differs: with MEV_SELL_ANTIRUG_SLIPPAGE_PCT=3 the private Emergency floor and its public fallback both use 3 % [line 47] (killed 1)
+      ✘ AUD-EXIT-045: the Emergency fallback slippage can differ from the private Emergency floor > emergency-slippage-under-min-accepted: MEV_SELL_ANTIRUG_SLIPPAGE_PCT=0.004 is reported by the settings check and refused by the reader [line 99] (covered 0)
+  contractResult.test.ts
+    ✘ a contract answer outside its declared type is a failed read (plan 28-08, OD-20, AC-10, AC-11) > (a) buy: a V3 buy quote with sqrtPriceX96After over uint160 refuses the buy with nothing signed, logged and alerted once [line 99] (covered 0)
+    ✓ a contract answer outside its declared type is a failed read (plan 28-08, OD-20, AC-10, AC-11) > (b) sell: an over-range sell-floor quote signs nothing and takes the not-sent path; a second bad poll adds no alert; a good answer sells; a bad answer after that alerts again [line 121] (killed 8)
+    ✘ a contract answer outside its declared type is a failed read (plan 28-08, OD-20, AC-10, AC-11) > (c) a candidate's pair reserves over range: the buy is refused and logged, not alerted (D-06) [line 171] (covered 0)
+    ~ a contract answer outside its declared type is a failed read (plan 28-08, OD-20, AC-10, AC-11) > (d) a token whose optional maxWallet probes answer empty: no log, no alert, bought as today (D-06) [line 186] (covered 6)
+  exitPricing.test.ts
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > the stored price is right for a token with 0 decimals at a known pool price [line 137] (covered 6)
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > the stored price is right for a token with 6 decimals at a known pool price [line 137] (covered 6)
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > the stored price is right for a token with 9 decimals at a known pool price [line 137] (covered 6)
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > the stored price is right for a token with 18 decimals at a known pool price [line 137] (covered 6)
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > a 25 percent price drop fires the 25 percent stop-loss (0 decimals, where the old probe saturated the pool), and a 20 percent drop does not [line 154] (covered 69)
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > a price exactly at the stop-loss threshold fires it (today's <= comparison); one wei per token above it does not [line 179] (covered 69)
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > a 0 baseline is rejected and re-probed: the monitor stays unbaselined, then baselines and its stop-loss fires [line 201] (covered 90)
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > a non-finite baseline is rejected and re-probed: an Infinity probe price is no baseline, a finite one is, and the stop-loss fires [line 227] (covered 90)
+    ✓ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > with the probe quote null and the held-amount sell quote available, a due urgency exit sends one sell with its D-28 floor [line 256] (killed 1)
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > with the probe quote and the held-amount sell quote both unusable, a due urgency exit sends nothing and the no-floor alert fires [line 278] (covered 104)
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > the dashboard value keeps its meaning: GET /api/positions shows queryPrice(held token base units) / 1e18 ETH [line 304] (covered 6)
+    ~ exit pricing (AC-39, D-30): a decimals-aware stored probe, a real price per whole token > the exit poll keeps its probe price in memory and the dashboard broadcast values the position with it, quoting nothing itself [line 320] (covered 6)
+
+[NoCoverage] BlockStatement
+src/exit/sellFloor.ts:94:16
+-           } else {
+-               return null;
+-           }
++           } else {}
+
+[NoCoverage] BlockStatement
+src/exit/sellFloor.ts:123:17
+-       } catch (e) {
+-           if (e instanceof FloorRefused) return { ok: false, cause: e.message };
+-           throw e;
+-       }
++       } catch (e) {}
+
+[NoCoverage] ConditionalExpression
+src/exit/sellFloor.ts:124:13
+-           if (e instanceof FloorRefused) return { ok: false, cause: e.message };
++           if (true) return { ok: false, cause: e.message };
+
+[NoCoverage] ConditionalExpression
+src/exit/sellFloor.ts:124:13
+-           if (e instanceof FloorRefused) return { ok: false, cause: e.message };
++           if (false) return { ok: false, cause: e.message };
+
+[NoCoverage] ObjectLiteral
+src/exit/sellFloor.ts:124:47
+-           if (e instanceof FloorRefused) return { ok: false, cause: e.message };
++           if (e instanceof FloorRefused) return {};
+
+[NoCoverage] BooleanLiteral
+src/exit/sellFloor.ts:124:53
+-           if (e instanceof FloorRefused) return { ok: false, cause: e.message };
++           if (e instanceof FloorRefused) return { ok: true, cause: e.message };
+
+[NoCoverage] BlockStatement
+src/exit/sellFloor.ts:141:17
+-       } catch (e) {
+-           if (e instanceof FloorRefused) return { ok: false, cause: e.message };
+-           throw e;
+-       }
++       } catch (e) {}
+
+[NoCoverage] ConditionalExpression
+src/exit/sellFloor.ts:142:13
+-           if (e instanceof FloorRefused) return { ok: false, cause: e.message };
++           if (true) return { ok: false, cause: e.message };
+
+[NoCoverage] ConditionalExpression
+src/exit/sellFloor.ts:142:13
+-           if (e instanceof FloorRefused) return { ok: false, cause: e.message };
++           if (false) return { ok: false, cause: e.message };
+
+[NoCoverage] ObjectLiteral
+src/exit/sellFloor.ts:142:47
+-           if (e instanceof FloorRefused) return { ok: false, cause: e.message };
++           if (e instanceof FloorRefused) return {};
+
+[NoCoverage] BooleanLiteral
+src/exit/sellFloor.ts:142:53
+-           if (e instanceof FloorRefused) return { ok: false, cause: e.message };
++           if (e instanceof FloorRefused) return { ok: true, cause: e.message };
+
+[NoCoverage] StringLiteral
+src/exit/sellFloor.ts:180:114
+-                   `retrying every poll; only anti-rug may sell at 0 (anti-rug is ${ctx.chain.antiRug.liveExecute ? 'live' : 'dry-run'} on ${ctx.chain.name})`,
++                   `retrying every poll; only anti-rug may sell at 0 (anti-rug is ${ctx.chain.antiRug.liveExecute ? "" : 'dry-run'} on ${ctx.chain.name})`,
+
+[NoCoverage] BlockStatement
+src/exit/sellFloor.ts:276:16
+-       if (!g.ok) {
+-           ctx.log.warn(
+-               { token: o.tokenAddress, ...positionLogFields(o.ref), from: o.reason, cause: g.cause, op: 'exit.fallback.public.upgrade-requote-failed' },
+-               'Public fallback upgraded to anti-rug, but its requote at the anti-rug slippage failed: the routine floor is kept',
+-           );
+-           return null;
+-       }
++       if (!g.ok) {}
+
+[NoCoverage] ObjectLiteral
+src/exit/sellFloor.ts:278:13
+-               { token: o.tokenAddress, ...positionLogFields(o.ref), from: o.reason, cause: g.cause, op: 'exit.fallback.public.upgrade-requote-failed' },
++               {},
+
+[NoCoverage] StringLiteral
+src/exit/sellFloor.ts:278:103
+-               { token: o.tokenAddress, ...positionLogFields(o.ref), from: o.reason, cause: g.cause, op: 'exit.fallback.public.upgrade-requote-failed' },
++               { token: o.tokenAddress, ...positionLogFields(o.ref), from: o.reason, cause: g.cause, op: "" },
+
+[NoCoverage] StringLiteral
+src/exit/sellFloor.ts:279:13
+-               'Public fallback upgraded to anti-rug, but its requote at the anti-rug slippage failed: the routine floor is kept',
++               "",
+
+[Survived] OptionalChaining
+src/exit/sellFloor.ts:36:45
+-       const measured = position.sellTaxBps ?? liveExitStates.get(positionKey(position.ref))?.sellTaxBps;
++       const measured = position.sellTaxBps ?? liveExitStates.get(positionKey(position.ref)).sellTaxBps;
+
+[Survived] LogicalOperator
+src/exit/sellFloor.ts:37:9
+-       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
++       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 || measured < 10_000) return measured;
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:37:9
+-       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
++       if (true && measured < 10_000) return measured;
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:37:9
+-       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
++       if (true && measured >= 0 && measured < 10_000) return measured;
+
+[Survived] LogicalOperator
+src/exit/sellFloor.ts:37:9
+-       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
++       if (measured !== undefined && Number.isInteger(measured) || measured >= 0 && measured < 10_000) return measured;
+
+[Survived] LogicalOperator
+src/exit/sellFloor.ts:37:9
+-       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
++       if (measured !== undefined || Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:40:9
+-       if (!sellTaxAssumedLogged.has(key)) {
++       if (true) {
+
+[Survived] CallExpression
+src/exit/sellFloor.ts:41:9
+-           sellTaxAssumedLogged.add(key);
++           ;
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:50:13
+-               'No measured sell tax for this position: its V2 sell floor is computed net of the chain maximum sell tax the buy gate allowed',
++               "",
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:37:9
+-       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
++       if (true && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:37:65
+-       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
++       if (measured !== undefined && Number.isInteger(measured) && true && measured < 10_000) return measured;
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:37:82
+-       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
++       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && true) return measured;
+
+[Survived] EqualityOperator
+src/exit/sellFloor.ts:37:82
+-       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured < 10_000) return measured;
++       if (measured !== undefined && Number.isInteger(measured) && measured >= 0 && measured <= 10_000) return measured;
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:71:37
+-           if (dex.dexType === 'v3' && feeTier != null) {
++           if (dex.dexType === 'v3' && true) {
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:78:23
+-                   role: 'shared',
++                   role: "",
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:67:9
+-       if (amount <= 0n) return null;
++       if (false) return null;
+
+[Survived] EqualityOperator
+src/exit/sellFloor.ts:67:9
+-       if (amount <= 0n) return null;
++       if (amount < 0n) return null;
+
+[Survived] LogicalOperator
+src/exit/sellFloor.ts:71:13
+-           if (dex.dexType === 'v3' && feeTier != null) {
++           if (dex.dexType === 'v3' || feeTier != null) {
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:71:13
+-           if (dex.dexType === 'v3' && feeTier != null) {
++           if (true && feeTier != null) {
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:81:20
+-           } else if (dex.dexType === 'v2') {
++           } else if (true) {
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:84:17
+-               if (net <= 0n) return null;
++               if (false) return null;
+
+[Survived] EqualityOperator
+src/exit/sellFloor.ts:84:17
+-               if (net <= 0n) return null;
++               if (net < 0n) return null;
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:91:23
+-                   role: 'shared',
++                   role: "",
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:99:109
+-           ctx.log.warn({ err, token: tokenAddress, amount: amount.toString(), op: 'exit.sell-quote.failed' }, 'The sell quote for the amount being sold failed');
++           ctx.log.warn({ err, token: tokenAddress, amount: amount.toString(), op: 'exit.sell-quote.failed' }, "");
+
+[Survived] ObjectLiteral
+src/exit/sellFloor.ts:119:32
+-       if (quote === null) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
++       if (quote === null) return {};
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:119:52
+-       if (quote === null) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
++       if (quote === null) return { ok: false, cause: "" };
+
+[Survived] ObjectLiteral
+src/exit/sellFloor.ts:136:32
+-       if (quote === null) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
++       if (quote === null) return {};
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:136:52
+-       if (quote === null) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
++       if (quote === null) return { ok: false, cause: "" };
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:174:9
+-           'Routine sell NOT sent: no usable floor (a routine sell never uses a 0 floor, D-28); the exit is evaluated again on the next poll',
++           "",
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:136:9
+-       if (quote === null) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
++       if (false) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:119:9
+-       if (quote === null) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
++       if (false) return { ok: false, cause: 'the sell quote for the amount being sold failed or was 0' };
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:180:123
+-                   `retrying every poll; only anti-rug may sell at 0 (anti-rug is ${ctx.chain.antiRug.liveExecute ? 'live' : 'dry-run'} on ${ctx.chain.name})`,
++                   `retrying every poll; only anti-rug may sell at 0 (anti-rug is ${ctx.chain.antiRug.liveExecute ? 'live' : ""} on ${ctx.chain.name})`,
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:186:13
+-               'No usable sell quote for EXIT_NULL_QUOTE_ALERT_COUNT consecutive exit polls: the routine sell is still not sent',
++               "",
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:191:17
+-                   `The sell is still not sent and is retried every poll; a routine sell never uses a 0 floor (D-28). Check the chain RPC and the token's pool.`,
++                   ``,
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:223:19
+-                   ? "Stop-loss, trailing and partial take-profit cannot trigger until a quote succeeds; the monitor stays armed. Check the chain RPC and the token's pool."
++                   ? ""
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:224:19
+-                   : "The position has NO price baseline yet, so stop-loss, trailing and partial take-profit are not active until a quote succeeds; the monitor stays armed and the 30-minute exit counts from the buy. Check the chain RPC and the token's pool."),
++                   : ""),
+
+[Survived] CallExpression
+src/exit/sellFloor.ts:233:5
+-       probeNullStreaks.delete(key);
++       ;
+
+[Survived] ObjectLiteral
+src/exit/sellFloor.ts:235:9
+-           { token: tokenAddress, ...positionLogFields(ref), afterPolls: streak, op: 'exit.quote.recovered' },
++           {},
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:235:83
+-           { token: tokenAddress, ...positionLogFields(ref), afterPolls: streak, op: 'exit.quote.recovered' },
++           { token: tokenAddress, ...positionLogFields(ref), afterPolls: streak, op: "" },
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:236:9
+-           'A price quote again: the null-quote streak is reset',
++           "",
+
+[Survived] CallExpression
+src/exit/sellFloor.ts:245:5
+-       noFloorStreaks.delete(key);
++       ;
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:248:9
+-           'A usable sell quote again: the no-floor streak is reset',
++           "",
+
+[Survived] BlockStatement
+src/exit/sellFloor.ts:229:95
+-   export function probeQuoteOk(ctx: ChainContext, tokenAddress: string, ref: PositionRef): void {
+-       const key = floorStateKey(ctx.chain.name, ref);
+-       const streak = probeNullStreaks.get(key);
+-       if (streak === undefined) return;
+-       probeNullStreaks.delete(key);
+-       ctx.log.info(
+-           { token: tokenAddress, ...positionLogFields(ref), afterPolls: streak, op: 'exit.quote.recovered' },
+-           'A price quote again: the null-quote streak is reset',
+-       );
+-   }
++   export function probeQuoteOk(ctx: ChainContext, tokenAddress: string, ref: PositionRef): void {}
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:232:9
+-       if (streak === undefined) return;
++       if (true) return;
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:232:9
+-       if (streak === undefined) return;
++       if (false) return;
+
+[Survived] EqualityOperator
+src/exit/sellFloor.ts:232:9
+-       if (streak === undefined) return;
++       if (streak !== undefined) return;
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:244:9
+-       if (streak === undefined) return;
++       if (false) return;
+
+[Survived] BlockStatement
+src/exit/sellFloor.ts:253:77
+-   export function forgetFloorState(chainName: string, ref: PositionRef): void {
+-       const key = floorStateKey(chainName, ref);
+-       noFloorStreaks.delete(key);
+-       probeNullStreaks.delete(key);
+-       sellTaxAssumedLogged.delete(key);
+-   }
++   export function forgetFloorState(chainName: string, ref: PositionRef): void {}
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:272:9
+-       if (o.reason === 'anti-rug' || o.ticket?.promoted !== true) return null;
++       if (false || o.ticket?.promoted !== true) return null;
+
+[Survived] CallExpression
+src/exit/sellFloor.ts:255:5
+-       noFloorStreaks.delete(key);
++       ;
+
+[Survived] CallExpression
+src/exit/sellFloor.ts:256:5
+-       probeNullStreaks.delete(key);
++       ;
+
+[Survived] CallExpression
+src/exit/sellFloor.ts:257:5
+-       sellTaxAssumedLogged.delete(key);
++       ;
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:272:22
+-       if (o.reason === 'anti-rug' || o.ticket?.promoted !== true) return null;
++       if (o.reason === "" || o.ticket?.promoted !== true) return null;
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:274:9
+-       if (antiRugPct <= o.slippagePct) return null;
++       if (false) return null;
+
+[Survived] EqualityOperator
+src/exit/sellFloor.ts:274:9
+-       if (antiRugPct <= o.slippagePct) return null;
++       if (antiRugPct < o.slippagePct) return null;
+
+[Survived] ConditionalExpression
+src/exit/sellFloor.ts:276:9
+-       if (!g.ok) {
++       if (false) {
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:293:9
+-           'Public fallback upgraded to anti-rug by an anti-rug exit of the same token: anti-rug floor and leg',
++           "",
+
+[Survived] OptionalChaining
+src/exit/sellFloor.ts:272:36
+-       if (o.reason === 'anti-rug' || o.ticket?.promoted !== true) return null;
++       if (o.reason === 'anti-rug' || o.ticket.promoted !== true) return null;
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:27:12
+-       return `${chainName}:${positionKey(ref)}`;
++       return ``;
+Ran all tests for this mutant.
+
+[Survived] BlockStatement
+src/exit/sellFloor.ts:26:76
+-   export function floorStateKey(chainName: string, ref: PositionRef): string {
+-       return `${chainName}:${positionKey(ref)}`;
+-   }
++   export function floorStateKey(chainName: string, ref: PositionRef): string {}
+Ran all tests for this mutant.
+
+[Survived] ObjectLiteral
+src/exit/sellFloor.ts:213:19
+-       ctx.log.debug({ token: tokenAddress, ...positionLogFields(ref), streak, baselined, op: 'exit.quote.null' }, 'Price query returned null, skipping cycle');
++       ctx.log.debug({}, 'Price query returned null, skipping cycle');
+Ran all tests for this mutant.
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:213:92
+-       ctx.log.debug({ token: tokenAddress, ...positionLogFields(ref), streak, baselined, op: 'exit.quote.null' }, 'Price query returned null, skipping cycle');
++       ctx.log.debug({ token: tokenAddress, ...positionLogFields(ref), streak, baselined, op: "" }, 'Price query returned null, skipping cycle');
+Ran all tests for this mutant.
+
+[Survived] StringLiteral
+src/exit/sellFloor.ts:213:113
+-       ctx.log.debug({ token: tokenAddress, ...positionLogFields(ref), streak, baselined, op: 'exit.quote.null' }, 'Price query returned null, skipping cycle');
++       ctx.log.debug({ token: tokenAddress, ...positionLogFields(ref), streak, baselined, op: 'exit.quote.null' }, "");
+Ran all tests for this mutant.
+
+Ran 11.74 tests per mutant on average.
+--------------|------------------|----------|-----------|------------|----------|----------|
+              | % Mutation score |          |           |            |          |          |
+File          |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+--------------|--------|---------|----------|-----------|------------|----------|----------|
+All files     |  59.49 |   64.80 |      116 |         0 |         63 |       16 |        0 |
+ sellFloor.ts |  59.49 |   64.80 |      116 |         0 |         63 |       16 |        0 |
+--------------|--------|---------|----------|-----------|------------|----------|----------|
+12:49:32 (8280) INFO JsonReporter Your report can be found at: file:///C:/Users/jackc/AppData/Local/Temp/csb-28-stryker/stryker/sellFloor.report.json
+12:49:32 (8280) INFO MutationTestExecutor Done in 16 minutes and 11 seconds.
+12:49:32 (8280) INFO Sandbox Resetting your original files from .stryker-tmp\backup-Fg4mkf.

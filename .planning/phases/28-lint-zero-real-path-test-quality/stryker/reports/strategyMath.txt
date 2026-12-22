@@ -1,0 +1,444 @@
+12:27:12 (5288) INFO ProjectReader Found 1 of 3662 file(s) to be mutated.
+12:27:13 (5288) INFO Instrumenter Instrumented 1 source file(s) with 180 mutant(s)
+12:27:13 (5288) INFO ConcurrencyTokenProvider Creating 6 test runner process(es).
+12:27:13 (5288) INFO Sandbox In place mode is enabled, Stryker will be overriding YOUR files. Find your backup at: .stryker-tmp\backup-5gqMa4
+12:27:15 (5288) INFO DryRunExecutor Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+12:27:34 (5288) INFO DryRunExecutor Initial test run succeeded. Ran 46 tests in 18 seconds (net 15468.569300000001 ms, overhead 3403.430699999999 ms).
+
+All tests
+  realpath
+    modules/exit
+      exitEngineSell.test.ts
+        ~ executeFullSell: the sell row records the decoded receipt > a private sell that lands records the receipt amount out, gas cost and block on its sell row [line 97] (covered 57)
+        ~ executeFullSell: the sell row records the decoded receipt > a close with no new transaction (the guard re-reads 0 after the private sell missed, so no fallback) decodes nothing and records nulls [line 117] (covered 57)
+        ~ executePartialSell: the partial_sell row records the decoded receipt > a landed partial sell records the receipt amount out, gas cost and block, and returns true [line 148] (covered 134)
+      exitEngineZeroBalance.test.ts
+        ~ executeFullSell: a wallet that holds none of the token (FIX-08) > clears the exit monitor of the token: its timer is gone and no further exit-price poll reaches the node [line 22] (covered 70)
+    triage
+      AUD-EXIT-016.test.ts
+        ✘ AUD-EXIT-016: exit settings are not range-checked at boot > trailing-disabled-by-typo: TRAILING_STOP_PCT=abc refuses the load instead of turning the trailing stop off [line 31] (covered 0)
+        ✘ AUD-EXIT-016: exit settings are not range-checked at boot > meaningless-zero-accepted: STOP_LOSS_PCT=0 refuses the load instead of a stop-loss that sells at entry [line 48] (covered 0)
+      AUD-EXIT-023.test.ts
+        ~ AUD-EXIT-023: closing a trade does not cancel in-flight exit work > closed-trade-state-rewritten: an exit poll in flight across the teardown re-writes exit_state for the closed trade [line 45] (covered 57)
+      AUD-EXIT-025.test.ts
+        ✓ AUD-EXIT-025: completed partial-sell tiers are stored as array indices > tier-index-resold-after-targets-change: a completed 2x tier is sold again after the targets change from 2x,5x to 1.5x,2x,5x across a restart [line 108] (killed 57)
+        ✓ AUD-EXIT-025: completed partial-sell tiers are stored as array indices > legacy-tier-row-reinterpreted: a position whose stored completed-tier list predates the upgrade gets its partial tiers suspended with one alert after the targets change [line 138] (killed 3)
+  unit
+    properties/priceMultiple.property.test.ts
+      ✓ the exit monitor's price multiple and partial sells > the multiple is a finite number, never NaN, from the smallest price to the largest [line 70] (killed 1)
+      ~ the exit monitor's price multiple and partial sells > the tiers chosen are the reached ones not yet sold, and the partial sells never total more than the position [line 110] (covered 17)
+    exitEngine.test.ts
+      ✘ parsePartialSellTargets > parses "2x:50,5x:25" into sorted PartialTier array [line 38] (covered 0)
+      ✘ parsePartialSellTargets > returns empty array for empty string [line 46] (covered 0)
+      ✘ parsePartialSellTargets > returns empty array for undefined [line 50] (covered 0)
+      ✘ parsePartialSellTargets > throws on total percentage >= 100% [line 54] (covered 0)
+      ✘ parsePartialSellTargets > sorts tiers by multiple ascending [line 58] (covered 0)
+      ✘ parsePartialSellTargets > refuses a tier multiple of 1 or below (it would sell at the first tick) [line 65] (covered 0)
+      ✘ parsePartialSellTargets > refuses a malformed entry instead of reading its numeric prefix [line 70] (covered 0)
+      ~ computeUrgencyMultiplier > returns 1.0 at t=0 (urgencyStartTs === nowMs) [line 85] (covered 6)
+      ✓ computeUrgencyMultiplier > returns ~0.5 at half the urgency window [line 90] (killed 3)
+      ~ computeUrgencyMultiplier > returns 0.0 at the urgency window end [line 95] (covered 10)
+      ✓ computeUrgencyMultiplier > returns 0.0 past the urgency window [line 100] (killed 1)
+      ✓ computeUrgencyMultiplier > returns 1.0 when nowMs is before urgencyStartTs [line 105] (killed 1)
+      ✓ computeEffectiveTrailingPct > returns base pct when vol=1.0 and urgency=1.0 [line 115] (killed 3)
+      ✓ computeEffectiveTrailingPct > widens trailing stop with high volatility multiplier [line 120] (killed 1)
+      ✓ computeEffectiveTrailingPct > tightens trailing stop with low urgency multiplier [line 125] (killed 1)
+      ~ computeEffectiveTrailingPct > clamps to min pct [line 130] (covered 5)
+      ~ computeEffectiveTrailingPct > clamps to max pct [line 135] (covered 5)
+      ~ getUnfilledTiers > returns tiers reached by currentMultiple but not in completedIndices [line 147] (covered 12)
+      ~ getUnfilledTiers > returns empty when all tiers completed [line 154] (covered 9)
+      ~ getUnfilledTiers > returns all missed tiers on price gap (currentMultiple=6, both 2x and 5x) [line 159] (covered 12)
+      ~ getUnfilledTiers > excludes already-completed tiers [line 166] (covered 12)
+      ~ getUnfilledTiers > returns empty when price below all tiers [line 172] (covered 12)
+      ~ calculatePartialSellAmount > calculates amount from original buy amount using BigInt math [line 182] (covered 5)
+      ~ calculatePartialSellAmount > combines percentages for multi-tier gap sell [line 189] (covered 5)
+      ~ calculatePartialSellAmount > returns 0n for empty tiers array [line 199] (covered 4)
+      ✓ VolatilityTracker > returns multiplier 1.0 with insufficient samples [line 210] (killed 2)
+      ✓ VolatilityTracker > returns > 1.0 for high volatility price sequence [line 216] (killed 15)
+      ✓ VolatilityTracker > returns ~1.0 for low volatility price sequence [line 225] (killed 4)
+      ✓ VolatilityTracker > respects maxSamples circular buffer limit [line 236] (killed 4)
+      ✓ VolatilityTracker > serializes to JSON and deserializes correctly [line 247] (killed 4)
+      ✓ State persistence > round-trips ExitStateData through serialize/deserialize [line 262] (killed 3)
+      ~ State persistence > handles empty completedTierIndices [line 321] (covered 51)
+      ~ State persistence > preserves BigInt originalTokenAmount [line 329] (covered 56)
+      ✓ State persistence > handles corrupt JSON gracefully in partial_tiers_completed [line 336] (killed 6)
+      ✘ Fixtures > fixture factories produce valid objects [line 357] (covered 0)
+
+[NoCoverage] StringLiteral
+src/exit/strategyMath.ts:238:55
+-       if (state.ref?.kind === 'intent') throw new Error(`serializeExitState: ${positionKey(state.ref)} has no trades row, so it has no exit_state row`);
++       if (state.ref?.kind === 'intent') throw new Error(``);
+
+[NoCoverage] StringLiteral
+src/exit/strategyMath.ts:272:73
+-       const legacyTierList = mayBeMissing(row.partial_tiers_completed) ?? '[]';
++       const legacyTierList = mayBeMissing(row.partial_tiers_completed) ?? "";
+
+[NoCoverage] BlockStatement
+src/exit/strategyMath.ts:318:94
+-   export function markTargetsCompleted(state: ExitStateData, targets: readonly string[]): void {
+-       for (const t of targets) {
+-           const index = exitConfig.partialSellTiers.findIndex((tier) => tierTargetKey(tier.multiple) === t);
+-           if (index >= 0) state.completedTierIndices.add(index);
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
+-       }
+-   }
++   export function markTargetsCompleted(state: ExitStateData, targets: readonly string[]): void {}
+
+[NoCoverage] BlockStatement
+src/exit/strategyMath.ts:319:30
+-       for (const t of targets) {
+-           const index = exitConfig.partialSellTiers.findIndex((tier) => tierTargetKey(tier.multiple) === t);
+-           if (index >= 0) state.completedTierIndices.add(index);
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
+-       }
++       for (const t of targets) {}
+
+[NoCoverage] ArrowFunction
+src/exit/strategyMath.ts:320:61
+-           const index = exitConfig.partialSellTiers.findIndex((tier) => tierTargetKey(tier.multiple) === t);
++           const index = exitConfig.partialSellTiers.findIndex(() => undefined);
+
+[NoCoverage] ConditionalExpression
+src/exit/strategyMath.ts:320:71
+-           const index = exitConfig.partialSellTiers.findIndex((tier) => tierTargetKey(tier.multiple) === t);
++           const index = exitConfig.partialSellTiers.findIndex((tier) => true);
+
+[NoCoverage] ConditionalExpression
+src/exit/strategyMath.ts:320:71
+-           const index = exitConfig.partialSellTiers.findIndex((tier) => tierTargetKey(tier.multiple) === t);
++           const index = exitConfig.partialSellTiers.findIndex((tier) => false);
+
+[NoCoverage] EqualityOperator
+src/exit/strategyMath.ts:320:71
+-           const index = exitConfig.partialSellTiers.findIndex((tier) => tierTargetKey(tier.multiple) === t);
++           const index = exitConfig.partialSellTiers.findIndex((tier) => tierTargetKey(tier.multiple) !== t);
+
+[NoCoverage] ConditionalExpression
+src/exit/strategyMath.ts:321:13
+-           if (index >= 0) state.completedTierIndices.add(index);
++           if (true) state.completedTierIndices.add(index);
+
+[NoCoverage] ConditionalExpression
+src/exit/strategyMath.ts:321:13
+-           if (index >= 0) state.completedTierIndices.add(index);
++           if (false) state.completedTierIndices.add(index);
+
+[NoCoverage] EqualityOperator
+src/exit/strategyMath.ts:321:13
+-           if (index >= 0) state.completedTierIndices.add(index);
++           if (index > 0) state.completedTierIndices.add(index);
+
+[NoCoverage] EqualityOperator
+src/exit/strategyMath.ts:321:13
+-           if (index >= 0) state.completedTierIndices.add(index);
++           if (index < 0) state.completedTierIndices.add(index);
+
+[NoCoverage] CallExpression
+src/exit/strategyMath.ts:321:25
+-           if (index >= 0) state.completedTierIndices.add(index);
++           if (index >= 0) ;
+
+[NoCoverage] BooleanLiteral
+src/exit/strategyMath.ts:322:18
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
++           else if ((state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
+
+[NoCoverage] ConditionalExpression
+src/exit/strategyMath.ts:322:18
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
++           else if (true) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
+
+[NoCoverage] ConditionalExpression
+src/exit/strategyMath.ts:322:18
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
++           else if (false) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
+
+[NoCoverage] LogicalOperator
+src/exit/strategyMath.ts:322:20
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
++           else if (!(state.extraCompletedTargets && []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
+
+[NoCoverage] ArrayDeclaration
+src/exit/strategyMath.ts:322:51
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
++           else if (!(state.extraCompletedTargets ?? ["Stryker was here"]).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
+
+[NoCoverage] ArrayDeclaration
+src/exit/strategyMath.ts:322:98
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
++           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [];
+
+[NoCoverage] LogicalOperator
+src/exit/strategyMath.ts:322:103
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
++           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets && []), t];
+
+[NoCoverage] ArrayDeclaration
+src/exit/strategyMath.ts:322:134
+-           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? []), t];
++           else if (!(state.extraCompletedTargets ?? []).includes(t)) state.extraCompletedTargets = [...(state.extraCompletedTargets ?? ["Stryker was here"]), t];
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:127:13
+-           if (this.samples.length < this.minSamples) return 1.0;
++           if (false) return 1.0;
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:127:13
+-           if (this.samples.length < this.minSamples) return 1.0;
++           if (this.samples.length <= this.minSamples) return 1.0;
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:130:13
+-           if (mean === 0) return 1.0;
++           if (false) return 1.0;
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:154:17
+-               if (Array.isArray(parsed)) {
++               if (true) {
+
+[Survived] MethodExpression
+src/exit/strategyMath.ts:155:35
+-                   tracker.samples = parsed.slice(-maxSamples);
++                   tracker.samples = parsed;
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:201:118
+-       return tiers.map((tier, index) => ({ tier, index })).filter(({ tier, index }) => !completedIndices.has(index) && priceMultiple >= tier.multiple);
++       return tiers.map((tier, index) => ({ tier, index })).filter(({ tier, index }) => !completedIndices.has(index) && priceMultiple > tier.multiple);
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:244:13
+-           if (tier) targets.add(tierTargetKey(tier.multiple));
++           if (true) targets.add(tierTargetKey(tier.multiple));
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:238:9
+-       if (state.ref?.kind === 'intent') throw new Error(`serializeExitState: ${positionKey(state.ref)} has no trades row, so it has no exit_state row`);
++       if (false) throw new Error(`serializeExitState: ${positionKey(state.ref)} has no trades row, so it has no exit_state row`);
+
+[Survived] LogicalOperator
+src/exit/strategyMath.ts:241:37
+-       const targets = new Set<string>(state.extraCompletedTargets ?? []);
++       const targets = new Set<string>(state.extraCompletedTargets && []);
+
+[Survived] StringLiteral
+src/exit/strategyMath.ts:238:29
+-       if (state.ref?.kind === 'intent') throw new Error(`serializeExitState: ${positionKey(state.ref)} has no trades row, so it has no exit_state row`);
++       if (state.ref?.kind === "") throw new Error(`serializeExitState: ${positionKey(state.ref)} has no trades row, so it has no exit_state row`);
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:256:24
+-           tokenDecimals: state.tokenDecimals === undefined ? null : state.tokenDecimals,
++           tokenDecimals: true ? null : state.tokenDecimals,
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:256:24
+-           tokenDecimals: state.tokenDecimals === undefined ? null : state.tokenDecimals,
++           tokenDecimals: state.tokenDecimals !== undefined ? null : state.tokenDecimals,
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:256:24
+-           tokenDecimals: state.tokenDecimals === undefined ? null : state.tokenDecimals,
++           tokenDecimals: false ? null : state.tokenDecimals,
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:257:21
+-           sellTaxBps: state.sellTaxBps === undefined ? null : state.sellTaxBps,
++           sellTaxBps: true ? null : state.sellTaxBps,
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:257:21
+-           sellTaxBps: state.sellTaxBps === undefined ? null : state.sellTaxBps,
++           sellTaxBps: false ? null : state.sellTaxBps,
+
+[Survived] ArrayDeclaration
+src/exit/strategyMath.ts:275:121
+-           const parsed: unknown = row.partial_tiers_completed_targets ? JSON.parse(row.partial_tiers_completed_targets) : [];
++           const parsed: unknown = row.partial_tiers_completed_targets ? JSON.parse(row.partial_tiers_completed_targets) : ["Stryker was here"];
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:257:21
+-           sellTaxBps: state.sellTaxBps === undefined ? null : state.sellTaxBps,
++           sellTaxBps: state.sellTaxBps !== undefined ? null : state.sellTaxBps,
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:276:13
+-           if (Array.isArray(parsed)) for (const t of parsed) storedTargets.push(String(t));
++           if (true) for (const t of parsed) storedTargets.push(String(t));
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:281:9
+-           row.tiers_legacy === 1 ||
++           false ||
+
+[Survived] LogicalOperator
+src/exit/strategyMath.ts:282:10
+-           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== '[]');
++           (row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined || legacyTierList.trim() !== '[]');
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:282:11
+-           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== '[]');
++           ((true) && legacyTierList.trim() !== '[]');
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:282:113
+-           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== '[]');
++           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && true);
+
+[Survived] MethodExpression
+src/exit/strategyMath.ts:282:113
+-           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== '[]');
++           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList !== '[]');
+
+[Survived] StringLiteral
+src/exit/strategyMath.ts:282:139
+-           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== '[]');
++           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== "");
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:282:59
+-           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== '[]');
++           ((row.partial_tiers_completed_targets === null || false) && legacyTierList.trim() !== '[]');
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:282:59
+-           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets === undefined) && legacyTierList.trim() !== '[]');
++           ((row.partial_tiers_completed_targets === null || row.partial_tiers_completed_targets !== undefined) && legacyTierList.trim() !== '[]');
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:285:9
+-       if (!tiersLegacy) {
++       if (true) {
+
+[Survived] CallExpression
+src/exit/strategyMath.ts:290:17
+-                   matched.add(key);
++                   ;
+
+[Survived] MethodExpression
+src/exit/strategyMath.ts:294:35
+-       const extraCompletedTargets = storedTargets.filter((t) => !matched.has(t));
++       const extraCompletedTargets = storedTargets;
+
+[Survived] BooleanLiteral
+src/exit/strategyMath.ts:294:63
+-       const extraCompletedTargets = storedTargets.filter((t) => !matched.has(t));
++       const extraCompletedTargets = storedTargets.filter((t) => matched.has(t));
+
+[Survived] ArrowFunction
+src/exit/strategyMath.ts:294:56
+-       const extraCompletedTargets = storedTargets.filter((t) => !matched.has(t));
++       const extraCompletedTargets = storedTargets.filter(() => undefined);
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:300:28
+-           trailingActivated: row.trailing_activated === 1,
++           trailingActivated: true,
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:312:13
+-           ...(row.token_decimals !== null && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
++           ...(true ? { tokenDecimals: row.token_decimals } : {}),
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:312:13
+-           ...(row.token_decimals !== null && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
++           ...(false ? { tokenDecimals: row.token_decimals } : {}),
+
+[Survived] LogicalOperator
+src/exit/strategyMath.ts:312:13
+-           ...(row.token_decimals !== null && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
++           ...(row.token_decimals !== null || row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:312:13
+-           ...(row.token_decimals !== null && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
++           ...(true && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:312:13
+-           ...(row.token_decimals !== null && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
++           ...(row.token_decimals === null && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:312:44
+-           ...(row.token_decimals !== null && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
++           ...(row.token_decimals !== null && true ? { tokenDecimals: row.token_decimals } : {}),
+
+[Survived] ObjectLiteral
+src/exit/strategyMath.ts:312:79
+-           ...(row.token_decimals !== null && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
++           ...(row.token_decimals !== null && row.token_decimals !== undefined ? {} : {}),
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:312:44
+-           ...(row.token_decimals !== null && row.token_decimals !== undefined ? { tokenDecimals: row.token_decimals } : {}),
++           ...(row.token_decimals !== null && row.token_decimals === undefined ? { tokenDecimals: row.token_decimals } : {}),
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:313:13
+-           ...(row.sell_tax_bps !== null && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
++           ...(true ? { sellTaxBps: row.sell_tax_bps } : {}),
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:313:13
+-           ...(row.sell_tax_bps !== null && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
++           ...(false ? { sellTaxBps: row.sell_tax_bps } : {}),
+
+[Survived] LogicalOperator
+src/exit/strategyMath.ts:313:13
+-           ...(row.sell_tax_bps !== null && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
++           ...(row.sell_tax_bps !== null || row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:313:13
+-           ...(row.sell_tax_bps !== null && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
++           ...(true && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:313:13
+-           ...(row.sell_tax_bps !== null && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
++           ...(row.sell_tax_bps === null && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
+
+[Survived] ConditionalExpression
+src/exit/strategyMath.ts:313:42
+-           ...(row.sell_tax_bps !== null && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
++           ...(row.sell_tax_bps !== null && true ? { sellTaxBps: row.sell_tax_bps } : {}),
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:313:42
+-           ...(row.sell_tax_bps !== null && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
++           ...(row.sell_tax_bps !== null && row.sell_tax_bps === undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
+
+[Survived] ObjectLiteral
+src/exit/strategyMath.ts:313:75
+-           ...(row.sell_tax_bps !== null && row.sell_tax_bps !== undefined ? { sellTaxBps: row.sell_tax_bps } : {}),
++           ...(row.sell_tax_bps !== null && row.sell_tax_bps !== undefined ? {} : {}),
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:175:9
+-       if (ageMs <= 0) return 1.0;
++       if (ageMs < 0) return 1.0;
+Ran all tests for this mutant.
+
+[Survived] EqualityOperator
+src/exit/strategyMath.ts:176:9
+-       if (ageMs >= windowMs) return 0.0;
++       if (ageMs > windowMs) return 0.0;
+Ran all tests for this mutant.
+
+Ran 4.64 tests per mutant on average.
+-----------------|------------------|----------|-----------|------------|----------|----------|
+                 | % Mutation score |          |           |            |          |          |
+File             |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+-----------------|--------|---------|----------|-----------|------------|----------|----------|
+All files        |  60.56 |   68.55 |      109 |         0 |         50 |       21 |        0 |
+ strategyMath.ts |  60.56 |   68.55 |      109 |         0 |         50 |       21 |        0 |
+-----------------|--------|---------|----------|-----------|------------|----------|----------|
+12:33:18 (5288) INFO JsonReporter Your report can be found at: file:///C:/Users/jackc/AppData/Local/Temp/csb-28-stryker/stryker/strategyMath.report.json
+12:33:18 (5288) INFO MutationTestExecutor Done in 6 minutes and 6 seconds.
+12:33:19 (5288) INFO Sandbox Resetting your original files from .stryker-tmp\backup-5gqMa4.

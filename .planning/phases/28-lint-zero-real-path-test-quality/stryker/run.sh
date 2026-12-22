@@ -3,6 +3,8 @@
 #   bash .planning/phases/28-lint-zero-real-path-test-quality/stryker/run.sh <module>...
 # Modules: minOut amounts affordability gasMath strategyMath sellFloor. They run one after another (two runs in one
 # folder break each other). Results: reports/<module>.report.json and reports/<module>.txt next to this file.
+# timeoutMS is 60000 in every module file: at Stryker's default of 5000 a mutant no test notices, which has to run every
+# covering real-path test, was reported as Timeout (counted as detected) instead of Survived.
 # Stryker is never added to package.json: it is installed in the clone only. The clone is of HEAD, so commit the
 # source and test changes a run should see; this folder is copied in as it is on disk.
 set -euo pipefail
@@ -24,6 +26,52 @@ tests_for() {
     case "$1" in
         minOut)
             CSB_MUT_UNIT='test/unit/minOut.test.ts,test/unit/properties/minOut.property.test.ts'
+            ;;
+        amounts)
+            CSB_MUT_REAL='test/realpath/amountReaders.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-API-033.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-DB-002.test.ts'
+            ;;
+        affordability)
+            CSB_MUT_REAL='test/realpath/modules/buy/deliberateBuyAffordability.test.ts'
+            CSB_MUT_REAL+=',test/realpath/modules/preflight/exitAffordability.test.ts'
+            CSB_MUT_REAL+=',test/realpath/scenarios/riskAndFees.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-TX-007.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-TX-027.test.ts'
+            ;;
+        gasMath)
+            CSB_MUT_UNIT='test/unit/mevStrategies/inclusionReconciliationConfig.test.ts'
+            CSB_MUT_UNIT+=',test/unit/properties/feeCeiling.property.test.ts'
+            CSB_MUT_REAL='test/realpath/modules/submission/gasPriceCeiling.test.ts'
+            CSB_MUT_REAL+=',test/realpath/modules/preflight/exitAffordability.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-BUY-029.test.ts'
+            CSB_MUT_REAL+=',test/realpath/scenarios/riskAndFees.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-TX-007.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-TX-019.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-TX-021.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-TX-027.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-TX-049.test.ts'
+            ;;
+        strategyMath)
+            CSB_MUT_UNIT='test/unit/exitEngine.test.ts'
+            CSB_MUT_UNIT+=',test/unit/properties/priceMultiple.property.test.ts'
+            CSB_MUT_REAL='test/realpath/modules/exit/exitEngineSell.test.ts'
+            CSB_MUT_REAL+=',test/realpath/modules/exit/exitEngineZeroBalance.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-016.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-023.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-025.test.ts'
+            ;;
+        sellFloor)
+            CSB_MUT_REAL='test/realpath/contractResult.test.ts'
+            CSB_MUT_REAL+=',test/realpath/exitPricing.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-API-004.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-001.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-002.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-007.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-030.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-031.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-037.test.ts'
+            CSB_MUT_REAL+=',test/realpath/triage/AUD-EXIT-045.test.ts'
             ;;
         *)
             echo "run.sh: unknown module '$1'" >&2
