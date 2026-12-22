@@ -2,6 +2,13 @@
 
 Prepared by plan 28-50. Nothing here is decided: 28-51 asks, and your answers are recorded there.
 
+## At a glance
+
+- **List 1: 29 items.** Approving it closes 25 findings (AUD-TESTQ-005 to -029) as won't-fix. IN-95 needs a choice, and the 3 sample files stay unused.
+- **List 2: 418 code paths, each with a reason.** Approving it leaves those 418 out of the coverage count.
+- **Coverage per area, without and with approval of list 2:** buy 80.89% / 87.12%, exit 88.80% / 94.69%, anti-rug 75.26% / 87.09%, nonce 81.99% / 94.62%, submission 89.39% / 95.84%.
+- **Open test findings on neither list:** AUD-TESTI-035, -036, -037 and AUD-SECRET-008 belong to Phase 29. AUD-ROOT-002, AUD-REAUDIT-003, AUD-REAUDIT-004 and AUD-SECRET-002 have no closing plan, so they are asked about together with the lists.
+
 **What you are asked:**
 
 1. **List 1, the won't-fix list (29 items).** Close the 25 old test notes with no further work? Which of two options for a confusing name (IN-95)? Leave three unused test samples as they are?
