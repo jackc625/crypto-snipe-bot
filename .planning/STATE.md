@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-26-PLAN.md
-last_updated: "2026-12-22T07:38:08.227Z"
+stopped_at: Completed 28-27-PLAN.md
+last_updated: "2026-12-22T07:55:29.993Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 9cafa8203a8ca4afda4fb375063a17e0d433adf5
+state_head: 1c6b18d3181217fe7d360380a5aeb01190e2fd91
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 196
+  completed_plans: 197
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 27 of 56
+Plan: 28 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -336,11 +336,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P24 | 19min | 3 tasks | 16 files |
 | Phase 28 P25 | 23min | 3 tasks | 12 files |
 | Phase 28 P26 | 25min | 3 tasks | 14 files |
+| Phase 28 P27 | 17min | 3 tasks | 16 files |
 
 ## Session
 
-**Last session:** 2026-12-22T07:38:06.649Z
-**Stopped at:** Completed 28-26-PLAN.md
+**Last session:** 2026-12-22T07:55:28.358Z
+**Stopped at:** Completed 28-27-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -527,6 +528,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-25: V3 CP1 is asserted as no quote after the checkpoint line (the V3 safety bank quotes the pool before CP1); pauseCli's broadcast case merged into the pauseFlow wiring test (the harness broadcaster), no broadcaster fake in the integration file
 - [Phase 28]: 28-26: the pure-function cases of the old exitMonitor file are logged as covered by test/unit/exitEngine.test.ts (the same real functions and inputs, nothing faked; D-07)
 - [Phase 28]: 28-26: the plan's unknown-fails-closed check is one real-path case per handler (V2 and V3); honeypotDispatch moved to realpath (the real checker module needs the chain's provider)
+- [Phase 28]: 28-27: telegramListener stays a unit test; accepted messages are observed on a real ETH chain context whose chain is stopped from the dashboard (buy.skip.chain-stopped), so no RPC request is made and no context is cast (D-10)
+- [Phase 28]: 28-27: the old telegramListener multi-chain routing case is logged as covered (D-09) by harnessTelegram.test.ts and preflightInvocation.test.ts; the fake chain hosts one chain per scenario
+- [Phase 28]: 28-27: over range for a uint256 limit probe is a 31-byte answer (BAD_DATA), logged with role optional and never alerted (D-06)
 
 ### Blockers
 None
