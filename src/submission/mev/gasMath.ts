@@ -4,6 +4,7 @@ import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
 import { log, type ReconcileLogger, buildReconcileConfig } from './reconcileConfig.ts';
 import { settingsEnv } from '../../config/envNumber.ts';
+import { decodeResult } from '../../infra/contractRead.ts';
 
 // -----------------------------------------------------------------------------
 // The chain's fee market (Phase 24 plan 24-12, AUD-TX-007, OD-55, D-17; review L288@0b6e6a0).
@@ -233,7 +234,9 @@ export async function latestFeeMarket(
  */
 export const L1_FEE_ORACLES: Readonly<Record<string, string>> = { base: '0x420000000000000000000000000000000000000F' };
 
-const L1_FEE_ORACLE_ABI = new Interface(['function getL1Fee(bytes _data) view returns (uint256)']);
+/** The oracle's ABI text (`as const`, so decodeResult types the answer) and its Interface for the encode. */
+const L1_FEE_ORACLE_ABI_TEXT = ['function getL1Fee(bytes _data) view returns (uint256)'] as const;
+const L1_FEE_ORACLE_ABI = new Interface(L1_FEE_ORACLE_ABI_TEXT);
 const REPRESENTATIVE_SELL_ABI = new Interface([
     'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
 ]);
@@ -281,8 +284,8 @@ export async function exitL1FeeWei(
         const chainId = (await withTimeout(() => ctx.httpProvider.getNetwork(), rpcTimeoutMs(), `network (${ctx.chain.name})`)).chainId;
         const data = L1_FEE_ORACLE_ABI.encodeFunctionData('getL1Fee', [representativeSellTx(chainId, ctx.chain.gas.maxGasLimit)]);
         const raw = await withTimeout(() => ctx.httpProvider.call({ to: oracle, data }), rpcTimeoutMs(), `L1 data fee (${ctx.chain.name})`);
-        const [fee] = L1_FEE_ORACLE_ABI.decodeFunctionResult('getL1Fee', raw) as unknown as [bigint];
-        return BigInt(fee);
+        // Plan 28-07 (QUAL-03, AC-8): the answer typed from the ABI text, role shared (an oracle read).
+        return decodeResult({ chain: ctx.chain, log: sink, alert: opts.alert }, { abi: L1_FEE_ORACLE_ABI_TEXT, fn: 'getL1Fee', data: raw, role: 'shared' });
     } catch (err) {
         // ethers' short message (the full one embeds the whole encoded call), capped for the alert.
         const why = (err instanceof Error ? ((err as { shortMessage?: string }).shortMessage ?? err.message) : String(err)).slice(0, 160);

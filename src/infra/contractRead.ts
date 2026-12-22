@@ -13,9 +13,10 @@
 // Placement (27-PLACEMENT): infra imports infra, config and chain types only. The caller passes its
 // D-06 role, so this module imports nothing from exit or execution.
 //
-// Plan 28-07 (QUAL-03, AC-8): parseRevert types a custom-error revert (the honeypot checker's results)
-// from the ABI text the same way. Its declared signature is the typed boundary, as ethers' getFunction
-// generic is readContract's; 28-08's check of the raw answer makes both true at run time.
+// Plan 28-07 (QUAL-03, AC-8): decodeResult types a raw eth_call answer (the L1 fee oracle's) and
+// parseRevert a custom-error revert (the honeypot checker's results) from the ABI text the same way.
+// Their declared signatures are the typed boundary, as ethers' getFunction generic is readContract's;
+// 28-08's check of the raw answer makes all three true at run time.
 
 import { Contract, Interface, type BaseContractMethod, type ContractRunner, type Overrides } from 'ethers';
 import type {
@@ -141,4 +142,26 @@ export function parseRevert<const A extends readonly string[]>(abi: A, data: str
 export function parseRevert(abi: readonly string[], data: string): unknown {
     const parsed = new Interface(abi).parseError(data);
     return parsed === null ? null : { name: parsed.name, args: parsed.args };
+}
+
+/** One raw answer to decode: the ABI text, the function, the eth_call answer and the caller's D-06 role. */
+export interface DecodeRequest<A extends readonly string[], N extends ReadFnName<A>> {
+    readonly abi: A;
+    readonly fn: N;
+    /** The raw eth_call answer (hex). */
+    readonly data: string;
+    readonly role: ReadRole;
+}
+
+/**
+ * Decode the raw answer of function `fn` of ABI text `abi` and return it typed from the ABI, as
+ * readContract returns a read: `new Interface(abi).decodeFunctionResult(fn, data)`, the value itself
+ * for one output and the Result for several (as ethers' staticCall). An answer ethers cannot decode
+ * throws, as decodeFunctionResult does. For a read sent by hand (a narrow context's provider.call).
+ */
+export function decodeResult<const A extends readonly string[], N extends ReadFnName<A>>(ctx: ReadContext, req: DecodeRequest<A, N>): ReadResult<A, N>;
+export function decodeResult(ctx: ReadContext, req: { readonly abi: readonly string[]; readonly fn: string; readonly data: string }): unknown {
+    const result = new Interface(req.abi).decodeFunctionResult(req.fn, req.data);
+    const answer: unknown = result.length === 1 ? result[0] : result;
+    return answer;
 }
