@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-25-PLAN.md
-last_updated: "2026-12-22T07:16:14.662Z"
+stopped_at: Completed 28-26-PLAN.md
+last_updated: "2026-12-22T07:38:08.227Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 2b388aee74a1ef2e0b5669ca7692c4e6d017ea47
+state_head: 9cafa8203a8ca4afda4fb375063a17e0d433adf5
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 195
+  completed_plans: 196
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 26 of 56
+Plan: 27 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -335,11 +335,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P23 | 12min | 3 tasks | 14 files |
 | Phase 28 P24 | 19min | 3 tasks | 16 files |
 | Phase 28 P25 | 23min | 3 tasks | 12 files |
+| Phase 28 P26 | 25min | 3 tasks | 14 files |
 
 ## Session
 
-**Last session:** 2026-12-22T07:16:13.126Z
-**Stopped at:** Completed 28-25-PLAN.md
+**Last session:** 2026-12-22T07:38:06.649Z
+**Stopped at:** Completed 28-26-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -524,6 +525,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-24: antiRug.test.ts's 8 dashboard source checks moved unchanged to test/unit/dashboard/antiRugPushTypes.test.ts; wsPush env through the scenario overrides
 - [Phase 28]: 28-25: the plan's '(paused, stopped, circuit breaker)' kill-switch checkpoints: only the pause checkpoints existed in the old file and are rewritten through the whole bot; the dashboard chain stop is pinned by triage/AUD-BUY-011, and the circuit breaker halts only anti-rug exits and deliberate buys (triage/AUD-SCRIPTS-004), never a snipe, so no case was added
 - [Phase 28]: 28-25: V3 CP1 is asserted as no quote after the checkpoint line (the V3 safety bank quotes the pool before CP1); pauseCli's broadcast case merged into the pauseFlow wiring test (the harness broadcaster), no broadcaster fake in the integration file
+- [Phase 28]: 28-26: the pure-function cases of the old exitMonitor file are logged as covered by test/unit/exitEngine.test.ts (the same real functions and inputs, nothing faked; D-07)
+- [Phase 28]: 28-26: the plan's unknown-fails-closed check is one real-path case per handler (V2 and V3); honeypotDispatch moved to realpath (the real checker module needs the chain's provider)
 
 ### Blockers
 None
