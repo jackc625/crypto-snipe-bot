@@ -11,6 +11,7 @@
 // AlreadyInitializedError. LOG_LEVEL comes from the caller (each entry passes today's source, D-03 hold-back
 // unchanged; OD-10 stays Phase 29).
 import pino from 'pino';
+import { mayBeMissing } from './guardReads.ts';
 import { AlreadyInitializedError, NotInitializedError } from '../config/initErrors.ts';
 
 /** The connected output; sonic-boom (stdout) has flush, a plain stream may not. */
@@ -44,7 +45,7 @@ export const logger = pino(
 function stdoutDestination(): pino.DestinationStream {
     const out = process.stdout;
     if (out.write !== (out.constructor as { prototype: { write: unknown } }).prototype.write) return out;
-    return pino.destination(out.fd || 1);
+    return pino.destination(mayBeMissing(out.fd) || 1);
 }
 
 /** Set the level (unset or empty: 'info', as before) and connect stdout. Once per process. */

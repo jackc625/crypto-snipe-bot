@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module';
+import { readNow } from '../guardReads.ts';
 import { ethers, WebSocketProvider } from 'ethers';
 import type WsWebSocket from 'ws';
 import { readEnvNumber } from '../../config/envNumber.ts';
@@ -367,7 +368,7 @@ export class ChainWsOwner {
         while (this.#s.reconnecting && !this.#s.destroyed) {
             this.#attempts += 1;
             await this.#sleepFor(wsReconnectDelayMs(this.#attempts));
-            if (this.#s.destroyed || !this.#s.reconnecting) return;
+            if (readNow(() => this.#s.destroyed || !this.#s.reconnecting)) return;
             let result: 'opened' | 'retry' | 'stop' = 'retry';
             let started: { provider: WebSocketProvider; ws: WsWebSocket | null; gen: number; lastLive: number | null; outcome: Promise<OpenOutcome> } | null =
                 null;
@@ -418,7 +419,7 @@ export class ChainWsOwner {
         const gen = ++this.#s.generation;
         const old = this.#s.current;
         if (old) await destroyQuietly(old, this.network);
-        if (this.#s.destroyed) return null;
+        if (readNow(() => this.#s.destroyed)) return null;
         const provider = this.build();
         this.#s.current = provider;
         this.#s.up = false;
