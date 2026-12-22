@@ -1088,8 +1088,8 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 206 | `attemptBid#r.field === 'maxPriorityFeePerGas' ? (a.tipCapKnob ?? 'the tip ceiling') : totalCeiling.knob#0` | reachable (money): a private sell's replacement is blocked by the tip ceiling |
-| 206 | `attemptBid#a.tipCapKnob ?? 'the tip ceiling'#0` | reachable (money): a private sell's replacement is blocked by the tip ceiling |
+| 206 | `attemptBid#r.field === 'maxPriorityFeePerGas' ? (a.tipCapKnob ?? 'the tip ceiling') : totalCeiling.knob#0` | reachable (money): a private sell's replacement is blocked by the tip ceiling. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, on a public-only chain, its mined transaction is reorged out and the bump |
+| 206 | `attemptBid#a.tipCapKnob ?? 'the tip ceiling'#0` | reachable (money): a private sell's replacement is blocked by the tip ceiling. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, on a public-only chain, its mined transaction is reorged out and the bump |
 | 63 | `classifyWaitError#if (isError(err, 'TRANSACTION_REPLACED'))#0` | proposed unreachable: nothing in the bot calls this function (classifyWaitError) |
 | 63 | `classifyWaitError#if (isError(err, 'TRANSACTION_REPLACED'))#1` | proposed unreachable: nothing in the bot calls this function (classifyWaitError) |
 | 65 | `classifyWaitError#mayBeMissing(err.hash) ?? receipt?.hash ?? mayBeMissing(err.replacement)?.hash ?? null#0` | proposed unreachable: nothing in the bot calls this function (classifyWaitError) |
@@ -1132,9 +1132,9 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 72 | `BloxrouteMevStrategy.healthCheck#if (data.error && (data.error.code === 401 \|\| data.error.code === 403))#0` | reachable: the bloXroute health check answers 401 or 403 |
-| 72 | `BloxrouteMevStrategy.healthCheck#data.error && (data.error.code === 401 \|\| data.error.code === 403)#1` | reachable: the bloXroute health check answers 401 or 403 |
-| 72 | `BloxrouteMevStrategy.healthCheck#data.error && (data.error.code === 401 \|\| data.error.code === 403)#2` | reachable: the bloXroute health check answers 401 or 403 |
+| 72 | `BloxrouteMevStrategy.healthCheck#if (data.error && (data.error.code === 401 \|\| data.error.code === 403))#0` | reachable: the bloXroute health check answers 401 or 403. **Covered (28-53):** `modules/preflight/mevHealth.test.ts`, fails when bloXroute answers the ping with the error code |
+| 72 | `BloxrouteMevStrategy.healthCheck#data.error && (data.error.code === 401 \|\| data.error.code === 403)#1` | reachable: the bloXroute health check answers 401 or 403. **Covered (28-53):** `modules/preflight/mevHealth.test.ts`, fails when bloXroute answers the ping with the error code |
+| 72 | `BloxrouteMevStrategy.healthCheck#data.error && (data.error.code === 401 \|\| data.error.code === 403)#2` | reachable: the bloXroute health check answers 401 or 403. **Covered (28-53):** `modules/preflight/mevHealth.test.ts`, fails when bloXroute answers the ping with the error code |
 | 221 | `BloxrouteMevStrategy.settleOpenNonce#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27) |
 | 43 | `BloxrouteMevStrategy.constructor#mevConfig.endpoint \|\| 'https://api.blxrbdn.com'#1` | proposed unreachable: the chain template always sets the endpoint (src/chain/templates.ts:108) |
 | 223 | `BloxrouteMevStrategy.settleOpenNonce#if (scope === null)#0` | proposed unreachable: a bloXroute send ends only inside the wallet lock (approved in Phase 27) |
@@ -1143,22 +1143,22 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 40 | `cancelOnSigned#broadcast.leg ?? 'buy'#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles |
-| 43 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined ? 'buy' : 'sell'#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles |
-| 43 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles |
-| 46 | `cancelOnSigned#if (!takeoverAlerted && alert)#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles |
-| 46 | `cancelOnSigned#!takeoverAlerted && alert#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles |
-| 46 | `cancelOnSigned#!takeoverAlerted && alert#1` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles |
-| 49 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined ? 'buy' : 'sell' [2]#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles |
-| 49 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined [2]#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles |
-| 49 | `` cancelOnSigned#broadcast.token ? ` of \`${broadcast.token}\`` : ''#0 `` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles |
-| 50 | `cancelOnSigned#err instanceof Error ? err.message : String(err)#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles |
-| 43 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined ? 'buy' : 'sell'#1` | reachable (money): the database refuses the record of an anti-rug takeover while a sell's bloXroute cancel settles |
-| 43 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined#1` | reachable (money): the database refuses the record of an anti-rug takeover while a sell's bloXroute cancel settles |
-| 49 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined ? 'buy' : 'sell' [2]#1` | reachable (money): the database refuses the record of an anti-rug takeover while a sell's bloXroute cancel settles |
-| 49 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined [2]#1` | reachable (money): the database refuses the record of an anti-rug takeover while a sell's bloXroute cancel settles |
-| 49 | `` cancelOnSigned#broadcast.token ? ` of \`${broadcast.token}\`` : ''#1 `` | reachable (money): the database refuses the record of an anti-rug takeover while a sell's bloXroute cancel settles |
-| 46 | `cancelOnSigned#if (!takeoverAlerted && alert)#1` | reachable (money): a second takeover of the same cancel cannot be recorded either |
+| 40 | `cancelOnSigned#broadcast.leg ?? 'buy'#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a buy (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 43 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined ? 'buy' : 'sell'#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a buy (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 43 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a buy (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 46 | `cancelOnSigned#if (!takeoverAlerted && alert)#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a buy (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 46 | `cancelOnSigned#!takeoverAlerted && alert#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a buy (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 46 | `cancelOnSigned#!takeoverAlerted && alert#1` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a buy (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 49 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined ? 'buy' : 'sell' [2]#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a buy (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 49 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined [2]#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a buy (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 49 | `` cancelOnSigned#broadcast.token ? ` of \`${broadcast.token}\`` : ''#0 `` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a buy (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 50 | `cancelOnSigned#err instanceof Error ? err.message : String(err)#0` | reachable (money): the database refuses the record of an anti-rug takeover while a buy's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a buy (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 43 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined ? 'buy' : 'sell'#1` | reachable (money): the database refuses the record of an anti-rug takeover while a sell's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a sell (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 43 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined#1` | reachable (money): the database refuses the record of an anti-rug takeover while a sell's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a sell (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 49 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined ? 'buy' : 'sell' [2]#1` | reachable (money): the database refuses the record of an anti-rug takeover while a sell's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a sell (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 49 | `cancelOnSigned#broadcast.leg === 'buy' \|\| broadcast.leg === undefined [2]#1` | reachable (money): the database refuses the record of an anti-rug takeover while a sell's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a sell (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 49 | `` cancelOnSigned#broadcast.token ? ` of \`${broadcast.token}\`` : ''#1 `` | reachable (money): the database refuses the record of an anti-rug takeover while a sell's bloXroute cancel settles. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, of a sell (the strategy called with a throwing record hook: the bot's own hooks contain the error) |
+| 46 | `cancelOnSigned#if (!takeoverAlerted && alert)#1` | reachable (money): a second takeover of the same cancel cannot be recorded either. **Covered (28-53):** `modules/submission/cancelTakeoverRecord.test.ts`, whose second attempt on the lent nonce cannot be recorded either |
 | 50 | `cancelOnSigned#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 40 | `cancelOnSigned#broadcast.leg ?? 'buy'#1` | proposed unreachable: every send names its leg (src/execution/submitBuy.ts:126, src/submission/txManager.ts:240, 394) |
 
@@ -1177,14 +1177,14 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 75 | `parseBuilders#builders.length > 0 ? builders : DEFAULT_MEV_BUILDERS.split(',').map((b) => b.trim())#1` | reachable: MEV_BUILDERS is set to commas only |
+| 75 | `parseBuilders#builders.length > 0 ? builders : DEFAULT_MEV_BUILDERS.split(',').map((b) => b.trim())#1` | reachable: MEV_BUILDERS is set to commas only. **Covered (28-53):** `modules/submission/flashbotsMultiBuilder.test.ts`, an MEV_BUILDERS of commas only |
 
 ### src/submission/mev/gasMath.ts
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 150 | `publicFeeOverrides#feeData.maxPriorityFeePerGas ?? 0n#1` | reachable (money): the node drops the base fee between two fee reads |
-| 294 | `exitL1FeeWei#(err as { shortMessage?: string }).shortMessage ?? err.message#1` | reachable (money): the L1 fee read times out |
+| 150 | `publicFeeOverrides#feeData.maxPriorityFeePerGas ?? 0n#1` | reachable (money): the node drops the base fee between two fee reads. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, priced while the node's base fee disappears |
+| 294 | `exitL1FeeWei#(err as { shortMessage?: string }).shortMessage ?? err.message#1` | reachable (money): the L1 fee read times out. **Covered (28-53):** `modules/submission/exitL1Fee.test.ts`, refuses when the oracle is not answered within RPC_TIMEOUT_MS |
 | 205 | `latestFeeMarket#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 220 | `latestFeeMarket#err instanceof Error ? err.message : String(err) [2]#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 294 | `exitL1FeeWei#err instanceof Error ? ((err as { shortMessage?: string }).shortMessage ?? err.message) : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
@@ -1195,23 +1195,23 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 50 | `run#if (r && r.status === 1)#1` | reachable (money): an inclusion re-check starts before the receipt is visible |
-| 55 | `run#base?.blockNumber ?? null#1` | reachable (money): an inclusion re-check never sees a receipt |
-| 90 | `run#if (onFinality) [2]#1` | reachable (money): a transaction sent without a finality handler lands again in another block |
-| 95 | `run#nonceConsumedByOther ? ' (its nonce was used by another transaction)' : ''#0` | reachable (money): a landed transaction is reorged out and its nonce is used by another one |
-| 195 | `reconcileInclusion#if (receipt.status === 0)#1` | reachable (money): the node's receipt carries no status, in the window and at its last read |
-| 239 | `reconcileInclusion#if (finalReceipt.status === 0)#1` | reachable (money): the node's receipt carries no status, in the window and at its last read |
-| 215 | `reconcileInclusion#if (lenderRead.ok && lenderRead.value)#1` | reachable (money): a takeover's nonce is used by a transaction that is neither ours nor the lender's |
-| 253 | `reconcileInclusion#if (lenderReceipt)#1` | reachable (money): a takeover's nonce is used by a transaction that is neither ours nor the lender's |
-| 244 | `reconcileInclusion#if (!sawAdvancedNonce && lastNonceReadFailed)#0` | reachable (money): the last nonce read of the confirm window fails, and the read after it finds the nonce used and unused |
-| 246 | `reconcileInclusion#if (latest > submittedNonce) [2]#0` | reachable (money): the last nonce read of the confirm window fails, and the read after it finds the nonce used and unused |
-| 246 | `reconcileInclusion#if (latest > submittedNonce) [2]#1` | reachable (money): the last nonce read of the confirm window fails, and the read after it finds the nonce used and unused |
-| 253 | `reconcileInclusion#if (lenderReceipt)#0` | reachable (money): the lender's receipt appears only after the confirm window |
-| 281 | `resolveOutcome#if (outcome.outcome === 'included')#1` | reachable (money): an earlier attempt is found reverted, and once its nonce taken by another transaction, when a sell steps aside |
-| 288 | `resolveOutcome#if (outcome.outcome === 'reverted')#0` | reachable (money): an earlier attempt is found reverted, and once its nonce taken by another transaction, when a sell steps aside |
-| 288 | `resolveOutcome#if (outcome.outcome === 'reverted')#1` | reachable (money): an earlier attempt is found reverted, and once its nonce taken by another transaction, when a sell steps aside |
-| 294 | `resolveOutcome#if (outcome.outcome === 'landed-not-ours')#0` | reachable (money): an earlier attempt is found reverted, and once its nonce taken by another transaction, when a sell steps aside |
-| 294 | `resolveOutcome#if (outcome.outcome === 'landed-not-ours')#1` | reachable (money): an earlier attempt is found reverted, and once its nonce taken by another transaction, when a sell steps aside |
+| 50 | `run#if (r && r.status === 1)#1` | reachable (money): an inclusion re-check starts before the receipt is visible. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, starts before the receipt is visible |
+| 55 | `run#base?.blockNumber ?? null#1` | reachable (money): an inclusion re-check never sees a receipt. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, never sees a receipt |
+| 90 | `run#if (onFinality) [2]#1` | reachable (money): a transaction sent without a finality handler lands again in another block. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, with no finality handler |
+| 95 | `run#nonceConsumedByOther ? ' (its nonce was used by another transaction)' : ''#0` | reachable (money): a landed transaction is reorged out and its nonce is used by another one. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, a transaction reorged out whose nonce another transaction used |
+| 195 | `reconcileInclusion#if (receipt.status === 0)#1` | reachable (money): the node's receipt carries no status, in the window and at its last read. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, a receipt that carries no status decides nothing |
+| 239 | `reconcileInclusion#if (finalReceipt.status === 0)#1` | reachable (money): the node's receipt carries no status, in the window and at its last read. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, a receipt that carries no status decides nothing |
+| 215 | `reconcileInclusion#if (lenderRead.ok && lenderRead.value)#1` | reachable (money): a takeover's nonce is used by a transaction that is neither ours nor the lender's. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, the nonce of a takeover is used by a transaction that is neither |
+| 253 | `reconcileInclusion#if (lenderReceipt)#1` | reachable (money): a takeover's nonce is used by a transaction that is neither ours nor the lender's. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, the nonce of a takeover is used by a transaction that is neither |
+| 244 | `reconcileInclusion#if (!sawAdvancedNonce && lastNonceReadFailed)#0` | reachable (money): the last nonce read of the confirm window fails, and the read after it finds the nonce used and unused. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, the last nonce read of the window fails |
+| 246 | `reconcileInclusion#if (latest > submittedNonce) [2]#0` | reachable (money): the last nonce read of the confirm window fails, and the read after it finds the nonce used and unused. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, the last nonce read of the window fails |
+| 246 | `reconcileInclusion#if (latest > submittedNonce) [2]#1` | reachable (money): the last nonce read of the confirm window fails, and the read after it finds the nonce used and unused. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, the last nonce read of the window fails |
+| 253 | `reconcileInclusion#if (lenderReceipt)#0` | reachable (money): the lender's receipt appears only after the confirm window. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, the lender's receipt appears only after the window |
+| 281 | `resolveOutcome#if (outcome.outcome === 'included')#1` | reachable (money): an earlier attempt is found reverted, and once its nonce taken by another transaction, when a sell steps aside. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, its earlier attempt is found mined and reverted |
+| 288 | `resolveOutcome#if (outcome.outcome === 'reverted')#0` | reachable (money): an earlier attempt is found reverted, and once its nonce taken by another transaction, when a sell steps aside. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, its earlier attempt is found mined and reverted |
+| 288 | `resolveOutcome#if (outcome.outcome === 'reverted')#1` | reachable (money): an earlier attempt is found reverted, and once its nonce taken by another transaction, when a sell steps aside. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, another transaction used its earlier attempt's nonce |
+| 294 | `resolveOutcome#if (outcome.outcome === 'landed-not-ours')#0` | reachable (money): an earlier attempt is found reverted, and once its nonce taken by another transaction, when a sell steps aside. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, another transaction used its earlier attempt's nonce |
+| 294 | `resolveOutcome#if (outcome.outcome === 'landed-not-ours')#1` | reachable (money): an earlier attempt is found reverted, and once its nonce taken by another transaction, when a sell steps aside. **Covered (28-53):** `modules/submission/inclusionGaps.test.ts`, the block that used the nonce is reorged out while it decides |
 | 115 | `startInclusionRecheck#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 61 | `run#if (!mayBeMissing(base))#0` | proposed unreachable: the loop above ends only with a receipt found (inclusion.ts:47-60) |
 
@@ -1265,10 +1265,10 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 224 | `sendOneApproval#switch (outcome.kind)#2` | reachable (money): a public approval after a buy mines but reverts |
-| 224 | `sendOneApproval#switch (outcome.kind)#3` | reachable (money): the nonce of a public approval after a buy is used by another transaction, found and not found |
-| 239 | `sendOneApproval#outcome.hash ?? 'a transaction the bot could not find'#0` | reachable (money): the nonce of a public approval after a buy is used by another transaction, found and not found |
-| 239 | `sendOneApproval#outcome.hash ?? 'a transaction the bot could not find'#1` | reachable (money): the nonce of a public approval after a buy is used by another transaction, found and not found |
+| 224 | `sendOneApproval#switch (outcome.kind)#2` | reachable (money): a public approval after a buy mines but reverts. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, that mines but reverts is an error |
+| 224 | `sendOneApproval#switch (outcome.kind)#3` | reachable (money): the nonce of a public approval after a buy is used by another transaction, found and not found. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, whose nonce another transaction used (found on chain; too far back to be found) |
+| 239 | `sendOneApproval#outcome.hash ?? 'a transaction the bot could not find'#0` | reachable (money): the nonce of a public approval after a buy is used by another transaction, found and not found. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, whose nonce another transaction used (found on chain; too far back to be found) |
+| 239 | `sendOneApproval#outcome.hash ?? 'a transaction the bot could not find'#1` | reachable (money): the nonce of a public approval after a buy is used by another transaction, found and not found. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, whose nonce another transaction used (found on chain; too far back to be found) |
 | 135 | `approvePrivatelyLocked#opts.caller ?? 'unnamed caller'#1` | proposed unreachable: every caller gives its name (armPosition.ts:121, sellTx.ts:381) |
 | 136 | `approvePrivatelyLocked#if (currentNonceLockScope(ctx.chain.name, ctx.wallet.address) === null)#0` | proposed unreachable: every caller holds the wallet lock (sellTx.ts:381, privateApproval.ts:267) |
 | 170 | `approvePrivatelyLocked#opts.currentAllowance === undefined ? 'unknown' : opts.currentAllowance.toString()#0` | proposed unreachable: a lent nonce reaches only exit approvals, which pass the allowance they read (sellTx.ts:381-385) |
@@ -1278,7 +1278,7 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 72 | `decodeReceipt#if (gasPrice == null)#0` | reachable: the receipt carries no effectiveGasPrice |
+| 72 | `decodeReceipt#if (gasPrice == null)#0` | reachable: the receipt carries no effectiveGasPrice. **not reached (28-53):** ethers fills a missing gas price with 0n, so the guard never sees null: that is AUD-TX-077 (owner phase 29), whose knownBug test asserts the null and the warning |
 | 32 | `argText#if (value === undefined \|\| value === null)#0` | proposed unreachable: ethers decodes these log values with a fixed signature, so they are present and text |
 | 38 | `argLower#if (typeof value !== 'string')#0` | proposed unreachable: ethers decodes these log values with a fixed signature, so they are present and text |
 
@@ -1296,11 +1296,11 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 31 | `higherBid#a.gasPrice > b.gasPrice ? a.gasPrice : b.gasPrice#0` | reachable (money): a stuck transaction is replaced after the market fee fell (legacy and EIP-1559) |
-| 34 | `higherBid#a.maxFeePerGas > b.maxFeePerGas ? a.maxFeePerGas : b.maxFeePerGas#0` | reachable (money): a stuck transaction is replaced after the market fee fell (legacy and EIP-1559) |
-| 35 | `higherBid#a.maxPriorityFeePerGas > b.maxPriorityFeePerGas ? a.maxPriorityFeePerGas : b.maxPriorityFeePerGas#0` | reachable (money): a stuck transaction is replaced after the market fee fell (legacy and EIP-1559) |
-| 44 | `nodeErrorText#e?.info?.error?.message ?? e?.error?.message ?? e?.shortMessage ?? e?.message#3` | reachable (money): the broadcast of a replacement times out |
-| 53 | `marketBid#feeData.maxPriorityFeePerGas ?? 0n#1` | reachable (money): the node drops the base fee between two fee reads |
+| 31 | `higherBid#a.gasPrice > b.gasPrice ? a.gasPrice : b.gasPrice#0` | reachable (money): a stuck transaction is replaced after the market fee fell (legacy and EIP-1559). **not reached (28-53):** it only runs on a bid replacementBid gave (txSettle.steps.replace.ts:93, 171-184), which is at least 12.5% above the last bid on every field or is refused (src/submission/mev/bids.ts:171-194), so the last bid is never the higher one, whatever the market fee does |
+| 34 | `higherBid#a.maxFeePerGas > b.maxFeePerGas ? a.maxFeePerGas : b.maxFeePerGas#0` | reachable (money): a stuck transaction is replaced after the market fee fell (legacy and EIP-1559). **not reached (28-53):** it only runs on a bid replacementBid gave (txSettle.steps.replace.ts:93, 171-184), which is at least 12.5% above the last bid on every field or is refused (src/submission/mev/bids.ts:171-194), so the last bid is never the higher one, whatever the market fee does |
+| 35 | `higherBid#a.maxPriorityFeePerGas > b.maxPriorityFeePerGas ? a.maxPriorityFeePerGas : b.maxPriorityFeePerGas#0` | reachable (money): a stuck transaction is replaced after the market fee fell (legacy and EIP-1559). **not reached (28-53):** it only runs on a bid replacementBid gave (txSettle.steps.replace.ts:93, 171-184), which is at least 12.5% above the last bid on every field or is refused (src/submission/mev/bids.ts:171-194), so the last bid is never the higher one, whatever the market fee does |
+| 44 | `nodeErrorText#e?.info?.error?.message ?? e?.error?.message ?? e?.shortMessage ?? e?.message#3` | reachable (money): the broadcast of a replacement times out. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, a replacement's broadcast is not answered in time |
+| 53 | `marketBid#feeData.maxPriorityFeePerGas ?? 0n#1` | reachable (money): the node drops the base fee between two fee reads. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, the node's base fee disappears between the two fee reads |
 | 79 | `signReplacement#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27) |
 | 274 | `takeoverRecordFailed#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27) |
 | 32 | `higherBid#if (!('gasPrice' in a) && !('gasPrice' in b))#1` | proposed unreachable: a chain has one fee market, so the two bids never mix (bids.ts, one feeMarket per settle) |
@@ -1316,7 +1316,7 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 20 | `sameAddr#a ?? ''#1` | reachable (money): the wallet's nonce is used by a contract-creating transaction |
+| 20 | `sameAddr#a ?? ''#1` | reachable (money): the wallet's nonce is used by a contract-creating transaction. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, the wallet's nonce is used by a transaction that creates a contract |
 | 20 | `sameAddr#b ?? ''#1` | proposed unreachable: the bot's own transactions always have a recipient |
 | 23 | `bidOf#sent.type === 2 \|\| (sent.maxFeePerGas != null && sent.gasPrice == null)#2` | proposed unreachable: ethers fills the fee fields of the transaction's own type |
 | 24 | `bidOf#sent.maxFeePerGas ?? 0n#1` | proposed unreachable: ethers fills the fee fields of the transaction's own type |
@@ -1337,4 +1337,4 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 34 | `scanForWalletNonce#if (!block)#0` | reachable (money): the node does not have a block of the nonce scan |
+| 34 | `scanForWalletNonce#if (!block)#0` | reachable (money): the node does not have a block of the nonce scan. **Covered (28-53):** `modules/submission/settleGaps.test.ts`, a block of the scan is missing at the node |

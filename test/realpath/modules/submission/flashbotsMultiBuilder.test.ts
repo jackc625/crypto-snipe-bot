@@ -81,6 +81,13 @@ describe('the Flashbots multi-builder fan-out (STOP-THE-LINE-05-A/-D, WR-01)', (
         expect(fanOut(sc).map((c) => c.params.builders)).toEqual([['beaverbuild.org', 'Titan', 'rsync']]);
     });
 
+    it('an MEV_BUILDERS of commas only names no builder, so the default builders are used', { timeout: 60_000 }, async () => {
+        const sc = await funded({ MEV_BUILDERS: ' , ,', MEV_BUY_TARGET_BLOCKS: '1' });
+        const run = await send(sc);
+        await drive(sc, () => run.done(), 'the send ending (not landed)');
+        expect(fanOut(sc).map((c) => c.params.builders)).toEqual([DEFAULT_BUILDERS.split(',')]);
+    });
+
     it(
         'a bundle not landed logs flashbots.bundle.stats with the builders the relay names for its first target block and no auth key or signed transaction',
         { timeout: 60_000 },

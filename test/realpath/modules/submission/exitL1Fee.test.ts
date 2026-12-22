@@ -64,4 +64,14 @@ describe('exitL1FeeWei on base', () => {
             expect(log.error.mock.calls.map(([fields]: unknown[]) => fields).slice(1)).toEqual([{ op: 'mev.fee.l1fee-unavailable', chain: 'base', err }]);
         },
     );
+
+    it('refuses when the oracle is not answered within RPC_TIMEOUT_MS, and says so', { timeout: 60_000 }, async () => {
+        const sc = await createScenario({ chain: 'base', dexType: 'v2' });
+        const silent = sc.node.hold('eth_call', { to: L1_ORACLE });
+        await expect(stepUntil(exitL1FeeWei(sc.ctx), { stepMs: 100, maxSteps: 1_000 })).rejects.toMatchObject({
+            op: 'mev.fee.l1fee-unavailable',
+            message: expect.stringMatching(/GasPriceOracle \(\S+: RPC timeout after 15000ms: L1 data fee \(base\)\)/) as unknown,
+        });
+        expect(silent.heldCount).toBe(1);
+    });
 });

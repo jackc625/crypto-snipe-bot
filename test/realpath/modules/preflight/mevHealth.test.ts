@@ -20,6 +20,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { harnessState } from '../../harness/chain.ts';
 import { recordedLogs } from '../../harness/capture.ts';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../../harness/world.ts';
+import { must } from '../../../helpers/must.ts';
 import type { PreflightChain, PreflightResult } from '../../../../src/ops/preflight/index.ts';
 
 const TEST_TIMEOUT_MS = 60_000;
@@ -78,6 +79,19 @@ describe('checkMevHealth on the real path', () => {
             details: { strategy: 'bloxroute' },
         });
         expect(relayPings() - pings, 'one ping reached the relay').toBe(1);
+    });
+
+    it.each([401, 403])('fails when bloXroute answers the ping with the error code %i in its body', { timeout: TEST_TIMEOUT_MS }, async (code) => {
+        const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
+        const route = must(
+            harnessState().httpRoutes.find((r) => r.prefix === sc.ctx.chain.mevConfig.endpoint),
+            'the bloXroute route',
+        );
+        route.handler = () => ({ status: 200, data: { jsonrpc: '2.0', id: 1, error: { code, message: 'invalid credentials' } } });
+        const fromLog = recordedLogs().length;
+        expect(await checkMev(sc)).toMatchObject({ chain: 'bsc', passed: false, reason: 'MEV health check failed for strategy bloxroute' });
+        expect(linesSince(fromLog, 'bloXroute auth failure')).toBe(1);
+        expect(linesSince(fromLog, 'bloXroute health check passed')).toBe(0);
     });
 
     it(
