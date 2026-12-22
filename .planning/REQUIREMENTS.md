@@ -98,21 +98,21 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 
 ### Code Quality (QUAL)
 
-- [ ] **QUAL-01**: ESLint reports zero errors and zero warnings under `strictTypeChecked` across `src/`, `test/`, `scripts/`, and `dashboard/`, with zero inline disables in `src/` (baseline: 350 errors / 22 warnings).
+- [x] **QUAL-01**: ESLint reports zero errors and zero warnings under `strictTypeChecked` across `src/`, `test/`, `scripts/`, and `dashboard/`, with zero inline disables in `src/` (baseline: 350 errors / 22 warnings).
 - [x] **QUAL-02**: No floating or misused promises remain; every former site is classified in the register and fixed per the agreed policy (no `await` added inside event handlers or poll loops in lint commits; listener identity preserved for `.off()`).
 - [ ] **QUAL-03**: Contract calls use typed bindings with runtime asserts at money-math boundaries; no `as number` / `as bigint` casts on contract results (OD-20).
 - [x] **QUAL-04**: A single validated config module with read-through accessors is the only reader of `process.env`; no `process.env.X!` assertions outside it.
 - [x] **QUAL-05**: Poll loops cannot overlap (no concurrent `setInterval(async …)` cycles), and a disposables registry owns every timer.
-- [ ] **QUAL-06**: type-coverage is ≥ 99% and enforced in CI as a ratchet.
+- [x] **QUAL-06**: type-coverage is ≥ 99% and enforced in CI as a ratchet.
 - [x] **QUAL-07**: `noUncheckedIndexedAccess` is enabled (in its own commit).
 
 ### Tests (TEST)
 
 - [ ] **TEST-06**: Tests that mock the mechanism under test (the 30 `vi.mock('ethers')` files and nonce/tx/MEV/exit mechanism mocks) are rewritten as real-path tests, and a CI guard bans `vi.mock` of mechanism-set modules.
 - [x] **TEST-07**: Dead, duplicate, and source-text tests are pruned.
-- [ ] **TEST-08**: fast-check property tests cover minOut bounds, fee-ceiling clamp, env parsers, `priceMultiple`, `withNonceLock` interleavings, and at most one buy/sell per `chain:token`.
-- [ ] **TEST-09**: A Stryker mutation-score baseline is measured and recorded for the money-math modules (no CI break threshold this milestone).
-- [ ] **TEST-10**: Per-glob coverage floors on money paths (buy, exit, anti-rug, nonce, submission) are set from post-rewrite measurement, ratchet-only, and enforced in CI.
+- [x] **TEST-08**: fast-check property tests cover minOut bounds, fee-ceiling clamp, env parsers, `priceMultiple`, `withNonceLock` interleavings, and at most one buy/sell per `chain:token`.
+- [x] **TEST-09**: A Stryker mutation-score baseline is measured and recorded for the money-math modules (no CI break threshold this milestone).
+- [x] **TEST-10**: Per-glob coverage floors on money paths (buy, exit, anti-rug, nonce, submission) are set from post-rewrite measurement, ratchet-only, and enforced in CI.
 - [ ] **TEST-11**: The mainnet-fork suite passes on the new toolchain and Hardhat 3.
 
 ### Contracts Tooling (HH)
@@ -260,18 +260,18 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | STRUCT-04 | Phase 27 | Complete |
 | STRUCT-05 | Phase 27 | Complete |
 | STRUCT-06 | Phase 27 | Complete |
-| QUAL-01 | Phase 28 | Pending |
+| QUAL-01 | Phase 28 | Complete |
 | QUAL-02 | Phase 28 | Complete |
 | QUAL-03 | Phase 28 | Pending |
 | QUAL-04 | Phase 27 | Complete |
 | QUAL-05 | Phase 27 | Complete |
-| QUAL-06 | Phase 28 | Pending |
+| QUAL-06 | Phase 28 | Complete |
 | QUAL-07 | Phase 28 | Complete |
 | TEST-06 | Phase 28 | Pending |
 | TEST-07 | Phase 28 | Complete |
-| TEST-08 | Phase 28 | Pending |
-| TEST-09 | Phase 28 | Pending |
-| TEST-10 | Phase 28 | Pending |
+| TEST-08 | Phase 28 | Complete |
+| TEST-09 | Phase 28 | Complete |
+| TEST-10 | Phase 28 | Complete |
 | TEST-11 | Phase 30 | Pending |
 | HH-01 | Phase 25 | Complete |
 | HH-02 | Phase 30 | Pending |

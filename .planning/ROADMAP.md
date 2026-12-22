@@ -709,7 +709,7 @@ Plans:
 **Operator decisions**: Decided 2026-12-21 (SPEC interview round 2, recorded in plan 28-01): OD-20 typed-checked (card OD-20; D-22, implemented by D-03 to D-06), OD-23 strict-floors (card OD-23; D-23, floors stored per D-18) and OD-24 calc-modules-once (card OD-24; D-24, Stryker in a temporary copy per D-14). OD-4 and OD-5 stay as ruled in Phase 26.
 **Moved here**: from Phase 31, the blocking CI steps for lint, the format check and type coverage (part of CI-01) and for the fake ban and the coverage floors (part of CI-02); from Phase 29, the test findings AUD-TESTI-031 to AUD-TESTI-034 (owner phase 28, 28-SPEC.md Interview Log round 1).
 **Research flag**: Yes (typed-ABI approach per OD-20; `no-unnecessary-condition` policy for fail-closed branches per OD-4; StrykerJS vitest-runner compatibility with Vitest 5).
-**Plans**: 54/56 plans executed in 56 sequential waves (executors commit one at a time on the main working tree). Wave gates: W1 28-13, W2 28-34, W3 28-45, W4 28-55. Operator stops (D-15): 28-02 old-scripts list, 28-51 won't-fix and unreachable-branch lists, 28-56 fork run. Shared executor rules: `28-EXECUTION-RULES.md`.
+**Plans**: 55/56 plans executed in 56 sequential waves (executors commit one at a time on the main working tree). Wave gates: W1 28-13, W2 28-34, W3 28-45, W4 28-55. Operator stops (D-15): 28-02 old-scripts list, 28-51 won't-fix and unreachable-branch lists, 28-56 fork run. Shared executor rules: `28-EXECUTION-RULES.md`.
 
 Plans:
 **Wave 1**
@@ -875,7 +875,7 @@ Plans:
 - [x] 28-54-PLAN.md — Store the coverage floors and make them a blocking CI step on one coverage run, finish any work the operator's stop-2 answer created, and prove the phase's closure criteria for findings, counts and lists.
 
 **Wave 55** *(blocked on Wave 54 completion)*
-- [ ] 28-55-PLAN.md — Run the W4 wave gate once on the final code, with coverage on and the floors judged on that run.
+- [x] 28-55-PLAN.md — Run the W4 wave gate once on the final code, with coverage on and the floors judged on that run.
 
 **Wave 56** *(blocked on Wave 55 completion)*
 - [ ] 28-56-PLAN.md — D-15 stop 3: the operator runs the fork suite once on the final code commit; record it and sign off the validation map.
@@ -1053,7 +1053,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | 25. Behavior-Neutral Cleanup & Dependencies | 26/26 | Complete    | 2026-12-10 |
 | 26. Toolchain & ESM | 16/16 | Complete    | 2026-12-14 |
 | 27. Domain Restructure & Runtime Seams | 35/35 | Complete    | 2026-12-21 |
-| 28. Lint-Zero & Real-Path Test Quality | 54/56 | In Progress | - |
+| 28. Lint-Zero & Real-Path Test Quality | 55/56 | In Progress | - |
 | 29. Remaining Findings, Relay Client & Dashboard | 0/TBD | Not started | - |
 | 30. Hardhat 3 & ETH Checker Redeploy | 0/TBD | Not started | - |
 | 31. Blocking CI Gates & Docs | 0/TBD | Not started | - |
