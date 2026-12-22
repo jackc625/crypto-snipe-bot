@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-51-PLAN.md
-last_updated: "2026-12-22T20:19:18.681Z"
+stopped_at: Completed 28-52-PLAN.md
+last_updated: "2026-12-22T21:06:04.084Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 28 execution started
-state_head: 431199a740f31cda88bd67b0bef23fb5a70b05e8
+state_head: 8557f0f37d5776dbbda0ad2b2b0cc7a726e3c0b1
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 221
+  completed_plans: 222
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 52 of 56
+Plan: 53 of 56
 Status: Ready to execute
 Last activity: 2026-12-22 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -361,11 +361,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P49 | 40 min | 3 tasks | 9 files |
 | Phase 28 P50 | 29min | 3 tasks | 12 files |
 | Phase 28 P51 | 3min | 3 tasks | 32 files |
+| Phase 28 P52 | 46min | 3 tasks | 29 files |
 
 ## Session
 
-**Last session:** 2026-12-22T20:19:17.272Z
-**Stopped at:** Completed 28-51-PLAN.md
+**Last session:** 2026-12-22T21:06:02.637Z
+**Stopped at:** Completed 28-52-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -607,6 +608,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-50: measured branch coverage is buy 80.89, exit 88.80, anti-rug 75.26, nonce 81.99, submission 89.39 percent; 353 of 771 uncovered arms are reachable, 418 are proposed unreachable for the operator (28-51)
 - [Phase 28]: D-25 (operator, 2026-12-22): 396 of 418 proposed unreachable arms are approved; 22 (failed rug-watcher block listener, wallet-lock guards) are tested in 28-53
 - [Phase 28]: D-25 (operator, 2026-12-22): AUD-TESTQ-005 to -029 and AUD-SECRET-002 are won't-fix; IN-95 keeps both names; 28-54 fixes AUD-ROOT-002, AUD-REAUDIT-003 and AUD-REAUDIT-004
+- [Phase 28]: 28-52: 8 of the 179 reachable buy and exit rows cannot be run by any real path; marked not reached in 28-COVERAGE.md for the operator, not added to the approved list
+- [Phase 28]: 28-52: the suspected S3 of 28-50 is confirmed and registered as AUD-EXIT-057 (owner phase 29)
 
 ### Blockers
 None
