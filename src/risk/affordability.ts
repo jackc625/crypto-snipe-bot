@@ -23,14 +23,6 @@ import { type PreflightChain, errorText, type PreflightResult } from './checkRes
 // Plan 24-09 Task 1 (AUD-DB-001, D-20): one default per key, the parser's (src/utils/envNumber.ts).
 const EXIT_GATE_SELL_GAS_BUFFER_DEFAULT = ENV_NUMBER_SPECS.EXIT_GATE_SELL_GAS_BUFFER.default as number;
 
-// 21.3-02 / STOP-THE-LINE-05-C / D-BUY-AFFORDABILITY-EXTEND: the base-fee
-// multiplier on a DELIBERATE buy's worst-case PUBLIC-FALLBACK buy gas reserve.
-// A deliberate buy may broadcast a normal-priced public buy if the private
-// submission misses; the entry gate (deliberate mode only) reserves that gas so
-// the deliberate path never strands its own fallback. Registered required:false
-// in config.ts / .env.example (21.3-00); default mirrors the sell-gate buffer (2.0).
-const DELIBERATE_BUY_GAS_BUFFER_DEFAULT = ENV_NUMBER_SPECS.DELIBERATE_BUY_GAS_BUFFER.default as number;
-
 // One-time ERC-20 approval gas the public exit may need (the private MEV strategy
 // already holds its approval, but the guaranteed PUBLIC fallback the gate prices
 // against may have to approve first). A standard ERC-20 approve is ~46k gas; we
@@ -81,7 +73,7 @@ export interface WorstCasePublicExitGasInputs {
 export function computeWorstCasePublicExitGas(inputs: WorstCasePublicExitGasInputs): bigint {
     const { baseFeeWei, sellGasLimit, approvalGasLimit = EXIT_GATE_APPROVAL_GAS_LIMIT, sellGasBuffer = EXIT_GATE_SELL_GAS_BUFFER_DEFAULT } = inputs;
     // Normal-priced public exit: base fee × buffer (NO private priority-fee term).
-    const bufferedBaseFee = (applyGasMultiplier(baseFeeWei, sellGasBuffer) ?? baseFeeWei) as bigint;
+    const bufferedBaseFee = applyGasMultiplier(baseFeeWei, sellGasBuffer) ?? baseFeeWei;
     // A public sell may need a one-time approval; reserve its gas at the same price.
     return (sellGasLimit + approvalGasLimit) * bufferedBaseFee;
 }
