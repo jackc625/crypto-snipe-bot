@@ -1,6 +1,7 @@
 import { Contract } from 'ethers';
 import type { ChainContext, DexConfigV2 } from '../chain/index.ts';
-import { ROUTER_ABI } from '../infra/abis.ts';
+import { ERC20_ABI, ROUTER_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import { withNonceLock, type NonceLockOptions } from '../infra/concurrency/nonceAuthority.ts';
 import type { PositionRef } from '../chain/positionRef.ts';
@@ -61,7 +62,14 @@ export async function executePublicFallbackSell(
         'Public-mempool fallback sell (private escalation did not land)',
     );
     // Approval (nonce-locked). Only fires when the current allowance is short.
-    const currentAllowance: bigint = await token.allowance(ctx.wallet.address, dex.routerAddress);
+    const currentAllowance = await readContract(ctx, {
+        address: tokenAddress,
+        abi: ERC20_ABI,
+        fn: 'allowance',
+        args: [ctx.wallet.address, dex.routerAddress],
+        runner: ctx.wallet,
+        role: 'held',
+    });
     if (currentAllowance < heldBalance) {
         await withNonceLock(ctx.chain.name, ctx.wallet.address, (held) => approveFallbackV2(ctx, run, sellLock, held, token, currentAllowance), {
             ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket),

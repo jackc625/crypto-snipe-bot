@@ -82,7 +82,8 @@ export interface ReadRequest<A extends readonly string[], N extends ReadFnName<A
     readonly fn: N;
     /** The function's arguments (always a list; the intersection lets the generic body spread it). */
     readonly args: ReadArgs<A, N> & readonly unknown[];
-    readonly runner: ContractRunner;
+    /** As `new Contract` takes it: a runner with call(), or null (the read then throws, as a Contract with no runner does). */
+    readonly runner: ContractRunner | null;
     readonly role: ReadRole;
     readonly overrides?: Overrides;
 }

@@ -1,7 +1,8 @@
 import { Contract } from 'ethers';
 import type { TransactionRequest } from 'ethers';
 import type { ChainContext, DexConfigV2, DexConfigV3 } from '../chain/index.ts';
-import { ROUTER_ABI, V3_SWAP_ROUTER_ABI } from '../infra/abis.ts';
+import { ERC20_ABI, ROUTER_ABI, V3_SWAP_ROUTER_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { antiRugUpgradeRequested, whenAntiRugUpgradeRequested } from '../infra/concurrency/exitManager.ts';
 import { withNonceLock, type NonceLockOptions, type NonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 import { currentTakeover, settleTakeover, settleUnderLock, type SentTransaction, type TakeoverPayload } from '../submission/txSettle.ts';
@@ -354,7 +355,14 @@ export async function ensureApproval(
     settle: ExitSettleOpts,
     beforeSign?: () => void,
 ): Promise<boolean> {
-    const currentAllowance: bigint = await token.allowance(ownerAddress, spender);
+    const currentAllowance = await readContract(ctx, {
+        address: tokenAddress,
+        abi: ERC20_ABI,
+        fn: 'allowance',
+        args: [ownerAddress, spender],
+        runner: token.runner,
+        role: 'held',
+    });
     if (currentAllowance >= amount) return false;
     // Plan 24-18 Task 6 (AUD-API-004, D-48): a dashboard sell's budget starts here (the approval is the exit's
     // first step to sign) and is checked right before the approval is signed.
