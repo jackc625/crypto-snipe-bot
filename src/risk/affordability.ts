@@ -21,7 +21,14 @@ import { type PreflightChain, errorText, type PreflightResult } from './checkRes
 // (baseFee × this buffer), NOT a high private priority fee — that is the whole
 // point of Finding A: the always-available exit must always be affordable.
 // Plan 24-09 Task 1 (AUD-DB-001, D-20): one default per key, the parser's (src/utils/envNumber.ts).
-const EXIT_GATE_SELL_GAS_BUFFER_DEFAULT = ENV_NUMBER_SPECS.EXIT_GATE_SELL_GAS_BUFFER.default as number;
+// Plan 28-12 (QUAL-07, AC-13): read through a checked lookup; a spec without a numeric default refuses at load (never a
+// made-up multiplier). The spec is set in src/config/schema/buy.ts (EXIT_GATE_SELL_GAS_BUFFER, default 2).
+function specNumberDefault(key: string): number {
+    const d = ENV_NUMBER_SPECS[key]?.default;
+    if (typeof d !== 'number') throw new Error(`affordability: ${key} has no numeric default in ENV_NUMBER_SPECS`);
+    return d;
+}
+const EXIT_GATE_SELL_GAS_BUFFER_DEFAULT = specNumberDefault('EXIT_GATE_SELL_GAS_BUFFER');
 
 // One-time ERC-20 approval gas the public exit may need (the private MEV strategy
 // already holds its approval, but the guaranteed PUBLIC fallback the gate prices

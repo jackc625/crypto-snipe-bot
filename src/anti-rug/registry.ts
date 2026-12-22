@@ -216,8 +216,10 @@ export function unregisterAntiRugPosition(chain: string, ref: PositionRef): void
 
     for (const [addr, bucket] of perChain.entries()) {
         const idx = bucket.findIndex((p) => positionKey(p.ref) === key);
-        if (idx !== -1) {
-            const [gone] = bucket.splice(idx, 1);
+        // Plan 28-12 (QUAL-07): the position is read once; none in this bucket (index -1) goes on as before.
+        const gone = bucket[idx];
+        if (gone !== undefined) {
+            bucket.splice(idx, 1);
             forgetRugEvents(chain, gone);
             // Plan 24-19 Task 2: a genuine close ends the position's pending escape.
             pendingEscapes.get(chain)?.delete(gone);

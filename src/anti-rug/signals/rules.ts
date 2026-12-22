@@ -74,28 +74,32 @@ export function decodeDestination(logEvent: Log): string | null {
     if (topic0 === PAIR_BURN_TOPIC) {
         // V2 Pair.Burn(address indexed sender, uint256 amount0, uint256 amount1, address indexed to)
         // `to` is the SECOND indexed param → topics[2].
-        if (logEvent.topics.length < 3) return null;
-        return '0x' + logEvent.topics[2].slice(26).toLowerCase();
+        const indexed = logEvent.topics[2];
+        if (indexed === undefined) return null;
+        return '0x' + indexed.slice(26).toLowerCase();
     }
     if (topic0 === PAIR_TRANSFER_TOPIC) {
         // V2 Pair Transfer(address indexed from, address indexed to, uint256 value)
         // `to` is the SECOND indexed param → topics[2].
-        if (logEvent.topics.length < 3) return null;
-        return '0x' + logEvent.topics[2].slice(26).toLowerCase();
+        const indexed = logEvent.topics[2];
+        if (indexed === undefined) return null;
+        return '0x' + indexed.slice(26).toLowerCase();
     }
     if (topic0 === POOL_BURN_TOPIC) {
         // V3 Pool.Burn(address indexed owner, int24 indexed tickLower, ...)
         // `owner` is the FIRST indexed param → topics[1].
-        if (logEvent.topics.length < 2) return null;
-        return '0x' + logEvent.topics[1].slice(26).toLowerCase();
+        const indexed = logEvent.topics[1];
+        if (indexed === undefined) return null;
+        return '0x' + indexed.slice(26).toLowerCase();
     }
     if (topic0 === POOL_COLLECT_TOPIC) {
         // V3 Pool.Collect(address indexed owner, address recipient, ...)
         // Per D-V3-ALLOWLIST, we use `owner` (topics[1]) on Collect — the
         // recipient field is data-only and the V3 Locker ecosystem uses owner
         // identity as the allowlist anchor.
-        if (logEvent.topics.length < 2) return null;
-        return '0x' + logEvent.topics[1].slice(26).toLowerCase();
+        const indexed = logEvent.topics[1];
+        if (indexed === undefined) return null;
+        return '0x' + indexed.slice(26).toLowerCase();
     }
     return null;
 }

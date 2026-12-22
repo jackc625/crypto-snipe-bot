@@ -125,6 +125,13 @@ function popWord(stack: AbstractWord[]): AbstractWord {
     return word;
 }
 
+/** Plan 28-12 (QUAL-07): the stack word at `index`; every caller checked the depth first, so a missing word is a bug. */
+function wordAt(stack: AbstractWord[], index: number): AbstractWord {
+    const word = stack[index];
+    if (word === undefined) throw new Error(`proxy proof: no stack word at ${index}`);
+    return word;
+}
+
 export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSlotWrites?: boolean } = {}): boolean {
     const hex = bareHex(code);
     const size = hex.length / 2;
@@ -163,7 +170,7 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
             if (op >= 0x80 && op <= 0x8f) {
                 const d = op - 0x7f;
                 if (stack.length < d || stack.length >= 1024) break;
-                stack.push(stack[stack.length - d]);
+                stack.push(wordAt(stack, stack.length - d));
                 pc += 1;
                 continue;
             }
@@ -171,7 +178,7 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
                 const d = op - 0x8f;
                 if (stack.length < d + 1) break;
                 const top = stack.length - 1;
-                [stack[top], stack[top - d]] = [stack[top - d], stack[top]];
+                [stack[top], stack[top - d]] = [wordAt(stack, top - d), wordAt(stack, top)];
                 pc += 1;
                 continue;
             }
@@ -179,7 +186,7 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
             if (op === 0xf4) {
                 if (stack.length < 6) break;
                 const args = stack.splice(stack.length - 6, 6).reverse(); // gas, address, argsOffset, argsSize, retOffset, retSize
-                if (!isImpl(args[1])) return false;
+                if (!isImpl(wordAt(args, 1))) return false;
                 stack.push(UNKNOWN);
                 pc += 1;
                 continue;
@@ -225,7 +232,7 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
                 continue;
             }
             if (op === 0x55 && opts.refuseSlotWrites && stack.length >= 2) {
-                const key = stack[stack.length - 1];
+                const key = wordAt(stack, stack.length - 1);
                 if (!(key.k === 'const' && key.v !== IMPLEMENTATION_SLOT_WORD)) return false; // may rewrite the slot (OD-85)
             }
             const effect = PLAIN_EFFECTS.get(op);

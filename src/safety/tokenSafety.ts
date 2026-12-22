@@ -112,8 +112,9 @@ export async function isLiquidityLockedForChain(ctx: ChainContext, tokenAddress:
     const [custodyReads, burnReads] = await Promise.all([Promise.all(lockers.map(balanceOf)), Promise.all(LP_BURN_ADDRESSES.map(balanceOf))]);
     const custodyByLocker: Record<string, bigint> = {};
     lockers.forEach((locker, i) => {
+        // Plan 28-12 (AC-13): a read missing from the list counts as a failed read (the locker is not counted).
         const b = custodyReads[i];
-        if (b !== null) custodyByLocker[locker] = b;
+        if (b !== null && b !== undefined) custodyByLocker[locker] = b;
     });
     const burnBalances: Record<string, bigint> = {};
     LP_BURN_ADDRESSES.forEach((address, i) => {

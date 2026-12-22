@@ -97,6 +97,7 @@ function lpBaseUnits(v: unknown): bigint | null {
     const text = typeof v === 'number' && Number.isFinite(v) && v >= 0 ? String(v) : typeof v === 'string' ? v.trim() : '';
     if (!/^\d+(\.\d+)?$/.test(text)) return null;
     const [whole, frac = ''] = text.split('.');
+    if (whole === undefined) return null;
     // Digits past the LP token's decimals are below one base unit: dropped (rounded down).
     return BigInt(whole) * 10n ** BigInt(V2_LP_DECIMALS) + BigInt((frac + '0'.repeat(V2_LP_DECIMALS)).slice(0, V2_LP_DECIMALS));
 }

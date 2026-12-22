@@ -109,7 +109,10 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
             decided.push({ reason: 'window-passed', head });
         }
         // Every own nonce is decided: the last one's outcome, with each nonce's when the attempt spans several.
-        const last = decided[decided.length - 1];
+        // Plan 28-12 (AC-13): each own nonce above either returned or added its outcome, so the list is not empty; were
+        // it, the throw takes the inconclusive path below (left open, re-checked), never a not-landed without a reason.
+        const last = decided.at(-1);
+        if (last === undefined) throw new Error('exit attempt: no own nonce was decided');
         return done('not-landed', decided.length === 1 ? last : { ...last, perNonce: decided });
     } catch (err) {
         ctx.log.warn(

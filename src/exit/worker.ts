@@ -184,7 +184,10 @@ class ExitWorker {
         const entry = { item, rank, seq: this.seq++ };
         // Insert maintaining ascending rank, FIFO within a rank (stable).
         let i = this.queue.length;
-        while (i > 0 && this.queue[i - 1].rank > rank) i--;
+        for (; i > 0; i--) {
+            const prev = this.queue[i - 1];
+            if (prev === undefined || !(prev.rank > rank)) break;
+        }
         this.queue.splice(i, 0, entry);
 
         item.ctx.log.info({ token: item.tokenAddress, reason: item.reason, rank, queueDepth: this.queue.length, op: 'exit.worker.enqueued' }, 'Exit enqueued');
