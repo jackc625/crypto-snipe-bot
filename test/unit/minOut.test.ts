@@ -4,7 +4,7 @@
 // with its code.
 
 import { describe, expect, it } from 'vitest';
-import { FloorRefused, floorFromQuote, pctToBps } from '../../src/submission/minOut.ts';
+import { FloorRefused, floorFromQuote, pctToBps, v2QuoteOut } from '../../src/submission/minOut.ts';
 
 function refusal(fn: () => unknown): { name: string; code: string } | null {
     try {
@@ -61,6 +61,13 @@ describe('floorFromQuote(quoteOut, slippageBps)', () => {
         expect(floorFromQuote(q, 500)).toBe((q * 9_500n) / 10_000n);
         const max = 2n ** 256n - 1n;
         expect(floorFromQuote(max, 1)).toBe((max * 9_999n) / 10_000n);
+    });
+});
+
+describe('v2QuoteOut(amounts)', () => {
+    it('gives the amount out of a getAmountsOut answer, and refuses an answer without one (quote-zero)', () => {
+        expect(v2QuoteOut([1_000n, 987n])).toBe(987n);
+        expect(refusal(() => v2QuoteOut([1_000n]))).toEqual({ name: 'FloorRefused', code: 'quote-zero' });
     });
 });
 

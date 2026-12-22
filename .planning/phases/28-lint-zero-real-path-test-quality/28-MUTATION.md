@@ -9,7 +9,7 @@ The `FloorRefused` message texts are "cannot matter" by the plan's own example, 
 
 ## minOut
 
-`src/submission/minOut.ts`, 60 mutants: 48 killed, 0 timeout, 6 survived, 6 no coverage. Score 80.00 (of covered: 88.89). 5 of 12 rows need a test. Owning plan: 28-48.
+`src/submission/minOut.ts`, 60 mutants: 48 killed, 0 timeout, 6 survived, 6 no coverage. Score 80.00 (of covered: 88.89). 5 of 12 rows needed a test; 28-48 closed them.
 
 | Place | Result | Mutator | Original → replacement | Class | Plan |
 |---|---|---|---|---|---|
@@ -17,11 +17,11 @@ The `FloorRefused` message texts are "cannot matter" by the plan's own example, 
 | minOut.ts:36:57 | survived | StringLiteral | `` `no floor: slippage ${String(slippageBps)} bps is outside 1..${BPS - 1}` `` → `` `` `` | cannot matter: only the FloorRefused message text; its code, which callers decide on, is unchanged | 28-48 |
 | minOut.ts:36:120 | survived | ArithmeticOperator | `BPS - 1` → `BPS + 1` | cannot matter: only the upper bound printed in the FloorRefused message text; the check itself is on another expression | 28-48 |
 | minOut.ts:40:46 | survived | StringLiteral | `` `no floor: quote ${quoteOut} less ${slippageBps} bps rounds down to 0` `` → `` `` `` | cannot matter: only the FloorRefused message text; its code, which callers decide on, is unchanged | 28-48 |
-| minOut.ts:50:64 | no coverage | BlockStatement | `` { const out = amounts[1]; if (out === undefined) throw new FloorRefused('qu … t be above 0)`); return out; } `` → `{}` | needs a test | 28-48 |
-| minOut.ts:52:9 | no coverage | ConditionalExpression | `out === undefined` → `true` | needs a test | 28-48 |
-| minOut.ts:52:9 | no coverage | ConditionalExpression | `out === undefined` → `false` | needs a test | 28-48 |
-| minOut.ts:52:9 | no coverage | EqualityOperator | `out === undefined` → `out !== undefined` | needs a test | 28-48 |
-| minOut.ts:52:51 | no coverage | StringLiteral | `'quote-zero'` → `""` | needs a test | 28-48 |
+| minOut.ts:50:64 | no coverage | BlockStatement | `` { const out = amounts[1]; if (out === undefined) throw new FloorRefused('qu … t be above 0)`); return out; } `` → `{}` | caught by `test/unit/minOut.test.ts` › "gives the amount out of a getAmountsOut answer, and refuses an answer without one (quote-zero)" | 28-48 |
+| minOut.ts:52:9 | no coverage | ConditionalExpression | `out === undefined` → `true` | caught by `test/unit/minOut.test.ts` › "gives the amount out of a getAmountsOut answer, and refuses an answer without one (quote-zero)" | 28-48 |
+| minOut.ts:52:9 | no coverage | ConditionalExpression | `out === undefined` → `false` | caught by `test/unit/minOut.test.ts` › "gives the amount out of a getAmountsOut answer, and refuses an answer without one (quote-zero)" | 28-48 |
+| minOut.ts:52:9 | no coverage | EqualityOperator | `out === undefined` → `out !== undefined` | caught by `test/unit/minOut.test.ts` › "gives the amount out of a getAmountsOut answer, and refuses an answer without one (quote-zero)" | 28-48 |
+| minOut.ts:52:51 | no coverage | StringLiteral | `'quote-zero'` → `""` | caught by `test/unit/minOut.test.ts` › "gives the amount out of a getAmountsOut answer, and refuses an answer without one (quote-zero)" | 28-48 |
 | minOut.ts:52:65 | no coverage | StringLiteral | `` `no floor: the quote is ${String(out)} (it must be above 0)` `` → `` `` `` | cannot matter: only the FloorRefused message text; its code, which callers decide on, is unchanged | 28-48 |
 | minOut.ts:61:9 | survived | ConditionalExpression | `typeof pct !== 'number'` → `false` | cannot matter: equivalent: Number.isFinite does not convert, so it is false for every non-number and the same refusal is thrown with the same text | 28-48 |
 | minOut.ts:62:57 | survived | StringLiteral | `` `no floor: slippage ${String(pct)}% is not a finite number` `` → `` `` `` | cannot matter: only the FloorRefused message text; its code, which callers decide on, is unchanged | 28-48 |
