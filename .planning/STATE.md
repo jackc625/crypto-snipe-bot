@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-22-PLAN.md
-last_updated: "2026-12-22T06:10:17.022Z"
+stopped_at: Completed 28-23-PLAN.md
+last_updated: "2026-12-22T06:29:35.247Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 6228371034b67b77b334d9f6d357f7434bd5ec58
+state_head: 60b37d046435967ee9358b1e3fff209d05176334
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 192
+  completed_plans: 193
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 23 of 56
+Plan: 24 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -332,11 +332,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P20 | 15min | 3 tasks | 23 files |
 | Phase 28 P21 | 21min | 3 tasks | 14 files |
 | Phase 28 P22 | 30min | 3 tasks | 16 files |
+| Phase 28 P23 | 12min | 3 tasks | 14 files |
 
 ## Session
 
-**Last session:** 2026-12-22T06:10:15.302Z
-**Stopped at:** Completed 28-22-PLAN.md
+**Last session:** 2026-12-22T06:29:33.788Z
+**Stopped at:** Completed 28-23-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -516,6 +517,7 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-21: the anti-rug subscription lists a pair once per position on it; diagnosed harmless, not registered
 - [Phase 28]: 28-22: botWiring Tests 22-26 were mocked call-order checks since 23-18, not source text; each logged as rewritten or covered by a named real-path test
 - [Phase 28]: 28-22: AUD-TESTI-005 false/pending/one-dispatch-per-rug cases already on the real path (AUD-ANTIRUG-004, -003); only the exit that throws added, no duplicates
+- [Phase 28]: 28-23: the chains case whose onRestart rejects passes a rejecting callback to chainRoutes (the bot's own onRestart turns every failure into a warning); AUD-TESTI-007's failed-held and second-DEX rows are one sushiswap-v2 position; api.fixtures.ts left PENDING in 28-23, not 28-41
 
 ### Blockers
 None
