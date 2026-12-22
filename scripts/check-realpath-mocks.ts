@@ -1228,8 +1228,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/integration/exitMonitor.test.ts':
         'fake: config/requiredEnv.ts, exit/config.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/txManager.ts',
     'test/integration/fixtures/startupFailureChild.ts': 'cast: 1',
-    'test/integration/killswitchCheckpoints.test.ts':
-        'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
     'test/integration/pauseFlow.test.ts':
         'fake: anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, api/server.ts, chain/index.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts',
     'test/integration/rails/notifierRefusalIntegration.test.ts': 'cast: 1',
