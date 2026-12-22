@@ -336,6 +336,8 @@ interface GetUrlRequest {
     url: string;
     method: string;
     body: Uint8Array | null;
+    /** The request headers (ethers' FetchRequest getter); kept on a relay call's RelayEntry (plan 28-20). */
+    headers: Record<string, string>;
 }
 
 interface GetUrlResponse {
@@ -354,6 +356,10 @@ function jsonResponse(payload: unknown, statusCode = 200, statusMessage = 'OK'):
     };
 }
 
+function lowerCaseKeys(h: Record<string, string>): Record<string, string> {
+    return Object.fromEntries(Object.entries(h).map(([k, v]) => [k.toLowerCase(), v]));
+}
+
 async function fetchHook(request: GetUrlRequest): Promise<GetUrlResponse> {
     const st = harnessState();
     const url = request.url;
@@ -366,7 +372,7 @@ async function fetchHook(request: GetUrlRequest): Promise<GetUrlResponse> {
         return jsonResponse({ error: 'not found' }, 404, 'Not Found');
     }
     const text = request.body ? Buffer.from(request.body).toString('utf8') : '';
-    const reply = await node.handle(text, undefined, { endpoint, url });
+    const reply = await node.handle(text, undefined, { endpoint, url, headers: lowerCaseKeys(request.headers) });
     // A relay handler's http answer: its own status, headers and raw body (plan 23-15 harness gap).
     if (isRelayHttpReply(reply)) {
         return { statusCode: reply.status, statusMessage: reply.statusMessage, headers: { ...reply.headers }, body: Buffer.from(reply.body, 'utf8') };
@@ -624,6 +630,8 @@ export type Endpoint = 'rpc' | 'ws' | 'relay';
 export interface Via {
     endpoint: Endpoint;
     url: string;
+    /** The HTTP request headers, names lower-cased (an HTTP call only; plan 28-20). */
+    headers?: Record<string, string>;
 }
 
 export interface ReadRevert {
@@ -710,6 +718,8 @@ export interface RelayEntry {
     method: string;
     params: unknown;
     url: string;
+    /** The relay call's HTTP request headers, names lower-cased (e.g. x-flashbots-signature; plan 28-20). */
+    headers?: Record<string, string>;
 }
 
 export interface FakeLog {
@@ -1912,7 +1922,7 @@ export class FakeNode {
         const entry = this.#logCall(method, params, id, via);
         let relayEntry: RelayEntry | undefined;
         if (via.endpoint === 'relay') {
-            relayEntry = { seq: nextSeq(), method, params, url: via.url };
+            relayEntry = { seq: nextSeq(), method, params, url: via.url, ...(via.headers ? { headers: via.headers } : {}) };
             this.relay.push(relayEntry);
             harnessState().timeline?.record({ kind: 'relay', relay: 'flashbots', url: via.url, method, params });
         }

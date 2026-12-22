@@ -82,14 +82,17 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/positionsHelper.test.ts › queries all open positions prices in parallel via Promise.all | test/realpath/modules/api/positionsHelper.test.ts › every open position is listed and quoted for its own held amount on its DEX, and a closed position is left out (merged: one quote per open position) | 28-19 |
 | unit | test/unit/mevStrategies/flashbotsBundleHash.test.ts › T-21-01-03: the bundle-mapping log does NOT leak the signed raw transaction | test/realpath/modules/submission/flashbotsBundleHash.test.ts › a bundle mined in its target block logs flashbots.bundle.included with the bundle hash of the signed transactions the relay received, the mined hash and its block, and no signed transaction or auth key (merged: the log text carries neither the recorded signed transaction nor the auth key) | 28-20 |
 | unit | test/unit/mevStrategies/flashbotsBundleHash.test.ts › the included-bundle log includes the target block (on-chain-resolvable) | test/realpath/modules/submission/flashbotsBundleHash.test.ts › a bundle mined in its target block logs flashbots.bundle.included ... (merged: the log's block is the block the node mined the transaction in) | 28-20 |
+| unit | test/unit/mevStrategies/flashbotsMultiBuilder.test.ts › the SAME signed-tx bytes are submitted to block+1 .. block+MEV_BUY_TARGET_BLOCKS (identical deterministic bytes across N blocks; sign once) | test/realpath/modules/submission/flashbotsMultiBuilder.test.ts › with the default settings each of the three target blocks head+1..head+3 gets a raw eth_sendBundle carrying the default builders and the one signed transaction, signed with the auth key (merged: the three ascending target blocks, the same bytes as the library's call, one signed transaction) | 28-20 |
+| unit | test/unit/mevStrategies/flashbotsMultiBuilder.test.ts › sign-once preserved: even with the pre-fanout library sendBundle, signBundle is called exactly ONCE per attempt (Pitfall 2) | test/realpath/modules/submission/flashbotsMultiBuilder.test.ts › with the default settings each of the three target blocks ... (merged: one signed transaction across the library call and the fan-out) | 28-20 |
+| unit | test/unit/mevStrategies/flashbotsMultiBuilder.test.ts › the raw fanout still submits the SAME signed bytes to all N blocks after the reorder (telemetry/wire-body semantics unchanged) | test/realpath/modules/submission/flashbotsMultiBuilder.test.ts › with the default settings each of the three target blocks ... (merged: every fan-out call carries the library call's bytes) | 28-20 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 151 | 1184 |
+| unit | 1335 | 0 | 158 | 1177 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 107 | 0 | 1370 |
+| realpath | 1263 | 111 | 0 | 1374 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -102,3 +105,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-17: test/unit/exitEngine/opEnrichment.test.ts is renamed to test/realpath/modules/exit/exitLogOps.test.ts (AUD-TESTU-007): its positive exit.monitor.started case and its AUD-EXIT-002 case are new; the AUD-EXIT-002 claims are also pinned by test/realpath/triage/AUD-EXIT-002.test.ts, kept here because the finding names them.
 - 28-18: test/realpath/modules/buy/deliberateBuyArmMonitoring.test.ts drives the deliberate buy through the bot's own startup step (runDeliberateBuy), where it runs since Phase 24 (AUD-TESTU-006). In test/realpath/modules/buy/snipeFailClean.test.ts the AUD-BUY-002 case is new (AUD-TESTU-014 recommendation); the old fail-clean log case is merged into the never-broadcast case.
 - 28-19: test/realpath/wiring/ is new (D-08): exitFailedHeldResume.test.ts and twoStageSigint.test.ts drive the whole bot through test/realpath/wiring/inProcessBoot.ts (the real startMultiChainBot in process, the signal listeners it added handed to the test). In test/realpath/modules/app/periodicChecks.test.ts the old "check that rejects" cases use the real triggers the code has: the real MEV strategies never reject (each catches its own error), so the tick's rejection comes from its alert failing; the same for the wallet check.
+- 28-20: test/realpath/harness/chain.ts records a relay call's HTTP request headers on its RelayEntry (`headers`, names lower-cased), so test/realpath/modules/submission/flashbotsMultiBuilder.test.ts can check the X-Flashbots-Signature header the old file checked on its FetchRequest fake; nothing else in the harness changed (the timeline record is unchanged).
