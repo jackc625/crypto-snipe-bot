@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-42-PLAN.md
-last_updated: "2026-12-22T15:20:02.776Z"
+stopped_at: Completed 28-43-PLAN.md
+last_updated: "2026-12-22T16:03:41.460Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: "0b81a87f6e2500373aad07b67b6fdf681d4d8b76"
+state_head: 4fd7af5881570889cd524fe7191ff3ca44eff457
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 212
+  completed_plans: 213
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 43 of 56
+Plan: 44 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -352,11 +352,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P40 | 3h | 3 tasks | 72 files |
 | Phase 28 P41 | 40min | 3 tasks | 50 files |
 | Phase 28 P42 | 19min | 3 tasks | 54 files |
+| Phase 28 P43 | 41m | 3 tasks | 114 files |
 
 ## Session
 
-**Last session:** 2026-12-22T15:20:01.030Z
-**Stopped at:** Completed 28-42-PLAN.md
+**Last session:** 2026-12-22T16:03:39.659Z
+**Stopped at:** Completed 28-43-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -580,6 +581,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-41: AUD-BUY-030's computed-index proof line carries @ts-ignore TS2532 with its reason (an @ts-expect-error would be unused until the 28-42 flip); the other three proof lines are typed outside the proof (byLength, a non-empty opEntries); phase24 hashes unchanged
 - [Phase 28]: 28-42: blockTimeMs/confirmDepth fallbacks (19 sites) removed on the proof of src/chain/registry.ts:308/348/350; txSettle.ts:104 keeps its 12_000 (bloXroute/passthrough pass a chain whose blockTimeMs can be undefined)
 - [Phase 28]: 28-42: a guard the cond rule flags keeps its code and reads through src/infra/guardReads.ts (mayBeMissing, asUnknown, readNow); database-read values keep their guard, D-12 removals only where one JS line computes the value; no config exception
+- [Phase 28]: 28-43: scripts/ and test/ import src/infra/guardReads.ts (no twin); the fork config closure may not reach src/, so test/fork/setup.ts keeps a rule-named disable comment
+- [Phase 28]: 28-43: lint-report exits 1 on any lint error or warning and 2 on an unsound run (was 1); CI step Lint (QUAL-01, CI-01 part moved from Phase 31) blocks; lefthook lints staged files
+- [Phase 28]: 28-43: fixedBug proof lines with a condition hit keep their text and carry a rule-named disable comment (6 lines in 5 files); phase24 check PASS
 
 ### Blockers
 None
