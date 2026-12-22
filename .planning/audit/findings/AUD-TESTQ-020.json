@@ -19,7 +19,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "re-audit",
-  "status": "confirmed",
+  "status": "wont-fix",
   "severity_rationale": "S4 informational: expected behaviour of proof tests.",
   "area": "test",
   "slice": "TESTQ",
@@ -41,5 +41,11 @@
     }
   ],
   "sibling_sites_checked": "The other nine triggering files are registered individually.",
-  "recommendation": "None."
+  "recommendation": "None.",
+  "triage": {
+    "outcome": "operator-wont-fix",
+    "phase": "28",
+    "note": "They trigger the rails on purpose, to prove the rails work.",
+    "ruling": ".planning/phases/28-lint-zero-real-path-test-quality/28-CONTEXT.md D-25"
+  }
 }

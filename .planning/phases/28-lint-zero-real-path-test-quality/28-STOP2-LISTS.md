@@ -1,6 +1,6 @@
 # Stop 2: two lists for the operator (D-15)
 
-Prepared by plan 28-50. Nothing here is decided: 28-51 asks, and your answers are recorded there.
+Prepared by plan 28-50. Answered on 2026-12-22: see "Operator's answer" at the end. The lists below stand as they were asked.
 
 ## At a glance
 
@@ -548,3 +548,25 @@ Each area must reach 90% on its own. "Tests still to write" are the code paths a
 | submission | 89.39% | 95.84% | 53 | 0 | 9 |
 
 Without any approval, anti-rug and nonce cannot reach 90%: their tests can reach 106 and 15 more paths, and they need 140 and 26. The full record, one row per path, is `28-COVERAGE.md`.
+
+## Operator's answer
+
+Asked by the orchestrator on 2026-12-22, after the operator was shown the numbers of 28-50. The questions are shortened; the answers are verbatim. Recorded as D-25 in `28-CONTEXT.md`.
+
+1. **List 1:** close these 28 old test items with no further work (AUD-TESTQ-005 to -029, and the 3 unused honeypot sample files, which stay as they are)? Answer: "Close all 28 (Recommended)" (option text: "The 25 notes are closed as won't-fix with your answer as the record. The 3 sample files stay in the repo, unused.")
+2. **List 2:** 418 code branches are proposed as impossible for the running bot to reach. Which do you approve? Answer: "Approve 396, test 22 (Recommended)" (option text: "The 22 are 12 branches for a failed rug-watcher block listener and 10 wallet-lock guards. They can be tested, so plan 28-53 writes tests for them instead of leaving them out.")
+3. **IN-95:** rename one of the two test registries, or keep both names? Answer: "Keep the names (Recommended)"
+4. **Four older open findings no plan closes** (AUD-ROOT-002, AUD-REAUDIT-003, AUD-REAUDIT-004, AUD-SECRET-002). Answer: "Fix 3, close 1 (Recommended)" (option text: "Plan 28-54 makes the three small fixes, and AUD-SECRET-002 is closed as won't-fix. All four are about tests and coverage, which is this phase's subject.")
+
+**The 22 rows of list 2 that are not approved.** Plan 28-53 tests them; their scenarios are in `28-COVERAGE.md`.
+
+- Rug-watcher block listener (12): 120, 130, 131, 132, 134, 135, 136, 137, 140, 141, 142, 143. Row 136 was approved in Phase 27; this answer replaces that approval.
+- Wallet-lock guards (10): 253, 254, 256, 257, 258, 259, 260, 261, 389, 390.
+
+**Coverage with the 396 left out:** buy 87.12%, exit 94.69%, anti-rug 85.83%, nonce 91.35%, submission 95.84%. Buy needs 24 more paths for 90% and anti-rug 35.
+
+**The three findings plan 28-54 (Task 2) fixes and closes.** They stay open until then.
+
+- AUD-ROOT-002: fix the coverage exclude in `vitest.config.ts`, which names `src/dashboard/**`, a folder that does not exist. The rest of its recommendation is the coverage floors in CI, 28-54 Task 1.
+- AUD-REAUDIT-003: add `process.getBuiltinModule` to the banned forms in the spawn-site gate (`test/unit/rails/spawnSites.test.ts`).
+- AUD-REAUDIT-004: extend the same gate so `railsEntry: setup-fork` is accepted only in the rail proof test files.

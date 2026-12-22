@@ -19,7 +19,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "rails-discovery",
-  "status": "confirmed",
+  "status": "wont-fix",
   "severity_rationale": "The test depended on the real environment; the edit removes that. Severity S3 because the test name and its claim changed to what it can now observe.",
   "area": "test",
   "slice": "TESTQ",
@@ -38,5 +38,11 @@
     }
   ],
   "sibling_sites_checked": "Every entry of rails-test-edits.json is registered individually or merged with its discovery. The diff of test/integration/preflightCli.test.ts was re-read against audit_base_sha.",
-  "recommendation": "None; the edit stands."
+  "recommendation": "None; the edit stands.",
+  "triage": {
+    "outcome": "operator-wont-fix",
+    "phase": "28",
+    "note": "Already corrected. No test may use the real settings.",
+    "ruling": ".planning/phases/28-lint-zero-real-path-test-quality/28-CONTEXT.md D-25"
+  }
 }

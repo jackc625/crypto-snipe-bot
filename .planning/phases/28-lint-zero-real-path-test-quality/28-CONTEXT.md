@@ -140,6 +140,13 @@ The SPEC interview (28-SPEC.md Interview Log round 2) ruled OD-20, OD-23 and OD-
   - R11 heading: "**Mutation score, once (TEST-09; OD-24 ruled: calculation modules, close the gaps once)**". The six modules of R11: `submission/minOut.ts`, `submission/mev/gasMath.ts`, `infra/amounts.ts`, `exit/strategyMath.ts`, `exit/sellFloor.ts`, `risk/affordability.ts`.
   - D-14 sets where Stryker runs: a temporary copy built from git-tracked files, not `package.json`.
 
+### Stop 2 ruling (operator, 2026-12-22)
+- **D-25 (operator, 2026-12-22, D-15 stop 2):** The won't-fix list and the unreachable-branch list are answered. Questions, option texts and row numbers: `28-STOP2-LISTS.md`, "Operator's answer".
+  - List 1 (AUD-TESTQ-005 to -029 and the 3 unused honeypot sample files): "Close all 28 (Recommended)". The 25 findings are closed as won't-fix; the 3 files stay in the repo, unused.
+  - List 2 (418 branch arms): "Approve 396, test 22 (Recommended)". The 22 are 12 arms for a failed rug-watcher block listener and 10 wallet-lock guards; plan 28-53 writes tests for them. One of the 22 (`confirmGate.ts` `installFailed`, row 136) was approved in Phase 27; this answer replaces that approval.
+  - IN-95: "Keep the names (Recommended)".
+  - The four open findings no plan closed: "Fix 3, close 1 (Recommended)". Plan 28-54 fixes AUD-ROOT-002, AUD-REAUDIT-003 and AUD-REAUDIT-004; AUD-SECRET-002 is closed as won't-fix.
+
 ### Claude's Discretion
 - The shape of the typed-read helper and the check. One tested option: a subclass of ethers' `Interface` that overrides `decodeFunctionResult` and compares the raw bytes with the re-encoded result. `Interface.from` keeps the instance, and the requests were identical on a stub runner. Not tested: `staticCall`, lists and the honeypot checker's nested results.
 - How the check learns that a token is held or being bought (D-06), without a new import that the approved dependency matrix forbids.
