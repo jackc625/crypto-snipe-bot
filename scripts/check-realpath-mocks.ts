@@ -1279,7 +1279,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/unit/preflight/honeypotCheckerCode.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 3',
     'test/unit/preflight/mevHealth.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 4',
     'test/unit/preflight/rpcHealth.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 6',
-    'test/unit/preflight/staleData.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts',
     'test/unit/preflight/walletBalance.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 9',
     'test/unit/rails/notifierRefusal.test.ts': 'cast: 1',
     'test/unit/riskManager.test.ts': 'fake: infra/db/index.ts',
