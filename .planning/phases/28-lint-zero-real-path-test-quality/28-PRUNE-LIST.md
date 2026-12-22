@@ -75,14 +75,19 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | unit | test/unit/bot/exitFailedHeldResume.test.ts › Test D (no regression — exit monitor): a normal status=pending buy with NO exit_state resumes exactly as before | test/realpath/ordering/boot.test.ts › a boot that resumes an open position finishes the exit-monitor resume (balance read, exit timer re-armed) before the anti-rug resume starts (AUD-BUY-038); when the boot returns both are armed | 28-19 |
 | unit | test/unit/bot/exitFailedHeldResume.test.ts › Test D (no regression — anti-rug): a normal status=pending buy is re-registered exactly as before, and a closed/sold one is not in the scan | test/realpath/ordering/boot.test.ts › a boot that resumes an open position ... when the boot returns both are armed (the pending position re-registered); the sold half: test/realpath/wiring/exitFailedHeldResume.test.ts › after a restart on the same file with a new snipe amount, each failed-held position resumes on its own DEX with its stored probe and its anti-rug registration, and the sold one is not resumed (merged: the sold position C) | 28-19 |
 | unit | test/unit/bot/exitFailedHeldResume.test.ts › logs op:exit.failed-held.resumed for each resumed failed-held position (D-ALERTS) | test/realpath/wiring/exitFailedHeldResume.test.ts › after a restart on the same file with a new snipe amount, each failed-held position resumes on its own DEX with its stored probe and its anti-rug registration, and the sold one is not resumed (merged: the op from the exit and the anti-rug resume, for each position) | 28-19 |
+| unit | test/unit/positionsHelper.test.ts › returns live price from queryPrice when available | test/realpath/exitPricing.test.ts › the dashboard value keeps its meaning: GET /api/positions shows queryPrice(held token base units) / 1e18 ETH | 28-19 |
+| unit | test/unit/positionsHelper.test.ts › quotes the HELD token amount (not the ETH cost) and shows Entry as the cost basis — 21.4 regression | test/realpath/exitPricing.test.ts › the dashboard value keeps its meaning: GET /api/positions shows queryPrice(held token base units) / 1e18 ETH (the held amount quoted); test/realpath/amountReaders.test.ts › the P&L query and the positions, trades (JSON and CSV), risk and health endpoints report the stored wei / 1e18 after a real buy and partial sell (entryPrice is the ETH cost) | 28-19 |
+| unit | test/unit/positionsHelper.test.ts › shows no value (quote-failed) and priceStale when queryPrice returns null | test/realpath/triage/AUD-API-016.test.ts › quote-fail-shows-hwm: when the live quote fails, the position value shown is the high-water mark (fixed: no value, quote-failed, priceStale, no unrealized P&L) | 28-19 |
+| unit | test/unit/positionsHelper.test.ts › does not quote a legacy row (dex_name null) on any DEX: no value, reason quote-failed | test/realpath/triage/AUD-API-029.test.ts › legacy-row-quoted-first-dex: a position row with no dex_name is quoted on the first DEX of its pool type (fixed: not quoted, quote-failed) | 28-19 |
+| unit | test/unit/positionsHelper.test.ts › queries all open positions prices in parallel via Promise.all | test/realpath/modules/api/positionsHelper.test.ts › every open position is listed and quoted for its own held amount on its DEX, and a closed position is left out (merged: one quote per open position) | 28-19 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 0 | 137 | 1198 |
+| unit | 1335 | 0 | 148 | 1187 |
 | integration | 280 | 0 | 0 | 280 |
-| realpath | 1263 | 100 | 0 | 1363 |
+| realpath | 1263 | 106 | 0 | 1369 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -94,3 +99,4 @@ One row per deleted case: suite, old file › case, and the covering test file �
 - 28-17: test/realpath/modules/exit/failedExitBalanceTruth.test.ts has one case per false-returning branch of executeFullSell (AUD-TESTU-016): 15 branch cases are new, beside the 6 cases rewritten from the old file's 5 (its dust boundary is two cases, one per side).
 - 28-17: test/unit/exitEngine/opEnrichment.test.ts is renamed to test/realpath/modules/exit/exitLogOps.test.ts (AUD-TESTU-007): its positive exit.monitor.started case and its AUD-EXIT-002 case are new; the AUD-EXIT-002 claims are also pinned by test/realpath/triage/AUD-EXIT-002.test.ts, kept here because the finding names them.
 - 28-18: test/realpath/modules/buy/deliberateBuyArmMonitoring.test.ts drives the deliberate buy through the bot's own startup step (runDeliberateBuy), where it runs since Phase 24 (AUD-TESTU-006). In test/realpath/modules/buy/snipeFailClean.test.ts the AUD-BUY-002 case is new (AUD-TESTU-014 recommendation); the old fail-clean log case is merged into the never-broadcast case.
+- 28-19: test/realpath/wiring/ is new (D-08): exitFailedHeldResume.test.ts and twoStageSigint.test.ts drive the whole bot through test/realpath/wiring/inProcessBoot.ts (the real startMultiChainBot in process, the signal listeners it added handed to the test). In test/realpath/modules/app/periodicChecks.test.ts the old "check that rejects" cases use the real triggers the code has: the real MEV strategies never reject (each catches its own error), so the tick's rejection comes from its alert failing; the same for the wallet check.
