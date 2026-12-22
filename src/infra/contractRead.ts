@@ -18,7 +18,21 @@
 // Their declared signatures are the typed boundary, as ethers' getFunction generic is readContract's;
 // 28-08's check of the raw answer makes all three true at run time.
 
-import { Contract, Interface, type BaseContractMethod, type ContractRunner, type Overrides } from 'ethers';
+import {
+    AbiCoder,
+    Contract,
+    getBytes,
+    hexlify,
+    Interface,
+    type BaseContractMethod,
+    type BytesLike,
+    type ContractRunner,
+    type ErrorDescription,
+    type FunctionFragment,
+    type Overrides,
+    type ParamType,
+    type Result,
+} from 'ethers';
 import type {
     AbiFunction,
     AbiParametersToPrimitiveTypes,
@@ -37,6 +51,82 @@ declare module 'abitype' {
         intType: bigint;
         bigIntType: bigint;
         addressType: string;
+    }
+}
+
+/**
+ * Plan 28-08 (OD-20, D-03): a contract answer outside its declared type. ethers 6.17.0 cuts an
+ * over-range number to its declared size with no error (a uint8 answer of 274 decodes to 18), so the
+ * check compares the raw answer with the re-encoding of what ethers decoded. `code` is 'BAD_DATA', the
+ * code ethers gives an answer it cannot decode, so every caller that branches on that code treats both
+ * alike.
+ */
+export class ContractResultError extends Error {
+    readonly code = 'BAD_DATA';
+    /** The function (or, for a revert result, the error) whose answer was refused. */
+    readonly fn: string;
+    /** The raw answer, hex. */
+    readonly raw: string;
+    /** Why it was refused. */
+    readonly why: string;
+
+    constructor(fn: string, raw: string, why: string, cause?: unknown) {
+        super(`the answer of ${fn} is ${why}`, cause === undefined ? undefined : { cause });
+        this.name = 'ContractResultError';
+        this.fn = fn;
+        this.raw = raw;
+        this.why = why;
+    }
+}
+
+const coder = AbiCoder.defaultAbiCoder();
+
+/** A string or bytes value anywhere in the type (D-03: text answers are not range-checked). */
+function holdsText(p: ParamType): boolean {
+    if (p.baseType === 'string' || p.baseType === 'bytes') return true;
+    if (p.arrayChildren !== null && holdsText(p.arrayChildren)) return true;
+    return p.components !== null && p.components.some(holdsText);
+}
+
+/**
+ * Throw ContractResultError unless the raw answer starts with the re-encoding of what ethers decoded
+ * from it: an over-range number, an int not sign-extended, a bool other than 0 or 1 and an address with
+ * high bytes set all re-encode differently. Extra trailing bytes stay accepted (D-03), as today.
+ */
+function checkRaw(outputs: readonly ParamType[], data: BytesLike, decoded: Result, fn: string, skip = 0): void {
+    if (outputs.some(holdsText)) return;
+    const raw = getBytes(data).subarray(skip);
+    let again: Uint8Array;
+    try {
+        // toArray(true) throws a value ethers could not decode (a deferred decode error).
+        again = getBytes(coder.encode(outputs, decoded.toArray(true)));
+    } catch (e) {
+        throw new ContractResultError(fn, hexlify(data), 'not decodable as its declared type', e);
+    }
+    if (raw.length < again.length || again.some((b, i) => b !== raw[i])) {
+        throw new ContractResultError(fn, hexlify(data), 'outside its declared type');
+    }
+}
+
+/**
+ * Plan 28-08 (OD-20, D-03): an ethers Interface that refuses a contract answer outside its declared
+ * type. `new Contract(address, checked, runner)` keeps the instance (Interface.from returns an
+ * Interface it is given) and connect() passes it on, so every read and staticCall through it is
+ * checked and the requests are unchanged. parseError checks a custom-error revert's arguments the same
+ * way (the honeypot checker answers through reverts).
+ */
+export class CheckedInterface extends Interface {
+    override decodeFunctionResult(fragment: FunctionFragment | string, data: BytesLike): Result {
+        const result = super.decodeFunctionResult(fragment, data);
+        const f = typeof fragment === 'string' ? this.getFunction(fragment) : fragment;
+        if (f !== null) checkRaw(f.outputs, data, result, f.name);
+        return result;
+    }
+
+    override parseError(data: BytesLike): ErrorDescription | null {
+        const parsed = super.parseError(data);
+        if (parsed !== null) checkRaw(parsed.fragment.inputs, data, parsed.args, parsed.name, 4);
+        return parsed;
     }
 }
 
