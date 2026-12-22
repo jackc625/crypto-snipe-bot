@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-06-PLAN.md
-last_updated: "2026-12-22T00:19:34.428Z"
+stopped_at: Completed 28-07-PLAN.md
+last_updated: "2026-12-22T00:36:38.505Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 728a7859b84f7cc1df4687c78a12dfd7ef91bc1c
+state_head: e164b96741253e8726fd1aec608a268980accc69
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 176
+  completed_plans: 177
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 7 of 56
+Plan: 8 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -316,11 +316,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P04 | 12min | 3 tasks | 8 files |
 | Phase 28 P05 | 14min | 3 tasks | 25 files |
 | Phase 28 P06 | 12min | 3 tasks | 15 files |
+| Phase 28 P07 | 14min | 3 tasks | 7 files |
 
 ## Session
 
-**Last session:** 2026-12-22T00:19:32.999Z
-**Stopped at:** Completed 28-06-PLAN.md
+**Last session:** 2026-12-22T00:36:36.111Z
+**Stopped at:** Completed 28-07-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -463,6 +464,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-05: signing census applies the staticCall/estimateGas/populateTransaction exclusion before its computed-name check (readContract's getFunction(fn).staticCall); census unchanged at 17 sites, floor 17
 - [Phase 28]: 28-06: snipeFloorV2 and privateLegFloor take the router address; the quote is read from ctx.wallet as the router Contract did (same eth_call)
 - [Phase 28]: 28-06: dexListener/httpPolling left unchanged (no filters index; on/off by event name keeps listener identity)
+- [Phase 28]: 28-07: parseRevert and decodeResult declare typed results via an overload over an unknown implementation (ethers has no generic for parseError/decodeFunctionResult); 28-08's CheckedInterface makes them true
+- [Phase 28]: 28-07: Revert<A> includes ethers' built-in Error(string) and Panic(uint256), which parseError matches for any ABI
 
 ### Blockers
 None
