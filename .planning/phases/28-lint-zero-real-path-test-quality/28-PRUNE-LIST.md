@@ -157,14 +157,21 @@ One row per deleted case: suite, old file › case, and the covering test file �
 | integration | test/integration/anti-rug/botWiring.test.ts › Phase 19 — bot.ts wiring + resumeAntiRugMonitoring › resumeAntiRugMonitoring runtime behavior (Tests 27-31) › Test 31: pre-Phase-19 trades (no lp_baseline) are excluded by INNER JOIN | test/realpath/triage/AUD-ANTIRUG-027.test.ts › restart-no-baseline-skipped-silently (a held position with no lp_baseline row at a restart: since the AUD-ANTIRUG-027 fix it is re-baselined and registered, with one alert) and test/realpath/wiring/exitFailedHeldResume.test.ts › after a restart on the same file with a new snipe amount, each failed-held position resumes ... (a still-held failed exit is resumed, a position sold after a failed exit is not) | 28-22 |
 | unit | test/unit/helpers.smoke.test.ts › helpers smoke test › createMockProvider is a function | tests a deleted helper (test/helpers/mockProvider.ts, AUD-TESTI-002) | 28-22 |
 | unit | test/unit/helpers.smoke.test.ts › helpers smoke test › createMockContract is a function | tests a deleted helper (test/helpers/mockProvider.ts, AUD-TESTI-002) | 28-22 |
+| integration | test/integration/api/positions.test.ts › returns stale price when queryPrice fails | test/realpath/triage/AUD-API-016.test.ts › quote-fail-shows-hwm: when the live quote fails, the position value shown is the high-water mark (fixed: GET /api/positions shows no value, quote-failed, priceStale, no unrealized P&L) | 28-23 |
+| integration | test/integration/api/positions.test.ts › returns PancakeSwap V3 position with dexName in response | test/realpath/modules/api/positionsHelper.test.ts › a BSC V3 position bought on %s is quoted on that DEX’s quoter for its held amount and fee tier | 28-23 |
+| integration | test/integration/api/positions.test.ts › returns BSC V3 position with null dexName (legacy fallback) | test/realpath/triage/AUD-API-029.test.ts › legacy-row-quoted-first-dex: a position row with no dex_name is quoted on the first DEX of its pool type (fixed: GET /api/positions does not quote it, quote-failed) | 28-23 |
+| integration | test/integration/api/positions.test.ts › returns priceStale for position with unmatched dex_name (removed dex) | test/realpath/modules/api/positionsHelper.test.ts › a position whose stored DEX is not configured on its chain is listed with no value (quote-failed) and never quoted on another DEX | 28-23 |
+| integration | test/integration/api/positions.test.ts › returns unrealizedPnl field | test/realpath/modules/api/positions.test.ts › lists nothing before the buy, then the bought position with its cost, the live quote of its held amount on its own DEX, its P&L and its exit state (merged: unrealizedPnl is the quote plus the realized P&L) | 28-23 |
+| integration | test/integration/api/positions.test.ts › returns empty array when no open positions | test/realpath/modules/api/positions.test.ts › lists nothing before the buy, then the bought position with its cost, the live quote of its held amount on its own DEX, its P&L and its exit state (merged: the list before the buy) | 28-23 |
+| integration | test/integration/api/positions.test.ts › calls buildPositionsWithLivePrices with contexts | test/realpath/modules/api/positions.test.ts › lists nothing before the buy, then the bought position with its cost, the live quote of its held amount on its own DEX, its P&L and its exit state (merged: the chain context's position is listed and quoted through it) | 28-23 |
 
 ## Added / deleted tally
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
 | unit | 1335 | 0 | 233 | 1102 |
-| integration | 280 | 0 | 63 | 217 |
-| realpath | 1263 | 184 | 0 | 1447 |
+| integration | 280 | 0 | 71 | 209 |
+| realpath | 1263 | 185 | 0 | 1448 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
