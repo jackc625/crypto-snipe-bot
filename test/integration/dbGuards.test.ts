@@ -14,6 +14,7 @@ import Database from 'better-sqlite3';
 import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild.ts';
 import { migrateSchema, CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
 import { probeExistingDb } from '../../src/infra/db/dbPath.ts';
+import { must } from '../helpers/must.ts';
 
 const CHILD = 'test/integration/fixtures/dbGuardChild.ts';
 const RESOLVE_CHILD = 'test/integration/fixtures/resolveDbPathChild.ts';
@@ -64,7 +65,7 @@ function refusedLine(out: string): string {
 function afterLine(out: string): { exists: boolean; sha: string } {
     const m = out.match(/AFTER exists=(true|false) sha256=(\S+)/);
     if (!m) throw new Error(`no AFTER line in child output: ${out}`);
-    return { exists: m[1] === 'true', sha: m[2] };
+    return { exists: m[1] === 'true', sha: must(m[2], 'the sha256 on the AFTER line') };
 }
 
 let realRoot = '';

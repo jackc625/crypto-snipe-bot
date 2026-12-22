@@ -3,8 +3,9 @@
 //
 // The real notifier and the real logger run. axios.post is spied and resolved so nothing can
 // leave even without the refusal, and the broadcaster is recorded (a side channel here).
+// Plan 28-41 (D-10): sendCtxAlert gets the real eth chain context, not a hand-built object cast to ChainContext.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import axios from 'axios';
 import { createRequire } from 'node:module';
 import type { ChainContext } from '../../../src/chain/index.ts';
@@ -20,9 +21,10 @@ vi.mock('../../../src/infra/broadcast.ts', () => ({
 }));
 
 import { sendCtxAlert, sendTelegramAlert } from '../../../src/infra/notifier.ts';
+import { must } from '../../helpers/must.ts';
+import { initForTest } from '../../rails/initSetup.ts';
 
 const req = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = req('../../rails/core.cjs') as {
     railsStatus(): { project: string };
     readLedger(): Array<{ kind: string; target: unknown }>;
@@ -32,7 +34,14 @@ function refusals(): number {
     return core.readLedger().filter((e) => e.kind === 'notifier-refused').length;
 }
 
-let postSpy: ReturnType<typeof vi.spyOn>;
+let postSpy: MockInstance<typeof axios.post>;
+let ethCtx: ChainContext;
+
+beforeAll(async () => {
+    const reg = await import('../../../src/chain/index.ts');
+    await initForTest();
+    ethCtx = reg.createChainContext({ ...must(reg.buildChainRegistry().get('eth'), 'the eth chain config'), wsRpcUrl: null });
+});
 
 beforeEach(() => {
     recorded.broadcasts.length = 0;
@@ -56,18 +65,16 @@ describe('notifier refusal, integration project (AC-16)', () => {
         expect(postSpy.mock.calls.length).toBe(0);
         expect(refusals()).toBe(before + 1);
         expect(recorded.broadcasts).toHaveLength(1);
-        expect(recorded.broadcasts[0].data).toMatchObject({ message: 'x' });
+        expect(must(recorded.broadcasts[0], 'the broadcast').data).toMatchObject({ message: 'x' });
     });
 
     it('sendCtxAlert is a recorded refusal, not a network call, and the broadcast keeps the chain', async () => {
         const before = refusals();
-        const ctx = { chain: { displayName: '[ETH]', name: 'eth' } } as unknown as ChainContext;
-
-        await expect(sendCtxAlert(ctx, 'y')).resolves.toBeUndefined();
+        await expect(sendCtxAlert(ethCtx, 'y')).resolves.toBeUndefined();
 
         expect(postSpy.mock.calls.length).toBe(0);
         expect(refusals()).toBe(before + 1);
         expect(recorded.broadcasts).toHaveLength(1);
-        expect(recorded.broadcasts[0].data).toMatchObject({ message: 'y', chain: 'eth' });
+        expect(must(recorded.broadcasts[0], 'the broadcast').data).toMatchObject({ message: 'y', chain: 'eth' });
     });
 });

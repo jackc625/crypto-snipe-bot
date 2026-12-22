@@ -15,6 +15,7 @@
 
 import * as fs from 'fs';
 import { acquireProcessLock, defaultLockDir, ProcessLockError } from '../../../src/infra/processLock.ts';
+import { must } from '../../helpers/must.ts';
 
 const BARRIER_DEADLINE_MS = 60_000;
 
@@ -27,7 +28,10 @@ function flagValue(args: string[], name: string): string | undefined {
     return i === -1 ? undefined : args[i + 1];
 }
 
-const [lockDirArg, address, ...rest] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const lockDirArg = must(args[0], 'the lock folder argument');
+const address = must(args[1], 'the address argument');
+const rest = args.slice(2);
 const holdMsArg = flagValue(rest, '--hold-ms');
 const barrier = flagValue(rest, '--barrier');
 const holdUntil = flagValue(rest, '--hold-until');

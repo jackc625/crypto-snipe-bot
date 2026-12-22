@@ -1242,8 +1242,6 @@ export function reportSuiteScan(scan: SuiteScan, io: Io, pending: Readonly<Recor
  */
 export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/helpers/botModules.ts': 'cast: 1',
-    'test/integration/fixtures/startupFailureChild.ts': 'cast: 1',
-    'test/integration/rails/notifierRefusalIntegration.test.ts': 'cast: 1',
 });
 
 // ---------------------------------------------------------------------------------------------

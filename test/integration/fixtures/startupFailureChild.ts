@@ -62,7 +62,7 @@ const opts = {
     startBot,
     ...(mode === 'default-async' ? {} : { onStartupFailure: injected }),
 };
-const r = runMain(opts as Parameters<typeof runMain>[0]);
+const r = runMain(opts);
 say(`LOCKED ${r.lockFile}`);
 setTimeout(() => {
     say('NO_ESCALATION');

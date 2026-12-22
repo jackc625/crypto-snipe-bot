@@ -11,7 +11,7 @@ async function run(): Promise<void> {
     console.log(resolveDbPath('./data/bot.db', findRepoRoot(), { vitest: false }));
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });

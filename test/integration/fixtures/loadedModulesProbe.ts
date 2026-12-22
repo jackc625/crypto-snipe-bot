@@ -60,13 +60,13 @@ async function run(): Promise<void> {
     const loadedModule = (await import(pathToFileURL(targetFile).href)) as { runCli?: unknown };
     if (!flags.includes('--run')) process.exit(0);
     if (typeof loadedModule.runCli !== 'function') {
-        process.stderr.write(`loadedModulesProbe: ${targetRel} exports no runCli(), so --run has nothing to run\n`);
+        process.stderr.write(`loadedModulesProbe: ${String(targetRel)} exports no runCli(), so --run has nothing to run\n`);
         process.exit(3);
     }
-    loadedModule.runCli();
+    Reflect.apply(loadedModule.runCli, loadedModule, []);
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });

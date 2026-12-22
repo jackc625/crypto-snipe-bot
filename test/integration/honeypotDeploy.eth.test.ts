@@ -12,6 +12,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { initForTest } from '../rails/initSetup.ts';
+import { must } from '../helpers/must.ts';
 
 describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
     let resolvedAddress: string | null = null;
@@ -29,7 +30,7 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
         }
         const { CHAIN_TEMPLATES } = await import('../../src/chain/index.ts');
         await initForTest();
-        resolvedAddress = CHAIN_TEMPLATES.eth.defaultHoneypotCheckerAddress;
+        resolvedAddress = must(CHAIN_TEMPLATES.eth, 'the eth chain template').defaultHoneypotCheckerAddress;
     });
 
     const ignitionPath = path.resolve(import.meta.dirname, '../../contracts/ignition/deployments/chain-1/deployed_addresses.json');
@@ -40,9 +41,9 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
     });
     // Skipped only for the environment condition (no ETH_RPC_URL).
     it.skipIf(!process.env.ETH_RPC_URL)('resolved address matches Ignition deployment artifact (T-18-25)', () => {
-        const artifact = JSON.parse(fs.readFileSync(ignitionPath, 'utf8'));
+        const artifact = JSON.parse(fs.readFileSync(ignitionPath, 'utf8')) as Record<string, unknown>;
         const artifactAddr = artifact['HoneypotCheckerModule#HoneypotChecker'];
         expect(artifactAddr).toBeTruthy();
-        expect(resolvedAddress!.toLowerCase()).toBe(String(artifactAddr).toLowerCase());
+        expect(must(resolvedAddress, 'the resolved checker address').toLowerCase()).toBe(String(artifactAddr).toLowerCase());
     });
 });

@@ -39,7 +39,7 @@ function buildV7(p: string): void {
 
 function schemaSql(db: Database.Database): string[] {
     return (db.prepare('SELECT type, name, sql FROM sqlite_master ORDER BY type, name').all() as Array<{ type: string; name: string; sql: string | null }>).map(
-        (r) => `${r.type}|${r.name}|${r.sql}`,
+        (r) => `${r.type}|${r.name}|${String(r.sql)}`,
     );
 }
 

@@ -26,7 +26,7 @@ async function run(): Promise<void> {
     await import('./dbUpgradeChild.ts');
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });
