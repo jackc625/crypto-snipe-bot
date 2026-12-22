@@ -12,9 +12,22 @@
 //
 // Placement (27-PLACEMENT): infra imports infra, config and chain types only. The caller passes its
 // D-06 role, so this module imports nothing from exit or execution.
+//
+// Plan 28-07 (QUAL-03, AC-8): parseRevert types a custom-error revert (the honeypot checker's results)
+// from the ABI text the same way. Its declared signature is the typed boundary, as ethers' getFunction
+// generic is readContract's; 28-08's check of the raw answer makes both true at run time.
 
-import { Contract, type BaseContractMethod, type ContractRunner, type Overrides } from 'ethers';
-import type { AbiFunction, AbiParametersToPrimitiveTypes, AbiParameterToPrimitiveType, ExtractAbiFunction, ExtractAbiFunctionNames, ParseAbi } from 'abitype';
+import { Contract, Interface, type BaseContractMethod, type ContractRunner, type Overrides } from 'ethers';
+import type {
+    AbiFunction,
+    AbiParametersToPrimitiveTypes,
+    AbiParameterToPrimitiveType,
+    ExtractAbiError,
+    ExtractAbiErrorNames,
+    ExtractAbiFunction,
+    ExtractAbiFunctionNames,
+    ParseAbi,
+} from 'abitype';
 
 declare module 'abitype' {
     // ethers returns every integer as a bigint (uint8 included) and every address as a plain string.
@@ -100,4 +113,32 @@ export async function readContract<const A extends readonly string[], N extends 
     const method = new Contract(req.address, req.abi, req.runner).getFunction<BaseContractMethod<unknown[], ReadResult<A, N>, ReadResult<A, N>>>(req.fn);
     const args: readonly unknown[] = req.args;
     return req.overrides === undefined ? method.staticCall(...args) : method.staticCall(...args, req.overrides);
+}
+
+/** ethers' built-in revert errors: Interface.parseError answers these two whatever the ABI holds. */
+type BuiltinErrors = readonly ['error Error(string)', 'error Panic(uint256)'];
+
+type WithBuiltins<A extends readonly string[]> = readonly [...A, ...BuiltinErrors];
+
+/** The names of the errors a revert of ABI text `A` can decode to: its custom errors plus Error and Panic. */
+export type RevertName<A extends readonly string[]> = ExtractAbiErrorNames<Parsed<WithBuiltins<A>>>;
+
+/** The arguments of error `N` of ABI text `A`, as ethers decodes them (every integer a bigint). */
+export type RevertArgs<A extends readonly string[], N extends string> = AbiParametersToPrimitiveTypes<
+    ExtractAbiError<Parsed<WithBuiltins<A>>, N & RevertName<A>>['inputs'],
+    'inputs'
+>;
+
+/** A decoded revert of ABI text `A`: one member per error, so checking `name` gives that error's typed `args`. */
+export type Revert<A extends readonly string[]> = { [N in RevertName<A>]: { readonly name: N; readonly args: RevertArgs<A, N> } }[RevertName<A>];
+
+/**
+ * Decode revert data against ABI text `A`: `new Interface(abi).parseError(data)`, returned as its error
+ * name and arguments typed from the ABI. null when no error of the ABI (nor Error or Panic) matches the
+ * selector; data that matches a selector but cannot be decoded throws, as parseError does.
+ */
+export function parseRevert<const A extends readonly string[]>(abi: A, data: string): Revert<A> | null;
+export function parseRevert(abi: readonly string[], data: string): unknown {
+    const parsed = new Interface(abi).parseError(data);
+    return parsed === null ? null : { name: parsed.name, args: parsed.args };
 }

@@ -45,12 +45,16 @@ import type { ChainContext, DexConfig, DexConfigV3 } from '../../chain/index.ts'
 import type { HoneypotProbeResult, HoneypotResult } from './types.ts';
 import { HONEYPOT_CHECKER_ABI } from './abi.ts';
 import { sanitizeReason } from './sanitize.ts';
+import { parseRevert } from '../../infra/contractRead.ts';
 
 const iface = new Interface(HONEYPOT_CHECKER_ABI);
 
 // ---------------------------------------------------------------------------
 // Shared types + helpers
 // ---------------------------------------------------------------------------
+
+/** The three probes, indexed [1%, 50%, 100%] of the snipe amount (D-AGGREGATION). */
+type Probes<T> = readonly [T, T, T];
 
 /** Per-probe terminal result before aggregation. */
 interface ProbeOutcome {
@@ -117,14 +121,16 @@ function isConfigBugError(e: unknown): boolean {
 
 /**
  * Decode the terminal revert payload from `Interface.parseError`. Returns a
- * normalized ProbeOutcome.
+ * normalized ProbeOutcome. Plan 28-07 (QUAL-03): parseRevert types each
+ * error's arguments from HONEYPOT_CHECKER_ABI (RoundtripResult: buyTaxBps,
+ * sellTaxBps, status; BuyFailed / SellFailed / QuoteFailed: the reason).
  */
 function decodeTerminalRevert(revertData: string, expectedTerminal: 'RoundtripResult' | 'RoundtripResultV3', fallbackMessage: string): ProbeOutcome {
     if (!revertData) {
         return { ok: false, reason: fallbackMessage };
     }
     try {
-        const parsed = iface.parseError(revertData);
+        const parsed = parseRevert(HONEYPOT_CHECKER_ABI, revertData);
         if (parsed && parsed.name === expectedTerminal) {
             const [buyTaxBpsRaw, sellTaxBpsRaw, statusRaw] = parsed.args;
             const buyTaxBps = Number(buyTaxBpsRaw);
@@ -142,13 +148,13 @@ function decodeTerminalRevert(revertData: string, expectedTerminal: 'RoundtripRe
             };
         }
         if (parsed && parsed.name === 'BuyFailed') {
-            return { ok: false, reason: `buy-failed:${String(parsed.args[0])}` };
+            return { ok: false, reason: `buy-failed:${parsed.args[0]}` };
         }
         if (parsed && parsed.name === 'SellFailed') {
-            return { ok: false, reason: `sell-failed:${String(parsed.args[0])}` };
+            return { ok: false, reason: `sell-failed:${parsed.args[0]}` };
         }
         if (parsed && parsed.name === 'QuoteFailed') {
-            return { ok: false, reason: `quote-failed:${String(parsed.args[0])}` };
+            return { ok: false, reason: `quote-failed:${parsed.args[0]}` };
         }
         // parsed but unrecognized name — surface as reason
         if (parsed) {
@@ -181,10 +187,20 @@ function makeProbeSummary(amountWei: bigint, outcome: ProbeOutcome): HoneypotPro
  * - probeOutcomes[1] and probeOutcomes[2] are gating; probeOutcomes[0] is advisory.
  * - tax thresholds (maxBuyTaxBps / maxSellTaxBps) applied to max(gating tax) per HONEY-09.
  */
-function aggregateProbes(probeOutcomes: ProbeOutcome[], amounts: bigint[], maxBuyTaxBps: number, maxSellTaxBps: number, dexType: 'v2' | 'v3'): HoneypotResult {
-    const probeResults = probeOutcomes.map((o, i) => makeProbeSummary(amounts[i], o));
+function aggregateProbes(
+    probeOutcomes: Probes<ProbeOutcome>,
+    amounts: Probes<bigint>,
+    maxBuyTaxBps: number,
+    maxSellTaxBps: number,
+    dexType: 'v2' | 'v3',
+): HoneypotResult {
+    const probeResults = [
+        makeProbeSummary(amounts[0], probeOutcomes[0]),
+        makeProbeSummary(amounts[1], probeOutcomes[1]),
+        makeProbeSummary(amounts[2], probeOutcomes[2]),
+    ];
 
-    const gating = [probeOutcomes[1], probeOutcomes[2]];
+    const gating: readonly [ProbeOutcome, ProbeOutcome] = [probeOutcomes[1], probeOutcomes[2]];
 
     // Any gating probe outright unsafe → overall unsafe (use first probe's reason).
     for (const probe of gating) {
@@ -280,7 +296,7 @@ export async function simulateViaContractV2(ctx: ChainContext, dex: DexConfig, t
         }
 
         const snipeWei = ethers.parseEther(ctx.chain.snipeAmount);
-        const amounts: bigint[] = [snipeWei / 100n, snipeWei / 2n, snipeWei];
+        const amounts: Probes<bigint> = [snipeWei / 100n, snipeWei / 2n, snipeWei];
 
         const runProbeV2 = async (amountWei: bigint): Promise<ProbeOutcome> => {
             const data = iface.encodeFunctionData('checkV2', [dex.routerAddress, token, amountWei]);
@@ -302,7 +318,7 @@ export async function simulateViaContractV2(ctx: ChainContext, dex: DexConfig, t
             }
         };
 
-        const probeOutcomes = await Promise.all(amounts.map(runProbeV2));
+        const probeOutcomes = await Promise.all([runProbeV2(amounts[0]), runProbeV2(amounts[1]), runProbeV2(amounts[2])]);
 
         return aggregateProbes(probeOutcomes, amounts, ctx.chain.honeypotChecker.maxBuyTaxBps, ctx.chain.honeypotChecker.maxSellTaxBps, 'v2');
     } catch (e: unknown) {
@@ -361,7 +377,7 @@ export async function simulateViaContractV3(
 
         const v3Dex = dex as DexConfigV3;
         const snipeWei = ethers.parseEther(ctx.chain.snipeAmount);
-        const amounts: bigint[] = [snipeWei / 100n, snipeWei / 2n, snipeWei];
+        const amounts: Probes<bigint> = [snipeWei / 100n, snipeWei / 2n, snipeWei];
 
         const runProbeV3 = async (amountWei: bigint): Promise<ProbeOutcome> => {
             const data = iface.encodeFunctionData('checkV3', [v3Dex.swapRouterAddress, v3Dex.quoterAddress, token, amountWei, feeTier]);
@@ -381,7 +397,7 @@ export async function simulateViaContractV3(
             }
         };
 
-        const probeOutcomes = await Promise.all(amounts.map(runProbeV3));
+        const probeOutcomes = await Promise.all([runProbeV3(amounts[0]), runProbeV3(amounts[1]), runProbeV3(amounts[2])]);
 
         return aggregateProbes(probeOutcomes, amounts, ctx.chain.honeypotChecker.maxBuyTaxBps, ctx.chain.honeypotChecker.maxSellTaxBps, 'v3');
     } catch (e: unknown) {

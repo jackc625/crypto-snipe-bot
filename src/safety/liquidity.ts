@@ -3,6 +3,7 @@ import { V3_POOL_ABI, V3_QUOTER_V2_ABI } from '../infra/abis.ts';
 import type { DexConfigV3, ChainContext } from '../chain/index.ts';
 import type { MintSocketProvider } from '../infra/providers/socketTypes.ts';
 import { clear, once } from '../infra/timers.ts';
+import { readContract } from '../infra/contractRead.ts';
 
 // ---------------------------------------------------------------------------
 // V3 helper functions (QuoterV2 pricing, liquidity wait, min liquidity check)
@@ -13,7 +14,9 @@ export async function waitForLiquidity(ctx: ChainContext, poolAddress: string, b
 
     // D-02: Same-block check first -- atomic launch scripts emit PoolCreated + Mint in one block
     try {
-        const mintFilter = pool.filters.Mint();
+        // Plan 28-07 (QUAL-03): getEvent('Mint') is the event `pool.filters.Mint` returned (ethers'
+        // filters proxy calls getEvent), so the same log query is sent.
+        const mintFilter = pool.getEvent('Mint')();
         const existingMints = await pool.queryFilter(mintFilter, blockNumber, blockNumber);
         if (existingMints.length > 0) {
             ctx.log.info({ pool: poolAddress, block: blockNumber }, 'Mint found in same block as PoolCreated');
@@ -146,7 +149,8 @@ export interface V3LiquidityVerdict {
  */
 export async function v3LiquidityGate(ctx: ChainContext, pool: V3PoolRef, feeTier: number): Promise<V3LiquidityVerdict> {
     const threshold = ethers.parseEther(ctx.chain.minLiquidityThreshold);
-    const quoter = new Contract(pool.dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
+    // Plan 28-07 (QUAL-03): both quotes through readContract, role shared (a quoter read).
+    const quoter = { address: pool.dex.quoterAddress, abi: V3_QUOTER_V2_ABI, runner: ctx.httpProvider, role: 'shared' } as const;
     const refuse = (measured: string, detail: string): V3LiquidityVerdict => {
         ctx.log.info(
             { op: 'buy.skip.liquidity-v3-depth', token: pool.token, pool: pool.address, feeTier, threshold: threshold.toString(), measured, detail },
@@ -156,28 +160,24 @@ export async function v3LiquidityGate(ctx: ChainContext, pool: V3PoolRef, feeTie
     };
     let tokensIn: bigint;
     try {
-        const [amountIn] = await quoter.quoteExactOutputSingle.staticCall({
-            tokenIn: pool.token,
-            tokenOut: ctx.chain.wethAddress,
-            amount: threshold,
-            fee: feeTier,
-            sqrtPriceLimitX96: 0n,
+        const [amountIn] = await readContract(ctx, {
+            ...quoter,
+            fn: 'quoteExactOutputSingle',
+            args: [{ tokenIn: pool.token, tokenOut: ctx.chain.wethAddress, amount: threshold, fee: feeTier, sqrtPriceLimitX96: 0n }],
         });
-        tokensIn = BigInt(amountIn);
+        tokensIn = amountIn;
     } catch (err) {
         return refuse('0', `the pool cannot pay ${threshold} wei WETH to a seller: ${err instanceof Error ? err.message.slice(0, 120) : String(err)}`);
     }
     if (tokensIn <= 0n) return refuse('0', 'the exact-output quote answered a zero input');
     let delivered: bigint;
     try {
-        const [amountOut] = await quoter.quoteExactInputSingle.staticCall({
-            tokenIn: pool.token,
-            tokenOut: ctx.chain.wethAddress,
-            amountIn: tokensIn,
-            fee: feeTier,
-            sqrtPriceLimitX96: 0n,
+        const [amountOut] = await readContract(ctx, {
+            ...quoter,
+            fn: 'quoteExactInputSingle',
+            args: [{ tokenIn: pool.token, tokenOut: ctx.chain.wethAddress, amountIn: tokensIn, fee: feeTier, sqrtPriceLimitX96: 0n }],
         });
-        delivered = BigInt(amountOut);
+        delivered = amountOut;
     } catch (err) {
         return refuse('0', `the exact-input re-check failed: ${err instanceof Error ? err.message.slice(0, 120) : String(err)}`);
     }
