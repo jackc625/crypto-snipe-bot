@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-50-PLAN.md
-last_updated: "2026-12-22T19:10:08.118Z"
+stopped_at: Completed 28-51-PLAN.md
+last_updated: "2026-12-22T20:19:18.681Z"
 last_activity: 2026-12-22
 last_activity_desc: Phase 28 execution started
-state_head: c9ea67dd1149a7df56cf79ff4557e667b841300d
+state_head: 431199a740f31cda88bd67b0bef23fb5a70b05e8
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 220
+  completed_plans: 221
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 51 of 56
+Plan: 52 of 56
 Status: Ready to execute
 Last activity: 2026-12-22 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -360,11 +360,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P48 | 3 min | 3 tasks | 6 files |
 | Phase 28 P49 | 40 min | 3 tasks | 9 files |
 | Phase 28 P50 | 29min | 3 tasks | 12 files |
+| Phase 28 P51 | 3min | 3 tasks | 32 files |
 
 ## Session
 
-**Last session:** 2026-12-22T19:10:06.743Z
-**Stopped at:** Completed 28-50-PLAN.md
+**Last session:** 2026-12-22T20:19:17.272Z
+**Stopped at:** Completed 28-51-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -604,6 +605,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-49: fee-market reads the real-path fake node cannot answer (negative or non-numeric gas price, no head block) are unit cases on a real JsonRpcProvider over the loopback node
 - [Phase 28]: 28-50: the coverage gate judges branch arms per money-path area from one merged report, matches branches to the source by type and order, and counts a file listed under two letter cases once
 - [Phase 28]: 28-50: measured branch coverage is buy 80.89, exit 88.80, anti-rug 75.26, nonce 81.99, submission 89.39 percent; 353 of 771 uncovered arms are reachable, 418 are proposed unreachable for the operator (28-51)
+- [Phase 28]: D-25 (operator, 2026-12-22): 396 of 418 proposed unreachable arms are approved; 22 (failed rug-watcher block listener, wallet-lock guards) are tested in 28-53
+- [Phase 28]: D-25 (operator, 2026-12-22): AUD-TESTQ-005 to -029 and AUD-SECRET-002 are won't-fix; IN-95 keeps both names; 28-54 fixes AUD-ROOT-002, AUD-REAUDIT-003 and AUD-REAUDIT-004
 
 ### Blockers
 None
