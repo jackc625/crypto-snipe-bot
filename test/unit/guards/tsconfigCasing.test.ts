@@ -13,6 +13,8 @@ describe('forceConsistentCasingInFileNames', () => {
     it.each(['tsconfig.json', 'dashboard/tsconfig.json'])('%s sets it to true', (rel) => {
         const parsed = ts.readConfigFile(path.join(REPO_ROOT, rel), (p) => ts.sys.readFile(p));
         expect(parsed.error).toBeUndefined();
-        expect(parsed.config.compilerOptions.forceConsistentCasingInFileNames).toBe(true);
+        expect((parsed.config as { compilerOptions: { forceConsistentCasingInFileNames?: unknown } }).compilerOptions.forceConsistentCasingInFileNames).toBe(
+            true,
+        );
     });
 });

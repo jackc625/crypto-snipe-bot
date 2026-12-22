@@ -12,11 +12,11 @@
 // the JSON of the process 'exit' listener counts: before the logger existed, after it was created (for
 // the seam, after its module loaded) and, for the seam, after initLogger.
 
-export {};
+import type { Logger } from 'pino';
 
 const LINES = 2000;
 
-function write(child: { [k: string]: (...a: unknown[]) => void }, root: { info: (...a: unknown[]) => void }): void {
+function write(child: Logger, root: Logger): void {
     child.debug({ a: 1 }, 'debug line');
     child.info({ a: 1, list: [1, 2], nested: { b: 'x' } }, 'info line');
     child.warn('warn line');
@@ -27,7 +27,7 @@ function write(child: { [k: string]: (...a: unknown[]) => void }, root: { info: 
 }
 
 void (async (): Promise<void> => {
-    const mode = process.argv[2];
+    const mode = process.argv.at(2);
     const before = process.listenerCount('exit');
     if (mode === 'seam') {
         const mod = await import('../../../src/infra/logger.ts');
@@ -36,14 +36,14 @@ void (async (): Promise<void> => {
         mod.initLogger({ level: process.env.LOG_LEVEL });
         const afterInit = process.listenerCount('exit');
         process.stderr.write(`${JSON.stringify({ before, atLoad, afterInit })}\n`);
-        write(child as never, mod.logger as never);
+        write(child, mod.logger);
     } else if (mode === 'reference') {
         const pino = (await import('pino')).default;
         const root = pino({ level: process.env.LOG_LEVEL || 'info', timestamp: pino.stdTimeFunctions.isoTime, base: undefined });
         const child = root.child({ module: 'probe' });
         const atLoad = process.listenerCount('exit');
         process.stderr.write(`${JSON.stringify({ before, atLoad })}\n`);
-        write(child as never, root as never);
+        write(child, root);
     } else {
         process.stderr.write(`initLoggerChild: unknown mode ${String(mode)}\n`);
         process.exit(4);
