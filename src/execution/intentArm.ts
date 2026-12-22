@@ -106,7 +106,9 @@ export async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, l
         // The per-block retry of a position armed under its intent identity.
         let tradeId: number;
         try {
-            tradeId = write((id) => seedReboundPosition(row.id, id, armed));
+            tradeId = write((id) => {
+                seedReboundPosition(row.id, id, armed);
+            });
         } catch (err) {
             ctx.log.warn(
                 { err, op: 'buy.intent.trades-retry-failed', intentId: row.id, token: row.token },
@@ -134,7 +136,11 @@ export async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, l
         }
     }
     const readBaseline = baseline;
-    const storeBaseline = readBaseline ? (id: number): void => persistLpBaseline(id, readBaseline) : undefined;
+    const storeBaseline = readBaseline
+        ? (id: number): void => {
+              persistLpBaseline(id, readBaseline);
+          }
+        : undefined;
     let tradeId: number | null = null;
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < 2 && tradeId === null; attempt++) {
@@ -254,7 +260,9 @@ async function armUnderIntent(ctx: ChainContext, row: BuyIntentRow, landed: Land
     }
     const armed: IntentArmed = { ctx, dex, baseline, buyHash: landed.hash, buyBlock: landed.block, originalTokenAmount: balance };
     intentArmed.set(row.id, armed);
-    registerIntentPosition(row.id, (sells) => onIntentPositionClosed(ctx, row.id, sells));
+    registerIntentPosition(row.id, (sells) => {
+        onIntentPositionClosed(ctx, row.id, sells);
+    });
     const reason = errText(cause);
     ctx.log.error(
         { op: 'buy.intent.armed-in-memory', intentId: row.id, token: row.token, hash: landed.hash, position: positionKey(ref), reason },

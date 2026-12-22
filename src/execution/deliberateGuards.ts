@@ -87,9 +87,9 @@ export function logDeliberateHeld(
         },
         `Deliberate buy REFUSED (${where}): ${held.detail}; nothing was sent. The bot keeps running.`,
     );
-    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${token}\` on ${ctx.chain.name}: ${held.detail}; nothing was sent.`).catch((e: unknown) =>
-        ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'),
-    );
+    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${token}\` on ${ctx.chain.name}: ${held.detail}; nothing was sent.`).catch((e: unknown) => {
+        ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent');
+    });
 }
 
 /**
@@ -166,9 +166,9 @@ function refuseDeliberateSignature(ctx: ChainContext, token: string, amountWei: 
         { op: 'deliberate.refused.at-sign', token, chain: ctx.chain.name, guards, amountWei: amountWei.toString(), reason: why },
         `Deliberate buy REFUSED at signing time (${why}); ${outcome}`,
     );
-    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED AT SIGNING]* \`${token}\` on ${ctx.chain.name}: ${why}; ${outcome}.`).catch((e: unknown) =>
-        ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'),
-    );
+    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED AT SIGNING]* \`${token}\` on ${ctx.chain.name}: ${why}; ${outcome}.`).catch((e: unknown) => {
+        ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent');
+    });
     throw new DeliberateBuyRefused(`${why}; ${outcome}`);
 }
 

@@ -87,7 +87,9 @@ export async function deliberateBuyBody(
         },
         targetToken,
         'deliberate-private',
-        () => refuseDeliberateAttempt(ctx, targetToken, amountInWei, authorization),
+        () => {
+            refuseDeliberateAttempt(ctx, targetToken, amountInWei, authorization);
+        },
     );
 
     // (1) HARDENED-PRIVATE FIRST (D-DELIBERATE-PRIVATE-FIRST). escalatePrivateBuy

@@ -59,9 +59,9 @@ export function alertOnce(ctx: ChainContext, id: number, key: string, message: s
     if (!keys) intentAlerted.set(id, (keys = new Set()));
     if (keys.has(key)) return;
     keys.add(key);
-    sendCtxAlert(ctx, message).catch((err: unknown) =>
-        ctx.log.warn({ err, op: 'buy.intent.alert-failed', intentId: id }, 'A buy-intent alert could not be sent'),
-    );
+    sendCtxAlert(ctx, message).catch((err: unknown) => {
+        ctx.log.warn({ err, op: 'buy.intent.alert-failed', intentId: id }, 'A buy-intent alert could not be sent');
+    });
 }
 
 /**

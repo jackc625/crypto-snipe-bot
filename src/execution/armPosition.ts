@@ -167,5 +167,7 @@ export function alertAntiRugNotArmed(ctx: ChainContext, tokenAddress: string, tr
                 `*[ANTI-RUG NOT ARMED]* ${ctx.chain.name} — token ${tokenAddress.toLowerCase()} (trade ${tradeId}) has NO anti-rug protection: its LP baseline snapshot or registration failed (${reason}). The exit monitor still runs; check the position.`,
             ),
         )
-        .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+        .catch((alertErr: unknown) => {
+            ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent');
+        });
 }

@@ -186,11 +186,9 @@ export async function safetyBankV3(
     // Plan 28-06 (QUAL-03): the candidate's metadata through readContract (role candidate). name and
     // decimals feed no field here; the reads stay so the requests do not change.
     const meta = { address: targetToken, abi: ERC20_ABI, args: [], runner: ctx.httpProvider, role: 'candidate' } as const;
-    let symbol = '?',
-        name = '?',
-        decimals: number | bigint = 18;
+    let symbol = '?';
     try {
-        [symbol, name, decimals] = await Promise.all([
+        [symbol] = await Promise.all([
             readContract(ctx, { ...meta, fn: 'symbol' }),
             readContract(ctx, { ...meta, fn: 'name' }),
             readContract(ctx, { ...meta, fn: 'decimals' }),

@@ -126,10 +126,9 @@ export async function safetyBankV2(
     // a bigint from the chain or the alert-text default 18 (it feeds only buildV2NewTokenAlert).
     const meta = { address: targetToken, abi: ERC20_ABI, args: [], runner: ctx.httpProvider, role: 'candidate' } as const;
     let symbol = '?',
-        name = '?',
         decimals: number | bigint = 18;
     try {
-        [symbol, name, decimals] = await Promise.all([
+        [symbol, , decimals] = await Promise.all([
             readContract(ctx, { ...meta, fn: 'symbol' }),
             readContract(ctx, { ...meta, fn: 'name' }),
             readContract(ctx, { ...meta, fn: 'decimals' }),

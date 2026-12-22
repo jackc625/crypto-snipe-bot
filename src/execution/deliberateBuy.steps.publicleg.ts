@@ -69,7 +69,7 @@ export async function deliberatePublicLeg(
             ctx,
             `*[DELIBERATE BUY → PUBLIC ABORTED]* live affordability re-check failed for \`${targetToken}\` ` +
                 `(a base-fee rise since the entry gate would strand the guaranteed exit) — public buy NOT broadcast (fail-closed). ` +
-                `${sanitizeReason(reCheck.reason ?? 'unaffordable')}`,
+                sanitizeReason(reCheck.reason ?? 'unaffordable'),
         );
         return null;
     }
@@ -109,7 +109,7 @@ export async function deliberatePublicLeg(
                 value: amountInWei,
             });
         const capped = await capBuyGasLimit(ctx, { gasLimit: estimate }, targetToken, 'deliberate-public');
-        publicGasLimit = BigInt(capped.gasLimit!);
+        publicGasLimit = capped.gasLimit;
     } catch (err) {
         if (err instanceof BuyGasAboveMaxError) return null;
         // A failed estimate throws as it did when ethers estimated inside the send (nothing was signed).
@@ -297,7 +297,9 @@ async function signPublicLeg(
         token: targetToken,
         deadlineTs: deadline,
         what: 'deliberate buy',
-        onSigned: (hash, nonce, validity) => intentHook(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce }),
+        onSigned: (hash, nonce, validity) => {
+            intentHook(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce });
+        },
         priorHashes: privateHashesAtNonce,
     });
     return { outcome, nonce: stx.nonce };

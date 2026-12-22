@@ -169,9 +169,9 @@ function logDeliberateRefused(ctx: ChainContext, instruction: DeliberateBuyInstr
         { op: 'deliberate.refused', chain: ctx.chain.name, token: instruction.token, reason, guards: [...guards], detail },
         `Deliberate buy REFUSED (${detail}); nothing was sent. The bot keeps running.`,
     );
-    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${instruction.token}\` on ${ctx.chain.name}: ${detail}; nothing was sent.`).catch((e: unknown) =>
-        ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'),
-    );
+    sendCtxAlert(ctx, `*[DELIBERATE BUY REFUSED]* \`${instruction.token}\` on ${ctx.chain.name}: ${detail}; nothing was sent.`).catch((e: unknown) => {
+        ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent');
+    });
 }
 
 /**
@@ -239,7 +239,9 @@ export async function confirmDeliberateBuy(
         sendCtxAlert(
             ctx,
             `*[DELIBERATE BUY OVERRIDE]* \`${instruction.token}\` on ${chain.name}: the operator overrode the ${guard} guard (${DELIBERATE_GUARD_TEXT[guard] ?? guard}) for this one buy.`,
-        ).catch((e: unknown) => ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'));
+        ).catch((e: unknown) => {
+            ctx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent');
+        });
     }
     const net = await ctx.httpProvider.getNetwork();
     const walletBalance = await ctx.httpProvider.getBalance(ctx.wallet.address);
@@ -304,16 +306,16 @@ export async function runDeliberateBuy(contexts: ChainContext[], instruction: De
         );
         io.write(`\n--- RESULT: DELIBERATE BUY REFUSED ---\n  ${reason}; nothing was sent. The bot keeps running and monitoring its open positions.\n`);
         if (alertCtx) {
-            sendCtxAlert(alertCtx, `*[DELIBERATE BUY REFUSED]* \`${instruction.token}\`: ${reason}; nothing was sent.`).catch((e: unknown) =>
-                alertCtx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent'),
-            );
+            sendCtxAlert(alertCtx, `*[DELIBERATE BUY REFUSED]* \`${instruction.token}\`: ${reason}; nothing was sent.`).catch((e: unknown) => {
+                alertCtx.log.warn({ err: e, op: 'deliberate.alert-failed' }, 'The deliberate-buy alert could not be sent');
+            });
         }
     };
     if (!ctx) {
         refuse(`the chain ${instruction.chain} is not enabled in this bot`, contexts[0]);
         return;
     }
-    const dex = ctx.chain.dexes.find(isDexV2) as DexConfigV2 | undefined;
+    const dex = ctx.chain.dexes.find(isDexV2);
     if (!dex) {
         refuse(`the chain ${instruction.chain} has no V2 DEX configured for the deliberate public buy`, ctx);
         return;

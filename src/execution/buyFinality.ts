@@ -94,7 +94,14 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
         const tradeId = await Promise.race([
             bound,
             new Promise<null>((resolve) => {
-                once('buy.finality-row-wait', 120_000, () => resolve(null), { unref: true });
+                once(
+                    'buy.finality-row-wait',
+                    120_000,
+                    () => {
+                        resolve(null);
+                    },
+                    { unref: true },
+                );
             }),
         ]);
         if (tradeId === null) {
@@ -182,8 +189,12 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
         setDeadline: (sec: number) => {
             if (sec > deadlineSec) deadlineSec = sec;
         },
-        bind: (tradeId: number) => settle(tradeId),
-        unbind: () => settle(null),
+        bind: (tradeId: number) => {
+            settle(tradeId);
+        },
+        unbind: () => {
+            settle(null);
+        },
     };
 }
 
