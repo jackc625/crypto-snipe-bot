@@ -45,7 +45,7 @@ export async function checkAntiRugLiveGate(
     }
 
     const ts = row?.antirug_dry_run_started ?? null;
-    if (ts === null || ts === undefined) {
+    if (ts == null) {
         return {
             chain: chain.name,
             check: 'antirug-live-gate',
