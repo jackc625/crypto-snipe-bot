@@ -18,6 +18,20 @@ Measured once by plan 28-50 on the rewritten unit, integration and real-path sui
 
 On Windows `test/unit/guards/singleton.test.ts` imports six modules under another letter case, and the report then lists those files twice. The gate counts a file once, under its name on disk, with the arms either copy covered.
 
+### After 28-52
+
+Measured once by merging the 28-52 blobs into the run above (no file under `src/` changed). The approved unreachable arms are left out, as the gate counts them.
+
+| Area | Arms | Covered | Percent | Reachable rows closed | Not reached |
+|---|---:|---:|---:|---:|---:|
+| buy | 831 | 828 | 99.6390% | 104 of 107 | 3 |
+| exit | 1357 | 1352 | 99.6315% | 67 of 72 | 5 |
+| anti-rug | 833 | 716 | 85.9544% | 28-53 | |
+| nonce | 289 | 265 | 91.6955% | 28-53 | |
+| submission | 1274 | 1222 | 95.9184% | 28-53 | |
+
+Each buy and exit row below names its test under `test/realpath/` and the start of its case name. The 8 rows no real path reaches say **not reached** with the reason; they are not on the approved list and wait for the operator. No approved arm turned out to be covered.
+
 ## Adding new tests to this measurement (28-52, 28-53)
 
 The blobs are in `C:/Users/jackc/AppData/Local/Temp/csb-28-coverage/blobs/` (`unit.json`, `integration.json`, `realpath.json`) and the merged report is in `C:/Users/jackc/AppData/Local/Temp/csb-28-coverage/merged/coverage-final.json`. Run only the new test files, each run with its own blob name:
@@ -52,7 +66,7 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 - With the approved arms left out, buy still needs 24 more covered arms (107 are reachable) and anti-rug 35 (118 are reachable). Exit, nonce and submission are above 90% already; their reachable arms are still tested.
 - **Phase 27's approved lists:** 105 of the 418 proposals were arms the operator approved there (marked in their rows). One of them, `confirmGate.ts` `installFailed#if (gate.done)#0`, is among the 22 sent back; D-25 replaces its approval. Phase 27's other ids are covered by a test now, belong to files outside the five areas, or (one arm) are judged again: `confirmGate.ts` "the same block number arrives twice" is reachable, because a node whose block number goes back by one causes it. The same event reaches `escape.ts` and `rugEvents.ts`.
 - **Code nothing calls:** `classifyWaitError` (`src/submission/mev/bids.ts:62`, 21 arms) and `clearExitMonitor` (`src/infra/concurrency/exitManager.ts:349`, 6 arms) have no caller in `src/`. They are approved as unreachable (D-25) and stay in place.
-- **To check in 28-52, not proven by a test:** when a position held in memory gets its trades row while its exit runs (`monitor.ts` lines 265 and 277, `nonClosing.ts` line 181), the exit keeps the position's old identity. Read from the code: an exit that then fails starts a second price poll under the old identity (`nonClosing.ts:213`, `monitor.ts:200-277`), and an exit that sells leaves the new trades row `pending` (`positionMemory.ts:279-286`). It would be S3: it needs a refused trades write that clears in the middle of an exit, and no sale is lost. If the test shows it, 28-52 registers it under section 8 of the execution rules.
+- **To check in 28-52, not proven by a test:** when a position held in memory gets its trades row while its exit runs (`monitor.ts` lines 265 and 277, `nonClosing.ts` line 181), the exit keeps the position's old identity. Read from the code: an exit that then fails starts a second price poll under the old identity (`nonClosing.ts:213`, `monitor.ts:200-277`), and an exit that sells leaves the new trades row `pending` (`positionMemory.ts:279-286`). It would be S3: it needs a refused trades write that clears in the middle of an exit, and no sale is lost. If the test shows it, 28-52 registers it under section 8 of the execution rules. **Outcome (28-52): confirmed, S3, registered as AUD-EXIT-057** (owner phase 29) with two knownBug cases in `test/realpath/triage/AUD-EXIT-057.test.ts`; the exit failures counted in memory are also lost at the move.
 
 ## buy (`src/execution/`): 171 uncovered arms
 
@@ -66,20 +80,20 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 115 | `approveAtBuy#if (amount <= 0n)#0` | reachable (money): the balance read after the buy lands answers 0 (a lagging node) |
+| 115 | `approveAtBuy#if (amount <= 0n)#0` | reachable (money): the balance read after the buy lands answers 0 (a lagging node). **Covered (28-52):** `modules/buy/buyRecord.test.ts`, the balance read right after the buy still answers 0 |
 | 122 | `approveAtBuy#if (result.kind === 'sent-public')#0` | proposed unreachable: approve-at-buy never passes publicSettle 'caller', the only way to get 'sent-public' (src/execution/armPosition.ts:121, src/submission/privateApproval.ts:222) |
 
 ### src/execution/buyFinality.ts
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 81 | `skipBuyNoFloor#err instanceof FloorRefused ? err.code : 'quote-failed'#0` | reachable (money): the snipe's price quote answers 0 |
-| 107 | `onFinality#if (tradeId === null)#0` | reachable: the buy is reorged out before its trades row exists, and the row is never written |
-| 125 | `onFinality#if (receipt && receipt.status === 1)#0` | reachable (money): a reorged-out buy lands again while the repair watches it (once before and once after the pending alert) |
-| 125 | `onFinality#receipt && receipt.status === 1#1` | reachable (money): a reorged-out buy lands again while the repair watches it (once before and once after the pending alert) |
-| 130 | `onFinality#if (pendingAlerted)#0` | reachable (money): a reorged-out buy lands again while the repair watches it (once before and once after the pending alert) |
-| 130 | `onFinality#if (pendingAlerted)#1` | reachable (money): a reorged-out buy lands again while the repair watches it (once before and once after the pending alert) |
-| 145 | `onFinality#if (balance > baselineBalance)#0` | reachable (money): a reorged-out buy, but the wallet still holds the token |
+| 81 | `skipBuyNoFloor#err instanceof FloorRefused ? err.code : 'quote-failed'#0` | reachable (money): the snipe's price quote answers 0. **Covered (28-52):** `modules/buy/buyRecord.test.ts`, is skipped by name with one alert |
+| 107 | `onFinality#if (tradeId === null)#0` | reachable: the buy is reorged out before its trades row exists, and the row is never written. **Covered (28-52):** `modules/buy/buyReorg.test.ts`, has no row for the repair to act on |
+| 125 | `onFinality#if (receipt && receipt.status === 1)#0` | reachable (money): a reorged-out buy lands again while the repair watches it (once before and once after the pending alert). **Covered (28-52):** `modules/buy/buyReorg.test.ts`, after the operator was told it is out; before the repair looked |
+| 125 | `onFinality#receipt && receipt.status === 1#1` | reachable (money): a reorged-out buy lands again while the repair watches it (once before and once after the pending alert). **Covered (28-52):** `modules/buy/buyReorg.test.ts`, after the operator was told it is out; before the repair looked |
+| 130 | `onFinality#if (pendingAlerted)#0` | reachable (money): a reorged-out buy lands again while the repair watches it (once before and once after the pending alert). **Covered (28-52):** `modules/buy/buyReorg.test.ts`, after the operator was told it is out |
+| 130 | `onFinality#if (pendingAlerted)#1` | reachable (money): a reorged-out buy lands again while the repair watches it (once before and once after the pending alert). **Covered (28-52):** `modules/buy/buyReorg.test.ts`, before the repair looked |
+| 145 | `onFinality#if (balance > baselineBalance)#0` | reachable (money): a reorged-out buy, but the wallet still holds the token. **Covered (28-52):** `modules/buy/buyReorg.test.ts`, is kept as a held position |
 | 83 | `skipBuyNoFloor#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 227 | `emitSnipeFailClean#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 
@@ -87,23 +101,23 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 35 | `readBuyRecordInputs#if (!receipt)#0` | reachable: the buy receipt is not visible yet when the buy is recorded |
-| 61 | `reportBuyRecordGaps#if (inputs.gasUnrecorded === 'no-receipt')#0` | reachable: the buy receipt is not visible yet when the buy is recorded |
-| 36 | `readBuyRecordInputs#if (typeof receipt.gasUsed !== 'bigint' \|\| typeof receipt.gasPrice !== 'bigint')#0` | reachable: the node's buy receipt carries no effectiveGasPrice |
-| 90 | `recordBuyGas#if (!receipt)#0` | reachable: a recovered buy's receipt is gone again when its gas is read |
+| 35 | `readBuyRecordInputs#if (!receipt)#0` | reachable: the buy receipt is not visible yet when the buy is recorded. **Covered (28-52):** `modules/buy/buyRecord.test.ts`, the buy receipt is not visible when the gas is read |
+| 61 | `reportBuyRecordGaps#if (inputs.gasUnrecorded === 'no-receipt')#0` | reachable: the buy receipt is not visible yet when the buy is recorded. **Covered (28-52):** `modules/buy/buyRecord.test.ts`, the buy receipt is not visible when the gas is read |
+| 36 | `readBuyRecordInputs#if (typeof receipt.gasUsed !== 'bigint' \|\| typeof receipt.gasPrice !== 'bigint')#0` | reachable: the node's buy receipt carries no effectiveGasPrice. **not reached (28-52):** ethers fills a missing effectiveGasPrice with 0n (node_modules/ethers/lib.esm/providers/provider.js:684-692), so `receipt.gasPrice` is always a bigint; the buy's gas is then recorded as 0, the cause AUD-TX-077 describes for the receipt decoder |
+| 90 | `recordBuyGas#if (!receipt)#0` | reachable: a recovered buy's receipt is gone again when its gas is read. **Covered (28-52):** `modules/buy/buyRecord.test.ts`, its receipt is gone again when the gas is read |
 | 56 | `writeLandedBuy#intentId !== null ? insertTradeAndLinkIntent(intentId, row, also) : insertTradeInTransaction(row, also)#1` | proposed unreachable: every caller passes the intent id its own in-lock insert returned (src/execution/snipeV2.steps.ts:277, snipeV3.steps.ts:340, deliberateRecord.ts:33) |
 
 ### src/execution/buyState.ts
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 33 | `drainInFlightBuys#if (inFlightBuys.size === 0)#1` | reachable: shutdown while a buy is in flight, once finishing in time and once not |
-| 42 | `reportInFlightBuysLeft#if (inFlightBuys.size === 0)#0` | reachable: shutdown while a buy is in flight, once finishing in time and once not |
-| 42 | `reportInFlightBuysLeft#if (inFlightBuys.size === 0)#1` | reachable: shutdown while a buy is in flight, once finishing in time and once not |
-| 76 | `claimBuy#if (isShuttingDown())#0` | reachable: a launch arrives after the shutdown began |
-| 177 | `refuseIfTokenHeld#if (isTokenSniped.get(t, ctx.chain.name))#0` | reachable (money): the token gets a trades row while the buy waits for the wallet lock |
-| 251 | `holdWhileBuyCanLand#row.valid_until_ts === null \|\| (latest !== null && latest.timestamp > row.valid_until_ts)#1` | reachable (money): a signed buy with a swap deadline throws after its send while the deadline is still ahead |
-| 251 | `holdWhileBuyCanLand#row.valid_until_ts === null \|\| (latest !== null && latest.timestamp > row.valid_until_ts)#2` | reachable (money): a signed buy with a swap deadline throws after its send while the deadline is still ahead |
+| 33 | `drainInFlightBuys#if (inFlightBuys.size === 0)#1` | reachable: shutdown while a buy is in flight, once finishing in time and once not. **Covered (28-52):** `modules/buy/buyShutdown.test.ts`, a buy in flight that finishes in time |
+| 42 | `reportInFlightBuysLeft#if (inFlightBuys.size === 0)#0` | reachable: shutdown while a buy is in flight, once finishing in time and once not. **Covered (28-52):** `modules/buy/buyShutdown.test.ts`, a buy in flight that finishes in time |
+| 42 | `reportInFlightBuysLeft#if (inFlightBuys.size === 0)#1` | reachable: shutdown while a buy is in flight, once finishing in time and once not. **Covered (28-52):** `modules/buy/buyShutdown.test.ts`, is named as left to the next start |
+| 76 | `claimBuy#if (isShuttingDown())#0` | reachable: a launch arrives after the shutdown began. **Covered (28-52):** `modules/buy/buyShutdown.test.ts`, a launch seen after it began is not bought |
+| 177 | `refuseIfTokenHeld#if (isTokenSniped.get(t, ctx.chain.name))#0` | reachable (money): the token gets a trades row while the buy waits for the wallet lock. **Covered (28-52):** `modules/buy/snipeInLock.test.ts`, its token got a trades row while it waited |
+| 251 | `holdWhileBuyCanLand#row.valid_until_ts === null \|\| (latest !== null && latest.timestamp > row.valid_until_ts)#1` | reachable (money): a signed buy with a swap deadline throws after its send while the deadline is still ahead. **Covered (28-52):** `modules/buy/snipeInLock.test.ts`, keeps the wallet lock until the deadline passed |
+| 251 | `holdWhileBuyCanLand#row.valid_until_ts === null \|\| (latest !== null && latest.timestamp > row.valid_until_ts)#2` | reachable (money): a signed buy with a swap deadline throws after its send while the deadline is still ahead. **Covered (28-52):** `modules/buy/snipeInLock.test.ts`, keeps the wallet lock until the deadline passed |
 | 211 | `reportBuyPreempted#cause.takeoverHash ?? null#1` | proposed unreachable: every 'nonce-takeover' error carries the takeover hash (bloxroute.steps.ts:441, passthrough.steps.ts:239, deliberateBuy.steps.publicleg.ts:323) |
 | 240 | `holdWhileBuyCanLand#if (row.nonce === null)#0` | proposed unreachable: a signed intent always has a nonce: the only writer of 'signed' sets both (src/infra/db/buyIntents.ts:151) |
 
@@ -111,15 +125,15 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 33 | `tick#if (!now \|\| now.trade_id !== null \|\| isShuttingDown())#0` | reachable: shutdown while the closed records of a position still cannot be written |
-| 58 | `tick#if (isShuttingDown())#0` | reachable: shutdown while the closed records of a position still cannot be written |
-| 73 | `reconcileClosedBeforeRowIntents#if (!ctx)#0` | reachable: restart with a closed-before-row intent of a chain that is now disabled |
-| 93 | `closedRecordsFromChain#if (r && r.status === 1)#1` | reachable: restart with a closed-before-row intent whose buy receipt the node does not have (one hash, then all) |
-| 98 | `closedRecordsFromChain#if (!buy)#0` | reachable: restart with a closed-before-row intent whose buy receipt the node does not have (one hash, then all) |
-| 101 | `closedRecordsFromChain#m && m[1] !== 'no-sell' ? m[1] : null#1` | reachable: restart with a closed-before-row intent that names no sell |
-| 104 | `closedRecordsFromChain#fullHash ? [[fullHash, 'sell'] as const] : []#1` | reachable: restart with a closed-before-row intent that names no sell |
-| 102 | `closedRecordsFromChain#m?.[2] ? m[2].split(',') : []#0` | reachable: restart with a closed-before-row intent that names partial sells, one receipt missing |
-| 106 | `closedRecordsFromChain#if (!r)#0` | reachable: restart with a closed-before-row intent that names partial sells, one receipt missing |
+| 33 | `tick#if (!now \|\| now.trade_id !== null \|\| isShuttingDown())#0` | reachable: shutdown while the closed records of a position still cannot be written. **Covered (28-52):** `modules/buy/buyShutdown.test.ts`, the closed records that cannot be written are not tried again |
+| 58 | `tick#if (isShuttingDown())#0` | reachable: shutdown while the closed records of a position still cannot be written. **Covered (28-52):** `modules/buy/buyShutdown.test.ts`, the closed records that cannot be written are not tried again |
+| 73 | `reconcileClosedBeforeRowIntents#if (!ctx)#0` | reachable: restart with a closed-before-row intent of a chain that is now disabled. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, intents of a chain that is not enabled at this start |
+| 93 | `closedRecordsFromChain#if (r && r.status === 1)#1` | reachable: restart with a closed-before-row intent whose buy receipt the node does not have (one hash, then all). **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells; no buy receipt is visible for any hash |
+| 98 | `closedRecordsFromChain#if (!buy)#0` | reachable: restart with a closed-before-row intent whose buy receipt the node does not have (one hash, then all). **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells; no buy receipt is visible for any hash |
+| 101 | `closedRecordsFromChain#m && m[1] !== 'no-sell' ? m[1] : null#1` | reachable: restart with a closed-before-row intent that names no sell. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, a close that names no sell |
+| 104 | `closedRecordsFromChain#fullHash ? [[fullHash, 'sell'] as const] : []#1` | reachable: restart with a closed-before-row intent that names no sell. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, a close that names no sell |
+| 102 | `closedRecordsFromChain#m?.[2] ? m[2].split(',') : []#0` | reachable: restart with a closed-before-row intent that names partial sells, one receipt missing. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells |
+| 106 | `closedRecordsFromChain#if (!r)#0` | reachable: restart with a closed-before-row intent that names partial sells, one receipt missing. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells |
 | 28 | `startClosedRecordWriter#if (closedWriters.has(row.id))#0` | proposed unreachable: a closed intent gets one writer: at boot for old ones (closedRecords.ts:84), at its close for this process's own (intentArm.ts:403) |
 | 100 | `closedRecordsFromChain#row.resolution_reason ?? ''#1` | proposed unreachable: the rows are selected by resolution_reason LIKE 'closed-before-row:%', so it is never null (src/infra/db/buyIntents.ts:261) |
 | 122 | `closedRecordsFromChain#row.pool_type ?? 'v2'#1` | proposed unreachable: every intent insert stores the pool type (submitBuy.ts:164, deliberateBuy.steps.ts:175) |
@@ -157,31 +171,31 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 64 | `open#if (rl \|\| ended)#0` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input |
-| 64 | `open#if (rl \|\| ended)#1` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input |
-| 64 | `open#rl \|\| ended#0` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input |
-| 64 | `open#rl \|\| ended#1` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input |
-| 68 | `open#if (w)#0` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input |
-| 68 | `open#if (w)#1` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input |
-| 80 | `readLine#if (lines.length > 0)#0` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input |
-| 80 | `readLine#if (lines.length > 0)#1` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input |
-| 81 | `readLine#if (ended)#0` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input |
-| 81 | `readLine#if (ended)#1` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input |
-| 118 | `checkDeliberateBuyGuards#if (buyClaims.has(buyClaimKey(ctx.chain.name, instruction.token)))#0` | reachable (money): deliberate buy while a snipe of the same token is in progress |
-| 204 | `confirmDeliberateBuy#if (v.refusals.includes('claimed'))#0` | reachable (money): deliberate buy while a snipe of the same token is in progress |
-| 136 | `checkDeliberateBuyGuards#isShuttingDown() ? 'shutting-down' : 'chain-stopped'#0` | reachable: deliberate buy after the shutdown began |
-| 230 | `confirmDeliberateBuy#line === null ? ' (end of input)' : ''#0` | reachable: end of input at the override question |
-| 274 | `confirmDeliberateBuy#line === null ? [] : line.trim().split(/\s+/)#0` | reachable: end of input at the confirmation question |
-| 282 | `confirmDeliberateBuy#line === null ? 'no confirmation (end of input)' : 'the confirmation line does not match'#0` | reachable: end of input at the confirmation question |
-| 283 | `confirmDeliberateBuy#line === null ? 'end of input' : 'the line does not match'#0` | reachable: end of input at the confirmation question |
-| 308 | `refuse#if (alertCtx)#0` | reachable: deliberate buy names a chain that is not enabled |
-| 314 | `runDeliberateBuy#if (!ctx)#0` | reachable: deliberate buy names a chain that is not enabled |
-| 308 | `refuse#if (alertCtx)#1` | reachable: deliberate buy on a bot started with an empty chain list (ENABLED_CHAINS is only a comma) |
-| 358 | `runDeliberateBuy#if (err instanceof DeliberateBuyRefused)#0` | reachable (money): a deliberate buy is refused at the signature (paused while it waited for the wallet) |
-| 362 | `runDeliberateBuy#if (isBuyPreempted(err) && (err.cause as { via?: string } \| undefined)?.via === 'nonce-takeover')#1` | reachable (money): a deliberate buy gives the wallet up to an anti-rug exit before anything of it can land |
-| 372 | `runDeliberateBuy#if (isBuyPreempted(err))#0` | reachable (money): a deliberate buy gives the wallet up to an anti-rug exit before anything of it can land |
-| 372 | `runDeliberateBuy#if (isBuyPreempted(err))#1` | reachable: a deliberate buy fails with a node error |
-| 388 | `runDeliberateBuy#err instanceof Error ? err.message : String(err)#0` | reachable: a deliberate buy fails with a node error |
+| 64 | `open#if (rl \|\| ended)#0` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, lines typed on the process's standard input |
+| 64 | `open#if (rl \|\| ended)#1` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, lines typed on the process's standard input |
+| 64 | `open#rl \|\| ended#0` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, lines typed on the process's standard input |
+| 64 | `open#rl \|\| ended#1` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, lines typed on the process's standard input |
+| 68 | `open#if (w)#0` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, lines typed on the process's standard input |
+| 68 | `open#if (w)#1` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, lines typed on the process's standard input |
+| 80 | `readLine#if (lines.length > 0)#0` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, lines typed on the process's standard input |
+| 80 | `readLine#if (lines.length > 0)#1` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, lines typed on the process's standard input |
+| 81 | `readLine#if (ended)#0` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, lines typed on the process's standard input |
+| 81 | `readLine#if (ended)#1` | reachable: the operator types the confirmation into the process's own input: lines before and after they are asked for, then end of input. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, lines typed on the process's standard input |
+| 118 | `checkDeliberateBuyGuards#if (buyClaims.has(buyClaimKey(ctx.chain.name, instruction.token)))#0` | reachable (money): deliberate buy while a snipe of the same token is in progress. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, a snipe of the same token is in progress |
+| 204 | `confirmDeliberateBuy#if (v.refusals.includes('claimed'))#0` | reachable (money): deliberate buy while a snipe of the same token is in progress. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, a snipe of the same token is in progress |
+| 136 | `checkDeliberateBuyGuards#isShuttingDown() ? 'shutting-down' : 'chain-stopped'#0` | reachable: deliberate buy after the shutdown began. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, a shutdown began: refused |
+| 230 | `confirmDeliberateBuy#line === null ? ' (end of input)' : ''#0` | reachable: end of input at the override question. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, at the question whether to override a guard |
+| 274 | `confirmDeliberateBuy#line === null ? [] : line.trim().split(/\s+/)#0` | reachable: end of input at the confirmation question. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, at the confirmation: refused |
+| 282 | `confirmDeliberateBuy#line === null ? 'no confirmation (end of input)' : 'the confirmation line does not match'#0` | reachable: end of input at the confirmation question. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, at the confirmation: refused |
+| 283 | `confirmDeliberateBuy#line === null ? 'end of input' : 'the line does not match'#0` | reachable: end of input at the confirmation question. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, at the confirmation: refused |
+| 308 | `refuse#if (alertCtx)#0` | reachable: deliberate buy names a chain that is not enabled. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, the instruction's chain is not enabled |
+| 314 | `runDeliberateBuy#if (!ctx)#0` | reachable: deliberate buy names a chain that is not enabled. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, the instruction's chain is not enabled |
+| 308 | `refuse#if (alertCtx)#1` | reachable: deliberate buy on a bot started with an empty chain list (ENABLED_CHAINS is only a comma). **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, the bot runs no chain at all |
+| 358 | `runDeliberateBuy#if (err instanceof DeliberateBuyRefused)#0` | reachable (money): a deliberate buy is refused at the signature (paused while it waited for the wallet). **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, the bot is paused while it waits for the wallet |
+| 362 | `runDeliberateBuy#if (isBuyPreempted(err) && (err.cause as { via?: string } \| undefined)?.via === 'nonce-takeover')#1` | reachable (money): a deliberate buy gives the wallet up to an anti-rug exit before anything of it can land. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, the node fails before anything is signed |
+| 372 | `runDeliberateBuy#if (isBuyPreempted(err))#0` | reachable (money): a deliberate buy gives the wallet up to an anti-rug exit before anything of it can land. **not reached (28-52):** a preemption without `via: 'nonce-takeover'` ends inside executeDeliberateBuy as null (src/execution/deliberateBuy.ts:124-126); the only one that leaves it carries that `via` (src/execution/deliberateBuy.steps.publicleg.ts:319-324) |
+| 372 | `runDeliberateBuy#if (isBuyPreempted(err))#1` | reachable: a deliberate buy fails with a node error. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, the node fails before anything is signed |
+| 388 | `runDeliberateBuy#err instanceof Error ? err.message : String(err)#0` | reachable: a deliberate buy fails with a node error. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, the node fails before anything is signed |
 | 388 | `runDeliberateBuy#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 147 | `releaseDeliberateHold#if (!verdict)#0` | proposed unreachable: the only caller always passes its verdict (deliberateConfirm.ts:327-329, 391) |
 | 197 | `confirmDeliberateBuy#verdict ? null : deliberateHeldReason(ctx, instruction.token)#1` | proposed unreachable: the only caller always passes its verdict (deliberateConfirm.ts:327-329, 391) |
@@ -199,14 +213,14 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 116 | `deliberateOutcomeAfterError#if (d.kind === 'open' \|\| d.kind === 'held' \|\| d.kind === 'intent')#0` | reachable (money): a deliberate buy gives the wallet up to an anti-rug exit before anything of it can land |
-| 148 | `deliberateOutcomeAfterError#if (d.kind === 'recovered' \|\| d.kind === 'held')#0` | reachable (money): a deliberate buy landed, but the step after the send threw: found by its receipt, and once by its balance only |
-| 149 | `deliberateOutcomeAfterError#if (d.kind === 'held')#0` | reachable (money): a deliberate buy landed, but the step after the send threw: found by its receipt, and once by its balance only |
-| 149 | `deliberateOutcomeAfterError#if (d.kind === 'held')#1` | reachable (money): a deliberate buy landed, but the step after the send threw: found by its receipt, and once by its balance only |
-| 157 | `deliberateOutcomeAfterError#trade?.tx_hash ?? null#0` | reachable (money): a deliberate buy landed, but the step after the send threw: found by its receipt, and once by its balance only |
-| 159 | `deliberateOutcomeAfterError#if (d.kind === 'intent')#0` | reachable (money): a deliberate buy landed, the send step threw and the trades table refuses the row |
-| 161 | `deliberateOutcomeAfterError#getBuyIntent.get(id) ?? row [2]#0` | reachable (money): a deliberate buy landed, the send step threw and the trades table refuses the row |
-| 162 | `deliberateOutcomeAfterError#own.at(-1)?.hash ?? null#0` | reachable (money): a deliberate buy landed, the send step threw and the trades table refuses the row |
+| 116 | `deliberateOutcomeAfterError#if (d.kind === 'open' \|\| d.kind === 'held' \|\| d.kind === 'intent')#0` | reachable (money): a deliberate buy gives the wallet up to an anti-rug exit before anything of it can land. **Covered (28-52):** `modules/buy/deliberateOutcome.test.ts`, the node fails while the buy's outcome is read |
+| 148 | `deliberateOutcomeAfterError#if (d.kind === 'recovered' \|\| d.kind === 'held')#0` | reachable (money): a deliberate buy landed, but the step after the send threw: found by its receipt, and once by its balance only. **Covered (28-52):** `modules/buy/deliberateOutcome.test.ts`, found by its receipt; found by the balance only |
+| 149 | `deliberateOutcomeAfterError#if (d.kind === 'held')#0` | reachable (money): a deliberate buy landed, but the step after the send threw: found by its receipt, and once by its balance only. **Covered (28-52):** `modules/buy/deliberateOutcome.test.ts`, found by the balance only |
+| 149 | `deliberateOutcomeAfterError#if (d.kind === 'held')#1` | reachable (money): a deliberate buy landed, but the step after the send threw: found by its receipt, and once by its balance only. **Covered (28-52):** `modules/buy/deliberateOutcome.test.ts`, found by its receipt; found by the balance only |
+| 157 | `deliberateOutcomeAfterError#trade?.tx_hash ?? null#0` | reachable (money): a deliberate buy landed, but the step after the send threw: found by its receipt, and once by its balance only. **Covered (28-52):** `modules/buy/deliberateOutcome.test.ts`, found by its receipt; found by the balance only |
+| 159 | `deliberateOutcomeAfterError#if (d.kind === 'intent')#0` | reachable (money): a deliberate buy landed, the send step threw and the trades table refuses the row. **Covered (28-52):** `modules/buy/deliberateOutcome.test.ts`, while the trades table refuses its row |
+| 161 | `deliberateOutcomeAfterError#getBuyIntent.get(id) ?? row [2]#0` | reachable (money): a deliberate buy landed, the send step threw and the trades table refuses the row. **Covered (28-52):** `modules/buy/deliberateOutcome.test.ts`, while the trades table refuses its row |
+| 162 | `deliberateOutcomeAfterError#own.at(-1)?.hash ?? null#0` | reachable (money): a deliberate buy landed, the send step threw and the trades table refuses the row. **Covered (28-52):** `modules/buy/deliberateOutcome.test.ts`, while the trades table refuses its row |
 | 129 | `deliberateOutcomeAfterError#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 144 | `deliberateOutcomeAfterError#err instanceof Error ? err.message : String(err) [2]#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 85 | `settleDeliberateIntent#if (!row \|\| !(UNRESOLVED_INTENT_STATES as readonly string[]).includes(row.state))#0` | proposed unreachable: nothing resolves a deliberate buy's intent before this point: its watcher starts only here (deliberateExecute.ts:91-165) |
@@ -222,10 +236,10 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 139 | `refuseDeliberateAtSign#if (isShuttingDown())#0` | reachable (money): shutdown before a deliberate buy's first and next signature |
-| 185 | `refuseDeliberateAttempt#if (isShuttingDown())#0` | reachable (money): shutdown before a deliberate buy's first and next signature |
-| 186 | `refuseDeliberateAttempt#if (isChainStopped(ctx.chain.name))#0` | reachable (money): the chain is stopped from the dashboard between two private attempts of a deliberate buy |
-| 190 | `refuseDeliberateAttempt#state.breakerTripped ? 'circuit-breaker' : null#0` | reachable (money): the circuit breaker trips between two private attempts of a deliberate buy |
+| 139 | `refuseDeliberateAtSign#if (isShuttingDown())#0` | reachable (money): shutdown before a deliberate buy's first and next signature. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, a shutdown begins while it waits for the wallet |
+| 185 | `refuseDeliberateAttempt#if (isShuttingDown())#0` | reachable (money): shutdown before a deliberate buy's first and next signature. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, a shutdown begins: no second attempt |
+| 186 | `refuseDeliberateAttempt#if (isChainStopped(ctx.chain.name))#0` | reachable (money): the chain is stopped from the dashboard between two private attempts of a deliberate buy. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, the chain is stopped from the dashboard |
+| 190 | `refuseDeliberateAttempt#state.breakerTripped ? 'circuit-breaker' : null#0` | reachable (money): the circuit breaker trips between two private attempts of a deliberate buy. **Covered (28-52):** `modules/buy/deliberateStep.test.ts`, the chain's anti-rug circuit breaker trips |
 
 ### src/execution/deliberateRecord.ts
 
@@ -237,20 +251,20 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 120 | `recordLandedIntent#landed.held ? { kind: 'held', tradeId } : { kind: 'recovered', tradeId }#0` | reachable (money): a buy found by balance only is armed in memory, then its trades row is written |
-| 304 | `rebindIntentPosition#if (!held)#1` | reachable (money): a buy found by balance only is armed in memory, then its trades row is written |
-| 128 | `recordLandedIntent#if (dex && row.pair_or_pool)#1` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused) |
-| 221 | `armUnderIntent#if (!dex)#0` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused) |
-| 318 | `attempt#if (!dex)#0` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused) |
-| 139 | `recordLandedIntent#readBaseline ? (id: number): void => { persistLpBaseline(id, readBaseline); } : undefined#1` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3) |
-| 204 | `recordLandedIntent#if (!readBaseline)#0` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3) |
-| 159 | `recordLandedIntent#if (!now \|\| !(UNRESOLVED_INTENT_STATES as readonly string[]).includes(now.state))#0` | reachable (money): the position closes while the watcher's re-check of its intent waits on a read |
-| 278 | `armUnderIntent#if (baseline && pool)#1` | reachable (money): a landed buy armed in memory whose pool read fails, then its row is written |
-| 285 | `seedReboundPosition#if (armed.baseline)#1` | reachable (money): a landed buy armed in memory whose pool read fails, then its row is written |
-| 284 | `seedReboundPosition#if (state)#1` | reachable (money): a landed buy armed in memory whose exit monitor could not start, then its row is written |
-| 316 | `attempt#if (!trade \|\| trade.action !== 'buy' \|\| trade.status !== 'pending')#0` | reachable (money): the position closes while its arming is being retried |
-| 343 | `attempt#if (!getRegisteredPositions(ctx.chain.name).some((p) => positionKey(p.ref) === positionKey(ref)))#1` | reachable (money): arming fails after the anti-rug registration and is retried |
-| 368 | `run#if (isShuttingDown())#0` | reachable (money): shutdown while arming is being retried |
+| 120 | `recordLandedIntent#landed.held ? { kind: 'held', tradeId } : { kind: 'recovered', tradeId }#0` | reachable (money): a buy found by balance only is armed in memory, then its trades row is written. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, found by the balance only (no receipt yet) |
+| 304 | `rebindIntentPosition#if (!held)#1` | reachable (money): a buy found by balance only is armed in memory, then its trades row is written. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, found by the balance only (no receipt yet) |
+| 128 | `recordLandedIntent#if (dex && row.pair_or_pool)#1` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, the 3 cases of "a recovered buy whose DEX is no longer configured" |
+| 221 | `armUnderIntent#if (!dex)#0` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, the 3 cases of "a recovered buy whose DEX is no longer configured" |
+| 318 | `attempt#if (!dex)#0` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, the 3 cases of "a recovered buy whose DEX is no longer configured" |
+| 139 | `recordLandedIntent#readBaseline ? (id: number): void => { persistLpBaseline(id, readBaseline); } : undefined#1` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, $dexType: the row is written without a baseline |
+| 204 | `recordLandedIntent#if (!readBaseline)#0` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, $dexType: the row is written without a baseline |
+| 159 | `recordLandedIntent#if (!now \|\| !(UNRESOLVED_INTENT_STATES as readonly string[]).includes(now.state))#0` | reachable (money): the position closes while the watcher's re-check of its intent waits on a read. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, the position closes while its re-check waits on the node |
+| 278 | `armUnderIntent#if (baseline && pool)#1` | reachable (money): a landed buy armed in memory whose pool read fails, then its row is written. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, its pool cannot be read: only the exit monitor runs |
+| 285 | `seedReboundPosition#if (armed.baseline)#1` | reachable (money): a landed buy armed in memory whose pool read fails, then its row is written. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, its pool cannot be read: only the exit monitor runs |
+| 284 | `seedReboundPosition#if (state)#1` | reachable (money): a landed buy armed in memory whose exit monitor could not start, then its row is written. **not reached (28-52):** the intent's monitor state is set at the end of startExitMonitor (src/exit/monitor.ts:87-182), whose chain reads are caught, and no row is written for the intent before that returned (src/execution/intentArm.ts:277) |
+| 316 | `attempt#if (!trade \|\| trade.action !== 'buy' \|\| trade.status !== 'pending')#0` | reachable (money): the position closes while its arming is being retried. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, the position closes before the next try |
+| 343 | `attempt#if (!getRegisteredPositions(ctx.chain.name).some((p) => positionKey(p.ref) === positionKey(ref)))#1` | reachable (money): arming fails after the anti-rug registration and is retried. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, anti-rug's own checkpoint write fails after the registration |
+| 368 | `run#if (isShuttingDown())#0` | reachable (money): shutdown while arming is being retried. **Covered (28-52):** `modules/buy/buyShutdown.test.ts`, the arming of a recovered buy that keeps failing |
 | 170 | `recordLandedIntent#landed.balance?.toString() ?? null#1` | proposed unreachable: a held-without-receipt buy is always reported with its balance (src/execution/intents.ts:76) |
 | 180 | `recordLandedIntent#landed.balance?.toString() ?? 'some'#1` | proposed unreachable: a held-without-receipt buy is always reported with its balance (src/execution/intents.ts:76) |
 | 393 | `onIntentPositionClosed#if (!row \|\| !armed)#0` | proposed unreachable: the arming record is stored before the close hook is registered (intentArm.ts:262-265) |
@@ -259,28 +273,28 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 73 | `intentDex#storedPositionDex(ctx, row) ?? undefined#1` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused) |
-| 125 | `snapshotRecoveredBaseline#if (!dex \|\| !row.pair_or_pool)#0` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused) |
-| 125 | `snapshotRecoveredBaseline#!dex \|\| !row.pair_or_pool#0` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused) |
-| 125 | `snapshotRecoveredBaseline#if (!dex \|\| !row.pair_or_pool)#1` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3) |
-| 125 | `snapshotRecoveredBaseline#!dex \|\| !row.pair_or_pool#1` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3) |
-| 130 | `snapshotRecoveredBaseline#row.pool_type === 'v3' ? row.fee_tier : null#0` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3) |
-| 130 | `snapshotRecoveredBaseline#row.pool_type === 'v3' ? row.fee_tier : null#1` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3) |
-| 83 | `receivedInReceipt#if (l.address.toLowerCase() !== token.toLowerCase() \|\| l.topics.length < 3 \|\| to === undefined \|\| l.topics[0] !== ERC20_TRANSFER_TOPIC)#0` | reachable: the buy receipt also holds another contract's log and a token transfer to someone else (a tax wallet) |
-| 84 | `receivedInReceipt#if (ethers.getAddress(ethers.dataSlice(to, 12)).toLowerCase() !== wallet.toLowerCase())#0` | reachable (money): the buy receipt also holds another contract's log and a token transfer to someone else (a tax wallet) |
-| 97 | `aboveDust#scaled > 1n ? scaled : 1n#1` | reachable (money): a held token with 4 or fewer decimals |
-| 153 | `readBuyGas#r ? (r.gasUsed * r.gasPrice).toString() : null#1` | reachable: the buy receipt is not visible when a closed position's gas is read |
-| 166 | `sentInReceipt#if (l.address.toLowerCase() !== token.toLowerCase() \|\| l.topics.length < 3 \|\| from === undefined \|\| l.topics[0] !== ERC20_TRANSFER_TOPIC)#1` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs |
-| 166 | `sentInReceipt#l.address.toLowerCase() !== token.toLowerCase() \|\| l.topics.length < 3 \|\| from === undefined \|\| l.topics[0] !== ERC20_TRANSFER_TOPIC#1` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs |
-| 166 | `sentInReceipt#l.address.toLowerCase() !== token.toLowerCase() \|\| l.topics.length < 3 \|\| from === undefined \|\| l.topics[0] !== ERC20_TRANSFER_TOPIC#2` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs |
-| 166 | `sentInReceipt#l.address.toLowerCase() !== token.toLowerCase() \|\| l.topics.length < 3 \|\| from === undefined \|\| l.topics[0] !== ERC20_TRANSFER_TOPIC#3` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs |
-| 167 | `sentInReceipt#if (ethers.getAddress(ethers.dataSlice(from, 12)).toLowerCase() !== wallet.toLowerCase())#0` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs |
-| 167 | `sentInReceipt#if (ethers.getAddress(ethers.dataSlice(from, 12)).toLowerCase() !== wallet.toLowerCase())#1` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs |
-| 171 | `sentInReceipt#seen ? sum : null#0` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs |
-| 188 | `factoryPool#if (dex.dexType === 'v3')#0` | reachable (money): restart with a V3 position that has no stored pool: the factory is asked |
-| 189 | `factoryPool#if (feeTier === null)#1` | reachable (money): restart with a V3 position that has no stored pool: the factory is asked |
-| 189 | `factoryPool#if (feeTier === null)#0` | reachable (money): restart with an old V3 row that has no fee tier |
-| 208 | `factoryPool#if (!pool \|\| /^0x0{40}$/i.test(pool))#0` | reachable (money): restart with a position whose DEX factory knows no pool |
+| 73 | `intentDex#storedPositionDex(ctx, row) ?? undefined#1` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, the 3 cases of "a recovered buy whose DEX is no longer configured" |
+| 125 | `snapshotRecoveredBaseline#if (!dex \|\| !row.pair_or_pool)#0` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, the 3 cases of "a recovered buy whose DEX is no longer configured" |
+| 125 | `snapshotRecoveredBaseline#!dex \|\| !row.pair_or_pool#0` | reachable (money): restart with an unresolved buy intent whose DEX is no longer configured (rows written and refused). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, the 3 cases of "a recovered buy whose DEX is no longer configured" |
+| 125 | `snapshotRecoveredBaseline#if (!dex \|\| !row.pair_or_pool)#1` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, $dexType: the row is written without a baseline |
+| 125 | `snapshotRecoveredBaseline#!dex \|\| !row.pair_or_pool#1` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, $dexType: the row is written without a baseline |
+| 130 | `snapshotRecoveredBaseline#row.pool_type === 'v3' ? row.fee_tier : null#0` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, $dexType: the row is written without a baseline |
+| 130 | `snapshotRecoveredBaseline#row.pool_type === 'v3' ? row.fee_tier : null#1` | reachable (money): restart recovery of a landed buy whose pool read fails once (V2 and V3). **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, $dexType: the row is written without a baseline |
+| 83 | `receivedInReceipt#if (l.address.toLowerCase() !== token.toLowerCase() \|\| l.topics.length < 3 \|\| to === undefined \|\| l.topics[0] !== ERC20_TRANSFER_TOPIC)#0` | reachable: the buy receipt also holds another contract's log and a token transfer to someone else (a tax wallet). **Covered (28-52):** `modules/buy/buyRecord.test.ts`, the receipt also holds another contract's transfer |
+| 84 | `receivedInReceipt#if (ethers.getAddress(ethers.dataSlice(to, 12)).toLowerCase() !== wallet.toLowerCase())#0` | reachable (money): the buy receipt also holds another contract's log and a token transfer to someone else (a tax wallet). **Covered (28-52):** `modules/buy/buyRecord.test.ts`, the receipt also holds another contract's transfer |
+| 97 | `aboveDust#scaled > 1n ? scaled : 1n#1` | reachable (money): a held token with 4 or fewer decimals. **Covered (28-52):** `modules/buy/buyRecord.test.ts`, its nonce is used and no receipt is visible, a 4-decimal token |
+| 153 | `readBuyGas#r ? (r.gasUsed * r.gasPrice).toString() : null#1` | reachable: the buy receipt is not visible when a closed position's gas is read. **Covered (28-52):** `modules/buy/buyRecord.test.ts`, the buy receipt is not visible when they are written |
+| 166 | `sentInReceipt#if (l.address.toLowerCase() !== token.toLowerCase() \|\| l.topics.length < 3 \|\| from === undefined \|\| l.topics[0] !== ERC20_TRANSFER_TOPIC)#1` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells |
+| 166 | `sentInReceipt#l.address.toLowerCase() !== token.toLowerCase() \|\| l.topics.length < 3 \|\| from === undefined \|\| l.topics[0] !== ERC20_TRANSFER_TOPIC#1` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells |
+| 166 | `sentInReceipt#l.address.toLowerCase() !== token.toLowerCase() \|\| l.topics.length < 3 \|\| from === undefined \|\| l.topics[0] !== ERC20_TRANSFER_TOPIC#2` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells |
+| 166 | `sentInReceipt#l.address.toLowerCase() !== token.toLowerCase() \|\| l.topics.length < 3 \|\| from === undefined \|\| l.topics[0] !== ERC20_TRANSFER_TOPIC#3` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells |
+| 167 | `sentInReceipt#if (ethers.getAddress(ethers.dataSlice(from, 12)).toLowerCase() !== wallet.toLowerCase())#0` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells |
+| 167 | `sentInReceipt#if (ethers.getAddress(ethers.dataSlice(from, 12)).toLowerCase() !== wallet.toLowerCase())#1` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells |
+| 171 | `sentInReceipt#seen ? sum : null#0` | reachable: restart with a closed-before-row intent whose sell receipt holds the token's transfer among other logs. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, two buy hashes, one sell and two partial sells |
+| 188 | `factoryPool#if (dex.dexType === 'v3')#0` | reachable (money): restart with a V3 position that has no stored pool: the factory is asked. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, is asked of the V3 factory with its fee tier |
+| 189 | `factoryPool#if (feeTier === null)#1` | reachable (money): restart with a V3 position that has no stored pool: the factory is asked. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, is asked of the V3 factory with its fee tier |
+| 189 | `factoryPool#if (feeTier === null)#0` | reachable (money): restart with an old V3 row that has no fee tier. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, an old row with no fee tier |
+| 208 | `factoryPool#if (!pool \|\| /^0x0{40}$/i.test(pool))#0` | reachable (money): restart with a position whose DEX factory knows no pool. **Covered (28-52):** `modules/buy/intentRecovery.test.ts`, a factory that knows no pool |
 | 116 | `recoveredTradeRow#row.pool_type ?? 'v2'#1` | proposed unreachable: every intent insert stores the pool type (submitBuy.ts:164, deliberateBuy.steps.ts:175) |
 | 95 | `aboveDust#if (!Number.isInteger(decimals) \|\| decimals < 0 \|\| decimals > 255)#0` | proposed unreachable: decimals() is read as uint8, so the answer is always 0 to 255 (src/infra/abis.ts:32) |
 
@@ -294,8 +308,8 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 133 | `reconcileBuyIntents#if (!ctx)#0` | reachable: restart with an unresolved intent of a chain that is now disabled |
-| 160 | `tick#if (isShuttingDown())#0` | reachable: shutdown while an intent is being watched |
+| 133 | `reconcileBuyIntents#if (!ctx)#0` | reachable: restart with an unresolved intent of a chain that is now disabled. **Covered (28-52):** `modules/buy/closedBeforeRow.test.ts`, intents of a chain that is not enabled at this start |
+| 160 | `tick#if (isShuttingDown())#0` | reachable: shutdown while an intent is being watched. **Covered (28-52):** `modules/buy/buyShutdown.test.ts`, the re-check of an open intent stops |
 | 62 | `decideIntent#if (intentNonce === null)#0` | proposed unreachable: a signed intent always has a nonce (src/infra/db/buyIntents.ts:151) (approved in Phase 27) |
 | 75 | `decideIntent#hashes.at(-1)?.hash ?? null#1` | proposed unreachable: the buy's own hash is always stored before any takeover or cancel hash (approved in Phase 27) |
 | 76 | `decideIntent#lastHash ?? 'unconfirmed'#1` | proposed unreachable: the buy's own hash is always stored before any takeover or cancel hash (approved in Phase 27) |
@@ -305,8 +319,8 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 35 | `signedAttempts#if (!intent \|\| intent.id === null)#0` | reachable (money): a snipe fails inside the lock before its intent row exists |
-| 88 | `settleSnipeAfterError#o.intent?.id != null ? getBuyIntent.get(o.intent.id) : undefined [2]#1` | reachable (money): a snipe fails inside the lock before its intent row exists |
+| 35 | `signedAttempts#if (!intent \|\| intent.id === null)#0` | reachable (money): a snipe fails inside the lock before its intent row exists. **Covered (28-52):** `modules/buy/snipeInLock.test.ts`, the head read before its intent row fails |
+| 88 | `settleSnipeAfterError#o.intent?.id != null ? getBuyIntent.get(o.intent.id) : undefined [2]#1` | reachable (money): a snipe fails inside the lock before its intent row exists. **Covered (28-52):** `modules/buy/snipeInLock.test.ts`, the head read before its intent row fails |
 | 103 | `settleSnipeAfterError#o.err instanceof Error ? o.err.message : String(o.err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 38 | `signedAttempts#row ? ownIntentHashes(row).length : 0#1` | proposed unreachable: the intent row is gone only if someone deletes it by hand |
 
@@ -326,8 +340,8 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 92 | `takeoverAppendFailed#if (once.sent)#0` | reachable (money): the database refuses two takeover records of the same buy |
-| 153 | `submitBuyTx#if (!recheck.allowed)#0` | reachable (money): the exposure cap is reached by another buy while this one waits for the wallet lock |
+| 92 | `takeoverAppendFailed#if (once.sent)#0` | reachable (money): the database refuses two takeover records of the same buy. **Covered (28-52):** `modules/buy/snipeInLock.test.ts`, the database refuses both records |
+| 153 | `submitBuyTx#if (!recheck.allowed)#0` | reachable (money): the exposure cap is reached by another buy while this one waits for the wallet lock. **Covered (28-52):** `modules/buy/snipeInLock.test.ts`, another buy took the last open-position slot |
 | 97 | `takeoverAppendFailed#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 220 | `submitBuyTx#e instanceof Error ? e.message : String(e)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 32 | `capBuyGasLimit#if (tx.gasLimit === undefined \|\| tx.gasLimit === null)#0` | proposed unreachable: the wallet's populateTransaction always fills the gas limit (snipeV2.ts:183, snipeV3.ts:197) |
@@ -338,17 +352,17 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 56 | `closeRecordedSale#(await ctx.httpProvider.getTransaction(hash))?.nonce ?? row.nonce ?? 0#1` | reachable (money): restart: a full sell landed, but the node does not return its transaction |
-| 63 | `onFinality#if (outcome.kind === 'relanded')#0` | reachable (money): a full sell recorded at the restart lands again in another block after a reorg |
-| 75 | `onFinality#if (nowHeld <= (await dustThresholdFor(ctx, tokenAddress, ref)))#1` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again |
-| 84 | `onFinality#outcome.kind === 'final' ? 'held-at-depth' : 'reorged-out'#1` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again |
-| 86 | `` onFinality#removable ? `The sell can no longer land: ${removedRowText(removable)}` : ''#0 `` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again |
-| 88 | `onFinality#if (removable && outcome.kind !== 'final')#0` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again |
-| 88 | `onFinality#removable && outcome.kind !== 'final'#0` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again |
-| 88 | `onFinality#removable && outcome.kind !== 'final'#1` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again |
-| 84 | `onFinality#outcome.kind === 'final' ? 'held-at-depth' : 'reorged-out'#0` | reachable (money): a full sell recorded at the restart is final, but the wallet still holds the token |
-| 88 | `onFinality#if (removable && outcome.kind !== 'final')#1` | reachable (money): a full sell recorded at the restart is final, but the wallet still holds the token |
-| 76 | `onFinality#if (outcome.kind === 'final')#1` | reachable (money): a full sell recorded at the restart is reorged out, but the wallet holds nothing |
+| 56 | `closeRecordedSale#(await ctx.httpProvider.getTransaction(hash))?.nonce ?? row.nonce ?? 0#1` | reachable (money): restart: a full sell landed, but the node does not return its transaction. **Covered (28-52):** `modules/exit/recordedSaleFinality.test.ts`, the node no longer returns the sale's transaction |
+| 63 | `onFinality#if (outcome.kind === 'relanded')#0` | reachable (money): a full sell recorded at the restart lands again in another block after a reorg. **Covered (28-52):** `modules/exit/recordedSaleFinality.test.ts`, reorged out and mined again in a later block |
+| 75 | `onFinality#if (nowHeld <= (await dustThresholdFor(ctx, tokenAddress, ref)))#1` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again. **Covered (28-52):** `triage/AUD-EXIT-055.test.ts`, row-removed-while-it-can-land (knownBug) |
+| 84 | `onFinality#outcome.kind === 'final' ? 'held-at-depth' : 'reorged-out'#1` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again. **Covered (28-52):** `triage/AUD-EXIT-055.test.ts`, row-removed-while-it-can-land (knownBug) |
+| 86 | `` onFinality#removable ? `The sell can no longer land: ${removedRowText(removable)}` : ''#0 `` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again. **Covered (28-52):** `triage/AUD-EXIT-055.test.ts`, row-removed-while-it-can-land (knownBug) |
+| 88 | `onFinality#if (removable && outcome.kind !== 'final')#0` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again. **Covered (28-52):** `triage/AUD-EXIT-055.test.ts`, row-removed-while-it-can-land (knownBug) |
+| 88 | `onFinality#removable && outcome.kind !== 'final'#0` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again. **Covered (28-52):** `triage/AUD-EXIT-055.test.ts`, row-removed-while-it-can-land (knownBug) |
+| 88 | `onFinality#removable && outcome.kind !== 'final'#1` | reachable (money): a full sell recorded at the restart is reorged out and the wallet holds the token again. **Covered (28-52):** `triage/AUD-EXIT-055.test.ts`, row-removed-while-it-can-land (knownBug) |
+| 84 | `onFinality#outcome.kind === 'final' ? 'held-at-depth' : 'reorged-out'#0` | reachable (money): a full sell recorded at the restart is final, but the wallet still holds the token. **Covered (28-52):** `triage/AUD-EXIT-055.test.ts`, final-sale-called-removed (knownBug) |
+| 88 | `onFinality#if (removable && outcome.kind !== 'final')#1` | reachable (money): a full sell recorded at the restart is final, but the wallet still holds the token. **Covered (28-52):** `triage/AUD-EXIT-055.test.ts`, final-sale-called-removed (knownBug) |
+| 76 | `onFinality#if (outcome.kind === 'final')#1` | reachable (money): a full sell recorded at the restart is reorged out, but the wallet holds nothing. **Covered (28-52):** `modules/exit/recordedSaleFinality.test.ts`, the node no longer returns the sale's transaction |
 | 19 | `attemptTargets#row.tier_target ? JSON.parse(row.tier_target) : []#1` | proposed unreachable: a partial attempt always stores its targets as a JSON list (src/exit/partialSell.steps.sell.ts:183) |
 | 20 | `attemptTargets#Array.isArray(v) ? v.map((x) => String(x)) : []#1` | proposed unreachable: a partial attempt always stores its targets as a JSON list (src/exit/partialSell.steps.sell.ts:183) |
 | 56 | `closeRecordedSale#(await ctx.httpProvider.getTransaction(hash))?.nonce ?? row.nonce ?? 0#2` | proposed unreachable: an exit attempt that landed always has a nonce (src/exit/attemptRecorder.ts:204-220) |
@@ -358,25 +372,25 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 157 | `ExitAttemptRecorder.unresolved#if (this.id === null)#0` | reachable (money): the exit attempt row cannot be written (database locked) and the protective sell goes on |
-| 162 | `ExitAttemptRecorder.resolve#if (this.id === null)#0` | reachable (money): the exit attempt row cannot be written (database locked) and the protective sell goes on |
-| 165 | `ExitAttemptRecorder.resolve#if (done)#1` | reachable (money): an exit attempt that is already resolved gets a second outcome |
-| 247 | `ExitAttemptRecorder.record#if (this.opts.failClosed && a.cancel !== true && a.takeover === undefined)#0` | reachable (money): the database refuses a partial sell's record: nothing is sent |
-| 248 | `ExitAttemptRecorder.record#a.cancel === true ? 'the nonce cancel' : 'the sell'#0` | reachable (money): the database refuses the record of a takeover of this exit's nonce |
+| 157 | `ExitAttemptRecorder.unresolved#if (this.id === null)#0` | reachable (money): the exit attempt row cannot be written (database locked) and the protective sell goes on. **not reached (28-52):** both callers test `r.id !== null` first (src/exit/fullSell.ts:378, src/exit/partialSell.ts:107) |
+| 162 | `ExitAttemptRecorder.resolve#if (this.id === null)#0` | reachable (money): the exit attempt row cannot be written (database locked) and the protective sell goes on. **Covered (28-52):** `modules/exit/exitAttemptRecord.test.ts`, a routine fallback sell that has no attempt row |
+| 165 | `ExitAttemptRecorder.resolve#if (done)#1` | reachable (money): an exit attempt that is already resolved gets a second outcome. **Covered (28-52):** `modules/exit/exitAttemptRecord.test.ts`, the boot's attempt pass meets a running exit |
+| 247 | `ExitAttemptRecorder.record#if (this.opts.failClosed && a.cancel !== true && a.takeover === undefined)#0` | reachable (money): the database refuses a partial sell's record: nothing is sent. **Covered (28-52):** `modules/exit/exitAttemptRecord.test.ts`, a take-profit partial sell is signed but not sent |
+| 248 | `ExitAttemptRecorder.record#a.cancel === true ? 'the nonce cancel' : 'the sell'#0` | reachable (money): the database refuses the record of a takeover of this exit's nonce. **Covered (28-52):** `modules/exit/exitAttemptRecord.test.ts`, a bloXroute nonce cancel is sent anyway |
 | 265 | `ExitAttemptRecorder.record#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 
 ### src/exit/attempts.steps.ts
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 67 | `forgetExitAttemptState#if (key.startsWith(prefix))#1` | reachable: two unresolved exit attempts at the restart, one resolves |
+| 67 | `forgetExitAttemptState#if (key.startsWith(prefix))#1` | reachable: two unresolved exit attempts at the restart, one resolves. **Covered (28-52):** `characterization/decideExitAttempt.test.ts`, 28-52: two attempts open after the boot check |
 
 ### src/exit/attempts.ts
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 137 | `tick#if (!row)#0` | reachable: a watched exit attempt is resolved by another path before the next check |
-| 180 | `reconcileExitAttempts#if (!ctx)#0` | reachable: restart with an unresolved exit attempt of a chain that is now disabled |
+| 137 | `tick#if (!row)#0` | reachable: a watched exit attempt is resolved by another path before the next check. **Covered (28-52):** `characterization/decideExitAttempt.test.ts`, 28-52: two attempts open after the boot check |
+| 180 | `reconcileExitAttempts#if (!ctx)#0` | reachable: restart with an unresolved exit attempt of a chain that is now disabled. **Covered (28-52):** `characterization/decideExitAttempt.test.ts`, 28-52: an unresolved attempt of a chain that is not enabled |
 | 60 | `decideExitAttempt#t.takeover?.by ?? null#1` | proposed unreachable: every takeover hash is stored with who took it (approved in Phase 27) |
 | 74 | `decideExitAttempt#if (row.nonce === null)#0` | proposed unreachable: an exit attempt row always has a nonce (approved in Phase 27) |
 | 115 | `decideExitAttempt#if (last === undefined)#0` | proposed unreachable: each own nonce either returned or added its outcome in the loop above (attempts.ts:82-110) |
@@ -436,9 +450,9 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 105 | `executeFullSell#if (budget.startedAt !== null)#0` | reachable (money): an Emergency Sell whose private sell misses and whose public fallback needs an approval |
-| 130 | `executeFullSell#if (upgraded !== null)#1` | reachable (money): a second anti-rug exit arrives while an anti-rug exit of the token runs |
-| 231 | `antiRugHandoffBody#if (lockOpts.signal?.aborted)#0` | reachable (money): an anti-rug dispatch times out just as the running exit hands the sell lock over |
+| 105 | `executeFullSell#if (budget.startedAt !== null)#0` | reachable (money): an Emergency Sell whose private sell misses and whose public fallback needs an approval. **Covered (28-52):** `modules/exit/fullSellEntry.test.ts`, the private sell misses and tokens arrived meanwhile |
+| 130 | `executeFullSell#if (upgraded !== null)#1` | reachable (money): a second anti-rug exit arrives while an anti-rug exit of the token runs. **Covered (28-52):** `modules/exit/fullSellEntry.test.ts`, is refused, not queued |
+| 231 | `antiRugHandoffBody#if (lockOpts.signal?.aborted)#0` | reachable (money): an anti-rug dispatch times out just as the running exit hands the sell lock over. **not reached (28-52):** the release checks the same signal (src/infra/concurrency/exitManager.ts:119) in the step that queues the handoff, and an abort comes only from a timer, which cannot run in between |
 | 136 | `executeFullSell#if (report)#0` | proposed unreachable: only the dashboard's sells pass a report, never an anti-rug exit (exitTrigger.ts:263) |
 | 136 | `executeFullSell#done ? null : 'the in-flight exit it upgraded left the position held'#0` | proposed unreachable: only the dashboard's sells pass a report, never an anti-rug exit (exitTrigger.ts:263) |
 | 136 | `executeFullSell#done ? null : 'the in-flight exit it upgraded left the position held'#1` | proposed unreachable: only the dashboard's sells pass a report, never an anti-rug exit (exitTrigger.ts:263) |
@@ -454,30 +468,30 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 113 | `startExitMonitor#tokenDecimals === null ? null : await probePricePerToken(ctx, dex, tokenAddress, feeTier, probeAmountRaw, tokenDecimals)#0` | reachable (money): decimals() fails when the exit monitor starts |
-| 144 | `startExitMonitor#tokenDecimals !== null ? { tokenDecimals } : {}#1` | reachable (money): decimals() fails when the exit monitor starts |
-| 250 | `resumeExitMonitor#tokenDecimals === null ? null : await probePricePerToken(ctx, dex, tokenAddress, feeTier, probeAmountRaw, tokenDecimals)#0` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes |
-| 251 | `resumeExitMonitor#usableBaseline(entryQuote) ? entryQuote : null#1` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes |
-| 252 | `resumeExitMonitor#if (entryPrice === null)#0` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes |
-| 274 | `resumeExitMonitor#tokenDecimals !== null ? { tokenDecimals } : {}#1` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes |
-| 276 | `resumeExitMonitor#if (entryPrice !== null)#1` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes |
-| 280 | `resumeExitMonitor#entryPrice === null ? null : entryPrice.toFixed(0)#0` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes |
-| 213 | `resumeExitMonitor#state.highWaterMark === null ? null : state.highWaterMark.toFixed(0)#0` | reachable (money): a position held only in memory and without a price yet has its poll re-armed |
-| 265 | `resumeExitMonitor#ref.kind === 'intent' ? { ref } : {}#0` | reachable (money): the trades row of a position held in memory is written while its exit runs, and the exit then fails |
-| 277 | `resumeExitMonitor#if (ref.kind === 'trade')#1` | reachable (money): the trades row of a position held in memory is written while its exit runs, and the exit then fails |
+| 113 | `startExitMonitor#tokenDecimals === null ? null : await probePricePerToken(ctx, dex, tokenAddress, feeTier, probeAmountRaw, tokenDecimals)#0` | reachable (money): decimals() fails when the exit monitor starts. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, decimals() fails when the monitor of a fresh buy starts |
+| 144 | `startExitMonitor#tokenDecimals !== null ? { tokenDecimals } : {}#1` | reachable (money): decimals() fails when the exit monitor starts. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, decimals() fails when the monitor of a fresh buy starts |
+| 250 | `resumeExitMonitor#tokenDecimals === null ? null : await probePricePerToken(ctx, dex, tokenAddress, feeTier, probeAmountRaw, tokenDecimals)#0` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, decimals() fails when a position with no saved exit state resumes |
+| 251 | `resumeExitMonitor#usableBaseline(entryQuote) ? entryQuote : null#1` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, decimals() fails when a position with no saved exit state resumes |
+| 252 | `resumeExitMonitor#if (entryPrice === null)#0` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, decimals() fails when a position with no saved exit state resumes |
+| 274 | `resumeExitMonitor#tokenDecimals !== null ? { tokenDecimals } : {}#1` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, decimals() fails when a position with no saved exit state resumes |
+| 276 | `resumeExitMonitor#if (entryPrice !== null)#1` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, decimals() fails when a position with no saved exit state resumes |
+| 280 | `resumeExitMonitor#entryPrice === null ? null : entryPrice.toFixed(0)#0` | reachable (money): decimals() or the price quote fails when a position without a saved state resumes. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, decimals() fails when a position with no saved exit state resumes |
+| 213 | `resumeExitMonitor#state.highWaterMark === null ? null : state.highWaterMark.toFixed(0)#0` | reachable (money): a position held only in memory and without a price yet has its poll re-armed. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, a position held in memory under its buy intent, never priced |
+| 265 | `resumeExitMonitor#ref.kind === 'intent' ? { ref } : {}#0` | reachable (money): the trades row of a position held in memory is written while its exit runs, and the exit then fails. **Covered (28-52):** `triage/AUD-EXIT-057.test.ts`, second-poll-and-lost-count (knownBug) |
+| 277 | `resumeExitMonitor#if (ref.kind === 'trade')#1` | reachable (money): the trades row of a position held in memory is written while its exit runs, and the exit then fails. **Covered (28-52):** `triage/AUD-EXIT-057.test.ts`, second-poll-and-lost-count (knownBug) |
 
 ### src/exit/nonClosing.ts
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 181 | `handleNonClosingExit#if (pos)#1` | reachable (money): the trades row of a position held in memory is written while its exit runs, and the exit then fails |
-| 77 | `nonClosingAlertText#switch (why)#10` | reachable (money): an Emergency Sell signs its approval and then gets no sell quote |
-| 179 | `handleNonClosingExit#if (ref.kind === 'intent')#0` | reachable (money): the exit of a position held only in memory fails |
-| 181 | `handleNonClosingExit#if (pos)#0` | reachable (money): the exit of a position held only in memory fails |
-| 186 | `handleNonClosingExit#row?.exit_failure_count ?? 0#1` | reachable (money): the exit of a position without a saved exit state fails |
-| 280 | `routinePausedSkip#if (held >= 0n && held <= (await dustThresholdFor(ctx, tokenAddress, ref)))#0` | reachable (money): a paused position turns out to be empty at the next routine exit |
-| 309 | `rearmPollIfHeld#if (held <= (await dustThresholdFor(ctx, tokenAddress, ref)))#0` | reachable (money): the balance is gone when a poll would be re-armed |
-| 316 | `rearmPollIfHeld#if (hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(ref))) [2]#0` | reachable (money): another path re-arms the poll while the balance is read |
+| 181 | `handleNonClosingExit#if (pos)#1` | reachable (money): the trades row of a position held in memory is written while its exit runs, and the exit then fails. **Covered (28-52):** `triage/AUD-EXIT-057.test.ts`, second-poll-and-lost-count (knownBug) |
+| 77 | `nonClosingAlertText#switch (why)#10` | reachable (money): an Emergency Sell signs its approval and then gets no sell quote. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, Emergency Sell All signs its approval and then gets no sell quote |
+| 179 | `handleNonClosingExit#if (ref.kind === 'intent')#0` | reachable (money): the exit of a position held only in memory fails. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, a position held in memory under its buy intent, never priced |
+| 181 | `handleNonClosingExit#if (pos)#0` | reachable (money): the exit of a position held only in memory fails. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, a position held in memory under its buy intent, never priced |
+| 186 | `handleNonClosingExit#row?.exit_failure_count ?? 0#1` | reachable (money): the exit of a position without a saved exit state fails. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, the failed exit of a position with no saved exit state |
+| 280 | `routinePausedSkip#if (held >= 0n && held <= (await dustThresholdFor(ctx, tokenAddress, ref)))#0` | reachable (money): a paused position turns out to be empty at the next routine exit. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, its next routine exit finds the wallet empty |
+| 309 | `rearmPollIfHeld#if (held <= (await dustThresholdFor(ctx, tokenAddress, ref)))#0` | reachable (money): the balance is gone when a poll would be re-armed. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, stays off when the wallet no longer holds the token |
+| 316 | `rearmPollIfHeld#if (hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(ref))) [2]#0` | reachable (money): another path re-arms the poll while the balance is read. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, is armed once when the resume arms it |
 | 339 | `rearmPollOrAlert#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 77 | `nonClosingAlertText#switch (why)#5` | proposed unreachable: this outcome never counts as a failure, and only counted ones get this text (fullSell.steps.record.ts:227) |
 | 77 | `nonClosingAlertText#switch (why)#7` | proposed unreachable: this outcome never counts as a failure, and only counted ones get this text (fullSell.steps.ts:226) |
@@ -545,13 +559,13 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 47 | `computeDustThreshold#scaled > 1n ? scaled : 1n#1` | reachable (money): a held token with 4 or fewer decimals |
-| 207 | `landedSaleEndsFailures#if (routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress)))#0` | reachable (money): the operator sells a paused position and part of it is left |
-| 255 | `` privateMissAlert#missed.cause === 'budget' ? `its attempt budget ran out after ${n} attempt(s), below the priority-fee ceiling` : missed.cause === 'ceiling' ? `its bid reached the priority-fee ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI) after ${n} attempt(s)` : `its bid stopped at what the wallet can afford after ${n} attempt(s)`#1 `` | reachable (money): a private sell misses at the tip ceiling, and another at what the wallet can afford |
-| 257 | `` privateMissAlert#missed.cause === 'ceiling' ? `its bid reached the priority-fee ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI) after ${n} attempt(s)` : `its bid stopped at what the wallet can afford after ${n} attempt(s)`#0 `` | reachable (money): a private sell misses at the tip ceiling, and another at what the wallet can afford |
-| 257 | `` privateMissAlert#missed.cause === 'ceiling' ? `its bid reached the priority-fee ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI) after ${n} attempt(s)` : `its bid stopped at what the wallet can afford after ${n} attempt(s)`#1 `` | reachable (money): a private sell misses at the tip ceiling, and another at what the wallet can afford |
-| 331 | `rebindExitPosition#if (!state)#0` | reachable (money): a landed buy armed in memory whose exit monitor could not start, then its row is written |
-| 340 | `rebindExitPosition#if (decimals !== undefined)#0` | reachable (money): a position held in memory whose decimals were read moves to its trades row |
+| 47 | `computeDustThreshold#scaled > 1n ? scaled : 1n#1` | reachable (money): a held token with 4 or fewer decimals. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, a held balance under 1000 raw units of a 4-decimal token |
+| 207 | `landedSaleEndsFailures#if (routinePausedPositions.delete(pauseKey(ctx.chain.name, tokenAddress)))#0` | reachable (money): the operator sells a paused position and part of it is left. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, the operator sells it and half of it is left |
+| 255 | `` privateMissAlert#missed.cause === 'budget' ? `its attempt budget ran out after ${n} attempt(s), below the priority-fee ceiling` : missed.cause === 'ceiling' ? `its bid reached the priority-fee ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI) after ${n} attempt(s)` : `its bid stopped at what the wallet can afford after ${n} attempt(s)`#1 `` | reachable (money): a private sell misses at the tip ceiling, and another at what the wallet can afford. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, at the tip ceiling; at what the wallet can afford |
+| 257 | `` privateMissAlert#missed.cause === 'ceiling' ? `its bid reached the priority-fee ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI) after ${n} attempt(s)` : `its bid stopped at what the wallet can afford after ${n} attempt(s)`#0 `` | reachable (money): a private sell misses at the tip ceiling, and another at what the wallet can afford. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, at the tip ceiling; at what the wallet can afford |
+| 257 | `` privateMissAlert#missed.cause === 'ceiling' ? `its bid reached the priority-fee ceiling (MEV_SELL_MAX_PRIORITY_FEE_GWEI) after ${n} attempt(s)` : `its bid stopped at what the wallet can afford after ${n} attempt(s)`#1 `` | reachable (money): a private sell misses at the tip ceiling, and another at what the wallet can afford. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, at the tip ceiling; at what the wallet can afford |
+| 331 | `rebindExitPosition#if (!state)#0` | reachable (money): a landed buy armed in memory whose exit monitor could not start, then its row is written. **not reached (28-52):** same as src/execution/intentArm.ts:284: a rebind runs only for an intent whose monitor was started (src/exit/monitor.ts:87-182) |
+| 340 | `rebindExitPosition#if (decimals !== undefined)#0` | reachable (money): a position held in memory whose decimals were read moves to its trades row. **Covered (28-52):** `modules/exit/nonClosingExit.test.ts`, a position held in memory under its buy intent, never priced |
 | 86 | `readPositionDecimals#if (!Number.isInteger(decimals) \|\| decimals < 0 \|\| decimals > 255)#0` | proposed unreachable: decimals() is read as uint8, so the answer is always 0 to 255 (src/infra/abis.ts:32) |
 | 122 | `readProbeDecimals#if (!Number.isInteger(decimals) \|\| decimals < 0 \|\| decimals > 255)#0` | proposed unreachable: decimals() is read as uint8, so the answer is always 0 to 255 (src/infra/abis.ts:32) |
 | 330 | `rebindExitPosition#if (from.kind === 'intent')#1` | proposed unreachable: the only caller moves an intent position (intentArm.ts:290) |
@@ -560,9 +574,9 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 44 | `queryPrice#if (dex.dexType === 'v2')#1` | reachable (money): a V3 position without a fee tier is priced |
-| 69 | `amountOutOf#if (out === undefined)#0` | reachable (money): the router answers a one-element quote |
-| 79 | `probeAmountFor#p > 0n ? p : 1n#1` | reachable (money): a held balance under 1000 raw units |
+| 44 | `queryPrice#if (dex.dexType === 'v2')#1` | reachable (money): a V3 position without a fee tier is priced. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, a V3 position whose row has no fee tier |
+| 69 | `amountOutOf#if (out === undefined)#0` | reachable (money): the router answers a one-element quote. **not reached (28-52):** ethers throws `out of result range` for an index past the end (node_modules/ethers/lib.esm/abi/coders/abstract-coder.js:112-114) before this check |
+| 79 | `probeAmountFor#p > 0n ? p : 1n#1` | reachable (money): a held balance under 1000 raw units. **Covered (28-52):** `modules/exit/exitMonitorGaps.test.ts`, a held balance under 1000 raw units of a 4-decimal token |
 | 97 | `probePricePerToken#if (probeAmountRaw <= 0n)#0` | proposed unreachable: every caller passes a probe of at least 1 (probeAmountFor, pricing.ts:77) |
 
 ### src/exit/publicFallbackV2.steps.ts
@@ -589,19 +603,19 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 28 | `reorgedSellState#if (outcome.kind === 'reorged-out' && outcome.nonceConsumedByOther)#0` | reachable (money): a landed sell is reorged out and its nonce is used by another transaction |
-| 30 | `reorgedSellState#if (nonce > info.submittedNonce)#0` | reachable (money): a landed sell is reorged out and its nonce is used by another transaction |
-| 49 | `settleReorgedSell#if (Date.now() >= end)#0` | reachable (money): a reorged-out sell can still land until the watch time is over |
-| 114 | `restoreHeldAfterReorg#row.pool_type === 'v3' ? row.fee_tier : null#0` | reachable (money): a V3 sell is reorged out and the position is restored |
-| 119 | `restoreHeldAfterReorg#if (!dex)#0` | reachable (money): a sell is reorged out after its DEX left the configuration |
-| 133 | `restoreHeldAfterReorg#if (getExitState.get(tradeId))#1` | reachable (money): a sell is reorged out for a position without a saved exit state and without a baseline |
-| 154 | `restoreHeldAfterReorg#if (lp?.pair_or_pool_address)#1` | reachable (money): a sell is reorged out for a position without a saved exit state and without a baseline |
-| 134 | `restoreHeldAfterReorg#if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(tradeRef(tradeId))))#1` | reachable (money): a sell is reorged out while the position's poll already runs again |
-| 160 | `restoreHeldAfterReorg#typeof code === 'string' && code !== '' ? code : err instanceof Error ? err.message : String(err)#1` | reachable (money): a sell is reorged out and the anti-rug registration fails |
-| 160 | `restoreHeldAfterReorg#err instanceof Error ? err.message : String(err)#0` | reachable (money): a sell is reorged out and the anti-rug registration fails |
-| 189 | `restoreHeldOrAlert#if (ref.kind === 'trade')#1` | reachable (money): a sell of a position held only in memory is reorged out, with and without a removed row |
-| 199 | `restoreHeldOrAlert#alertNote ? ' ' + alertNote : ''#0` | reachable (money): a sell of a position held only in memory is reorged out, with and without a removed row |
-| 199 | `restoreHeldOrAlert#alertNote ? ' ' + alertNote : ''#1` | reachable (money): a sell of a position held only in memory is reorged out, with and without a removed row |
+| 28 | `reorgedSellState#if (outcome.kind === 'reorged-out' && outcome.nonceConsumedByOther)#0` | reachable (money): a landed sell is reorged out and its nonce is used by another transaction. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, used before the depth; used after the depth, inside the swap deadline |
+| 30 | `reorgedSellState#if (nonce > info.submittedNonce)#0` | reachable (money): a landed sell is reorged out and its nonce is used by another transaction. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, used before the depth; used after the depth, inside the swap deadline |
+| 49 | `settleReorgedSell#if (Date.now() >= end)#0` | reachable (money): a reorged-out sell can still land until the watch time is over. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, its last target block never comes |
+| 114 | `restoreHeldAfterReorg#row.pool_type === 'v3' ? row.fee_tier : null#0` | reachable (money): a V3 sell is reorged out and the position is restored. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, a V3 position is monitored again in its own fee tier's pool |
+| 119 | `restoreHeldAfterReorg#if (!dex)#0` | reachable (money): a sell is reorged out after its DEX left the configuration. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, a position whose DEX is no longer configured |
+| 133 | `restoreHeldAfterReorg#if (getExitState.get(tradeId))#1` | reachable (money): a sell is reorged out for a position without a saved exit state and without a baseline. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, a position with no saved exit state and no LP baseline |
+| 154 | `restoreHeldAfterReorg#if (lp?.pair_or_pool_address)#1` | reachable (money): a sell is reorged out for a position without a saved exit state and without a baseline. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, a position with no saved exit state and no LP baseline |
+| 134 | `restoreHeldAfterReorg#if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(tradeRef(tradeId))))#1` | reachable (money): a sell is reorged out while the position's poll already runs again. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, a sale that left tokens |
+| 160 | `restoreHeldAfterReorg#typeof code === 'string' && code !== '' ? code : err instanceof Error ? err.message : String(err)#1` | reachable (money): a sell is reorged out and the anti-rug registration fails. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, a position with no saved exit state and no LP baseline |
+| 160 | `restoreHeldAfterReorg#err instanceof Error ? err.message : String(err)#0` | reachable (money): a sell is reorged out and the anti-rug registration fails. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, the database closes (a shutdown) |
+| 189 | `restoreHeldOrAlert#if (ref.kind === 'trade')#1` | reachable (money): a sell of a position held only in memory is reorged out, with and without a removed row. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, with its sale row; without one |
+| 199 | `restoreHeldOrAlert#alertNote ? ' ' + alertNote : ''#0` | reachable (money): a sell of a position held only in memory is reorged out, with and without a removed row. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, with its sale row; without one |
+| 199 | `restoreHeldOrAlert#alertNote ? ' ' + alertNote : ''#1` | reachable (money): a sell of a position held only in memory is reorged out, with and without a removed row. **Covered (28-52):** `modules/exit/reorgedSell.test.ts`, with its sale row; without one |
 | 160 | `restoreHeldAfterReorg#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 63 | `sellRowForRemoval#if (!row)#0` | proposed unreachable: the sell row is gone only if someone deletes it by hand |
 | 64 | `sellRowForRemoval#if (row.action !== 'sell' && row.action !== 'partial_sell')#0` | proposed unreachable: the callers pass the id of the sell row their own exit wrote |
@@ -622,12 +636,12 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 249 | `settleExitSend#switch (outcome.kind)#2` | reachable (money): the nonce of a public exit transaction is used by another transaction, found and not found |
-| 273 | `settleExitSend#outcome.hash ?? 'a transaction the bot could not find'#0` | reachable (money): the nonce of a public exit transaction is used by another transaction, found and not found |
-| 273 | `settleExitSend#outcome.hash ?? 'a transaction the bot could not find'#1` | reachable (money): the nonce of a public exit transaction is used by another transaction, found and not found |
-| 253 | `settleExitSend#o.what === 'sell' ? 'exit.fallback.public.reverted' : 'exit.approval.reverted'#1` | reachable (money): an exit's public approval mines but reverts |
-| 327 | `sendDueTakeover#if (await ctx.httpProvider.getTransactionReceipt(h))#1` | reachable (money): an upgraded exit's nonce is used by a foreign transaction |
-| 329 | `sendDueTakeover#if (mined === null)#0` | reachable (money): an upgraded exit's nonce is used by a foreign transaction |
+| 249 | `settleExitSend#switch (outcome.kind)#2` | reachable (money): the nonce of a public exit transaction is used by another transaction, found and not found. **Covered (28-52):** `modules/exit/publicExitSettle.test.ts`, the other transaction is found on chain |
+| 273 | `settleExitSend#outcome.hash ?? 'a transaction the bot could not find'#0` | reachable (money): the nonce of a public exit transaction is used by another transaction, found and not found. **Covered (28-52):** `modules/exit/publicExitSettle.test.ts`, the other transaction is found on chain |
+| 273 | `settleExitSend#outcome.hash ?? 'a transaction the bot could not find'#1` | reachable (money): the nonce of a public exit transaction is used by another transaction, found and not found. **Covered (28-52):** `modules/exit/publicExitSettle.test.ts`, the other transaction is further back than the settle reads |
+| 253 | `settleExitSend#o.what === 'sell' ? 'exit.fallback.public.reverted' : 'exit.approval.reverted'#1` | reachable (money): an exit's public approval mines but reverts. **Covered (28-52):** `modules/exit/publicExitSettle.test.ts`, is logged as a reverted approval |
+| 327 | `sendDueTakeover#if (await ctx.httpProvider.getTransactionReceipt(h))#1` | reachable (money): an upgraded exit's nonce is used by a foreign transaction. **Covered (28-52):** `modules/exit/publicExitSettle.test.ts`, another transaction of the wallet uses the approval's nonce |
+| 329 | `sendDueTakeover#if (mined === null)#0` | reachable (money): an upgraded exit's nonce is used by a foreign transaction. **Covered (28-52):** `modules/exit/publicExitSettle.test.ts`, another transaction of the wallet uses the approval's nonce |
 | 140 | `sendAsTakeover#if (t === null)#0` | proposed unreachable: both callers ask only when a lent nonce exists (publicFallbackV2.steps.ts:125, publicFallbackV3.steps.ts:119) |
 | 249 | `settleExitSend#switch (outcome.kind)#5` | proposed unreachable: this settle is given no earlier hashes, the only way to lose such a race (sellTx.ts:281) |
 
@@ -635,8 +649,8 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 189 | `ExitWorker.enqueue#if (prev === undefined \|\| !(prev.rank > rank))#0` | reachable (money): an exit is queued behind one of the same or higher rank |
-| 210 | `ExitWorker.drain#if (this.running)#0` | reachable (money): an exit is queued while the worker runs another |
+| 189 | `ExitWorker.enqueue#if (prev === undefined \|\| !(prev.rank > rank))#0` | reachable (money): an exit is queued behind one of the same or higher rank. **Covered (28-52):** `modules/exit/exitWorker.test.ts`, an exit queued behind waiting exits of the same or a higher rank |
+| 210 | `ExitWorker.drain#if (this.running)#0` | reachable (money): an exit is queued while the worker runs another. **not reached (28-52):** enqueue calls drain only when it is not running (src/exit/worker.ts:195-198), and drain clears `running` before it starts itself again |
 | 89 | `reasonRank#switch (reason)#4` | proposed unreachable: every exit reason has its own case (type ExitReason) |
 | 215 | `ExitWorker.drain#if (next === undefined)#0` | proposed unreachable: the loop condition just found the queue not empty (worker.ts:213) |
 | 266 | `ExitWorker.drain#if (this.queue.length > 0)#0` | proposed unreachable: the loop ends only on an empty queue, and nothing waits before this line (worker.ts:213-262) |

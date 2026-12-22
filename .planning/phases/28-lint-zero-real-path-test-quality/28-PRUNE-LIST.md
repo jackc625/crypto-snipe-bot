@@ -315,7 +315,7 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 |-------|------:|------:|--------:|----:|
 | unit | 1335 | 28 | 378 | 985 |
 | integration | 280 | 0 | 163 | 117 |
-| realpath | 1263 | 306 | 0 | 1569 |
+| realpath | 1263 | 407 | 0 | 1670 |
 | fork | 63 | 4 | 12 | 55 |
 
 ## Notes
@@ -390,3 +390,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 - 28-46 (TEST-08): added in unit, test/unit/properties/: minOut 3 cases, feeCeiling 2, envParsers 2, priceMultiple 2, nonceLock 1; added in realpath: test/realpath/properties/claims.property.test.ts 1 and test/realpath/triage/AUD-DB-052.test.ts 1 (knownBug, NAC-7). No case deleted.
 - 28-48 (TEST-09): added in unit: test/unit/minOut.test.ts 1 case (v2QuoteOut) and test/unit/infra/amounts.test.ts 4 cases (new file); added in realpath: test/realpath/modules/preflight/exitAffordability.test.ts 1 (the load refusal); its Test 3b also asserts the check name and the doc pointer. No case deleted.
 - 28-49 (TEST-09): added in unit: test/unit/exitEngine.test.ts 8 cases (strategyMath) and test/unit/mevStrategies/gasMath.test.ts 4 (new file); added in realpath: test/realpath/modules/submission/exitL1Fee.test.ts 2 (new file) and test/realpath/modules/exit/sellFloor.test.ts 7 (new file). test/realpath/modules/submission/gasPriceCeiling.test.ts asserts more in three of its cases (exact refusal texts, a failed alert, no capped-tip log). No case deleted.
+- 28-52 (TEST-10): added in realpath: 101 cases, 58 for the buy side and 43 for the exit side. New files in test/realpath/modules/buy/: buyRecord 7, buyReorg 4, buyShutdown 7, closedBeforeRow 4, intentRecovery 13, deliberateStep 13, deliberateOutcome 4, snipeInLock 5; in test/realpath/modules/exit/: recordedSaleFinality 2, exitAttemptRecord 4, exitMonitorGaps 4, nonClosingExit 9, reorgedSell 10, publicExitSettle 4, fullSellEntry 2; knownBug files (NAC-7) AUD-BUY-073 1, AUD-EXIT-055 2, AUD-EXIT-056 1, AUD-EXIT-057 2. In existing files: characterization/decideExitAttempt 2 and modules/exit/exitWorker 1. No case deleted.
