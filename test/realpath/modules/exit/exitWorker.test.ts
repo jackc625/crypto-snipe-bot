@@ -90,6 +90,29 @@ describe('exit worker: queue order on the real executor', () => {
         expect(must(closedAt(rug)[0], 'the anti-rug close')).toBeLessThan(trailingRead);
     });
 
+    it(
+        'an exit queued behind waiting exits of the same or a higher rank keeps its place: stop-loss, then the two trailing stops in arrival order',
+        { timeout: 60_000 },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
+            const first = emptyToken(sc, 'running');
+            const [stopLoss, trailingA, trailingB] = [emptyToken(sc, 'stop-loss'), emptyToken(sc, 'trailing A'), emptyToken(sc, 'trailing B')];
+            const hold = sc.node.hold('eth_call', { selector: 'balanceOf(address)', to: first });
+            sc.graph.exitEngine.enqueueExit(workItem(sc, first, 'stop-loss', 7));
+            await stepUntilTrue(() => hold.parkedNow === 1, { what: "the first exit's balance read" });
+            const fromLog = recordedLogs().length;
+            sc.graph.exitEngine.enqueueExit(workItem(sc, stopLoss, 'stop-loss', 8));
+            sc.graph.exitEngine.enqueueExit(workItem(sc, trailingA, 'trailing-stop', 9));
+            sc.graph.exitEngine.enqueueExit(workItem(sc, trailingB, 'trailing-stop', 10));
+            expect(opEntries('exit.worker.enqueued', fromLog).map((e) => e.queueDepth)).toEqual([1, 2, 3]);
+
+            hold.release();
+            await stepUntilTrue(() => closedAt(trailingB).length === 1, { what: 'the last queued exit closing' });
+            const reads = [stopLoss, trailingA, trailingB].map((t) => must(balanceReads(sc, t)[0], 'a queued exit reading its balance'));
+            expect(reads).toEqual([...reads].sort((x, y) => x - y));
+        },
+    );
+
     it('blocks a double-enqueue of the same position and releases after settle', { timeout: 60_000 }, async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const token = emptyToken(sc, 'same');
