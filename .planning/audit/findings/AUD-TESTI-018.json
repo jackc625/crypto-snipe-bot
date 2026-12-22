@@ -55,7 +55,7 @@
     }
   ],
   "sibling_sites_checked": "Every file of the slice grepped for key-shaped literals and key words (PRIVATE_KEY, privateKey, Wallet(, mnemonic, 0x + 64 hex): integration files use \"0x\" + \"1\"x64 (wsReconnect:38) and \"0x\" + \"1\"x64 auth keys (txManager, mevStrategies), synthetic; api.fixtures MOCK_API_KEY is synthetic; no fixture or README holds a credential value (realLaunches/README.md:45-49 describes which env var holds the operator's archive key without its value).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -73,5 +73,11 @@
     "claude (22-24 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "both public Hardhat keys live only in test/fork/helpers/realMainnetGate.ts (FORK_ONLY_TEST_KEY, FORK_ONLY_SECOND_KEY); every fork file imports them; the gate test checks the #0 address; run proof: the 28-56 operator fork run; a failure there reopens it",
+    "fix_commit": "c2e36e411a41f6f62004de6d0e35f1114581c622"
+  }
 }

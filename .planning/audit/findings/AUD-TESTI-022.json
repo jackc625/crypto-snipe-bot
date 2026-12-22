@@ -57,7 +57,7 @@
     }
   ],
   "sibling_sites_checked": "Every place RugPull.sol is used: compiled by hardhat.config.ts:18-29; its artifact is loaded at antiRugDetector.fork.test.ts:464-470 and only asserted to have bytecode (:530-541); no ContractFactory deploy of it anywhere in the slice. The integration sibling with the same mocks is AUD-TESTI-005.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -85,5 +85,11 @@
     "HORSE V2 rug fixture: forkBlockNumber resolved → multi-signal unsafe; missing addresses → skipped per Wave-1 follow-up"
   ],
   "escaped_regression": "Change the V2 evaluator to read reserves from the wrong pair address (for example the token address): every mode case and the HORSE case stay green because the Contract mock returns the scripted reserves for any address.",
-  "owner_phase": "28"
+  "owner_phase": "28",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/fork/antiRugDetector.fork.test.ts: RugPull.sol is a real pair or pool's token, no module faked, the real detector through its HTTP poller and real Contract reads, a live anti-rug exit sold on the fork; run proof: the 28-56 operator fork run; a failure there reopens it",
+    "fix_commit": "e5b98c5dc66361d85ec11435f201467a452eeb7a"
+  }
 }
