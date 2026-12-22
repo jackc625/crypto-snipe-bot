@@ -42,8 +42,10 @@ tests_for() {
             ;;
         gasMath)
             CSB_MUT_UNIT='test/unit/mevStrategies/inclusionReconciliationConfig.test.ts'
+            CSB_MUT_UNIT+=',test/unit/mevStrategies/gasMath.test.ts'
             CSB_MUT_UNIT+=',test/unit/properties/feeCeiling.property.test.ts'
             CSB_MUT_REAL='test/realpath/modules/submission/gasPriceCeiling.test.ts'
+            CSB_MUT_REAL+=',test/realpath/modules/submission/exitL1Fee.test.ts'
             CSB_MUT_REAL+=',test/realpath/modules/preflight/exitAffordability.test.ts'
             CSB_MUT_REAL+=',test/realpath/triage/AUD-BUY-029.test.ts'
             CSB_MUT_REAL+=',test/realpath/scenarios/riskAndFees.test.ts'
