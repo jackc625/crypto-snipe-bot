@@ -76,6 +76,7 @@ import { spawn, spawnSync, type ChildProcess } from 'child_process';
 // runtime imports of their own, so the wrapper still loads nothing from src/.
 import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
 import { createForkRedactor, redactForkSecret } from '../test/fork/helpers/redactForkUrl.ts';
+import { must } from './lib/must.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -169,7 +170,7 @@ function findRepoRoot(start: string): string {
         const pkg = path.join(dir, 'package.json');
         if (fs.existsSync(pkg)) {
             try {
-                if (JSON.parse(fs.readFileSync(pkg, 'utf8')).name === 'crypto-snipe-bot') return dir;
+                if ((JSON.parse(fs.readFileSync(pkg, 'utf8')) as { name?: unknown }).name === 'crypto-snipe-bot') return dir;
             } catch {
                 /* keep walking */
             }
@@ -226,7 +227,7 @@ export function snapshot(dataDir: string): Snapshot {
 
 export function compareSnapshots(before: Snapshot, after: Snapshot): string[] {
     const diffs: string[] = [];
-    if (before.exists !== after.exists) diffs.push(`data folder existence changed: ${before.exists} -> ${after.exists}`);
+    if (before.exists !== after.exists) diffs.push(`data folder existence changed: ${String(before.exists)} -> ${String(after.exists)}`);
     const b = new Map(before.entries.map((e) => [e.rel, e]));
     const a = new Map(after.entries.map((e) => [e.rel, e]));
     for (const [rel, e] of b) {
@@ -236,9 +237,9 @@ export function compareSnapshots(before: Snapshot, after: Snapshot): string[] {
             continue;
         }
         if (x.type !== e.type) diffs.push(`type changed: ${rel} ${e.type} -> ${x.type}`);
-        if (x.size !== e.size) diffs.push(`size changed: ${rel} ${e.size} -> ${x.size}`);
-        if (x.mtimeMs !== e.mtimeMs) diffs.push(`mtime changed: ${rel} ${e.mtimeMs} -> ${x.mtimeMs}`);
-        if (x.sha256 !== e.sha256) diffs.push(`sha256 changed: ${rel} ${e.sha256} -> ${x.sha256}`);
+        if (x.size !== e.size) diffs.push(`size changed: ${rel} ${String(e.size)} -> ${String(x.size)}`);
+        if (x.mtimeMs !== e.mtimeMs) diffs.push(`mtime changed: ${rel} ${String(e.mtimeMs)} -> ${String(x.mtimeMs)}`);
+        if (x.sha256 !== e.sha256) diffs.push(`sha256 changed: ${rel} ${String(e.sha256)} -> ${String(x.sha256)}`);
     }
     for (const rel of a.keys()) if (!b.has(rel)) diffs.push(`added: ${rel}`);
     return diffs;
@@ -248,7 +249,7 @@ export function checkManifest(manifestPath: string, snap: Snapshot): GateResult 
     const problems: string[] = [];
     let manifest: { entries?: ManifestEntry[] };
     try {
-        manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+        manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { entries?: ManifestEntry[] };
     } catch (e) {
         return { ok: false, problems: [`cannot read manifest ${manifestPath}: ${e instanceof Error ? e.message : String(e)}`] };
     }
@@ -266,8 +267,8 @@ export function checkManifest(manifestPath: string, snap: Snapshot): GateResult 
             problems.push(`${m.path}: in manifest, missing live`);
             continue;
         }
-        if (l.sha256 !== m.sha256) problems.push(`${m.path}: sha256 live ${l.sha256} != manifest ${m.sha256}`);
-        if (l.size !== m.size) problems.push(`${m.path}: size live ${l.size} != manifest ${m.size}`);
+        if (l.sha256 !== m.sha256) problems.push(`${m.path}: sha256 live ${String(l.sha256)} != manifest ${String(m.sha256)}`);
+        if (l.size !== m.size) problems.push(`${m.path}: size live ${String(l.size)} != manifest ${String(m.size)}`);
         const liveIso = l.mtimeIso as string;
         if (typeof m.mtime === 'string' && liveIso !== m.mtime) problems.push(`${m.path}: mtime live ${liveIso} != manifest ${m.mtime}`);
     }
@@ -291,7 +292,9 @@ export function checkLedger(ledgerRoot: string, runId: string, expectProjects: s
     }
     if (s.runId !== runId) problems.push(`ledger summary belongs to run ${JSON.stringify(s.runId)}, not ${runId}`);
     const projectNames = Array.isArray(s.projects)
-        ? s.projects.map((p) => (p && typeof p === 'object' ? (p as { project?: unknown }).project : p)).filter((n): n is string => typeof n === 'string')
+        ? s.projects
+              .map((p: unknown) => (p && typeof p === 'object' ? (p as { project?: unknown }).project : p))
+              .filter((n): n is string => typeof n === 'string')
         : [];
     const workers = s.workersByProject && typeof s.workersByProject === 'object' ? (s.workersByProject as Record<string, unknown>) : {};
     for (const p of expectProjects) {
@@ -479,14 +482,19 @@ export function parseLinuxNetWatch(text: string): NetWatchSample[] {
             const sep = remote.lastIndexOf(':');
             if (sep === -1) continue;
             if (!pid) continue;
-            cur.conns.push({ pid: Number(pid[1]), remote: remote.slice(0, sep).replace(/^\[|\]$/g, ''), port: Number(remote.slice(sep + 1)), state: f[0] });
+            cur.conns.push({
+                pid: Number(pid[1]),
+                remote: remote.slice(0, sep).replace(/^\[|\]$/g, ''),
+                port: Number(remote.slice(sep + 1)),
+                state: must(f[0], 'the ss state column'),
+            });
         } else if (cur && section === 'procs' && line.trim() !== '') {
             // pid ppid  Dow Mon DD HH:MM:SS YYYY  args...
             const f = line.trim().split(/\s+/);
             if (f.length < 8) continue;
             const created = Date.parse(`${f[3]} ${f[4]} ${f[6]} ${f[5]} UTC`);
             const args = f.slice(7);
-            const name = path.basename(args[0]);
+            const name = path.basename(must(args[0], 'the ps command column'));
             cur.procs.push({ pid: Number(f[0]), ppid: Number(f[1]), created, name, vitestMain: name === 'node' && args.some((a) => a.includes('vitest.mjs')) });
         }
     }
@@ -639,6 +647,23 @@ export const EVIDENCE_BASIS =
 
 const DB_FILES = ['bot.db', 'bot.db-wal', 'bot.db-shm'];
 
+/** The evidence document as the self-test reads it back (the shape runWrapped writes with --evidence-out). */
+interface EvidenceReadBack {
+    run_id: string;
+    verdict: string;
+    exit_code: number;
+    child_status: number | null;
+    node_version: string;
+    npm_version: string | null;
+    before: ReturnType<typeof dbFacts>;
+    after: ReturnType<typeof dbFacts>;
+    manifest_match: boolean | null;
+    data_listing_unchanged: unknown;
+    ledger: { summary_sha256?: unknown; nonLoopbackAllowed?: unknown; telegramAllowed?: unknown; workers_by_project_counts?: Record<string, number> } | null;
+    report: { path: string; sha256: string; totals: unknown } | null;
+    evidence_basis: string;
+}
+
 function dbFacts(snap: Snapshot): Record<string, { sha256: string | undefined; size: number | undefined; mtimeMs: number | undefined } | null> {
     const out: Record<string, { sha256: string | undefined; size: number | undefined; mtimeMs: number | undefined } | null> = {};
     for (const f of DB_FILES) {
@@ -671,11 +696,11 @@ function ledgerEvidence(ledger: (GateResult & { summaryPath: string }) | undefin
         telegramAllowed?: unknown;
     };
     try {
-        s = JSON.parse(bytes.toString('utf8'));
+        s = JSON.parse(bytes.toString('utf8')) as typeof s;
     } catch {
         return { summary_path: posixPath(ledger.summaryPath), summary_sha256: createHash('sha256').update(bytes).digest('hex'), unparseable: true };
     }
-    const projects = Array.isArray(s.projects) ? s.projects.map((p) => (p && typeof p === 'object' ? (p as { project?: unknown }).project : p)) : [];
+    const projects = Array.isArray(s.projects) ? s.projects.map((p: unknown) => (p && typeof p === 'object' ? (p as { project?: unknown }).project : p)) : [];
     const workers: Record<string, number> = {};
     for (const [k, v] of Object.entries(s.workersByProject || {})) workers[k] = Array.isArray(v) ? v.length : 0;
     const counts = s.countsByKind || {};
@@ -712,7 +737,8 @@ function commandEnv(runId: string): NodeJS.ProcessEnv {
 }
 
 export function runCommand(command: string[], runId: string): { status: number | null; signal: string | null; error?: string } {
-    const [cmd, ...args] = command;
+    const cmd = must(command[0], 'the command to run');
+    const args = command.slice(1);
     const env = commandEnv(runId);
     const isNode = cmd === 'node' || cmd === process.execPath;
     const r = isNode
@@ -737,7 +763,8 @@ export function runCommandStreamed(
     out: NodeJS.WritableStream = process.stdout,
     err: NodeJS.WritableStream = process.stderr,
 ): Promise<{ status: number | null; signal: string | null; error?: string }> {
-    const [cmd, ...args] = command;
+    const cmd = must(command[0], 'the command to run');
+    const args = command.slice(1);
     const env = commandEnv(runId);
     const isNode = cmd === 'node' || cmd === process.execPath;
     const stdio: ['inherit', 'pipe', 'pipe'] = ['inherit', 'pipe', 'pipe'];
@@ -778,8 +805,12 @@ export function runCommandStreamed(
             if (restErr !== '') err.write(restErr);
             resolve({ status, signal, error });
         };
-        child.on('error', (e) => finish(null, null, redactForkSecret(e.message, redactUrl)));
-        child.on('close', (code, signal) => finish(code, signal));
+        child.on('error', (e) => {
+            finish(null, null, redactForkSecret(e.message, redactUrl));
+        });
+        child.on('close', (code, signal) => {
+            finish(code, signal);
+        });
     });
 }
 
@@ -879,7 +910,7 @@ function finishWrapped(
         for (const p of manifest.problems) log(`verify-prod-untouched: MANIFEST MISMATCH: ${p}`);
         if (manifest.ok) {
             for (const e of after.entries.filter((x) => x.type === 'file')) {
-                log(`verify-prod-untouched:   data/${e.rel} sha256 ${e.sha256} size ${e.size} == manifest`);
+                log(`verify-prod-untouched:   data/${e.rel} sha256 ${String(e.sha256)} size ${String(e.size)} == manifest`);
             }
         }
     }
@@ -897,7 +928,7 @@ function finishWrapped(
     const parts = [
         `verdict: ${untouched ? 'untouched' : 'TOUCHED'}`,
         `run ${o.runId}`,
-        `child exit ${child.status === null ? `null (signal ${child.signal}${child.error ? `, error ${child.error}` : ''})` : child.status}`,
+        `child exit ${child.status === null ? `null (signal ${String(child.signal)}${child.error ? `, error ${child.error}` : ''})` : child.status}`,
         `manifest: ${manifest ? (manifest.ok ? 'equal' : 'MISMATCH') : 'not checked'}`,
         `ledger: ${ledger ? (ledger.ok ? 'ok' : 'FAIL') : 'not required'}`,
         ...(netWatch
@@ -1025,7 +1056,7 @@ function selfTest(): number {
         rec(
             'manifest wrong sha256 -> mismatch',
             !checkManifest(
-                mk((e) => (e[0].sha256 = '0'.repeat(64))),
+                mk((e) => (must(e[0], 'the first manifest entry').sha256 = '0'.repeat(64))),
                 snap,
             ).ok,
         );
@@ -1114,7 +1145,9 @@ function selfTest(): number {
         const nwSeen = analyzeNetWatch([nwSample([nwRoot, nwKid], [nwConn(101, '203.0.113.9')])], nwOpts);
         rec(
             'net-watch: descendant non-loopback connection -> FAIL',
-            !nwSeen.ok && nwSeen.non_loopback_observed.length === 1 && nwSeen.non_loopback_observed[0].remote === '203.0.113.9',
+            !nwSeen.ok &&
+                nwSeen.non_loopback_observed.length === 1 &&
+                must(nwSeen.non_loopback_observed[0], 'the one non-loopback sighting').remote === '203.0.113.9',
             nwSeen.problems.join('; '),
         );
         const nested = analyzeNetWatch([nwSample([nwRoot, nwKid, nwProc(102, 101, 1200)], [nwConn(102, '203.0.113.9')])], nwOpts);
@@ -1174,11 +1207,11 @@ function selfTest(): number {
         rec(
             'net-watch: Linux ss and ps output parses',
             linux.length === 1 &&
-                linux[0].conns[0].remote === '203.0.113.9' &&
-                linux[0].conns[0].port === 443 &&
-                linux[0].conns[1].remote === '::1' &&
-                linux[0].procs[0].vitestMain &&
-                linux[0].procs[0].ppid === 4000,
+                must(must(linux[0], 'the Linux sample').conns[0], 'Linux connection 0').remote === '203.0.113.9' &&
+                must(must(linux[0], 'the Linux sample').conns[0], 'Linux connection 0').port === 443 &&
+                must(must(linux[0], 'the Linux sample').conns[1], 'Linux connection 1').remote === '::1' &&
+                must(must(linux[0], 'the Linux sample').procs[0], 'Linux process 0').vitestMain &&
+                must(must(linux[0], 'the Linux sample').procs[0], 'Linux process 0').ppid === 4000,
             JSON.stringify(linux),
         );
 
@@ -1217,13 +1250,13 @@ function selfTest(): number {
             reportPath: repPath,
             evidenceOut: evPath,
         });
-        const evDoc = JSON.parse(fs.readFileSync(evPath, 'utf8'));
+        const evDoc = JSON.parse(fs.readFileSync(evPath, 'utf8')) as EvidenceReadBack;
         const fakeSha = createHash('sha256').update(fakeReport).digest('hex');
         const summaryBytes = fs.readFileSync(path.join(ledgerRoot, r8, 'summary.json'));
         rec(
             'evidence: a fabricated report is bound by its SHA-256 and totals',
             ev.exitCode === 0 &&
-                evDoc.report.sha256 === fakeSha &&
+                evDoc.report?.sha256 === fakeSha &&
                 JSON.stringify(evDoc.report.totals) === JSON.stringify(fakeTotals) &&
                 evDoc.report.path === posixPath(repPath),
             JSON.stringify(evDoc.report),
@@ -1235,13 +1268,11 @@ function selfTest(): number {
         );
         rec(
             'evidence: before and after hold all three DB files',
-            DB_FILES.every(
-                (f) =>
-                    evDoc.before[f]?.sha256 &&
-                    evDoc.before[f].sha256 === evDoc.after[f].sha256 &&
-                    evDoc.after[f].size > 0 &&
-                    typeof evDoc.after[f].mtimeMs === 'number',
-            ),
+            DB_FILES.every((f) => {
+                const b = evDoc.before[f];
+                const a = evDoc.after[f];
+                return !!b?.sha256 && !!a && b.sha256 === a.sha256 && a.size !== undefined && a.size > 0 && typeof a.mtimeMs === 'number';
+            }),
             JSON.stringify(evDoc.after),
         );
         rec(
@@ -1251,10 +1282,10 @@ function selfTest(): number {
         );
         rec(
             'evidence: the ledger is bound by its SHA-256',
-            evDoc.ledger.summary_sha256 === createHash('sha256').update(summaryBytes).digest('hex') &&
+            evDoc.ledger?.summary_sha256 === createHash('sha256').update(summaryBytes).digest('hex') &&
                 evDoc.ledger.nonLoopbackAllowed === 0 &&
                 evDoc.ledger.telegramAllowed === 0 &&
-                evDoc.ledger.workers_by_project_counts.unit === 1,
+                evDoc.ledger.workers_by_project_counts?.unit === 1,
             JSON.stringify(evDoc.ledger),
         );
         rec(
@@ -1358,11 +1389,16 @@ export async function mainRedacted(
 
 /** Resolve once stdout and stderr have handed every queued write to the OS. */
 function flushStdio(): Promise<void> {
-    const one = (s: NodeJS.WriteStream) => new Promise<void>((resolve) => s.write('', () => resolve()));
+    const one = (s: NodeJS.WriteStream) =>
+        new Promise<void>((resolve) => {
+            s.write('', () => {
+                resolve();
+            });
+        });
     return Promise.all([one(process.stdout), one(process.stderr)]).then(() => undefined);
 }
 
-function main(): void | Promise<number> {
+function main(): Promise<number> | undefined {
     const argv = process.argv.slice(2);
     if (argv.length === 1 && argv[0] === '--self-test') process.exit(selfTest());
     const dd = argv.indexOf('--');
