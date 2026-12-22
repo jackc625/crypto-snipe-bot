@@ -137,6 +137,25 @@ describe('anti-rug LP baseline on the real path', () => {
     );
 
     it(
+        "a PancakeSwap V3 pool's slot0, whose feeProtocol is a uint32 above 255 (28-REVIEW CR-01), gives the same baseline",
+        { timeout: HELD_TIMEOUT_MS },
+        async () => {
+            const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
+            const pos = await heldPosition(sc);
+            const { snapshotLpBaseline, loadLpBaseline } = await lpBaseline();
+            sc.node.setRead(
+                sc.pair,
+                'slot0()',
+                encodeResult(['uint160', 'int24', 'uint16', 'uint16', 'uint16', 'uint32', 'bool'], [4_295_128_740n, -887_272, 0, 1, 1, 209_718_400, true]),
+            );
+
+            await stepUntil(snapshotLpBaseline(sc.ctx, sc.dex, pos.tradeId, sc.pair, 2500));
+
+            expect(loadLpBaseline(pos.tradeId)).toMatchObject({ poolType: 'v3', v3TickAtSnapshot: -887_272, v3FeeTier: 2500, snapshotBlock: sc.node.head });
+        },
+    );
+
+    it(
         'a failed getReserves read rejects the snapshot with the read error and leaves the stored baseline as it was',
         { timeout: HELD_TIMEOUT_MS },
         async () => {
