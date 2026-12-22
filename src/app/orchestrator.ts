@@ -157,12 +157,12 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // the schema 8 migration) is claimed for this bot's wallet, and a database another wallet owns
     // refuses the start (DB_REFUSED_OTHER_WALLET), so a second wallet can never resume, mark or sell
     // the owner's positions. Every chain signs with the same key, so there is exactly one wallet.
-    if (walletAddresses.size !== 1) {
+    const bootWallet = [...walletAddresses][0];
+    if (walletAddresses.size !== 1 || bootWallet === undefined) {
         throw new Error(
             `Boot refused: expected exactly one wallet across the chain registry, found ${walletAddresses.size}; the database owner cannot be checked`,
         );
     }
-    const [bootWallet] = [...walletAddresses];
     try {
         const owner = claimOrCheckDbOwner(bootWallet);
         if (owner.claimed)

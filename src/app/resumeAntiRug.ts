@@ -87,7 +87,8 @@ async function recheckAllowlist(ctx: ChainContext, lastDelayMs: number): Promise
     // An entry with no code must never suppress an exit: drop it from the in-memory allowlist.
     for (const list of [ctx.chain.antiRug.allowlistV2, ctx.chain.antiRug.allowlistV3]) {
         for (let i = list.length - 1; i >= 0; i--) {
-            if (noCode.some((e) => e.address.toLowerCase() === list[i].address.toLowerCase())) list.splice(i, 1);
+            const entry = list[i];
+            if (entry !== undefined && noCode.some((e) => e.address.toLowerCase() === entry.address.toLowerCase())) list.splice(i, 1);
         }
     }
     const addresses = noCode.map((e) => e.address).join(', ');

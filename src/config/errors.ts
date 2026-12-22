@@ -11,7 +11,16 @@
 // (isSecretSettingName) is never part of a message: the builders say only that it is set (NAC-8).
 // No secret-named key is numeric or a rule key today, so every recorded text is unchanged.
 
+import type { ZodError } from 'zod';
 import { type EnvNumberSpec, isSecretSettingName, weiToGweiText } from './schema/base.ts';
+
+/**
+ * Plan 28-12 (QUAL-07): a field's refusal text, its first issue's message. A failed parse always carries at least one
+ * issue; were none there, the error's own message is the text, so a refusal is never lost.
+ */
+export function refusalText(error: ZodError): string {
+    return error.issues[0]?.message ?? error.message;
+}
 
 /** How a refusal shows the operator's value: the value, or for a secret-named key only that it is set (NAC-8). */
 function setText(key: string, value: string): string {

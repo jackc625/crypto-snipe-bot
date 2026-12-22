@@ -25,10 +25,11 @@ export function isAtBotNodeFloor(version: string): boolean {
     const running = releaseParts(version);
     const floor = releaseParts(BOT_NODE_FLOOR);
     if (running === null || floor === null) return false;
-    for (let i = 0; i < floor.length; i++) {
-        if (running[i] !== floor[i]) return running[i] > floor[i];
-    }
-    return true;
+    const [major, minor, patch] = running;
+    const [floorMajor, floorMinor, floorPatch] = floor;
+    if (major !== floorMajor) return major > floorMajor;
+    if (minor !== floorMinor) return minor > floorMinor;
+    return patch >= floorPatch;
 }
 
 if (!isAtBotNodeFloor(process.versions.node)) {

@@ -199,8 +199,7 @@ export function buildChainRegistry(): Map<string, ChainConfig> {
     // Plan 24-12 Task 5 (AUD-TX-019, D-17): every cross-key rule message of every chain, refused together.
     const crossKeyMessages: string[] = [];
 
-    for (const chainName of VALID_CHAIN_NAMES) {
-        const template = CHAIN_TEMPLATES[chainName];
+    for (const [chainName, template] of Object.entries(CHAIN_TEMPLATES)) {
         const isEnabled = enabledRaw.includes(chainName);
 
         // Read per-chain env vars

@@ -1,4 +1,4 @@
-import { envRuleErrorMessage, envRuleRequiredMessage } from './errors.ts';
+import { envRuleErrorMessage, envRuleRequiredMessage, refusalText } from './errors.ts';
 import type { EnvRuleKey } from './schema/base.ts';
 import { ruleField } from './schema/fields.ts';
 import type { TelegramAllowMode } from './schema/telegram.ts';
@@ -50,7 +50,7 @@ export function envRuleProblems(
             continue;
         }
         const r = ((rules === ENV_RULE_KEYS ? settingField(rule.key) : undefined) ?? ruleField(rule)).safeParse(raw);
-        if (!r.success) out.push({ key: rule.key, message: r.error.issues[0].message });
+        if (!r.success) out.push({ key: rule.key, message: refusalText(r.error) });
     }
     return out;
 }

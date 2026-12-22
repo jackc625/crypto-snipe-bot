@@ -93,6 +93,7 @@ export const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.
             const v = effectiveValues(env, ['WATCHDOG_BUDGET_MS', 'MEV_CONFIRM_WINDOW_MS', 'RPC_TIMEOUT_MS']);
             if (v === null) return null;
             const [watchdog, window, rpc] = v;
+            if (watchdog === undefined || window === undefined || rpc === undefined) return null;
             return watchdogBudgetProblem(watchdog, window, rpc);
         },
     },
@@ -104,6 +105,7 @@ export const GLOBAL_CROSS_KEY_RULES: ReadonlyArray<GlobalCrossKeyRule> = Object.
             const v = effectiveValues(env, ['STALE_WARN_SEC', 'STALE_ERROR_SEC']);
             if (v === null) return null;
             const [warn, error] = v;
+            if (warn === undefined || error === undefined) return null;
             return staleThresholdProblem(warn, error);
         },
     },

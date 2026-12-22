@@ -171,8 +171,9 @@ const GWEI_TEXT_RE = /^(\d+)(?:\.(\d{1,9}))?$/;
 /** Exact gwei text (at most 9 decimals, no exponent) to wei. Throws on anything else. */
 export function gweiTextToWei(text: string): bigint {
     const m = GWEI_TEXT_RE.exec(text.trim());
-    if (!m) throw new Error(`envNumber: ${JSON.stringify(text)} is not a gwei amount with at most 9 decimals`);
-    return BigInt(m[1]) * 1_000_000_000n + BigInt((m[2] ?? '').padEnd(9, '0'));
+    const whole = m?.[1];
+    if (!m || whole === undefined) throw new Error(`envNumber: ${JSON.stringify(text)} is not a gwei amount with at most 9 decimals`);
+    return BigInt(whole) * 1_000_000_000n + BigInt((m[2] ?? '').padEnd(9, '0'));
 }
 
 /** Wei as gwei text, exact, trailing zeros trimmed (100000000000n -> "100", 1500000000n -> "1.5"). */

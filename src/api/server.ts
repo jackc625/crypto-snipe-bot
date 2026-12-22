@@ -105,7 +105,7 @@ export function startApiServer(
         const socketScheme = (req.socket as { encrypted?: boolean }).encrypted ? 'https' : 'http';
         const fwdProto = String(req.headers['x-forwarded-proto'] || '')
             .split(',')[0]
-            .trim()
+            ?.trim()
             .toLowerCase();
         const requestScheme = trustProxyProto && (fwdProto === 'https' || fwdProto === 'http') ? fwdProto : socketScheme;
         // Normalize the request's own origin once (host can be malformed → undefined).
