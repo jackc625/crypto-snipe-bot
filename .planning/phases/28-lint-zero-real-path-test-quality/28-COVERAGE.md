@@ -661,23 +661,23 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 33 | `advanceCheckpointFromLive#if (cp.running)#0` | reachable: a heartbeat arrives while a backfill runs |
-| 38 | `advanceCheckpointFromLive#err instanceof Error ? err.message : String(err)#0` | reachable: the database is locked when a backfill stores its checkpoint (after a heartbeat, a coverage proof, an uncovered chain and a reconnect) |
-| 73 | `advanceCheckpointFromLive#err instanceof Error ? err.message : String(err) [2]#0` | reachable: the database is locked when a backfill stores its checkpoint (after a heartbeat, a coverage proof, an uncovered chain and a reconnect) |
-| 120 | `onRugLogsUncovered#err instanceof Error ? err.message : String(err)#0` | reachable: the database is locked when a backfill stores its checkpoint (after a heartbeat, a coverage proof, an uncovered chain and a reconnect) |
-| 62 | `advanceCheckpointFromLive#if (cp.proof.mustReach === null)#1` | reachable (money): a second heartbeat while the coverage proof of a new subscription is still owed |
-| 84 | `advanceCheckpointFromLive#if (stored === null)#0` | reachable (money): the first head read of a chain fails, then a heartbeat arrives with no stored checkpoint |
-| 96 | `rugLogsCovered#if (!owner \|\| !provider \|\| owner.reconnecting \|\| !owner.isUp())#0` | reachable (money): the socket drops between a heartbeat and its coverage check |
-| 98 | `rugLogsCovered#if (rugSocket(provider)?.destroyed ?? true)#0` | reachable (money): the socket drops between a heartbeat and its coverage check |
-| 125 | `onRugLogsUncovered#if (!owner \|\| state.resubscribing)#0` | reachable (money): a heartbeat arrives while a re-subscription is still unanswered |
-| 130 | `onRugLogsUncovered#if (owner.reconnecting \|\| !provider \|\| owner.destroyed)#0` | reachable (money): the WebSocket starts reconnecting while a re-subscription waits its turn |
-| 165 | `backfillSinceLastSeen#if (cp.running)#0` | reachable (money): two positions register at once and both ask for a backfill |
-| 190 | `runBackfill#stored !== null && resumeFrom !== null && resumeFrom < stored ? resumeFrom : stored#0` | reachable (money): restart where a recovered buy moved the checkpoint before the resume reads it |
-| 197 | `done#if (cp.resumeFrom === resumeFrom)#1` | reachable (money): the restart resume asks for its older start while a backfill runs |
-| 211 | `runBackfill#lastSeen === null ? null : lastSeen + 1#0` | reachable (money): the first head read of a chain fails with no stored checkpoint |
-| 315 | `` backfillFailed#fromBlock !== null ? ` from ${fromBlock}` : ''#1 `` | reachable (money): the first head read of a chain fails with no stored checkpoint |
-| 216 | `runBackfill#if (lastSeen === null)#0` | reachable (money): the first backfill of a chain with no stored checkpoint |
-| 311 | `backfillFailed#if (cp.alertedFailure)#0` | reachable (money): a backfill fails twice in a row |
+| 33 | `advanceCheckpointFromLive#if (cp.running)#0` | reachable: a heartbeat arrives while a backfill runs. **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, a heartbeat while a backfill still reads |
+| 38 | `advanceCheckpointFromLive#err instanceof Error ? err.message : String(err)#0` | reachable: the database is locked when a backfill stores its checkpoint (after a heartbeat, a coverage proof, an uncovered chain and a reconnect). **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, on the retry of a failed read, and on the read that proves a new subscription |
+| 73 | `advanceCheckpointFromLive#err instanceof Error ? err.message : String(err) [2]#0` | reachable: the database is locked when a backfill stores its checkpoint (after a heartbeat, a coverage proof, an uncovered chain and a reconnect). **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, on the retry of a failed read, and on the read that proves a new subscription |
+| 120 | `onRugLogsUncovered#err instanceof Error ? err.message : String(err)#0` | reachable: the database is locked when a backfill stores its checkpoint (after a heartbeat, a coverage proof, an uncovered chain and a reconnect). **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, while the node refuses the rug-log subscription |
+| 62 | `advanceCheckpointFromLive#if (cp.proof.mustReach === null)#1` | reachable (money): a second heartbeat while the coverage proof of a new subscription is still owed. **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, a new subscription is not proven by a read whose head is behind |
+| 84 | `advanceCheckpointFromLive#if (stored === null)#0` | reachable (money): the first head read of a chain fails, then a heartbeat arrives with no stored checkpoint. **not reached (28-53):** a heartbeat gets here only once no gap is open (backfill.ts:34-45), and a gap closes only after a backfill stored a checkpoint (backfill.ts:219, 229, 256, 264 and 286, each before its done()) |
+| 96 | `rugLogsCovered#if (!owner \|\| !provider \|\| owner.reconnecting \|\| !owner.isUp())#0` | reachable (money): the socket drops between a heartbeat and its coverage check. **not reached (28-53):** a heartbeat reaches anti-rug in the same step as the owner's timer (src/infra/providers/wsHealth.ts:73-81), and that timer is stopped in the step in which the owner goes down (wsOwner.ts:351-357 and 282-292) |
+| 98 | `rugLogsCovered#if (rugSocket(provider)?.destroyed ?? true)#0` | reachable (money): the socket drops between a heartbeat and its coverage check. **not reached (28-53):** only the owner destroys its provider, after it stopped the heartbeat timer (src/infra/providers/wsOwner.ts #onDown, #startAttempt and destroy) |
+| 125 | `onRugLogsUncovered#if (!owner \|\| state.resubscribing)#0` | reachable (money): a heartbeat arrives while a re-subscription is still unanswered. **Covered (28-53):** `modules/anti-rug/subscriptionGaps.test.ts`, and still waits its turn at the next heartbeat |
+| 130 | `onRugLogsUncovered#if (owner.reconnecting \|\| !provider \|\| owner.destroyed)#0` | reachable (money): the WebSocket starts reconnecting while a re-subscription waits its turn. **Covered (28-53):** `modules/anti-rug/subscriptionGaps.test.ts`, and the socket drops before its turn |
+| 165 | `backfillSinceLastSeen#if (cp.running)#0` | reachable (money): two positions register at once and both ask for a backfill. **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, two positions registered at the same time |
+| 190 | `runBackfill#stored !== null && resumeFrom !== null && resumeFrom < stored ? resumeFrom : stored#0` | reachable (money): restart where a recovered buy moved the checkpoint before the resume reads it. **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, a restart: a recovered buy's read is still running |
+| 197 | `done#if (cp.resumeFrom === resumeFrom)#1` | reachable (money): the restart resume asks for its older start while a backfill runs. **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, a restart: a recovered buy's read is still running |
+| 211 | `runBackfill#lastSeen === null ? null : lastSeen + 1#0` | reachable (money): the first head read of a chain fails with no stored checkpoint. **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, its first two head reads fail, then one succeeds (the module called directly: AUD-ANTIRUG-024 stores a row first on the bot's own path) |
+| 315 | `` backfillFailed#fromBlock !== null ? ` from ${fromBlock}` : ''#1 `` | reachable (money): the first head read of a chain fails with no stored checkpoint. **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, its first two head reads fail, then one succeeds (the module called directly: AUD-ANTIRUG-024 stores a row first on the bot's own path) |
+| 216 | `runBackfill#if (lastSeen === null)#0` | reachable (money): the first backfill of a chain with no stored checkpoint. **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, its first two head reads fail, then one succeeds (the module called directly: AUD-ANTIRUG-024 stores a row first on the bot's own path) |
+| 311 | `backfillFailed#if (cp.alertedFailure)#0` | reachable (money): a backfill fails twice in a row. **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, its first two head reads fail, then one succeeds (the module called directly: AUD-ANTIRUG-024 stores a row first on the bot's own path) |
 | 95 | `rugLogsCovered#owner?.current ?? null#1` | proposed unreachable: a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30) |
 | 184 | `gapClosed#ctx.wsOwner?.reconnecting ?? false#1` | proposed unreachable: a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30) |
 | 98 | `rugLogsCovered#rugSocket(provider)?.destroyed ?? true#1` | proposed unreachable: a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests |
@@ -694,12 +694,12 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 161 | `antiRugHealth#if (!state.httpPolling)#0` | reachable: the dashboard asks for the health of a poll-only chain after its poller stopped |
-| 166 | `antiRugHealth#if (state.healthState === 'reconnecting')#0` | reachable: the dashboard asks for the health while the WebSocket reconnects |
-| 167 | `antiRugHealth#state.wsArmed ? 'disconnected' : 'starting'#0` | reachable: the dashboard asks for the health after 60 s without a WebSocket |
-| 170 | `antiRugHealth#owner.reconnecting ? 'reconnecting' : 'starting'#1` | reachable: the dashboard asks for the health before the first socket opened |
-| 175 | `antiRugHealth#if (!addresses.every((a) => covered.has(a.toLowerCase())))#0` | reachable: the dashboard asks for the health between a registration and its new subscription |
-| 179 | `antiRugHealth#if (!(await rugSubscriptionLive(provider, state)))#0` | reachable (money): the socket is destroyed under a live subscription and the dashboard asks for the health |
+| 161 | `antiRugHealth#if (!state.httpPolling)#0` | reachable: the dashboard asks for the health of a poll-only chain after its poller stopped. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, a shutdown while a poll waits for |
+| 166 | `antiRugHealth#if (state.healthState === 'reconnecting')#0` | reachable: the dashboard asks for the health while the WebSocket reconnects. **Covered (28-53):** `modules/anti-rug/healthStates.test.ts`, reads reconnecting while the WebSocket reconnects |
+| 167 | `antiRugHealth#state.wsArmed ? 'disconnected' : 'starting'#0` | reachable: the dashboard asks for the health after 60 s without a WebSocket. **Covered (28-53):** `modules/anti-rug/healthStates.test.ts`, reads reconnecting while the WebSocket reconnects |
+| 170 | `antiRugHealth#owner.reconnecting ? 'reconnecting' : 'starting'#1` | reachable: the dashboard asks for the health before the first socket opened. **Covered (28-53):** `modules/anti-rug/healthStates.test.ts`, reads starting before the first socket opened |
+| 175 | `antiRugHealth#if (!addresses.every((a) => covered.has(a.toLowerCase())))#0` | reachable: the dashboard asks for the health between a registration and its new subscription. **Covered (28-53):** `modules/anti-rug/healthStates.test.ts`, reads unprotected between the registration |
+| 179 | `antiRugHealth#if (!(await rugSubscriptionLive(provider, state)))#0` | reachable (money): the socket is destroyed under a live subscription and the dashboard asks for the health. **not reached (28-53):** only the owner destroys its provider, and it is reconnecting or holds no provider then (src/infra/providers/wsOwner.ts #startAttempt and destroy), so antiRugHealth has answered at chainState.ts:158-170 |
 | 169 | `antiRugHealth#ctx.wsOwner ?? null#1` | proposed unreachable: a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30) |
 | 226 | `rugSocket#typeof sp.send === 'function' && typeof sp._register === 'function' && typeof sp._wrapLog === 'function' ? (sp as RugSocketProvider) : null#1` | proposed unreachable: a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests |
 | 233 | `rugSubscriptionLive#if (sub.id !== null)#1` | proposed unreachable: a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests |
@@ -713,17 +713,17 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 119 | `fullyEvaluatedThrough#if (p.position.chain === chainName)#1` | reachable (money): a V3 burn waits on one chain while the checkpoint of another moves |
+| 119 | `fullyEvaluatedThrough#if (p.position.chain === chainName)#1` | reachable (money): a V3 burn waits on one chain while the checkpoint of another moves. **Covered (28-53):** `modules/anti-rug/checkpointGaps.test.ts`, a V3 Burn waiting for its Collect holds its own chain's checkpoint |
 | 123 | `fullyEvaluatedThrough#if (p.eventBlock !== undefined)#1` | proposed unreachable: an escape always starts from a log, which has a block number (evaluate.ts, confirmGate.ts:132) |
 
 ### src/anti-rug/circuitBreaker.ts
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 145 | `hydrate#if (!recentTriggerEvents.has(row.chain))#1` | reachable: the stored trips cannot be read at first, a trigger is counted, then the read works |
-| 192 | `incrementCircuitBreaker#if (now - at >= windowMs)#0` | reachable: a counted rug event leaves the breaker's time window |
-| 262 | `incrementCircuitBreaker#saved ? '' : ' (the trip could not be saved: a restart would clear it; reset it on the dashboard only after review)'#1` | reachable: the database is locked when the breaker trips |
-| 296 | `restoreCircuitBreakers#if (!hydrate())#0` | reachable: the database is locked when the breaker state is restored at the start |
+| 145 | `hydrate#if (!recentTriggerEvents.has(row.chain))#1` | reachable: the stored trips cannot be read at first, a trigger is counted, then the read works. **Covered (28-53):** `modules/anti-rug/circuitBreakerGaps.test.ts`, the saved trips cannot be read at the start |
+| 192 | `incrementCircuitBreaker#if (now - at >= windowMs)#0` | reachable: a counted rug event leaves the breaker's time window. **Covered (28-53):** `modules/anti-rug/circuitBreakerGaps.test.ts`, a counted rug event leaves the time window |
+| 262 | `incrementCircuitBreaker#saved ? '' : ' (the trip could not be saved: a restart would clear it; reset it on the dashboard only after review)'#1` | reachable: the database is locked when the breaker trips. **Covered (28-53):** `modules/anti-rug/circuitBreakerGaps.test.ts`, the database refuses to save a trip |
+| 296 | `restoreCircuitBreakers#if (!hydrate())#0` | reachable: the database is locked when the breaker state is restored at the start. **Covered (28-53):** `modules/anti-rug/circuitBreakerGaps.test.ts`, the saved trips cannot be read at the start |
 | 137 | `hydrate#if (Array.isArray(parsed))#1` | proposed unreachable: only the bot writes this column, always a JSON list (circuitBreaker.ts, persistTrip) |
 | 222 | `incrementCircuitBreaker#trippedAtMs.get(chain) ?? now#1` | proposed unreachable: a trip's time and events are stored together with the trip in the same step (circuitBreaker.ts:131-145, 226-232) |
 | 287 | `getCircuitBreakerTrip#trippedAtMs.get(chainName) ?? null#1` | proposed unreachable: a trip's time and events are stored together with the trip in the same step (circuitBreaker.ts:131-145, 226-232) |
@@ -737,7 +737,7 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 388 | `startChainAntiRugListener#if (owner.reconnecting && !state.inDisconnectWindow)#1` | reachable (money): a position registers while the WebSocket reconnects, after the disconnect was heard |
+| 388 | `startChainAntiRugListener#if (owner.reconnecting && !state.inDisconnectWindow)#1` | reachable (money): a position registers while the WebSocket reconnects, after the disconnect was heard. **Covered (28-53):** `modules/anti-rug/subscriptionGaps.test.ts`, a position registered while the WebSocket reconnects |
 | 136 | `_resetRegistryForTesting#if (state.disconnectTimer)#0` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
 | 136 | `_resetRegistryForTesting#if (state.disconnectTimer)#1` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
 | 141 | `_resetRegistryForTesting#if (state.httpPollTimer)#0` | proposed unreachable: only a test hook runs this code; no bot code calls it (names ending in ForTesting) |
@@ -764,22 +764,22 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 116 | `probePrice#err instanceof Error ? err.message : String(err)#0` | reachable: the dry-run price quote times out |
-| 128 | `probeBasisOf#if (tradeId === null)#0` | reachable: dry-run detection for a position held in memory whose decimals could not be read |
-| 130 | `probeBasisOf#if (!row \|\| row.probe_amount_raw === null \|\| row.probe_amount_raw === undefined \|\| row.token_decimals === null \|\| row.token_decimals === undefined)#1` | reachable: dry-run detection for a position whose exit monitor is not running, from its saved exit state |
-| 130 | `probeBasisOf#!row \|\| row.probe_amount_raw === null \|\| row.probe_amount_raw === undefined \|\| row.token_decimals === null \|\| row.token_decimals === undefined#1` | reachable: dry-run detection for a position whose exit monitor is not running, from its saved exit state |
-| 130 | `probeBasisOf#!row \|\| row.probe_amount_raw === null \|\| row.probe_amount_raw === undefined \|\| row.token_decimals === null \|\| row.token_decimals === undefined#2` | reachable: dry-run detection for a position whose exit monitor is not running, from its saved exit state |
-| 130 | `probeBasisOf#!row \|\| row.probe_amount_raw === null \|\| row.probe_amount_raw === undefined \|\| row.token_decimals === null \|\| row.token_decimals === undefined#3` | reachable: dry-run detection for a position whose exit monitor is not running, from its saved exit state |
-| 130 | `probeBasisOf#!row \|\| row.probe_amount_raw === null \|\| row.probe_amount_raw === undefined \|\| row.token_decimals === null \|\| row.token_decimals === undefined#4` | reachable: dry-run detection for a position whose exit monitor is not running, from its saved exit state |
-| 186 | `recordDryRunDetection#err instanceof Error ? err.message : String(err)#0` | reachable: the database is locked when a dry-run detection is recorded |
-| 203 | `positionNow#facts.lastSellSec === null ? null : facts.lastSellSec * 1000#0` | reachable: a dry-run position was closed without a sell (its balance was 0) |
-| 213 | `recordDryRunOutcomes#if (running)#0` | reachable: a dry-run outcome run starts while the last one still runs |
-| 225 | `recordDryRunOutcomes#err instanceof Error ? err.message : String(err)#0` | reachable: the database is locked when a dry-run outcome is written |
-| 251 | `recordOutcome#if (row.probe_amount_raw === null \|\| row.token_decimals === null)#0` | reachable: a dry-run detection was stored without a price basis |
-| 252 | `recordOutcome#if (!ctx \|\| !dex)#0` | reachable: the chain of a dry-run detection is disabled after a restart, before and after 24 hours |
-| 254 | `` recordOutcome#overdue ? unavailable(`chain ${row.chain} or DEX ${String(row.dex_name)} was not running for 24 hours after the detection`) : false#0 `` | reachable: the chain of a dry-run detection is disabled after a restart, before and after 24 hours |
-| 254 | `` recordOutcome#overdue ? unavailable(`chain ${row.chain} or DEX ${String(row.dex_name)} was not running for 24 hours after the detection`) : false#1 `` | reachable: the chain of a dry-run detection is disabled after a restart, before and after 24 hours |
-| 269 | `recordOutcome#if (!Number.isFinite(atDetection) \|\| atDetection <= 0)#0` | reachable: a dry-run detection was stored with a price of 0 |
+| 116 | `probePrice#err instanceof Error ? err.message : String(err)#0` | reachable: the dry-run price quote times out. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, whose price quote is not answered in time |
+| 128 | `probeBasisOf#if (tradeId === null)#0` | reachable: dry-run detection for a position held in memory whose decimals could not be read. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a position held in memory whose decimals could not be read |
+| 130 | `probeBasisOf#if (!row \|\| row.probe_amount_raw === null \|\| row.probe_amount_raw === undefined \|\| row.token_decimals === null \|\| row.token_decimals === undefined)#1` | reachable: dry-run detection for a position whose exit monitor is not running, from its saved exit state. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a position whose exit monitor is not running yet |
+| 130 | `probeBasisOf#!row \|\| row.probe_amount_raw === null \|\| row.probe_amount_raw === undefined \|\| row.token_decimals === null \|\| row.token_decimals === undefined#1` | reachable: dry-run detection for a position whose exit monitor is not running, from its saved exit state. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a position whose exit monitor is not running yet |
+| 130 | `probeBasisOf#!row \|\| row.probe_amount_raw === null \|\| row.probe_amount_raw === undefined \|\| row.token_decimals === null \|\| row.token_decimals === undefined#2` | reachable: dry-run detection for a position whose exit monitor is not running, from its saved exit state. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a position whose exit monitor is not running yet |
+| 130 | `probeBasisOf#!row \|\| row.probe_amount_raw === null \|\| row.probe_amount_raw === undefined \|\| row.token_decimals === null \|\| row.token_decimals === undefined#3` | reachable: dry-run detection for a position whose exit monitor is not running, from its saved exit state. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a position whose exit monitor is not running yet |
+| 130 | `probeBasisOf#!row \|\| row.probe_amount_raw === null \|\| row.probe_amount_raw === undefined \|\| row.token_decimals === null \|\| row.token_decimals === undefined#4` | reachable: dry-run detection for a position whose exit monitor is not running, from its saved exit state. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a position whose exit monitor is not running yet |
+| 186 | `recordDryRunDetection#err instanceof Error ? err.message : String(err)#0` | reachable: the database is locked when a dry-run detection is recorded. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, the database refuses to record |
+| 203 | `positionNow#facts.lastSellSec === null ? null : facts.lastSellSec * 1000#0` | reachable: a dry-run position was closed without a sell (its balance was 0). **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a position that closed without a sell |
+| 213 | `recordDryRunOutcomes#if (running)#0` | reachable: a dry-run outcome run starts while the last one still runs. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, is not written twice at once |
+| 225 | `recordDryRunOutcomes#err instanceof Error ? err.message : String(err)#0` | reachable: the database is locked when a dry-run outcome is written. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, is not written twice at once |
+| 251 | `recordOutcome#if (row.probe_amount_raw === null \|\| row.token_decimals === null)#0` | reachable: a dry-run detection was stored without a price basis. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a position held in memory whose decimals could not be read |
+| 252 | `recordOutcome#if (!ctx \|\| !dex)#0` | reachable: the chain of a dry-run detection is disabled after a restart, before and after 24 hours. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a chain that is no longer enabled |
+| 254 | `` recordOutcome#overdue ? unavailable(`chain ${row.chain} or DEX ${String(row.dex_name)} was not running for 24 hours after the detection`) : false#0 `` | reachable: the chain of a dry-run detection is disabled after a restart, before and after 24 hours. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a chain that is no longer enabled |
+| 254 | `` recordOutcome#overdue ? unavailable(`chain ${row.chain} or DEX ${String(row.dex_name)} was not running for 24 hours after the detection`) : false#1 `` | reachable: the chain of a dry-run detection is disabled after a restart, before and after 24 hours. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a chain that is no longer enabled |
+| 269 | `recordOutcome#if (!Number.isFinite(atDetection) \|\| atDetection <= 0)#0` | reachable: a dry-run detection was stored with a price of 0. **Covered (28-53):** `modules/anti-rug/dryRunGaps.test.ts`, of a detection recorded at a price of 0 |
 | 116 | `probePrice#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 186 | `recordDryRunDetection#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 225 | `recordDryRunOutcomes#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
@@ -848,18 +848,18 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 59 | `startHttpPollingAntiRug#state.httpPollRewindTo === null ? cp.resumeFrom : Math.min(state.httpPollRewindTo, cp.resumeFrom)#1` | reachable (money): two positions resume on a poll-only chain before the next poll |
-| 74 | `startHttpPollingAntiRug#chainStateRow ? chainStateRow.last_seen_block : null#1` | reachable (money): the first position on a poll-only chain with no stored checkpoint |
-| 75 | `startHttpPollingAntiRug#if (chainStateRow)#1` | reachable (money): the first position on a poll-only chain with no stored checkpoint |
-| 80 | `startHttpPollingAntiRug#if (cp.resumeFrom !== null && cp.resumeFrom < lastBlock)#0` | reachable (money): restart on a poll-only chain where a recovered buy moved the checkpoint first |
-| 92 | `startHttpPollingAntiRug#if (!readNow(() => state.httpPolling))#0` | reachable: shutdown while the anti-rug poller reads its first head |
-| 228 | `stopAntiRugHttpPollers#if (state.httpPollTimer)#1` | reachable: shutdown while the anti-rug poller reads its first head |
-| 102 | `startHttpPollingAntiRug#if (tickRunning \|\| state.httpPollTimer !== timer)#0` | reachable: a poll takes longer than the poll interval |
-| 107 | `startHttpPollingAntiRug#if (state.httpPollRewindTo < lastBlock)#1` | reachable (money): the resume asks a running poller for a block it has not passed |
-| 111 | `startHttpPollingAntiRug#if (state.httpPollTimer !== timer)#0` | reachable: shutdown while an anti-rug poll waits for the head, the logs or a verdict |
-| 132 | `startHttpPollingAntiRug#if (state.httpPollTimer !== timer) [2]#0` | reachable: shutdown while an anti-rug poll waits for the head, the logs or a verdict |
-| 140 | `startHttpPollingAntiRug#if (state.httpPollTimer !== timer) [3]#0` | reachable: shutdown while an anti-rug poll waits for the head, the logs or a verdict |
-| 162 | `startHttpPollingAntiRug#if (state.httpPollTimer === timer)#1` | reachable: shutdown while an anti-rug poll waits for the head, the logs or a verdict |
+| 59 | `startHttpPollingAntiRug#state.httpPollRewindTo === null ? cp.resumeFrom : Math.min(state.httpPollRewindTo, cp.resumeFrom)#1` | reachable (money): two positions resume on a poll-only chain before the next poll. **not reached (28-53):** one start arms a chain with its resume point once (src/app/resumeAntiRug.ts:168-182, 463-478); a second resume arm follows only a failed one, and on a chain without a WebSocket nothing fails after the rewind is set (httpPoll.ts:56-69) |
+| 74 | `startHttpPollingAntiRug#chainStateRow ? chainStateRow.last_seen_block : null#1` | reachable (money): the first position on a poll-only chain with no stored checkpoint. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, starts at the head, and stores it (the poller called directly: AUD-ANTIRUG-045's row comes first on the bot's own path) |
+| 75 | `startHttpPollingAntiRug#if (chainStateRow)#1` | reachable (money): the first position on a poll-only chain with no stored checkpoint. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, starts at the head, and stores it (the poller called directly: AUD-ANTIRUG-045's row comes first on the bot's own path) |
+| 80 | `startHttpPollingAntiRug#if (cp.resumeFrom !== null && cp.resumeFrom < lastBlock)#0` | reachable (money): restart on a poll-only chain where a recovered buy moved the checkpoint first. **not reached (28-53):** on a chain without a WebSocket only the poller moves the stored checkpoint, and once it runs a resume takes the rewind path instead (httpPoll.ts:56-69), so a poller's first start finds the resume point equal to the stored block |
+| 92 | `startHttpPollingAntiRug#if (!readNow(() => state.httpPolling))#0` | reachable: shutdown while the anti-rug poller reads its first head. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, a shutdown while it reads that first head |
+| 228 | `stopAntiRugHttpPollers#if (state.httpPollTimer)#1` | reachable: shutdown while the anti-rug poller reads its first head. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, a shutdown while it reads that first head |
+| 102 | `startHttpPollingAntiRug#if (tickRunning \|\| state.httpPollTimer !== timer)#0` | reachable: a poll takes longer than the poll interval. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, a poll that takes longer than the interval |
+| 107 | `startHttpPollingAntiRug#if (state.httpPollRewindTo < lastBlock)#1` | reachable (money): the resume asks a running poller for a block it has not passed. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, a restart whose resume asks for the checkpoint |
+| 111 | `startHttpPollingAntiRug#if (state.httpPollTimer !== timer)#0` | reachable: shutdown while an anti-rug poll waits for the head, the logs or a verdict. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, a shutdown while a poll waits for |
+| 132 | `startHttpPollingAntiRug#if (state.httpPollTimer !== timer) [2]#0` | reachable: shutdown while an anti-rug poll waits for the head, the logs or a verdict. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, a shutdown while a poll waits for |
+| 140 | `startHttpPollingAntiRug#if (state.httpPollTimer !== timer) [3]#0` | reachable: shutdown while an anti-rug poll waits for the head, the logs or a verdict. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, a shutdown while a poll waits for |
+| 162 | `startHttpPollingAntiRug#if (state.httpPollTimer === timer)#1` | reachable: shutdown while an anti-rug poll waits for the head, the logs or a verdict. **Covered (28-53):** `modules/anti-rug/httpPollGaps.test.ts`, a shutdown while a poll waits for |
 | 155 | `startHttpPollingAntiRug#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 214 | `noteHttpPollResult#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 49 | `startHttpPollingAntiRug#if (!state)#0` | proposed unreachable: the caller creates the state first (detector.ts:336-362) |
@@ -870,9 +870,9 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 155 | `onAntiRugLifecycle#err instanceof Error ? err.message : String(err)#0` | reachable: the database is locked when a backfill stores its checkpoint (after a heartbeat, a coverage proof, an uncovered chain and a reconnect) |
-| 80 | `onAntiRugLifecycle#if (state.disconnectTimer)#0` | reachable (money): two disconnects within the 60 s alert wait |
-| 84 | `onAntiRugLifecycle#if (state.healthState === 'connected')#0` | reachable (money): a position registers during a disconnect, so the health reads connected when the 60 s alert timer fires |
+| 155 | `onAntiRugLifecycle#err instanceof Error ? err.message : String(err)#0` | reachable: the database is locked when a backfill stores its checkpoint (after a heartbeat, a coverage proof, an uncovered chain and a reconnect). **Covered (28-53):** `triage/AUD-ANTIRUG-047.test.ts`, missed-blocks-never-read (knownBug) |
+| 80 | `onAntiRugLifecycle#if (state.disconnectTimer)#0` | reachable (money): two disconnects within the 60 s alert wait. **Covered (28-53):** `triage/AUD-ANTIRUG-048.test.ts`, lost-during-a-reattach (knownBug) |
+| 84 | `onAntiRugLifecycle#if (state.healthState === 'connected')#0` | reachable (money): a position registers during a disconnect, so the health reads connected when the 60 s alert timer fires. **Covered (28-53):** `triage/AUD-ANTIRUG-048.test.ts`, lost-during-a-registration (knownBug) |
 | 155 | `onAntiRugLifecycle#err instanceof Error ? err.message : String(err)#1` | proposed unreachable: a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors |
 | 162 | `onAntiRugLifecycle#if (event.lastPongAt !== undefined)#1` | proposed unreachable: every heartbeat carries its last answer time (src/infra/providers/wsHealth.ts:81) |
 
@@ -880,9 +880,9 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 238 | `unregisterAntiRugPosition#if (bucket.length === 0)#1` | reachable (money): two positions on one pool, one closes, and the other's record is moved to its trades row |
-| 271 | `rebindAntiRugPosition#if (!p)#0` | reachable (money): two positions on one pool, one closes, and the other's record is moved to its trades row |
-| 267 | `rebindAntiRugPosition#if (!perChain)#0` | reachable (money): a landed buy armed in memory whose pool read fails, then its row is written (nothing registered yet) |
+| 238 | `unregisterAntiRugPosition#if (bucket.length === 0)#1` | reachable (money): two positions on one pool, one closes, and the other's record is moved to its trades row. **Covered (28-53):** `modules/anti-rug/subscriptionGaps.test.ts`, two positions on one pool |
+| 271 | `rebindAntiRugPosition#if (!p)#0` | reachable (money): two positions on one pool, one closes, and the other's record is moved to its trades row. **Covered (28-53):** `modules/anti-rug/subscriptionGaps.test.ts`, two positions on one pool |
+| 267 | `rebindAntiRugPosition#if (!perChain)#0` | reachable (money): a landed buy armed in memory whose pool read fails, then its row is written (nothing registered yet). **Covered (28-53):** `triage/AUD-BUY-074.test.ts`, no-antirug-after-late-record (knownBug) |
 | 275 | `rebindAntiRugPosition#if (tradeId !== null)#1` | proposed unreachable: the only caller passes a trade id (intentArm.ts:292) |
 
 ### src/anti-rug/rugEvents.ts
@@ -982,13 +982,13 @@ How a test reaches those 22: `test/realpath/triage/AUD-ANTIRUG-037.test.ts` alre
 
 | Line | Key after the file name | Verdict |
 |---:|---|---|
-| 75 | `refreshRugLogSubscription#if (state.rugSub)#0` | reachable (money): the WebSocket reconnects under a live rug-log subscription |
-| 151 | `subscribeRugLogs#if (timedOut && !sp.destroyed)#0` | reachable (money): the node confirms a rug-log subscription after the time limit |
-| 151 | `subscribeRugLogs#timedOut && !sp.destroyed#1` | reachable (money): the node confirms a rug-log subscription after the time limit |
-| 160 | `subscribeRugLogs#if (sp.destroyed)#0` | reachable (money): the socket closes while a rug-log subscription waits for its answer |
-| 172 | `subscribeRugLogs#if (sp.destroyed) [2]#0` | reachable (money): the socket closes while a rug-log subscription waits for its answer |
-| 176 | `_handleMessage#if (!handle.active)#0` | reachable (money): a rug-log message arrives on a subscription that was just dropped |
-| 182 | `_handleMessage#err instanceof Error ? err.message : String(err)#0` | reachable (money): the node sends a rug-log message that cannot be read |
+| 75 | `refreshRugLogSubscription#if (state.rugSub)#0` | reachable (money): the WebSocket reconnects under a live rug-log subscription. **not reached (28-53):** on a new connection the owner first re-attaches anti-rug, which clears the old subscription (src/anti-rug/lifecycle.ts:23-31), and every other refresh runs in the owner's queue after it (src/infra/providers/wsOwner.ts #finishAttempt) |
+| 151 | `subscribeRugLogs#if (timedOut && !sp.destroyed)#0` | reachable (money): the node confirms a rug-log subscription after the time limit. **Covered (28-53):** `modules/anti-rug/subscriptionGaps.test.ts`, comes after the time limit |
+| 151 | `subscribeRugLogs#timedOut && !sp.destroyed#1` | reachable (money): the node confirms a rug-log subscription after the time limit. **Covered (28-53):** `modules/anti-rug/subscriptionGaps.test.ts`, comes after the time limit |
+| 160 | `subscribeRugLogs#if (sp.destroyed)#0` | reachable (money): the socket closes while a rug-log subscription waits for its answer. **Covered (28-53):** `modules/anti-rug/subscriptionGaps.test.ts`, never comes and the bot shuts its socket down while it waits |
+| 172 | `subscribeRugLogs#if (sp.destroyed) [2]#0` | reachable (money): the socket closes while a rug-log subscription waits for its answer. **not reached (28-53):** ethers rejects an answer that reaches a destroyed provider (provider-jsonrpc.js:281-283), so the catch above answers it (subscription.ts:160) |
+| 176 | `_handleMessage#if (!handle.active)#0` | reachable (money): a rug-log message arrives on a subscription that was just dropped. **Covered (28-53):** `modules/anti-rug/subscriptionGaps.test.ts`, on a subscription that was just replaced is ignored |
+| 182 | `_handleMessage#err instanceof Error ? err.message : String(err)#0` | reachable (money): the node sends a rug-log message that cannot be read. **Covered (28-53):** `modules/anti-rug/subscriptionGaps.test.ts`, that cannot be read is logged and left out |
 | 104 | `refreshRugLogSubscription#ctx.wsOwner ?? null#1` | proposed unreachable: a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30) |
 | 142 | `subscribeRugLogs#if (!sp)#0` | proposed unreachable: a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests |
 | 205 | `dropRugSubscription#if (sp && sub.id !== null)#1` | proposed unreachable: a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests |

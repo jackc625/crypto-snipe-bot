@@ -5,9 +5,11 @@
 // answer is a read set through its public API, and a refused database write is SQLite's own error.
 
 import { Interface, Wallet, ethers } from 'ethers';
-import { encodeResult } from '../../harness/chain.ts';
-import { createScenario, restartGraph, stepFor, stepUntil, type Scenario, type ScenarioOptions } from '../../harness/world.ts';
+import { encodeResult, labelAddress } from '../../harness/chain.ts';
+import { recordedLogs } from '../../harness/capture.ts';
+import { createScenario, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario, type ScenarioOptions } from '../../harness/world.ts';
 import { heldPosition } from '../../triage/fixtures/AUD-API-001-dashboard-sell.ts';
+import { opLogged } from '../../triage/fixtures/AUD-EXIT-002-position.ts';
 import { must } from '../../../helpers/must.ts';
 
 const PAIR = new Interface([
@@ -49,8 +51,24 @@ export async function armed<D extends 'v2' | 'v3'>(dexType: D, opts: Partial<Sce
     const sc = await createScenario({ chain: 'eth', dexType, ...opts });
     const pos = await heldPosition(sc);
     sc.graph.exitManager.clearAllTimersForToken(sc.chain, sc.token);
-    sc.node.setBalance(RUGGER.address, ethers.parseEther('5'));
     return { sc, tradeId: pos.tradeId, bought: pos.bought, position: registered(sc) };
+}
+
+/**
+ * Register a second position with anti-rug, as a landed buy whose trades row is not written yet: its own pair (or the
+ * first one's, with `pair`), a buy-intent identity and the first position's baseline reading, held in memory.
+ */
+export function registerSecond(a: Armed, label: string, opts: { intentId?: number; pair?: string } = {}): Promise<void> {
+    const { sc } = a;
+    return sc.graph.detector.registerAntiRugPosition(
+        sc.ctx,
+        sc.dex,
+        labelAddress(`28-53.${label}.token`),
+        opts.pair ?? labelAddress(`28-53.${label}.pair`),
+        { kind: 'intent', intentId: opts.intentId ?? 9_001 },
+        sc.feeTier,
+        a.position.baseline,
+    );
 }
 
 /** Give the anti-rug allowlist entries contract code (the resume verifies them). */
@@ -85,6 +103,7 @@ export const v3Collect = (owner: string, range = FULL_RANGE): EventData => POOL.
  */
 export async function mineRugLogs(sc: Scenario, events: EventData[]): Promise<{ hash: string; block: number }> {
     await stepFor(500, 50);
+    sc.node.setBalance(RUGGER.address, ethers.parseEther('5'));
     const raw = await RUGGER.signTransaction({
         chainId: sc.node.chainId,
         nonce: sc.node.minedCount(RUGGER.address),
@@ -160,6 +179,21 @@ export function refuseCheckpointWrites(sc: Scenario): () => void {
 export function storedCheckpoint(sc: Scenario): number | null {
     const row = sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined;
     return row?.b ?? null;
+}
+
+/** An `after` predicate for a fault or hold: the call being answered is an eth_subscribe for the scenario pair's rug logs. */
+export function rugSubscribe(sc: Scenario): () => boolean {
+    return () => {
+        const last = sc.node.callLog.at(-1);
+        return last?.method === 'eth_subscribe' && JSON.stringify(last.params).toLowerCase().includes(sc.pair.toLowerCase());
+    };
+}
+
+/** Close the chain's socket from the node's side and wait until the owner has reconnected and re-attached anti-rug. */
+export async function reconnect(sc: Scenario): Promise<void> {
+    const from = recordedLogs().length;
+    sc.node.dropSocket();
+    await stepUntilTrue(() => opLogged('antirug.ws.reconnected', from), { what: 'the reconnect', maxSteps: 8_000 });
 }
 
 /** The eth_getLogs block ranges asked for the scenario's pair since call index `from`. */
