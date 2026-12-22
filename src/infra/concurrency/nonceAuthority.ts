@@ -287,9 +287,11 @@ function endRunHold(key: string, run: TicketState, cause: 'finished' | 'aborted'
     run.holdKeys.delete(key);
     const lock = locks.get(key);
     if (!lock) return;
-    const i = lock.runHolds.findIndex((h) => h.run === run);
-    if (i < 0) return;
-    const [h] = lock.runHolds.splice(i, 1);
+    // Plan 28-12 (QUAL-07, D-NONCE-AUTHORITY-ALL): the hold is read once; none of run's (index -1) returns as before.
+    const i = lock.runHolds.findIndex((r) => r.run === run);
+    const h = lock.runHolds[i];
+    if (h === undefined) return;
+    lock.runHolds.splice(i, 1);
     if (h.timer !== null) clear(h.timer);
     h.timer = null;
     h.detachAbort?.();
@@ -338,9 +340,10 @@ function finishTakerTurn(key: string, taker: Holder): void {
         release(key, taker);
         return;
     }
-    const i = lock.priority.findIndex((w) => g.eligible(w.op));
-    if (i >= 0) {
-        const [w] = lock.priority.splice(i, 1);
+    const i = lock.priority.findIndex((q) => g.eligible(q.op));
+    const w = lock.priority[i];
+    if (w !== undefined) {
+        lock.priority.splice(i, 1);
         grantTo(lock, key, w, g);
         return;
     }
@@ -359,10 +362,12 @@ function lendToPriorityFor(
     const lock = locks.get(key);
     if (!lock || lock.holder !== holder || !holder.active)
         throw new Error(`lendToPriority: wallet ${key}: the caller (${holder.op}) is not the active holder of the lock`);
-    const i = lock.priority.findIndex((w) => eligible(w.op));
-    if (i < 0)
+    // Plan 28-12 (QUAL-07, D-NONCE-AUTHORITY-ALL): the waiter is read once, before anything changes; none eligible throws as before.
+    const i = lock.priority.findIndex((q) => eligible(q.op));
+    const w = lock.priority[i];
+    if (w === undefined)
         throw new Error(
-            `lendToPriority: wallet ${key}: no eligible priority waiter is queued (priority ops: ${lock.priority.map((w) => w.op).join(', ') || 'none'})`,
+            `lendToPriority: wallet ${key}: no eligible priority waiter is queued (priority ops: ${lock.priority.map((q) => q.op).join(', ') || 'none'})`,
         );
     return new Promise<NonceTakeoverResult>((resolve) => {
         // One synchronous step: the holder lent (inactive), the first eligible waiter out of the
@@ -383,7 +388,7 @@ function lendToPriorityFor(
             lender: holder,
             resolveLender: resolve,
         };
-        const [w] = lock.priority.splice(i, 1);
+        lock.priority.splice(i, 1);
         log.info(
             { op: 'nonce.lock.lent', ...idsOf(key), lender: holder.op, taker: w.op, nonce: grant.nonce },
             `Nonce-lock holder ${holder.op} lends its lock (nonce ${grant.nonce}) to ${w.op}`,
@@ -395,8 +400,10 @@ function lendToPriorityFor(
 /** stepAside for `holder` (see {@link NonceLockScope.stepAside}). */
 async function stepAsideFor(key: string, holder: Holder): Promise<void> {
     const lock = locks.get(key);
-    if (!lock || lock.holder !== holder || !holder.active || holder.lane !== 'routine' || lock.priority.length === 0) return;
+    if (!lock || lock.holder !== holder || !holder.active || holder.lane !== 'routine') return;
+    // Plan 28-12 (QUAL-07): the priority queue's head, read once; an empty queue returns as before.
     const head = lock.priority[0];
+    if (head === undefined) return;
     log.info(
         { op: 'nonce.lock.step-aside', ...idsOf(key), holder: holder.op, to: head.op },
         `Nonce-lock holder ${holder.op} steps aside for ${head.op} between attempts`,

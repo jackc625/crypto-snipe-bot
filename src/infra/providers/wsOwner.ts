@@ -217,8 +217,8 @@ export class ChainWsOwner {
             if (this.#s.destroyed) return;
             const entry: WsEntry = { sub, state: 'active', detach: null, generation: null, backfilledThrough: null, owedFrom: null };
             const i = this.#s.entries.findIndex((e) => e.sub.name === sub.name);
-            if (i >= 0) {
-                const old = this.#s.entries[i];
+            const old = this.#s.entries[i];
+            if (old !== undefined) {
                 old.state = 'unregistered';
                 await detachEntry(this.#s, old);
                 this.#s.entries[i] = entry;

@@ -104,13 +104,14 @@ interface UrlParts {
 function splitUrl(url: string): UrlParts | null {
     const m = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#]*)([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/is.exec(url);
     if (!m) return null;
-    const authority = m[2];
+    const [, scheme, authority, path] = m;
+    if (scheme === undefined || authority === undefined || path === undefined) return null;
     const at = authority.lastIndexOf('@');
     return {
-        scheme: m[1],
+        scheme,
         userinfo: at >= 0 ? authority.slice(0, at) : null,
         host: at >= 0 ? authority.slice(at + 1) : authority,
-        path: m[3],
+        path,
         query: m[4] ?? null,
         fragment: m[5] ?? null,
     };
