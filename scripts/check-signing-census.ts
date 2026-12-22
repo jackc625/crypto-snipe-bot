@@ -167,6 +167,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as cp from 'child_process';
+import { must } from './lib/must.ts';
 // The default import is the real fs module object. The flag-7 self-test wraps its read functions to
 // record every path the census opens: TypeScript's ts.sys reads through this same object, and
 // syncBuiltinESMExports() carries each wrap (and its removal) to the ES module namespace above, which
@@ -184,7 +185,7 @@ function parseGateArgs(argv: string[]): GateMode {
     const usage = 'usage: check-signing-census.ts [--self-test | --print | --check-floor-history]';
     if (argv.length === 0) return 'gate';
     if (argv.length > 1) throw new UsageError(`${usage} (one flag at most, got ${argv.length} arguments)`);
-    const a = argv[0];
+    const a = must(argv[0], 'the one argument');
     const name = a.startsWith('--') ? a.slice(2) : '';
     if (!(GATE_FLAGS as readonly string[]).includes(name)) throw new UsageError(`${usage} (unknown argument ${JSON.stringify(a)})`);
     return name as GateMode;
@@ -362,7 +363,7 @@ class Census {
         this.sha = sha;
         const cfgPath = path.join(this.root, 'tsconfig.json');
         if (!fs.existsSync(cfgPath)) throw new UsageError(`no tsconfig.json in ${this.root}`);
-        const raw = ts.readConfigFile(cfgPath, ts.sys.readFile);
+        const raw = ts.readConfigFile(cfgPath, (file) => ts.sys.readFile(file));
         if (raw.error) throw new Error(ts.flattenDiagnosticMessageText(raw.error.messageText, '\n'));
         // allowJs (WR-25): the tsconfig include then also yields src/ JavaScript files, and the
         // scripts/ walk adds every source extension, so .js/.cjs/.mjs files are typed and audited.
@@ -390,20 +391,20 @@ class Census {
                     if (!fs.existsSync(f)) return undefined;
                     texts.set(k, fs.readFileSync(f, 'utf8'));
                 }
-                return ts.ScriptSnapshot.fromString(texts.get(k)!);
+                return ts.ScriptSnapshot.fromString(must(texts.get(k), `the text of ${k}`));
             },
             getCurrentDirectory: () => this.root,
             getCompilationSettings: () => options,
             getDefaultLibFileName: (o) => ts.getDefaultLibFilePath(o),
-            fileExists: ts.sys.fileExists,
-            readFile: ts.sys.readFile,
-            readDirectory: ts.sys.readDirectory,
-            directoryExists: ts.sys.directoryExists,
-            getDirectories: ts.sys.getDirectories,
-            realpath: ts.sys.realpath,
+            fileExists: ts.sys.fileExists.bind(ts.sys),
+            readFile: ts.sys.readFile.bind(ts.sys),
+            readDirectory: ts.sys.readDirectory.bind(ts.sys),
+            directoryExists: ts.sys.directoryExists.bind(ts.sys),
+            getDirectories: ts.sys.getDirectories.bind(ts.sys),
+            realpath: ts.sys.realpath?.bind(ts.sys),
         };
         this.ls = ts.createLanguageService(host, ts.createDocumentRegistry());
-        const lsRoots = this.ls.getProgram()!.getRootFileNames().map(posix).sort();
+        const lsRoots = must(this.ls.getProgram(), 'the reference service program').getRootFileNames().map(posix).sort();
         if (JSON.stringify(lsRoots) !== JSON.stringify(this.rootNames)) throw new Error('reference service and census program have different root files');
         // Every state-changing function name in an in-program ABI literal (for any-typed receivers).
         for (const sf of this.auditedFiles()) this.collectAbiNames(sf);
@@ -455,7 +456,7 @@ class Census {
     private has(t: ts.Type, names: string[]): boolean {
         const k = names.join(',');
         let byNames = this.hasCache.get(t);
-        if (!byNames) this.hasCache.set(t, (byNames = new Map()));
+        if (!byNames) this.hasCache.set(t, (byNames = new Map<string, boolean>()));
         const hit = byNames.get(k);
         if (hit !== undefined) return hit;
         const v = this.members(t).some((m) => {
@@ -691,7 +692,7 @@ class Census {
         if (ts.isFunctionDeclaration(f)) return exp(f);
         if (ts.isMethodDeclaration(f) || ts.isConstructorDeclaration(f) || ts.isGetAccessorDeclaration(f) || ts.isSetAccessorDeclaration(f)) {
             const cls = f.parent;
-            const priv = mods(f).some((m) => m.kind === ts.SyntaxKind.PrivateKeyword) || (f.name && ts.isPrivateIdentifier(f.name as ts.Node));
+            const priv = mods(f).some((m) => m.kind === ts.SyntaxKind.PrivateKeyword) || (f.name && ts.isPrivateIdentifier(f.name));
             return !priv && (ts.isClassDeclaration(cls) || ts.isClassExpression(cls)) && exp(cls);
         }
         const p = this.up(f).parent;
@@ -778,7 +779,13 @@ class Census {
         const un = rs.find((r) => r.status === 'unlocked');
         if (un) return { ...un, deps };
         const uk = rs.filter((r) => r.status === 'unknown');
-        if (uk.length) return { status: 'unknown', chains: uk[0].chains, reason: [...new Set(uk.map((r) => r.reason ?? 'unknown'))].join('; '), deps };
+        if (uk.length)
+            return {
+                status: 'unknown',
+                chains: must(uk[0], 'the first unknown result').chains,
+                reason: [...new Set(uk.map((r) => r.reason ?? 'unknown'))].join('; '),
+                deps,
+            };
         const lk = rs.filter((r) => r.status === 'locked');
         if (lk.length) {
             const chains: string[][] = [];
@@ -889,12 +896,12 @@ class Census {
         if (sym && sym.flags & ts.SymbolFlags.Alias) sym = this.checker.getAliasedSymbol(sym);
         const decls = (sym?.getDeclarations() ?? []).filter((d) => {
             const g = ts.isVariableDeclaration(d) && d.initializer && this.isFnLike(this.strip(d.initializer)) ? this.strip(d.initializer) : d;
-            return this.isFnLike(g) && !!(g as ts.FunctionLikeDeclaration).body && !g.getSourceFile().isDeclarationFile;
+            return this.isFnLike(g) && !!g.body && !g.getSourceFile().isDeclarationFile;
         });
         if (decls.length !== 1)
             return this.res('unknown', [[this.hop(call)]], `passed as a callback to ${this.short(callee.getText(), 50)}; its invocation cannot be followed`);
-        const d0 = decls[0];
-        const g = (ts.isVariableDeclaration(d0) ? this.strip(d0.initializer!) : d0) as ts.FunctionLikeDeclaration;
+        const d0 = must(decls[0], 'the one callback declaration');
+        const g = (ts.isVariableDeclaration(d0) ? this.strip(must(d0.initializer, 'the callback initializer')) : d0) as ts.FunctionLikeDeclaration;
         const param = g.parameters[index];
         if (!param || param.dotDotDotToken || !ts.isIdentifier(param.name))
             return this.res('unknown', [[this.hop(call)]], `passed to ${this.fnName(g)} at an argument position with no simple parameter`);
@@ -924,7 +931,7 @@ class Census {
         }
         const r = this.lockOfPoint(call, visiting, depth + 1);
         const via = `${this.loc(g)} ${this.fnName(g)} invokes parameter ${param.name.text} directly and awaits it (${pUses.map((x) => this.loc(x.id)).join(', ')})`;
-        const tagged = { ...r, chains: r.chains.map((c) => [c[0], via, ...c.slice(1)]) };
+        const tagged = { ...r, chains: r.chains.map((c) => [must(c[0], 'the first hop of a chain'), via, ...c.slice(1)]) };
         if (tagged.status === 'locked' && !this.consumed(call))
             return this.res(
                 'unknown',
@@ -977,7 +984,7 @@ class Census {
         if (x.kind === ts.SyntaxKind.ThisKeyword) {
             let c: ts.Node | undefined = x.parent;
             while (c && !ts.isClassLike(c)) c = c.parent;
-            const cs = c && (c as ts.ClassLikeDeclaration).name ? this.symOf((c as ts.ClassLikeDeclaration).name!) : undefined;
+            const cs = c?.name ? this.symOf(c.name) : undefined;
             return cs ? { root: cs, isThis: true, path } : null;
         }
         if (path[0] === 'runner') {
@@ -1005,7 +1012,7 @@ class Census {
             if (!s) return null;
             const decls = s.getDeclarations() ?? [];
             if (decls.length === 1) {
-                const d = decls[0];
+                const d = must(decls[0], 'the one declaration');
                 if (ts.isVariableDeclaration(d) && ts.isIdentifier(d.name) && d.initializer && (ts.getCombinedNodeFlags(d) & ts.NodeFlags.Const) !== 0) {
                     const r = this.refOf(d.initializer, path, depth + 1);
                     if (r) return r;
@@ -1134,7 +1141,7 @@ class Census {
         const literal = !!x0 && ts.isStringLiteralLike(x0);
         const chain = x0 && !literal ? this.refOf(x0) : null;
         if (usesThisLock && literal)
-            return `the lock at ${this.loc(lock)} names its chain as the string literal ${this.short(a0!.getText(), 40)}; a lock's chain must be the signer's own context's chain.name, so a literal is refused`;
+            return `the lock at ${this.loc(lock)} names its chain as the string literal ${this.short(must(a0, 'the lock chain argument').getText(), 40)}; a lock's chain must be the signer's own context's chain.name, so a literal is refused`;
         if (usesThisLock && !chain)
             return `the lock's chain at ${this.loc(lock)} (${this.short(a0?.getText() ?? '', 40)}) is not traceable to the signer's context`;
         const out: Pair[] = [];
@@ -1232,7 +1239,7 @@ class Census {
         // A payload of signed transaction strings (signBundle's output) was signed at another counted site.
         if (!ts.isArrayLiteralExpression(x) && stringy(this.checker.getIndexTypeOfType(this.typeAt(x), ts.IndexKind.Number)))
             return { presigned: 'sends transactions signed at a counted signBundle/signTransaction site' };
-        const items = ts.isArrayLiteralExpression(x) ? x.elements.map((el) => this.strip(el as ts.Expression)) : [x];
+        const items = ts.isArrayLiteralExpression(x) ? x.elements.map((el) => this.strip(el)) : [x];
         const refs: (Ref | null)[] = [];
         for (const it of items) {
             if (stringy(this.typeAt(it))) continue;
@@ -1310,7 +1317,7 @@ class Census {
             return {
                 unprovable: `${this.fnName(f)} at ${this.loc(f)} is not a module-level function declaration or const function, the only shapes the census proves unreachable`,
             };
-        const holder: ts.Node = ts.isFunctionDeclaration(f) ? f : this.up(f).parent!.parent!.parent!;
+        const holder: ts.Node = ts.isFunctionDeclaration(f) ? f : this.up(f).parent.parent.parent;
         const mods = ts.canHaveModifiers(holder) ? (ts.getModifiers(holder) ?? []) : [];
         const reasons: string[] = [];
         if (mods.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) reasons.push(`${name} is exported (export modifier at ${this.loc(holder)})`);
@@ -1358,7 +1365,7 @@ class Census {
         if (sym && sym.flags & ts.SymbolFlags.Alias) sym = this.checker.getAliasedSymbol(sym);
         const decls = sym?.getDeclarations() ?? [];
         if (decls.length !== 1) return null;
-        const d = decls[0];
+        const d = must(decls[0], 'the one declaration');
         const isConst = (v: ts.VariableDeclaration) => (ts.getCombinedNodeFlags(v) & ts.NodeFlags.Const) !== 0;
         if (ts.isVariableDeclaration(d) && ts.isIdentifier(d.name) && d.initializer && isConst(d)) return this.methodRef(d.initializer);
         if (ts.isBindingElement(d) && ts.isIdentifier(d.name) && !d.dotDotDotToken && ts.isObjectBindingPattern(d.parent)) {
@@ -1443,7 +1450,7 @@ class Census {
         if (ts.isArrayLiteralExpression(x)) {
             const out: { name: string; mut: string }[] = [];
             for (const el of x.elements) {
-                const v = this.strip(el as ts.Expression);
+                const v = this.strip(el);
                 if (ts.isStringLiteralLike(v)) {
                     const f = parseHr(v.text);
                     if (f) out.push(f);
@@ -1457,8 +1464,9 @@ class Census {
                               ? 'true'
                               : undefined;
                     };
-                    if (get('type') === 'function' && get('name'))
-                        out.push({ name: get('name')!, mut: get('stateMutability') ?? (get('constant') === 'true' ? 'view' : 'unresolved') });
+                    const name = get('name');
+                    if (get('type') === 'function' && name)
+                        out.push({ name, mut: get('stateMutability') ?? (get('constant') === 'true' ? 'view' : 'unresolved') });
                 } else return null;
             }
             return out;
@@ -1955,7 +1963,7 @@ class Census {
                 (p.name.text === 'call' || p.name.text === 'apply') &&
                 this.isFunctionProtoMember(p) &&
                 !!this.up(p).parent &&
-                ts.isCallExpression(this.up(p).parent!) &&
+                ts.isCallExpression(this.up(p).parent) &&
                 (this.up(p).parent as ts.CallExpression).expression === this.up(p);
             if (calledHere || viaCallApply) return null;
             return this.mk(n, `${sm.api}.value`, 'tx-signing', this.typeText(this.typeAt(sm.recv)), {
@@ -2034,9 +2042,9 @@ function parseHr(s: string): { name: string; mut: string } | null {
         if (s[i] === '(') depth++;
         else if (s[i] === ')' && --depth === 0) break;
     }
-    const tail = s.slice(i + 1).split(/\breturns\b/)[0];
+    const tail = must(s.slice(i + 1).split(/\breturns\b/)[0], 'the text before returns');
     const mut = /\b(view|pure|constant)\b/.test(tail) ? 'view' : /\bpayable\b/.test(tail) ? 'payable' : 'nonpayable';
-    return { name: m[1], mut };
+    return { name: must(m[1], 'the function name group'), mut };
 }
 
 function findIdentAt(sf: ts.SourceFile, pos: number): ts.Identifier | undefined {
@@ -2099,9 +2107,23 @@ interface ManualDiff {
 
 const key = (s: { file: string; line: number; api: string }) => `${s.file}:${s.line}:${s.api}`;
 
-function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: string | null): { out: any; problems: string[] } {
+/** The manual inventory shape assemble() reconciles against (this script's callers pass none). */
+interface ManualInventory {
+    sites?: ManualSite[];
+    missing_from_census?: ManualDiff[];
+    missing_from_manual?: ManualDiff[];
+}
+interface Reconciliation {
+    manual_inventory: string | null;
+    manual_tx_signing: number;
+    census_tx_signing: number;
+    missing_from_census: string[];
+    missing_from_manual: string[];
+}
+
+function assemble(c: Census, r: CensusResult, manual: ManualInventory | null, manualPath: string | null) {
     const problems: string[] = [];
-    let reconciliation: any = null;
+    let reconciliation: Reconciliation | null = null;
     if (manual) {
         const mSites: ManualSite[] = Array.isArray(manual.sites) ? manual.sites : [];
         const byKey = new Map<string, ManualSite>();
@@ -2134,11 +2156,11 @@ function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: st
         const same = (a: string[], b: Map<string, ManualDiff>) => a.length === b.size && a.every((k) => b.has(k));
         if (!same(missingFromCensus, dC))
             problems.push(
-                `missing_from_census in ${manualPath} does not match the computed difference: computed [${missingFromCensus.join(', ')}], declared [${[...dC.keys()].join(', ')}]`,
+                `missing_from_census in ${String(manualPath)} does not match the computed difference: computed [${missingFromCensus.join(', ')}], declared [${[...dC.keys()].join(', ')}]`,
             );
         if (!same(missingFromManual, dM))
             problems.push(
-                `missing_from_manual in ${manualPath} does not match the computed difference: computed [${missingFromManual.join(', ')}], declared [${[...dM.keys()].join(', ')}]`,
+                `missing_from_manual in ${String(manualPath)} does not match the computed difference: computed [${missingFromManual.join(', ')}], declared [${[...dM.keys()].join(', ')}]`,
             );
         for (const d of [...dC.values(), ...dM.values()]) if (!d.explanation) problems.push(`reconciliation difference ${key(d)} has no explanation`);
         reconciliation = {
@@ -2152,7 +2174,7 @@ function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: st
             const needs = (s.kind === 'tx-signing' && !s.excluded && (s.lock_status !== 'locked' || /^contract\./.test(s.api))) || s.excluded_by === 'auditor';
             if (needs && !s.review_note) problems.push(`${s.id} ${key(s)} (${s.lock_status ?? 'excluded'}) has no review note in the manual inventory`);
             if (s.lock_disagreement)
-                problems.push(`${s.id} ${key(s)}: census lock_status ${s.lock_status} differs from the manual reading ${s.manual_lock_status}`);
+                problems.push(`${s.id} ${key(s)}: census lock_status ${String(s.lock_status)} differs from the manual reading ${String(s.manual_lock_status)}`);
         }
     }
     const tx = r.sites.filter((s) => s.kind === 'tx-signing' && !s.excluded);
@@ -2164,14 +2186,15 @@ function assemble(c: Census, r: CensusResult, manual: any | null, manualPath: st
         else if (s.kind === 'tx-signing') b.tx_signing++;
         else b.message_signing++;
     }
-    const byLock: Record<string, Record<string, number>> = {
+    const byLock: Record<'all' | 'src' | 'scripts', Record<LockStatus, number>> = {
         all: { locked: 0, unlocked: 0, unknown: 0 },
         src: { locked: 0, unlocked: 0, unknown: 0 },
         scripts: { locked: 0, unlocked: 0, unknown: 0 },
     };
     for (const s of tx) {
-        byLock.all[s.lock_status!]++;
-        byLock[s.file.startsWith('src/') ? 'src' : 'scripts'][s.lock_status!]++;
+        const status = must(s.lock_status, `the lock status of counted site ${s.id}`);
+        byLock.all[status]++;
+        byLock[s.file.startsWith('src/') ? 'src' : 'scripts'][status]++;
     }
     const out = {
         generated_by: '.planning/audit/tools/signing-census.ts',
@@ -2319,6 +2342,8 @@ interface GateSummary {
 const entryKey = (e: { file: string; enclosing: string; call: string }): string => `${e.file}|${e.enclosing}|${e.call}`;
 const siteKey = (s: Site): string => `${s.file}|${s.enclosing}|${s.api}`;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** A finding record's recommendation as text for a message: a string as is, nothing as '', anything else as JSON. */
+const recommendationText = (v: unknown): string => (typeof v === 'string' ? v : v === undefined || v === null ? '' : JSON.stringify(v));
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 const posInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v > 0;
 
@@ -2340,11 +2365,28 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
     if (problems.length) return { ex: null, problems };
     const common = (e: Record<string, unknown>, at: string, allowed: string[]): boolean => {
         let ok = true;
-        for (const k of Object.keys(e)) if (!allowed.includes(k)) (bad(`${at}: unknown key ${JSON.stringify(k)}`), (ok = false));
-        for (const k of ['file', 'enclosing', 'call']) if (!nonEmpty(e[k])) (bad(`${at}: ${k} must be a non-empty string`), (ok = false));
-        if (nonEmpty(e.file) && !/^(src|scripts)\//.test(e.file)) (bad(`${at}: file must be under src/ or scripts/`), (ok = false));
-        if (!posInt(e.count)) (bad(`${at}: count must be a positive integer`), (ok = false));
-        if (e.note !== undefined && typeof e.note !== 'string') (bad(`${at}: note must be a string`), (ok = false));
+        for (const k of Object.keys(e))
+            if (!allowed.includes(k)) {
+                bad(`${at}: unknown key ${JSON.stringify(k)}`);
+                ok = false;
+            }
+        for (const k of ['file', 'enclosing', 'call'])
+            if (!nonEmpty(e[k])) {
+                bad(`${at}: ${k} must be a non-empty string`);
+                ok = false;
+            }
+        if (nonEmpty(e.file) && !/^(src|scripts)\//.test(e.file)) {
+            bad(`${at}: file must be under src/ or scripts/`);
+            ok = false;
+        }
+        if (!posInt(e.count)) {
+            bad(`${at}: count must be a positive integer`);
+            ok = false;
+        }
+        if (e.note !== undefined && typeof e.note !== 'string') {
+            bad(`${at}: note must be a string`);
+            ok = false;
+        }
         return ok;
     };
     const unlocked: UnlockedEntry[] = [];
@@ -2352,14 +2394,19 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
         const at = `unlocked[${i}]`;
         if (!isObj(e)) return bad(`${at}: not an object`);
         let ok = common(e, at, ['file', 'enclosing', 'call', 'count', 'finding_id', 'decision_ref', 'note']);
-        if (!(typeof e.finding_id === 'string' && FINDING_ID_RE.test(e.finding_id)))
-            (bad(`${at}: finding_id must be a finding ID (AUD-<AREA>-<nnn>)`), (ok = false));
+        if (!(typeof e.finding_id === 'string' && FINDING_ID_RE.test(e.finding_id))) {
+            bad(`${at}: finding_id must be a finding ID (AUD-<AREA>-<nnn>)`);
+            ok = false;
+        }
         let refs: string[] = [];
         const dr = e.decision_ref;
         if (dr === undefined || dr === '' || (Array.isArray(dr) && dr.length === 0)) refs = [];
         else if (nonEmpty(dr)) refs = [dr];
-        else if (Array.isArray(dr) && dr.every(nonEmpty)) refs = dr as string[];
-        else (bad(`${at}: decision_ref must be a record ID or an array of record IDs`), (ok = false));
+        else if (Array.isArray(dr) && dr.every(nonEmpty)) refs = dr;
+        else {
+            bad(`${at}: decision_ref must be a record ID or an array of record IDs`);
+            ok = false;
+        }
         if (!ok) return;
         const entry: UnlockedEntry = {
             file: e.file as string,
@@ -2381,8 +2428,14 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
         const at = `excluded[${i}]`;
         if (!isObj(e)) return bad(`${at}: not an object`);
         let ok = common(e, at, ['file', 'enclosing', 'call', 'count', 'reason', 'evidence_ref', 'note']);
-        if (!nonEmpty(e.reason)) (bad(`${at}: reason must be a non-empty string`), (ok = false));
-        if (!nonEmpty(e.evidence_ref)) (bad(`${at}: evidence_ref must be a non-empty string`), (ok = false));
+        if (!nonEmpty(e.reason)) {
+            bad(`${at}: reason must be a non-empty string`);
+            ok = false;
+        }
+        if (!nonEmpty(e.evidence_ref)) {
+            bad(`${at}: evidence_ref must be a non-empty string`);
+            ok = false;
+        }
         if (!ok) return;
         excluded.push({
             file: e.file as string,
@@ -2399,14 +2452,31 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
         if (!isObj(e)) return bad(`${at}: not an object`);
         let ok = true;
         for (const k of Object.keys(e))
-            if (!['file', 'function', 'call', 'count', 'finding_id', 'reason', 'note'].includes(k))
-                (bad(`${at}: unknown key ${JSON.stringify(k)}`), (ok = false));
-        for (const k of ['file', 'function', 'call', 'reason']) if (!nonEmpty(e[k])) (bad(`${at}: ${k} must be a non-empty string`), (ok = false));
-        if (nonEmpty(e.file) && !/^(src|scripts)\//.test(e.file)) (bad(`${at}: file must be under src/ or scripts/`), (ok = false));
-        if (!posInt(e.count)) (bad(`${at}: count must be a positive integer`), (ok = false));
-        if (!(typeof e.finding_id === 'string' && FINDING_ID_RE.test(e.finding_id)))
-            (bad(`${at}: finding_id must be a finding ID (AUD-<AREA>-<NNN>)`), (ok = false));
-        if (e.note !== undefined && typeof e.note !== 'string') (bad(`${at}: note must be a string`), (ok = false));
+            if (!['file', 'function', 'call', 'count', 'finding_id', 'reason', 'note'].includes(k)) {
+                bad(`${at}: unknown key ${JSON.stringify(k)}`);
+                ok = false;
+            }
+        for (const k of ['file', 'function', 'call', 'reason'])
+            if (!nonEmpty(e[k])) {
+                bad(`${at}: ${k} must be a non-empty string`);
+                ok = false;
+            }
+        if (nonEmpty(e.file) && !/^(src|scripts)\//.test(e.file)) {
+            bad(`${at}: file must be under src/ or scripts/`);
+            ok = false;
+        }
+        if (!posInt(e.count)) {
+            bad(`${at}: count must be a positive integer`);
+            ok = false;
+        }
+        if (!(typeof e.finding_id === 'string' && FINDING_ID_RE.test(e.finding_id))) {
+            bad(`${at}: finding_id must be a finding ID (AUD-<AREA>-<NNN>)`);
+            ok = false;
+        }
+        if (e.note !== undefined && typeof e.note !== 'string') {
+            bad(`${at}: note must be a string`);
+            ok = false;
+        }
         if (!ok) return;
         dead.push({
             file: e.file as string,
@@ -2420,7 +2490,10 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
     const deadKeys = dead.map(deadEntryKey);
     deadKeys.forEach((k, i) => {
         if (deadKeys.indexOf(k) !== i) bad(`dead: key ${k} is listed twice`);
-        if (i > 0 && !(deadKeys[i - 1] < k)) bad(`dead: entries must be sorted by key (file|function|call); ${k} comes after ${deadKeys[i - 1]}`);
+        if (i > 0) {
+            const prev = must(deadKeys[i - 1], 'the previous dead key');
+            if (!(prev < k)) bad(`dead: entries must be sorted by key (file|function|call); ${k} comes after ${prev}`);
+        }
     });
     const seen = new Set<string>();
     for (const [list, name] of [
@@ -2431,7 +2504,10 @@ function parseExceptions(raw: unknown, where: string): { ex: Exceptions | null; 
         keys.forEach((k, i) => {
             if (seen.has(k)) bad(`${name}: key ${k} is listed twice`);
             seen.add(k);
-            if (i > 0 && !(keys[i - 1] < k)) bad(`${name}: entries must be sorted by key (file|enclosing|call); ${k} comes after ${keys[i - 1]}`);
+            if (i > 0) {
+                const prev = must(keys[i - 1], `the previous ${name} key`);
+                if (!(prev < k)) bad(`${name}: entries must be sorted by key (file|enclosing|call); ${k} comes after ${prev}`);
+            }
         });
     }
     if (problems.some((p) => p.code === 'bad-exceptions-file')) return { ex: null, problems };
@@ -2663,7 +2739,7 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
         } else if (!recommendsDeleting(rec.recommendation, e.function)) {
             problems.push({
                 code: 'dead-finding-does-not-name',
-                message: `dead ${k}: the recommendation of ${e.finding_id} does not name ${e.function} for deletion (it must say delete or remove and name the function): ${JSON.stringify(String(rec.recommendation ?? '').slice(0, 160))}`,
+                message: `dead ${k}: the recommendation of ${e.finding_id} does not name ${e.function} for deletion (it must say delete or remove and name the function): ${JSON.stringify(recommendationText(rec.recommendation).slice(0, 160))}`,
             });
             ok = false;
         }
@@ -2682,7 +2758,7 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
             });
             ok = false;
         }
-        const fns = [...new Set(matches.map((s) => census.deadFunctionOf(s)!.fn))];
+        const fns = [...new Set(matches.map((s) => must(census.deadFunctionOf(s), `the dead function of ${s.file}:${s.line}`).fn))];
         if (fns.length !== 1) {
             problems.push({
                 code: 'dead-unprovable',
@@ -2690,7 +2766,7 @@ function evaluateGate(root: string, run: GateRun, ex: Exceptions): { problems: P
             });
             ok = false;
         } else {
-            const proof = census.unreachableProof(fns[0]);
+            const proof = census.unreachableProof(must(fns[0], 'the one dead function'));
             if ('unprovable' in proof) {
                 problems.push({ code: 'dead-unprovable', message: `dead ${k}: ${proof.unprovable}` });
                 ok = false;
@@ -3375,11 +3451,15 @@ function gateCases(): CaseOutcome[] {
                 'AC-33-exactly-23-sites-passes',
                 base.problems,
                 [],
-                `23 sites (locked ${base.summary?.locked}, unlocked ${base.summary?.unlocked}, excluded ${base.summary?.excluded_by_auditor})`,
+                `23 sites (locked ${String(base.summary?.locked)}, unlocked ${String(base.summary?.unlocked)}, excluded ${String(base.summary?.excluded_by_auditor)})`,
             ),
         );
         if (base.summary?.tx_signing !== 23)
-            out[out.length - 1] = { name: 'AC-33-exactly-23-sites-passes', ok: false, detail: `expected 23 counted sites, got ${base.summary?.tx_signing}` };
+            out[out.length - 1] = {
+                name: 'AC-33-exactly-23-sites-passes',
+                ok: false,
+                detail: `expected 23 counted sites, got ${String(base.summary?.tx_signing)}`,
+            };
         const run = base.run;
         const listCase = (name: string, text: string, expected: ProblemCode[]): CaseOutcome => {
             const parsed = parseExceptions(JSON.parse(text), EXCEPTIONS_REL);
@@ -3389,35 +3469,40 @@ function gateCases(): CaseOutcome[] {
         out.push(
             listCase(
                 'AC-53-missing-decision-ref-fails',
-                withExceptions((ex) => delete ex.unlocked[1].decision_ref),
+                withExceptions((ex) => delete must(ex.unlocked[1], 'unlocked[1] of the base exceptions').decision_ref),
                 ['missing-decision-ref'],
             ),
         );
         out.push(
             listCase(
                 'AC-53-decision-record-not-covering-finding-fails',
-                withExceptions((ex) => (ex.unlocked[1].decision_ref = ['OD-91'])),
+                withExceptions((ex) => (must(ex.unlocked[1], 'unlocked[1] of the base exceptions').decision_ref = ['OD-91'])),
                 ['decision-does-not-cover'],
             ),
         );
         out.push(
             listCase(
                 'AC-53-decision-record-not-found-fails',
-                withExceptions((ex) => (ex.unlocked[1].decision_ref = ['ESC-NOPE-99'])),
+                withExceptions((ex) => (must(ex.unlocked[1], 'unlocked[1] of the base exceptions').decision_ref = ['ESC-NOPE-99'])),
                 ['decision-not-found'],
             ),
         );
         out.push(
             listCase(
                 'AC-53-finding-not-registered-fails',
-                withExceptions((ex) => ((ex.unlocked[0].finding_id = 'AUD-FIX-404'), (ex.unlocked[0].decision_ref = ['OD-90']))),
+                withExceptions(
+                    (ex) => (
+                        (must(ex.unlocked[0], 'unlocked[0] of the base exceptions').finding_id = 'AUD-FIX-404'),
+                        (must(ex.unlocked[0], 'unlocked[0] of the base exceptions').decision_ref = ['OD-90'])
+                    ),
+                ),
                 ['finding-not-found', 'decision-does-not-cover'],
             ),
         );
         out.push(
             listCase(
                 'F3-stale-exclusion-fails',
-                withExceptions((ex) => (ex.excluded[0].count = 2)),
+                withExceptions((ex) => (must(ex.excluded[0], 'excluded[0] of the base exceptions').count = 2)),
                 ['stale-excluded'],
             ),
         );
@@ -3425,7 +3510,7 @@ function gateCases(): CaseOutcome[] {
             listCase(
                 'T-23-22-excluding-a-signing-site-fails',
                 withExceptions((ex) => {
-                    const moved = ex.unlocked.splice(1, 1)[0];
+                    const moved = must(ex.unlocked.splice(1, 1)[0], 'the moved unlocked entry');
                     ex.excluded.push({
                         file: moved.file,
                         enclosing: moved.enclosing,
@@ -3448,7 +3533,7 @@ function gateCases(): CaseOutcome[] {
         out.push(
             listCase(
                 'AC-35-listed-count-above-the-code-fails',
-                withExceptions((ex) => (ex.unlocked[0].count = 3)),
+                withExceptions((ex) => (must(ex.unlocked[0], 'unlocked[0] of the base exceptions').count = 3)),
                 ['stale-unlocked'],
             ),
         );
@@ -3520,7 +3605,7 @@ function gateCases(): CaseOutcome[] {
             },
         ),
     );
-    const narrowed = JSON.parse(baseGateFiles(20)['tsconfig.json']) as { include: string[] };
+    const narrowed = JSON.parse(must(baseGateFiles(20)['tsconfig.json'], 'the fixture tsconfig.json')) as { include: string[] };
     narrowed.include = [LOCK_MODULE_REL, 'src/locked.ts', 'src/legacy.ts'];
     out.push(
         codeCase(
@@ -3685,7 +3770,7 @@ function historyCases(): CaseOutcome[] {
             [...named, { floor: 22, message: 'chore: tidy the census list' }],
             ['floor-lowered-unnamed'],
             (h) =>
-                h.problems.length === 1 && /from 23 to 22/.test(h.problems[0].message)
+                h.problems.length === 1 && /from 23 to 22/.test(must(h.problems[0], 'the one problem').message)
                     ? null
                     : `expected one problem for the 23 -> 22 commit, got ${h.problems.map((p) => p.message).join(' | ')}`,
         ),
@@ -4286,15 +4371,18 @@ function analysisSelfTest(): { failed: number; total: number } {
                 if (got.length) problems.push(`expected no site, got ${got.map((g) => g.api).join(', ')}`);
             } else if (got.length !== 1) problems.push(`expected exactly one site on line ${ln}, got ${got.length}`);
             else {
-                if (exp.kind && s.kind !== exp.kind) problems.push(`kind ${s.kind} != ${exp.kind}`);
-                if (exp.excluded !== undefined && s.excluded !== exp.excluded) problems.push(`excluded ${s.excluded} != ${exp.excluded}`);
-                if (exp.lock !== undefined && !exp.excluded && s.lock_status !== exp.lock)
-                    problems.push(`lock_status ${s.lock_status} != ${exp.lock} (${s.reason ?? ''})`);
-                if (exp.evidence !== undefined && s.lock_evidence !== exp.evidence) problems.push(`lock_evidence ${s.lock_evidence} != ${exp.evidence}`);
-                if (exp.type_unresolved !== undefined && s.type_unresolved !== exp.type_unresolved)
-                    problems.push(`type_unresolved ${s.type_unresolved} != ${exp.type_unresolved}`);
-                if (exp.apiMatch && !exp.apiMatch.test(s.api)) problems.push(`api ${s.api} !~ ${exp.apiMatch}`);
-                if (exp.reasonMatch && !exp.reasonMatch.test(s.reason ?? '')) problems.push(`reason ${JSON.stringify(s.reason)} !~ ${exp.reasonMatch}`);
+                const one = must(s, `the one site on line ${ln}`);
+                if (exp.kind && one.kind !== exp.kind) problems.push(`kind ${one.kind} != ${exp.kind}`);
+                if (exp.excluded !== undefined && one.excluded !== exp.excluded) problems.push(`excluded ${String(one.excluded)} != ${String(exp.excluded)}`);
+                if (exp.lock !== undefined && !exp.excluded && one.lock_status !== exp.lock)
+                    problems.push(`lock_status ${String(one.lock_status)} != ${String(exp.lock)} (${one.reason ?? ''})`);
+                if (exp.evidence !== undefined && one.lock_evidence !== exp.evidence)
+                    problems.push(`lock_evidence ${String(one.lock_evidence)} != ${String(exp.evidence)}`);
+                if (exp.type_unresolved !== undefined && one.type_unresolved !== exp.type_unresolved)
+                    problems.push(`type_unresolved ${String(one.type_unresolved)} != ${String(exp.type_unresolved)}`);
+                if (exp.apiMatch && !exp.apiMatch.test(one.api)) problems.push(`api ${one.api} !~ ${String(exp.apiMatch)}`);
+                if (exp.reasonMatch && !exp.reasonMatch.test(one.reason ?? ''))
+                    problems.push(`reason ${JSON.stringify(one.reason)} !~ ${String(exp.reasonMatch)}`);
             }
             const tag = exp.named ? 'plan case' : 'extra case';
             if (problems.length) {
@@ -4342,11 +4430,14 @@ function printMain(root: string): number {
     const loaded = loadExceptions(root);
     const run = runCensus(root);
     const ev = loaded.ex ? evaluateGate(root, run, loaded.ex) : null;
-    const { out } = assemble(run.census, ev ? { ...run.result, sites: ev.sites } : run.result, null, null);
-    out.generated_by = 'scripts/check-signing-census.ts --print';
-    out.audited_sha = null;
-    out.audited = 'working tree (sites carry ref <file>:<line>@worktree)';
-    out.gate = { exceptions_file: EXCEPTIONS_REL, summary: ev?.summary ?? null, problems: [...loaded.problems, ...(ev?.problems ?? [])] };
+    const assembled = assemble(run.census, ev ? { ...run.result, sites: ev.sites } : run.result, null, null).out;
+    const out = {
+        ...assembled,
+        generated_by: 'scripts/check-signing-census.ts --print',
+        audited_sha: null,
+        audited: 'working tree (sites carry ref <file>:<line>@worktree)',
+        gate: { exceptions_file: EXCEPTIONS_REL, summary: ev?.summary ?? null, problems: [...loaded.problems, ...(ev?.problems ?? [])] },
+    };
     process.stdout.write(JSON.stringify(out, null, 2) + '\n');
     console.error(ev ? gateLine(ev.summary, out.gate.problems) : `check-signing-census --print: ${EXCEPTIONS_REL} could not be used`);
     return 0;
