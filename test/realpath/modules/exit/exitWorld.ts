@@ -1,6 +1,6 @@
 // test/realpath/modules/exit/exitWorld.ts
-// Phase 28 plan 28-52 (TEST-10): helpers shared by this folder's coverage-gap tests (exitMemoryPosition, exitMonitorGaps,
-// nonClosingExit, reorgedSell, recordedSaleFinality, exitAttemptRecord, publicExitSettle). They add no behavior to the
+// Phase 28 plan 28-52 (TEST-10): helpers shared by this folder's coverage-gap tests (exitMonitorGaps, nonClosingExit,
+// reorgedSell, recordedSaleFinality, exitAttemptRecord, publicExitSettle, fullSellEntry) and by the buy side's. They add no behavior to the
 // simulated node: every answer is a read set through its public API or comes from a transaction it really mined.
 
 import { MaxUint256 } from 'ethers';

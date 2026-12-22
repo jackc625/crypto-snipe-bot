@@ -2,6 +2,7 @@
 // Phase 28 plan 28-52 (TEST-10): what an exit does when the database refuses its exit attempt record
 // (src/exit/attemptRecorder.ts). The record is written before every send (D-36). A take-profit it cannot record is
 // not sent; a protective sell, and the bloXroute nonce cancel that frees the wallet's nonce, go anyway (D-122, D-600).
+// The last case is an attempt whose record another pass resolves before its own exit does.
 //
 // Each case runs a real exit of a real position. The refusal is a real SQLite error from a trigger on the graph's own
 // exit_attempts table. A protective sell that goes unrecorded and lands is characterization/fullSellLocked.test.ts; a
@@ -12,7 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../../harness/capture.ts';
 import type { Submitted } from '../../harness/chain.ts';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../../harness/world.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../../harness/world.ts';
 import { driveChain, exitStatusOf, heldPosition } from '../../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { foreignTrade } from '../../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { opEntries, opLogged } from '../../triage/fixtures/AUD-EXIT-002-position.ts';
@@ -112,6 +113,37 @@ describe('an exit whose attempt record the database refuses (ExitAttemptRecorder
             expect(exitStatusOf(sc, uTradeId)).toMatchObject({ exit_failure_count: 0 });
             expect(sc.graph.db.prepare('SELECT status FROM trades WHERE id = ?').get(uTradeId)).toEqual({ status: 'pending' });
             await stepFor(100, 10);
+        },
+    );
+});
+
+describe('an exit attempt that is resolved from chain truth while its exit still runs (ExitAttemptRecorder.resolve)', () => {
+    it(
+        "the boot's attempt pass meets a running exit (a position armed during that boot) and its per-block check sees the takeover first: the exit's own resolution changes and logs nothing more",
+        { timeout: 300_000 },
+        async () => {
+            const { sc, tradeId: tTradeId } = await heldT('bsc');
+            allowanceInPlace(sc);
+            const { u, tradeId: uTradeId } = await heldU(sc);
+            const r = await routineFallbackOfU(sc, u, uTradeId);
+            const fromLog = recordedLogs().length;
+            await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]));
+            const attempt = must(
+                attemptRows(sc).find((a) => a.kind === 'fallback'),
+                "the fallback's attempt",
+            );
+            expect(opEntries('exit.attempt.open', fromLog)).toContainEqual(expect.objectContaining({ attemptId: attempt.id }));
+            const d = await dispatchExit(sc, sc.dex, sc.token, sc.feeTier, tTradeId);
+            await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held: r.held, until: () => d.settled() && r.result() !== undefined });
+            expect(d.result()).toBe(true);
+            expect(r.result()).toBe(false);
+            const resolved = recordedLogs()
+                .slice(fromLog)
+                .filter((l) => l.obj?.op === 'exit.attempt.resolved' && l.obj.attemptId === attempt.id)
+                .map((l) => l.msg);
+            expect(resolved).toEqual(['Exit attempt resolved preempted-by-antirug from chain truth']);
+            expect(opLogged('exit.preempted-by-antirug', fromLog)).toBe(true);
+            expect(attemptRows(sc).find((a) => a.id === attempt.id)?.state).toBe('preempted-by-antirug');
         },
     );
 });
