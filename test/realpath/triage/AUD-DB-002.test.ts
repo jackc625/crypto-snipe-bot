@@ -58,6 +58,7 @@ import { canSnipeNow, realizedLoss24h, totalExposure, tradeRows } from './fixtur
 import { buyGasFromChain, dailyLoss24hWei, riskWeiReaders } from './fixtures/AUD-DB-013-shares.ts';
 import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ETH with wei', () => {
     it('ordinary-loss-not-counted: after a real buy and a real stop-loss sell at a loss above the daily limit, the loss is not counted and canSnipe still allows the next snipe', async (ctx) => {
@@ -80,7 +81,10 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
             what: 'the sell row and the position closing',
             maxSteps: 20_000,
         });
-        const sellRow = tradeRows(sc).find((r) => r.action === 'sell')!;
+        const sellRow = must(
+            tradeRows(sc).find((r) => r.action === 'sell'),
+            "tradeRows(sc).find((r) => r.action === 'sell')",
+        );
         const sellGas = BigInt(sellRow.gas_cost ?? '0');
         // Setup facts, true under the bug and every fix: the whole position was sold by the stop-loss
         // through the real path; proceeds are far above the sell's gas; the loss is above the limit.
@@ -103,7 +107,10 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         // Counterparts of the old pins (decimal buy amount, a loss of exactly 0, the gate allowing):
         // the buy row stores its cost in wei, the daily loss is exactly proceeds - cost - buy gas - sell
         // gas in wei (the buy gas from plan 24-09 Task 9), and the gate refuses with daily_loss_limit.
-        const buy = tradeRows(sc).find((r) => r.action === 'buy')!;
+        const buy = must(
+            tradeRows(sc).find((r) => r.action === 'buy'),
+            "tradeRows(sc).find((r) => r.action === 'buy')",
+        );
         expect(buy).toMatchObject({ id: pos.tradeId, amount_in: cost.toString(), amount_out: null, gas_cost: null, status: 'sold' });
         expect(buy.amount_in).toBe('50000000000000000');
         expect(sellRow).toMatchObject({
@@ -116,7 +123,7 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         expect(sellGas).toBeGreaterThan(0n);
         // Plan 24-09 Task 9 (AUD-DB-013, OD-58, D-21): the daily loss is read from the risk manager
         // and counts the buy's own receipt gas (buy_gas_wei) as well.
-        const buyGas = await buyGasFromChain(sc, buy.tx_hash!);
+        const buyGas = await buyGasFromChain(sc, must(buy.tx_hash, 'buy.tx_hash'));
         expect(await dailyLoss24hWei(sc)).toBe(proceeds - cost - buyGas - sellGas);
         expect(result).toEqual(expect.objectContaining({ allowed: false, reason: 'daily_loss_limit' }));
         expect(Number(formatEther(cost - proceeds))).toBeGreaterThan(0.02);
@@ -168,7 +175,10 @@ describe('AUD-DB-002: the daily-loss breaker and the exposure cap mix decimal ET
         // allowing): the buy row stores its cost in wei, the exposure is exactly the cost of the unsold
         // share in wei (plan 24-09 Task 9, AUD-DB-013: cost minus cost x the sold token share, never
         // cost minus proceeds), positive, and the gate refuses with exposure_cap.
-        const partial = tradeRows(sc).find((r) => r.action === 'partial_sell')!;
+        const partial = must(
+            tradeRows(sc).find((r) => r.action === 'partial_sell'),
+            "tradeRows(sc).find((r) => r.action === 'partial_sell')",
+        );
         expect(partial).toMatchObject({ tx_hash: sell.hash, amount_in: quarter.toString(), amount_out: proceeds.toString(), status: 'sold' });
         expect(tradeRows(sc).find((r) => r.action === 'buy')).toMatchObject({ id: pos.tradeId, amount_in: cost.toString(), status: 'pending' });
         expect((await riskWeiReaders(sc)).exposureWeiByChain()[sc.ctx.chain.name]).toBe(cost - (cost * quarter) / pos.bought);

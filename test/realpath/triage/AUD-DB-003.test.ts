@@ -102,7 +102,7 @@ async function failedHeldPosition(): Promise<{ sc: Scenario; pos: HeldPosition }
     expect(revert.fired).toBe(1);
     expect(opEntries('exit.trigger.stop-loss').length).toBeGreaterThanOrEqual(1);
     expect(opEntries('exit.fallback.public.submit')).toHaveLength(1);
-    expect(String((opEntries('exit.full.failed')[0]?.err as Error)?.message ?? '')).toContain('TRANSFER_FROM_FAILED');
+    expect((opEntries('exit.full.failed')[0]?.err as Error)?.message ?? '').toContain('TRANSFER_FROM_FAILED');
     // The old precondition pinned the row 'failed'; whether it stays 'pending' (D-23) is what the
     // claims judge, so here only that the position was not closed (each test pins 'pending' after
     // its claim).
@@ -212,19 +212,15 @@ describe('AUD-DB-003: a still-held position whose exit failed drops out of the r
             const statusOf = (id: number): string | undefined =>
                 (sc.graph.db.prepare('SELECT status FROM trades WHERE id = ?').get(id) as { status: string } | undefined)?.status;
             const zeroBalanceCloseRows = hasCloseKind()
-                ? Number(
-                      (
-                          sc.graph.db
-                              .prepare(
-                                  "SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = 'sell' AND close_kind = 'zero-balance' AND amount_out = '0'",
-                              )
-                              .get(gone) as { n: number }
-                      ).n,
-                  )
+                ? (
+                      sc.graph.db
+                          .prepare("SELECT COUNT(*) AS n FROM trades WHERE token = ? AND action = 'sell' AND close_kind = 'zero-balance' AND amount_out = '0'")
+                          .get(gone) as { n: number }
+                  ).n
                 : 0;
             const zeroAlerts = recordedAlerts()
                 .slice(fromAlert)
-                .filter((a) => String(a.message).includes('zero balance at resume')).length;
+                .filter((a) => a.message.includes('zero balance at resume')).length;
             // closes-finding: AUD-DB-003
             fixedBug(ctx, 'AUD-DB-003', {
                 claim: 'zero-balance-landed-row-reopened-or-failed',

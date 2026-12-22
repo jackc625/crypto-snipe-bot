@@ -25,6 +25,7 @@ import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, seedDatabase, tempFolder } from './fixtures/childCase.ts';
+import { must } from '../../helpers/must.ts';
 
 // Two railed node children that load the preflight graph (headroom for a loaded machine;
 // measured times in the SUMMARY).
@@ -56,7 +57,7 @@ function runMode(mode: 'cli' | 'boot'): { run: CliResult; standIns: StandIns } {
     const line = run.stdout.split(/\r?\n/).find((l) => l.startsWith('STANDINS '));
     expect(line, `${mode}: the child printed STANDINS`).toBeDefined();
     expectRailedLoopbackOnly(ledgerRunId);
-    return { run, standIns: JSON.parse(line!.slice('STANDINS '.length)) as StandIns };
+    return { run, standIns: JSON.parse(must(line, 'line').slice('STANDINS '.length)) as StandIns };
 }
 
 const holdsKey = (s: string): boolean => s.includes(KEY) || s.includes(encodeURIComponent(KEY));
@@ -76,7 +77,7 @@ describe('AUD-DB-010: a failed preflight RPC check leaks the RPC URL and its key
             expect(cli.standIns.telegramBodies, 'the CLI sends no Telegram message').toEqual([]);
             expect(boot.run.status, 'the boot preflight exited 1').toBe(1);
             expect(boot.standIns.rpcRequests, 'the boot preflight asked the stand-in RPC').toBeGreaterThan(0);
-            const texts = boot.standIns.telegramBodies.map((b) => (typeof b === 'string' ? b : String(b.text ?? '')));
+            const texts = boot.standIns.telegramBodies.map((b) => (typeof b === 'string' ? b : (b.text ?? '')));
             expect(
                 texts.some((t) => t.includes('PREFLIGHT FATAL') && t.includes('rpc-chainid')),
                 'the boot preflight alerted the RPC failure',

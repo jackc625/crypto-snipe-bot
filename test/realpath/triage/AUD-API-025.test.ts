@@ -21,8 +21,9 @@
 
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { createScenario, stepUntil } from '../harness/world.ts';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { must } from '../../helpers/must.ts';
 
 type HealthPositions = { dailyPnL?: number; dailyPnLByCurrency?: Record<string, number> };
 
@@ -31,13 +32,13 @@ describe('AUD-API-025: the 24h P&L card counts the open positions bought today a
         'daily-pnl-counts-open-buys: with one position bought today and nothing sold, GET /health publishes its cost and gas as the 24 h P&L',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } });
             const pos = await heldPosition(sc);
             const db = await import('../../../src/infra/db/index.ts');
             const own = db.getPnL().find((t) => t.buy_id === pos.tradeId);
             // Setup facts: the position is open, unsold, bought now; its realized P&L is minus its cost and buy gas.
             expect(own?.buy_status).toBe('pending');
-            expect(own!.realized_pnl).toBeLessThan(0);
+            expect(must(own, 'own').realized_pnl).toBeLessThan(0);
 
             const { dash } = await openDashboard(sc);
             const r = await stepUntil(dash.request('GET', '/health', {}));

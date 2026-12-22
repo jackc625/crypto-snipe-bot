@@ -31,6 +31,7 @@ import { driveFor, jobOf } from './fixtures/AUD-API-019-job.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 function approvalsOf(sc: Scenario, token: string, from: number): Submitted[] {
     const wallet = sc.wallet.address.toLowerCase();
@@ -42,7 +43,7 @@ describe('AUD-API-030: a job row reads selling while its sell acquisition waits 
         'selling-while-waiting-after-approval: after the exit-time approval ran, a sell acquisition queued behind another op reads selling',
         { timeout: 240_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             refuseApproveAtBuy(sc);
             await listen(sc);
             const { buy } = await buyAndMine(sc);
@@ -50,7 +51,7 @@ describe('AUD-API-030: a job row reads selling while its sell acquisition waits 
             await stepFor(5_000);
             installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
             expect(opEntries('approval.at-buy.failed').length).toBeGreaterThanOrEqual(1);
-            const tradeId = buyRow(sc)!.id;
+            const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
 
             const d = await openEmergencyDash(sc);
             const from = sc.node.submitted.length;
@@ -59,7 +60,7 @@ describe('AUD-API-030: a job row reads selling while its sell acquisition waits 
             const holder = await holdWalletLock(sc);
             await driveChain(sc, { mode: 'land', until: () => holder.holding(), what: 'the test op holding the wallet after the approval' });
             await driveFor(sc, 3_000, 'three seconds with the sell acquisition queued');
-            const waiting = await jobOf(d, p.reply()!);
+            const waiting = await jobOf(d, must(p.reply(), 'p.reply()'));
             const row = positionOf(waiting, tradeId);
 
             // closes-finding: AUD-API-030

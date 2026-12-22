@@ -52,7 +52,9 @@ let caseCounter = 0;
 function newCaseId(label: string): string {
     caseCounter += 1;
     const id = `case-realpath-db005-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`;
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true });
+    });
     return id;
 }
 
@@ -73,13 +75,15 @@ function expectRailedNoNetwork(runId: string): void {
 }
 
 function describeRun(r: CliResult): string {
-    return `status ${r.status}\nstdout (tail):\n${r.stdout.slice(-2000)}\nstderr (tail):\n${r.stderr.slice(-2000)}`;
+    return `status ${String(r.status)}\nstdout (tail):\n${r.stdout.slice(-2000)}\nstderr (tail):\n${r.stderr.slice(-2000)}`;
 }
 
 describe('AUD-DB-005: LOG_LEVEL in .env is never applied, because the logger is created before .env is loaded', () => {
     it('log-level-from-env-file-not-applied: with VITEST unset and LOG_LEVEL=debug in .env, the logger runs at info', { timeout: TEST_TIMEOUT_MS }, (ctx) => {
         const cwd = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'csb-aud-db-005-')));
-        harnessState().disposers.push(async () => fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+        harnessState().disposers.push(async () => {
+            fs.rmSync(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+        });
         // An inert .env in the throwaway working folder: LOG_LEVEL and one probe key, no secret.
         fs.writeFileSync(path.join(cwd, '.env'), 'LOG_LEVEL=debug\nFAKE_ENV_PROBE_KEY=from-fake-env-file\n');
 

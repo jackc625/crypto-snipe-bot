@@ -53,7 +53,9 @@ describe('AUD-DB-028: the timing settings accept values that switch off exits', 
             .sort();
         const underWindowEnv = { ...process.env, WATCHDOG_BUDGET_MS: '55000' };
         const underWindow = collectEnvProblems(underWindowEnv).errors.map((e) => e.key);
-        const underWindowBootRefusal = refusal(() => assertEnvNumbers(underWindowEnv));
+        const underWindowBootRefusal = refusal(() => {
+            assertEnvNumbers(underWindowEnv);
+        });
         // closes-finding: AUD-DB-028
         fixedBug(ctx, 'AUD-DB-028', {
             claim: 'timing-bounds-accept-exit-killing-values',

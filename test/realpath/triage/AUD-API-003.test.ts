@@ -127,7 +127,7 @@ describe('AUD-API-003: the dashboard re-reads the risk limits instead of asking 
                 });
             } finally {
                 for (const [k, v] of Object.entries(saved)) {
-                    if (v === undefined) delete process.env[k];
+                    if (v === undefined) Reflect.deleteProperty(process.env, k);
                     else process.env[k] = v;
                 }
             }

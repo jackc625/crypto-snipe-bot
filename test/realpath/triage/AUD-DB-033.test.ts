@@ -28,15 +28,11 @@ import { describe, expect, it } from 'vitest';
 import { collectEnvProblems } from '../../../src/config/envNumber.ts';
 import { buildReconcileConfig } from '../../../src/submission/mev/reconciliation.ts';
 import { bundleTargetBlocks } from '../../../src/submission/mev/flashbots.ts';
-import type { StrategyChainConfig } from '../../../src/submission/mev/types.ts';
+import { STRATEGY_CHAIN } from '../../helpers/strategyChain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 
-const G = 1_000_000_000n;
 // The ETH chain's shipped tip schedule (src/chainRegistry.ts defaults), as the registry builds it.
-const ETH_CHAIN = {
-    name: 'eth',
-    gas: { type: 'eip1559', maxGasLimit: 300_000n, maxGasPriceWei: 100n * G, antiRugMaxGasPriceWei: 300n * G, priorityFeeStepWei: G, priorityFeeFloorWei: G },
-} as unknown as StrategyChainConfig;
+const ETH_CHAIN = STRATEGY_CHAIN.eth;
 
 /** What a read gave: its value, or `refused <key>` when it threw an error carrying a key. */
 function readOrRefusal<T>(read: () => T): T | string {

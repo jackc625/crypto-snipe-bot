@@ -25,11 +25,12 @@ import { describe, expect, it } from 'vitest';
 import { enabledChainNames } from '../../../src/config/envNumber.ts';
 import { settingField } from '../../../src/config/schema.ts';
 import { parseMainArgs } from '../../../src/app/main.ts';
+import { must } from '../../helpers/must.ts';
 
 describe('AUD-DB-048: a whitespace-only ENABLED_CHAINS', () => {
     it('means the default eth, as the schema reads it (alias F-27-17-01)', () => {
         // The schema field and the empty value already follow D-19 / AC-29: blank means the default.
-        expect(settingField('ENABLED_CHAINS')!.safeParse('   ')).toEqual({ success: true, data: undefined });
+        expect(must(settingField('ENABLED_CHAINS'), "settingField('ENABLED_CHAINS')").safeParse('   ')).toEqual({ success: true, data: undefined });
         expect(enabledChainNames({ ENABLED_CHAINS: '' })).toEqual(['eth']);
 
         // Correct behavior (OD-84): whitespace-only is the default, eth, for the shared parse and for main.ts's copy.

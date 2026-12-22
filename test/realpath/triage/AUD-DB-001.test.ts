@@ -76,11 +76,11 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         });
         // Counterpart of the old pin (the abc run was allowed outright): the graph refuses to load,
         // naming the variable and its range (src/utils/envNumber.ts EnvNumberError).
-        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_OPEN_POSITIONS (set to abc) is not valid: expected ') });
+        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_OPEN_POSITIONS (set to abc) is not valid: expected ') as unknown });
         // The boot preflight reads the same key through the same parser and refuses it with the same
         // message (counterpart of the old pin, which asserted preflight's own separate re-parse).
         const preflight = await import('../../../src/ops/preflight/index.ts');
-        const check = await preflight.checkWalletBalance({ ...sc.ctx.chain, httpProvider: sc.ctx.httpProvider, wallet: sc.ctx.wallet } as never);
+        const check = await preflight.checkWalletBalance({ ...sc.ctx.chain, httpProvider: sc.ctx.httpProvider, wallet: sc.ctx.wallet });
         expect(check).toMatchObject({
             passed: false,
             reason: 'MAX_OPEN_POSITIONS (set to abc) is not valid: expected integer from 0 to 1000 (positions); leave it empty to use the default 10',
@@ -106,7 +106,7 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         });
         // Counterpart of the old pin (the abc run was allowed outright): the graph refuses to load,
         // naming the variable and its range (src/utils/envNumber.ts EnvNumberError).
-        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected ') });
+        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_TOTAL_EXPOSURE (set to abc) is not valid: expected ') as unknown });
     });
 
     it('daily-loss-pct-unparsed: after a near-total loss, DAILY_LOSS_PCT 0.5 refuses the next snipe and DAILY_LOSS_PCT=abc allows it', async (ctx) => {
@@ -131,14 +131,16 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         });
         // Counterpart of the old pin (the abc run was allowed outright): the graph refuses to load,
         // naming the variable and its range (src/utils/envNumber.ts EnvNumberError).
-        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('DAILY_LOSS_PCT (set to abc) is not valid: expected ') });
+        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('DAILY_LOSS_PCT (set to abc) is not valid: expected ') as unknown });
     });
 
     it('snipe-cooldown-unparsed: right after a recorded snipe, SNIPE_COOLDOWN_MS 60000 refuses the next snipe and SNIPE_COOLDOWN_MS=abc allows it', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() }, overrides: { SNIPE_COOLDOWN_MS: '60000' } });
         // The cooldown map is in-memory in the riskManager module, so each reload gets the same state
         // from the real recordSnipe the buy site calls, at the same fake moment as the check.
-        const recordSnipe = async (): Promise<void> => (await graphRisk()).recordSnipe(sc.ctx.chain.name);
+        const recordSnipe = async (): Promise<void> => {
+            (await graphRisk()).recordSnipe(sc.ctx.chain.name);
+        };
         const pair = await limitPair(sc, { variable: 'SNIPE_COOLDOWN_MS', valid: '60000', prepare: recordSnipe });
         expect(pair.valid).toEqual({ loaded: true, result: { allowed: false, reason: 'cooldown', details: 'Cooldown active on eth: 60s remaining' } });
         expect(otherRuleRefusal(pair.abc, 'cooldown')).toBeNull();
@@ -151,7 +153,7 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         });
         // Counterpart of the old pin (the abc run was allowed outright): the graph refuses to load,
         // naming the variable and its range (src/utils/envNumber.ts EnvNumberError).
-        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('SNIPE_COOLDOWN_MS (set to abc) is not valid: expected ') });
+        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('SNIPE_COOLDOWN_MS (set to abc) is not valid: expected ') as unknown });
     });
 
     it('max-position-size-unparsed: for the 0.01 ETH snipe amount, MAX_POSITION_SIZE 0.005 refuses the snipe and MAX_POSITION_SIZE=abc allows it', async (ctx) => {
@@ -169,6 +171,6 @@ describe('AUD-DB-001: a non-numeric risk setting switches its limit off (RC-06)'
         });
         // Counterpart of the old pin (the abc run was allowed outright): the graph refuses to load,
         // naming the variable and its range (src/utils/envNumber.ts EnvNumberError).
-        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_POSITION_SIZE (set to abc) is not valid: expected ') });
+        expect(pair.abc).toEqual({ loaded: false, error: expect.stringContaining('MAX_POSITION_SIZE (set to abc) is not valid: expected ') as unknown });
     });
 });

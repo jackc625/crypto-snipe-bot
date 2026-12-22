@@ -30,6 +30,7 @@ import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRailedChild.ts';
 import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
+import { must } from '../../helpers/must.ts';
 
 // One railed node child (headroom for a loaded machine).
 const CHILD_TIMEOUT_MS = 110_000;
@@ -41,7 +42,9 @@ const SENTINEL_TOKEN = '7012345678:AAH-SENTINELtoken_0123456789abcdefXYZ';
 
 function tempFolder(label: string): string {
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `csb-aud-db-027-${label}-`)));
-    harnessState().disposers.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
     return dir;
 }
 
@@ -49,7 +52,9 @@ let caseCounter = 0;
 function newCaseId(label: string): string {
     caseCounter += 1;
     const id = `case-realpath-db027-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`;
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true });
+    });
     return id;
 }
 
@@ -77,7 +82,7 @@ function expectRailedLoopbackOnly(runId: string): void {
 }
 
 function describeRun(r: CliResult): string {
-    return `status ${r.status}\nstdout (tail):\n${r.stdout.slice(-3000)}\nstderr (tail):\n${r.stderr.slice(-2000)}`;
+    return `status ${String(r.status)}\nstdout (tail):\n${r.stdout.slice(-3000)}\nstderr (tail):\n${r.stderr.slice(-2000)}`;
 }
 
 describe('AUD-DB-027: a Markdown alert holding a raw error is refused by Telegram and lost', () => {
@@ -102,7 +107,12 @@ describe('AUD-DB-027: a Markdown alert holding a raw error is refused by Telegra
             expect(run.status, 'the child exited 0').toBe(0);
             const done = run.stdout.split(/\r?\n/).find((l) => l.startsWith('ALERTS_DONE '));
             expect(done, 'the child printed ALERTS_DONE').toBeDefined();
-            const out = JSON.parse(done!.slice('ALERTS_DONE '.length)) as { requests: number; refused: number; sent: string[]; delivered: string[] };
+            const out = JSON.parse(must(done, 'done').slice('ALERTS_DONE '.length)) as {
+                requests: number;
+                refused: number;
+                sent: string[];
+                delivered: string[];
+            };
             expect(out.sent).toHaveLength(2);
             expect(out.refused, 'the stand-in server refused the Markdown sends').toBeGreaterThanOrEqual(1);
             expectRailedLoopbackOnly(ledgerRunId);

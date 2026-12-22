@@ -46,7 +46,7 @@ class ResetSocket extends Duplex {
         /* the peer sends nothing more */
     }
 
-    override _write(_chunk: unknown, _enc: BufferEncoding, _cb: (err?: Error | null) => void): void {
+    override _write(): void {
         if (this.listenersAtWrite === null) this.listenersAtWrite = this.listenerCount('error');
         this.destroy(Object.assign(new Error('write ECONNRESET'), { code: 'ECONNRESET', errno: -4077, syscall: 'write' }));
     }
@@ -58,7 +58,10 @@ function upgradeRequest(url: string): IncomingMessage {
 
 /** The next process ticks (the stream emits its error on one). */
 async function ticks(n = 3): Promise<void> {
-    for (let i = 0; i < n; i++) await new Promise<void>((resolve) => process.nextTick(resolve));
+    for (let i = 0; i < n; i++)
+        await new Promise<void>((resolve) => {
+            process.nextTick(resolve);
+        });
 }
 
 async function rejectOnResetSocket(url: string): Promise<{ errorListenersAtWrite: number | null; handlerLogged: boolean; errorEmitted: string | null }> {
@@ -71,12 +74,14 @@ async function rejectOnResetSocket(url: string): Promise<{ errorListenersAtWrite
         // The test's own catch-all, added after the handler returned: in the bot nothing would be here.
         socket.on('error', (e: Error) => (socket.caught = e));
         await ticks();
+        // An emitted socket error may carry a Node error code (ECONNRESET).
+        const caught: (Error & { code?: string }) | null = socket.caught;
         return {
             errorListenersAtWrite: socket.listenersAtWrite,
             handlerLogged: recordedLogs()
                 .slice(from)
                 .some((l) => l.obj?.op === 'api.ws.upgrade-socket-error'),
-            errorEmitted: (socket.caught as (Error & { code?: string }) | null)?.code ?? null,
+            errorEmitted: caught?.code ?? null,
         };
     } finally {
         wss.close();

@@ -66,6 +66,7 @@ import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRa
 import { CURRENT_SCHEMA_VERSION, migrateSchema } from '../../../src/infra/db/dbSchema.ts';
 import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
+import { must } from '../../helpers/must.ts';
 
 // Each test starts one railed node child. The explicit limit is headroom for a child
 // process on a loaded machine (measured times are in the plan summary).
@@ -84,7 +85,9 @@ const NO_WRITE: WriteSeen = { committedWrite: false, databaseBytesChanged: false
 
 function tempFolder(label: string): string {
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `csb-aud-db-006-${label}-`)));
-    harnessState().disposers.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
     return dir;
 }
 
@@ -92,7 +95,9 @@ let caseCounter = 0;
 function newCaseId(label: string): string {
     caseCounter += 1;
     const id = `case-realpath-db006-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`;
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true });
+    });
     return id;
 }
 
@@ -147,7 +152,7 @@ function mainPlusWalHash(file: string): string {
 }
 
 function describeRun(r: CliResult): string {
-    return `status ${r.status}\nstdout (tail):\n${r.stdout.slice(-2000)}\nstderr (tail):\n${r.stderr.slice(-2000)}`;
+    return `status ${String(r.status)}\nstdout (tail):\n${r.stdout.slice(-2000)}\nstderr (tail):\n${r.stderr.slice(-2000)}`;
 }
 
 const same = (a: string, b: string): boolean => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
@@ -185,7 +190,7 @@ function measureChild(mode: 'import' | 'pragmas-only'): { seen: WriteSeen; run: 
         const marker = mode === 'import' ? 'IMPORTED ' : 'PRAGMAS_ONLY ';
         const line = run.stdout.split(/\r?\n/).find((l) => l.startsWith(marker));
         expect(line, `the child printed ${marker.trim()}`).toBeDefined();
-        expect(same(line!.slice(marker.length).trim(), file), 'the child opened the temp database').toBe(true);
+        expect(same(must(line, 'line').slice(marker.length).trim(), file), 'the child opened the temp database').toBe(true);
         expectRailedNoNetwork(ledgerRunId);
         // Nothing appeared in the throwaway working folder.
         expect(fs.readdirSync(cwd)).toEqual([]);
@@ -195,7 +200,11 @@ function measureChild(mode: 'import' | 'pragmas-only'): { seen: WriteSeen; run: 
         const checkpoint = db.pragma('wal_checkpoint(PASSIVE)') as Array<{ busy: number; log: number; checkpointed: number }>;
         const userVersionAfter = db.pragma('user_version', { simple: true }) as number;
         return {
-            seen: { committedWrite: versionAfter !== versionBefore, databaseBytesChanged: hashAfter !== hashBefore, walFrames: checkpoint[0].log },
+            seen: {
+                committedWrite: versionAfter !== versionBefore,
+                databaseBytesChanged: hashAfter !== hashBefore,
+                walFrames: must(checkpoint[0], 'checkpoint[0]').log,
+            },
             run,
             file,
             versionAfter: userVersionAfter,

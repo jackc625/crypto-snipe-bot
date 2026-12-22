@@ -41,6 +41,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
@@ -63,7 +64,7 @@ function deployContracts(sc: Scenario): void {
 
 function alertFacts(message: string | undefined): { underTelegramLimit: boolean; holdsKey: boolean } {
     expect(message, 'the alert was sent').toBeDefined();
-    return { underTelegramLimit: message!.length < TELEGRAM_LIMIT, holdsKey: message!.includes(RPC_KEY) };
+    return { underTelegramLimit: must(message, 'message').length < TELEGRAM_LIMIT, holdsKey: must(message, 'message').includes(RPC_KEY) };
 }
 
 describe('AUD-DB-042: escalation and BOT STOPPED alerts carry the raw ethers message, unbounded and with the RPC key', () => {
@@ -77,7 +78,7 @@ describe('AUD-DB-042: escalation and BOT STOPPED alerts carry the raw ethers mes
             await listen(sc);
             await buyAndMine(sc);
             await waitAntiRugArmed(sc);
-            const tradeId = buyRow(sc)!.id;
+            const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
             await restartGraph(sc);
             deployContracts(sc);
 
@@ -91,7 +92,7 @@ describe('AUD-DB-042: escalation and BOT STOPPED alerts carry the raw ethers mes
             expect(opLogged('exit.resume.failed', fromLog)).toBe(true);
             const sent = recordedAlerts()
                 .slice(fromAlert)
-                .map((a) => String(a.message))
+                .map((a) => a.message)
                 .find((m) => m.includes('EXIT MONITOR NOT RESUMED') && m.includes(`trade ${tradeId}`));
             // The error is ethers' own SERVER_ERROR for the 502 (its message's start is in the text).
             expect(sent).toContain('server response 502 Bad Gateway');
@@ -126,7 +127,7 @@ describe('AUD-DB-042: escalation and BOT STOPPED alerts carry the raw ethers mes
             const sigtermBefore = process.listeners('SIGTERM');
             const rejectionBefore = process.listeners('unhandledRejection');
             const uncaughtBefore = process.listeners('uncaughtException');
-            const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+            const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
             try {
                 const fromLog = recordedLogs().length;
                 await stepUntil(sc.graph.bot.startMultiChainBot(), { maxSteps: 20_000 });
@@ -138,11 +139,11 @@ describe('AUD-DB-042: escalation and BOT STOPPED alerts carry the raw ethers mes
                 const backstop = process.listeners('unhandledRejection').find((l) => !rejectionBefore.includes(l));
                 expect(backstop?.name).toBe('onUnhandledRejection');
                 const fromAlert = recordedAlerts().length;
-                backstop!(rpcError, Promise.resolve());
+                must(backstop, 'backstop')(rpcError, Promise.resolve());
                 const botStopped = (): string | undefined =>
                     recordedAlerts()
                         .slice(fromAlert)
-                        .map((a) => String(a.message))
+                        .map((a) => a.message)
                         .find((m) => m.includes('BOT STOPPED'));
                 await stepUntilTrue(() => botStopped() !== undefined, { what: 'the BOT STOPPED alert', maxSteps: 2_000 });
                 expect(opLogged('shutdown.controlled.begun', fromLog)).toBe(true);

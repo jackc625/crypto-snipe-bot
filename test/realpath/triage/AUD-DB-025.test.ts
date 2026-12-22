@@ -66,7 +66,9 @@ const REAL_DATE_NOW: () => number = Date.now;
 
 function tempDir(prefix: string): string {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-    harnessState().disposers.push(async () => fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    });
     return d;
 }
 
@@ -91,7 +93,9 @@ function expectRailed(runId: string): void {
 function runChild(args: string[], label: string): CliResult {
     const runId = newCaseId('db-025', label);
     const r = spawnRailedChild(process.execPath, [FIXTURE, ...args], { ledgerRunId: runId, timeoutMs: CHILD_TIMEOUT_MS });
-    onTestFailed(() => console.error(`[AUD-DB-025 ${label}] status ${String(r.status)}\n${r.stdout}\n--- stderr ---\n${r.stderr.slice(-4000)}`));
+    onTestFailed(() => {
+        console.error(`[AUD-DB-025 ${label}] status ${String(r.status)}\n${r.stdout}\n--- stderr ---\n${r.stderr.slice(-4000)}`);
+    });
     expect(r.status, `${label}: the child finished cleanly`).toBe(0);
     expectRailed(runId);
     return r;
@@ -135,7 +139,11 @@ async function startHung(db: string, tmp: string, label: string): Promise<Hung> 
     let running = true;
     child.stdout?.on('data', (c: Buffer) => (stdout += c.toString('utf8')));
     child.stderr?.on('data', (c: Buffer) => (stderr += c.toString('utf8')));
-    const ended = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    const ended = new Promise<void>((resolve) =>
+        child.once('close', () => {
+            resolve();
+        }),
+    );
     void ended.then(() => {
         running = false;
     });
@@ -145,7 +153,9 @@ async function startHung(db: string, tmp: string, label: string): Promise<Hung> 
     };
     harnessState().disposers.push(kill);
     const out = (): string => `${stdout}\n--- stderr ---\n${stderr}`;
-    onTestFailed(() => console.error(`[AUD-DB-025 ${label}] ${out().slice(-4000)}`));
+    onTestFailed(() => {
+        console.error(`[AUD-DB-025 ${label}] ${out().slice(-4000)}`);
+    });
     const deadline = REAL_DATE_NOW() + CHILD_TIMEOUT_MS;
     while (lineAfter(stdout, 'PROBE_COPIED') === undefined) {
         if (!running) throw new Error(`hang child ${label} ended before PROBE_COPIED:\n${out()}`);
@@ -182,11 +192,11 @@ describe('AUD-DB-025: the startup database probe leaves a copy of the database i
             expect(lineAfter(threw.stdout, 'PROBE_THREW')).toBeDefined();
             expect(lineAfter(restart.stdout, 'PROBE_OK')).toBe('7');
             expect(hung.copyDir).toBeTruthy();
-            onTestFailed(() =>
+            onTestFailed(() => {
                 console.error(
                     `[AUD-DB-025] left: return ${JSON.stringify(afterReturn)} throw ${JSON.stringify(afterThrow)} kill+restart ${JSON.stringify(afterKillAndRestart)}`,
-                ),
-            );
+                );
+            });
             // closes-finding: AUD-DB-025
             fixedBug(ctx, 'AUD-DB-025', {
                 claim: 'probe-copy-in-os-temp',
@@ -210,11 +220,11 @@ describe('AUD-DB-025: the startup database probe leaves a copy of the database i
             const hung = await startHung(good.db, tmp, 'hang-beside');
             const copyInOsTemp = entries(tmp).length > 0;
             const copyBesideDatabase = probeFolders(good.dir).length > 0;
-            onTestFailed(() =>
+            onTestFailed(() => {
                 console.error(
                     `[AUD-DB-025] copy folder ${hung.copyDir}; OS temp ${JSON.stringify(entries(tmp))}; beside ${JSON.stringify(probeFolders(good.dir))}`,
-                ),
-            );
+                );
+            });
             // closes-finding: AUD-DB-025
             fixedBug(ctx, 'AUD-DB-025', {
                 claim: 'probe-copy-beside-database',

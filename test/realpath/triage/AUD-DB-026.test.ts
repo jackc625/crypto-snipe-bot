@@ -39,6 +39,7 @@ import { CURRENT_SCHEMA_VERSION } from '../../../src/infra/db/dbSchema.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { applyV4Schema } from '../migrations/fixtures/v4Schema.ts';
 import { describeRun, expectRailedLoopbackOnly, mainPlusWalHash, newCaseId, seedDatabase, tempFolder } from './fixtures/childCase.ts';
+import { must } from '../../helpers/must.ts';
 
 // One railed node child per case that loads the preflight graph (headroom for a loaded
 // machine; measured times in the SUMMARY).
@@ -109,11 +110,15 @@ function measureChild(kind: 'current' | 'v4'): { seen: WriteSeen; run: CliResult
         const hashAfter = mainPlusWalHash(file);
         const checkpoint = db.pragma('wal_checkpoint(PASSIVE)') as Array<{ log: number }>;
         return {
-            seen: { committedWrite: versionAfter !== versionBefore, databaseBytesChanged: hashAfter !== hashBefore, walFrames: checkpoint[0].log },
+            seen: {
+                committedWrite: versionAfter !== versionBefore,
+                databaseBytesChanged: hashAfter !== hashBefore,
+                walFrames: must(checkpoint[0], 'checkpoint[0]').log,
+            },
             run,
-            results: JSON.parse(done!.slice('DB_STEP_DONE '.length)) as StepResult[],
+            results: JSON.parse(must(done, 'done').slice('DB_STEP_DONE '.length)) as StepResult[],
             userVersionAfter: db.pragma('user_version', { simple: true }) as number,
-            loaded: JSON.parse(loadedLine!.slice('LOADED '.length)) as string[],
+            loaded: JSON.parse(must(loadedLine, 'loadedLine').slice('LOADED '.length)) as string[],
         };
     } finally {
         db.close();

@@ -22,7 +22,7 @@
 
 import { describe, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { createScenario, stepUntil } from '../harness/world.ts';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { STUCK_NONCE, markBlocked } from './fixtures/AUD-API-019-job.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
@@ -30,7 +30,7 @@ import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 type Body = { stuckWallets?: Array<{ nonce?: number }>; chains?: Array<Record<string, unknown>> } | null;
 
 function asBody(v: unknown): Body {
-    return v !== null && typeof v === 'object' ? (v as Body) : null;
+    return v !== null && typeof v === 'object' ? v : null;
 }
 
 describe('AUD-API-026: the unauthenticated /health exposes the stuck-wallet quarantine and the anti-rug state', () => {
@@ -38,7 +38,7 @@ describe('AUD-API-026: the unauthenticated /health exposes the stuck-wallet quar
         "health-exposes-quarantine: GET /health with no session answers stuckWallets and each chain's antiRug, and no authenticated detail route has them",
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const { dash, cookie } = await openDashboard(sc);
             await markBlocked(sc);
 
@@ -54,8 +54,10 @@ describe('AUD-API-026: the unauthenticated /health exposes the stuck-wallet quar
                 correct: { healthStuckWallets: false, healthAntiRug: false, detailNoSessionStatus: 401, detailStuckNonces: [STUCK_NONCE], detailAntiRug: true },
                 actual: {
                     healthStuckWallets: health !== null && 'stuckWallets' in health,
+                    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     healthAntiRug: ethRow(health) !== null && 'antiRug' in ethRow(health)!,
                     detailNoSessionStatus: detailNoSession.status,
+                    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion, @typescript-eslint/no-unnecessary-type-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     detailStuckNonces: Array.isArray(detailBody?.stuckWallets) ? detailBody!.stuckWallets!.map((w) => w.nonce) : null,
                     detailAntiRug: typeof ethRow(detailBody)?.antiRug === 'string',
                 },

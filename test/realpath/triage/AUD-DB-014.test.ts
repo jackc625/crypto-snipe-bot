@@ -72,6 +72,7 @@ describe('AUD-DB-014: the per-chain max capital is never enforced as a deploymen
         fixedBug(ctx, 'AUD-DB-014', {
             claim: 'max-capital-not-enforced',
             correct: { thirdBuyRefused: true },
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-boolean-literal-compare -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
             actual: { thirdBuyRefused: result.allowed === false },
         });
         // Counterpart of the old pin (allowed): refused by the per-chain capital cap, reason max-capital,
