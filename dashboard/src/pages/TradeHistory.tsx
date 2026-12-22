@@ -90,7 +90,12 @@ export function TradeHistory() {
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-xl leading-[1.2] font-bold">Trade History</h1>
-        <button onClick={handleExportCsv} className="rounded bg-accent px-4 py-2 text-sm text-white transition-colors hover:opacity-90">
+        <button
+          onClick={() => {
+            void handleExportCsv();
+          }}
+          className="rounded bg-accent px-4 py-2 text-sm text-white transition-colors hover:opacity-90"
+        >
           Export CSV
         </button>
       </div>

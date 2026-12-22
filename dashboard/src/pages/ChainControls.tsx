@@ -258,7 +258,9 @@ export function ChainControls() {
           confirmLabel={`Stop ${dialog.chain.displayName}`}
           dismissLabel="Keep Running"
           variant="destructive"
-          onConfirm={handleStopConfirm}
+          onConfirm={() => {
+            void handleStopConfirm();
+          }}
           onDismiss={() => setDialog({ type: 'none' })}
         />
       )}
@@ -272,13 +274,21 @@ export function ChainControls() {
           confirmLabel={`Start ${dialog.chain.displayName}`}
           dismissLabel="Keep Stopped"
           variant="neutral"
-          onConfirm={handleStartConfirm}
+          onConfirm={() => {
+            void handleStartConfirm();
+          }}
           onDismiss={() => setDialog({ type: 'none' })}
         />
       )}
 
       {/* Emergency sell dialog */}
-      <EmergencyConfirmDialog open={dialog.type === 'emergency'} onConfirm={handleEmergencySell} onDismiss={() => setDialog({ type: 'none' })} />
+      <EmergencyConfirmDialog
+        open={dialog.type === 'emergency'}
+        onConfirm={() => {
+          void handleEmergencySell();
+        }}
+        onDismiss={() => setDialog({ type: 'none' })}
+      />
     </div>
   );
 }

@@ -75,7 +75,13 @@ function CopyAddress({ address }: { address: string }) {
   return (
     <span className="whitespace-nowrap">
       <span title={address}>{formatAddress(address)}</span>{' '}
-      <button type="button" onClick={copy} className="text-xs text-text-muted underline hover:text-text">
+      <button
+        type="button"
+        onClick={() => {
+          void copy();
+        }}
+        className="text-xs text-text-muted underline hover:text-text"
+      >
         {copyState === 'copied' ? 'copied' : copyState === 'failed' ? 'copy failed' : 'copy'}
       </button>
     </span>

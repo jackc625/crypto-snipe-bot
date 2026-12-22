@@ -263,7 +263,9 @@ export function Overview() {
         busy={forceSell.inFlight}
         busyLabel={FORCE_SELL_BUSY_LABEL}
         error={forceSell.error}
-        onConfirm={handleForceSell}
+        onConfirm={() => {
+          void handleForceSell();
+        }}
         onDismiss={() => {
           setForceSellTarget(null);
           setForceSellState(FORCE_SELL_IDLE);

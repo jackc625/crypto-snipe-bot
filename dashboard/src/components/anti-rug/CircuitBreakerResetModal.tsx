@@ -179,7 +179,9 @@ export function CircuitBreakerResetModal({ open, chain, triggers, windowHours, o
             Close without resetting
           </button>
           <button
-            onClick={handleConfirm}
+            onClick={() => {
+              void handleConfirm();
+            }}
             disabled={confirmDisabled}
             title={!allAcknowledged ? 'Acknowledge every trigger above before resetting.' : undefined}
             className={`rounded bg-accent px-4 py-2 text-sm text-white transition-colors ${

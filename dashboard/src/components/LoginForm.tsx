@@ -44,7 +44,11 @@ export function LoginForm({ onSuccess }: LoginFormProps) {
     <div className="flex min-h-screen items-center justify-center bg-surface">
       <div className="w-[400px] rounded-lg border border-border bg-surface-light p-8">
         <h1 className="mb-6 text-xl leading-[1.2] font-bold">Dashboard Login</h1>
-        <form onSubmit={handleSubmit}>
+        <form
+          onSubmit={(e) => {
+            void handleSubmit(e);
+          }}
+        >
           <label className="mb-1 block text-xs text-text-muted" htmlFor="apiKey">
             API Key
           </label>

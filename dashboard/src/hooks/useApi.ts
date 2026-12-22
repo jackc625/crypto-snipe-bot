@@ -60,7 +60,7 @@ export function useApi<T>(url: string, options?: RequestInit): UseApiResult<T> {
       }
     }
 
-    fetchData();
+    void fetchData();
 
     return () => {
       cancelled = true;
