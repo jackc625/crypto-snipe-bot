@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-36-PLAN.md
-last_updated: "2026-12-22T11:31:20.510Z"
+stopped_at: Completed 28-37-PLAN.md
+last_updated: "2026-12-22T12:12:37.881Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 1bb33b3da6a64367fe1a44469e38af59340855e0
+state_head: 86a2d6191ac6e9dd6f2285c8b8c0333ad7436806
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 206
+  completed_plans: 207
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 37 of 56
+Plan: 38 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -346,11 +346,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P34 | 13min | 2 tasks | 2 files |
 | Phase 28 P35 | 22min | 3 tasks | 18 files |
 | Phase 28 P36 | 75min | 3 tasks | 15 files |
+| Phase 28 P37 | 85 min | 3 tasks | 117 files |
 
 ## Session
 
-**Last session:** 2026-12-22T11:31:18.921Z
-**Stopped at:** Completed 28-36-PLAN.md
+**Last session:** 2026-12-22T12:12:36.236Z
+**Stopped at:** Completed 28-37-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -560,6 +561,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-35: SQLite integer reads in check-real-db-migration typed number | bigint, Number() kept; truly unknown values (cells, chain reads, parsed JSON) pass through unknown-typed helpers
 - [Phase 28]: 28-36: validateProofRecord, classifyRun and RunResult.report take unknown instead of any (callers unchanged); untrusted JSON in scripts/ is read through field/asArray helpers
 - [Phase 28]: 28-36: recover-sell-ladys contract calls go through getFunction(name) (the proxy's own resolution); reads checked as bigint before signing, sends via .send
+- [Phase 28]: 28-37: fixedBug correct/actual text is never edited for lint; a hit there gets an eslint-disable-next-line naming PROTOCOL.md section 10 (printer hash strips comments)
+- [Phase 28]: 28-37: four index reads inside fixedBug actual values (AUD-ANTIRUG-001:161, -005:103, AUD-BUY-030:311, -057:55) stay for 28-43 (assertion-edit record needed)
+- [Phase 28]: 28-37: no-unnecessary-type-assertion autofix is judged without noUncheckedIndexedAccess; re-run the flag typecheck after it and use must() where the flag needs the assertion
 
 ### Blockers
 None
