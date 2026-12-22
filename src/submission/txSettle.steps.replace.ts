@@ -76,7 +76,7 @@ const signReplacement = async (st: SettleState, held: NonceLockHeld, signer: Wal
         try {
             opts.onSigned?.(hash, nonce, { deadlineTs: opts.deadlineTs });
         } catch (err) {
-            const msg = `*[TX NOT REPLACED]* ${ctx.chain.name}: the ${what} at nonce ${nonce} (${hashes[hashes.length - 1]}) is still unmined, and its replacement could not be recorded before broadcast (${err instanceof Error ? err.message : String(err)}); nothing was sent. The wallet lock is kept; the next check tries again.`;
+            const msg = `*[TX NOT REPLACED]* ${ctx.chain.name}: the ${what} at nonce ${nonce} (${String(hashes[hashes.length - 1])}) is still unmined, and its replacement could not be recorded before broadcast (${err instanceof Error ? err.message : String(err)}); nothing was sent. The wallet lock is kept; the next check tries again.`;
             sink.error({ op: 'tx.replace.record-failed', chain: ctx.chain.name, wallet, nonce, hash, err }, msg);
             settleAlert(st, msg);
             return false;
@@ -193,7 +193,7 @@ export async function replaceStuck(st: SettleState, signer: Wallet, takeoverBloc
     if (st.lastStuckAlertAt === null || now - st.lastStuckAlertAt >= 10 * boundMs) {
         st.lastStuckAlertAt = now;
         const msg =
-            `*[WALLET STUCK]* ${ctx.chain.name}: the ${what} at nonce ${nonce} (${hashes[hashes.length - 1]}) of wallet \`${wallet}\` is unmined after ` +
+            `*[WALLET STUCK]* ${ctx.chain.name}: the ${what} at nonce ${nonce} (${String(hashes[hashes.length - 1])}) of wallet \`${wallet}\` is unmined after ` +
             `${Math.round((now - st.waitStart) / 1000)} s and cannot be replaced: ${reason}. The wallet lock is KEPT (D-05): no other buy or sell ` +
             `signs on this wallet until the nonce settles; their lock waits fail with an alert naming this nonce. The bot re-checks every block and ` +
             `replaces it as soon as a valid bump fits, and recovers by itself when it mines. Options: wait, or stop the bot, raise ${knob} and restart.`;
@@ -342,7 +342,7 @@ export const markTakeoverBlocked = async (st: SettleState, needed: { field: stri
     if (last !== undefined && now - last < 10 * boundMs) return;
     st.blockedAlertAt.set(waiter, now);
     const msg =
-        `*[ANTI-RUG BLOCKED BY STUCK NONCE]* ${ctx.chain.name}: the ${what}${opts.token ? ` of \`${opts.token}\`` : ''} at nonce ${nonce} (${hashes[hashes.length - 1]}; op ${ownerOp}) of wallet \`${wallet}\` ` +
+        `*[ANTI-RUG BLOCKED BY STUCK NONCE]* ${ctx.chain.name}: the ${what}${opts.token ? ` of \`${opts.token}\`` : ''} at nonce ${nonce} (${String(hashes[hashes.length - 1])}; op ${ownerOp}) of wallet \`${wallet}\` ` +
         `is unmined after ${Math.round((now - st.waitStart) / 1000)} s and cannot be taken over: ${reason}. The waiting ${waiter} cannot sign until this nonce settles; ` +
         `its own watchdog alert names its token. Options: wait, or stop the bot, raise ${knob} and restart.`;
     sink.error(

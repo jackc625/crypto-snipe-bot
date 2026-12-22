@@ -13,6 +13,7 @@
 // Per D-06: extracts receipt.blockNumber.
 
 import { Interface } from 'ethers';
+import { mayBeMissing } from '../infra/guardReads.ts';
 import type { JsonRpcProvider, TransactionReceipt } from 'ethers';
 import { WETH_ABI } from '../infra/abis.ts';
 import { logger } from '../infra/logger.ts';
@@ -67,11 +68,12 @@ export async function decodeReceipt(txHash: string, provider: JsonRpcProvider, w
     // Defensive: some chains/forks may return null gasPrice -- record null instead of throwing
     // or computing a wrong value.
     let gasCost: string | null;
-    if (receipt.gasPrice == null) {
-        log.warn({ txHash, gasUsed: receipt.gasUsed?.toString() }, 'receipt.gasPrice is null/undefined, recording gasCost as null');
+    const gasPrice = mayBeMissing(receipt.gasPrice);
+    if (gasPrice == null) {
+        log.warn({ txHash, gasUsed: mayBeMissing(receipt.gasUsed)?.toString() }, 'receipt.gasPrice is null/undefined, recording gasCost as null');
         gasCost = null;
     } else {
-        gasCost = (receipt.gasUsed * receipt.gasPrice).toString();
+        gasCost = (receipt.gasUsed * gasPrice).toString();
     }
 
     const blockNumber = receipt.blockNumber;

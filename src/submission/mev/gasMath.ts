@@ -220,7 +220,7 @@ export async function latestFeeMarket(
         return refuse('mev.fee.basefee-unavailable', `the latest block read failed (${err instanceof Error ? err.message : String(err)})`, err);
     }
     if (!block) return refuse('mev.fee.basefee-unavailable', 'the node answered no latest block');
-    if (block.baseFeePerGas === null || block.baseFeePerGas === undefined) {
+    if (block.baseFeePerGas == null) {
         return refuse('mev.fee.basefee-unavailable', `the latest block (${block.number}) carries no baseFeePerGas on a chain configured eip1559`);
     }
     return { kind: 'eip1559', baseFeeWei: block.baseFeePerGas };

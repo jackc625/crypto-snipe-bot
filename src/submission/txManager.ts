@@ -9,6 +9,7 @@
 // zero live callers, so per D-ROLLBACK (no legacy fallback paths) it was a
 // re-introduction hazard and removed entirely.
 import type { TransactionRequest, JsonRpcProvider, Wallet } from 'ethers';
+import { asUnknown } from '../infra/guardReads.ts';
 import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } from './mev/types.ts';
 import { BuyGasAboveMaxError, EscalationUpgradedError } from './mev/types.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
@@ -86,7 +87,7 @@ export async function sendTxWithRetry(
 ): Promise<string> {
     // Duck-type check for ChainContext. The legacy single-chain Flashbots path
     // was deleted (D-DELETE-LEGACY); a non-ChainContext arg is now a caller bug.
-    if (providerOrCtx === null || typeof providerOrCtx !== 'object' || !('chain' in providerOrCtx) || !('httpProvider' in providerOrCtx)) {
+    if (asUnknown(providerOrCtx) === null || typeof providerOrCtx !== 'object' || !('chain' in providerOrCtx) || !('httpProvider' in providerOrCtx)) {
         throw new Error('sendTxWithRetry requires a ChainContext as the 2nd argument (the legacy provider+wallet overload was removed in Phase 21.1).');
     }
 
@@ -125,8 +126,8 @@ export async function sendTxWithRetry(
     // through its own closure, so a rebuild changes the deadline only.
     if (handle.rebuild === undefined) handle.rebuild = txBuilder;
     handle.finality = {
-        depth: ctx.chain.confirmDepth ?? 3,
-        blockTimeMs: ctx.chain.blockTimeMs ?? 12_000,
+        depth: ctx.chain.confirmDepth,
+        blockTimeMs: ctx.chain.blockTimeMs,
         alert: (msg: string) => sendCtxAlert(ctx, msg),
     };
     return strategy.sendTransaction(tx, ctx.wallet, ctx.httpProvider, retries, gasMultiplier, handle);

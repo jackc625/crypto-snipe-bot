@@ -37,16 +37,16 @@ export function cancelOnSigned(
                         hash,
                         takerOp: validity.takeover.by,
                         lenderOp,
-                        leg: broadcast?.leg ?? 'buy',
+                        leg: broadcast.leg ?? 'buy',
                         err,
                     },
-                    `The cancelled ${broadcast?.leg === 'buy' || broadcast?.leg === undefined ? 'buy' : 'sell'} at nonce ${n} could not record the takeover transaction ${hash} of ${validity.takeover.by}; the takeover is sent anyway`,
+                    `The cancelled ${broadcast.leg === 'buy' || broadcast.leg === undefined ? 'buy' : 'sell'} at nonce ${n} could not record the takeover transaction ${hash} of ${validity.takeover.by}; the takeover is sent anyway`,
                 );
-                const alert = broadcast?.finality?.alert;
+                const alert = broadcast.finality?.alert;
                 if (!takeoverAlerted && alert) {
                     takeoverAlerted = true;
                     const msg =
-                        `*[TAKEOVER NOT RECORDED]* the bloXroute ${broadcast?.leg === 'buy' || broadcast?.leg === undefined ? 'buy' : 'sell'}${broadcast?.token ? ` of \`${broadcast.token}\`` : ''} cancelled at nonce ${n} (op ${lenderOp}) could not record ` +
+                        `*[TAKEOVER NOT RECORDED]* the bloXroute ${broadcast.leg === 'buy' || broadcast.leg === undefined ? 'buy' : 'sell'}${broadcast.token ? ` of \`${broadcast.token}\`` : ''} cancelled at nonce ${n} (op ${lenderOp}) could not record ` +
                         `the anti-rug transaction ${hash} (${validity.takeover.by}) that takes its nonce over (${err instanceof Error ? err.message : String(err)}). The anti-rug transaction is sent anyway. ` +
                         `If the bot restarts before this nonce settles, check the wallet's transaction at nonce ${n} by hand.`;
                     void (async () => alert(msg))().catch((alertErr: unknown) => {

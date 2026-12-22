@@ -1,4 +1,5 @@
 import { type TransactionReceipt, parseUnits } from 'ethers';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import type { BroadcastHandle as SharedBroadcastHandle, StrategyChainConfig } from './types.ts';
 import { logger } from '../../infra/logger.ts';
 import { ENV_NUMBER_SPECS, readEnvNumber, readEnvText, settingsEnv } from '../../config/envNumber.ts';
@@ -137,11 +138,13 @@ export function buildReconcileConfig(
     chain: Pick<StrategyChainConfig, 'name' | 'gas'>,
 ): ReconcileConfig {
     // AUD-TX-016 (OD-55, D-17): the tip schedule is the chain's own; with none there is no safe default.
-    const stepWei = chain?.gas?.priorityFeeStepWei;
-    const floorWei = chain?.gas?.priorityFeeFloorWei;
+    const reconcileChain = mayBeMissing(chain);
+    const gas = mayBeMissing(reconcileChain?.gas);
+    const stepWei = gas?.priorityFeeStepWei;
+    const floorWei = gas?.priorityFeeFloorWei;
     if (typeof stepWei !== 'bigint' || typeof floorWei !== 'bigint' || stepWei <= 0n || floorWei <= 0n) {
         throw new Error(
-            `buildReconcileConfig: no tip schedule for chain ${chain?.name ?? '(none)'}: <PREFIX>_PRIORITY_FEE_STEP_GWEI and <PREFIX>_PRIORITY_FEE_FLOOR_GWEI must reach chain.gas (src/chainRegistry.ts)`,
+            `buildReconcileConfig: no tip schedule for chain ${reconcileChain?.name ?? '(none)'}: <PREFIX>_PRIORITY_FEE_STEP_GWEI and <PREFIX>_PRIORITY_FEE_FLOOR_GWEI must reach chain.gas (src/chainRegistry.ts)`,
         );
     }
     const confirmWindowMs = readEnvNumber('MEV_CONFIRM_WINDOW_MS', env);

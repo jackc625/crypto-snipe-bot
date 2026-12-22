@@ -1,4 +1,5 @@
 import { JsonRpcProvider, Wallet, type TransactionRequest, isError, keccak256 } from 'ethers';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import { FlashbotsBundleProvider, type FlashbotsTransaction, type FlashbotsTransactionResponse } from '@flashbots/ethers-provider-bundle';
 import { type BroadcastHandle, type StrategyChainConfig, type TakeoverInput, applyGasMultiplier } from './types.ts';
 import {
@@ -367,12 +368,12 @@ export function acceptSentBundle(
     // the reconciler probes its receipt. Defensive guard throws loudly if the
     // library response shape is malformed (missing hash) rather than silently
     // casting undefined to string.
-    const first = bundle.bundleTransactions?.[0];
+    const first = mayBeMissing(bundle.bundleTransactions)?.[0];
     const realHash = first?.hash;
     if (first === undefined || !realHash) {
         throw new Error(`Flashbots bundle response missing bundleTransactions[0].hash for block ${targetBlock}`);
     }
-    const submittedNonce = first.nonce ?? a.nonce;
+    const submittedNonce = mayBeMissing(first.nonce) ?? a.nonce;
 
     // WR-01 (21.3-06): write the reconcile hash + submitted nonce into the caller's
     // BroadcastHandle NOW — BEFORE the raw fanout below can throw. submitWithReconciliation
@@ -504,7 +505,7 @@ export async function logBundleStats(run: FlashbotsRun, bundle: FlashbotsTransac
     if (bundle.bundleHash) {
         try {
             const stats = await run.flashbotsProvider.getBundleStatsV2(bundle.bundleHash, targetBlock);
-            if (stats && !('error' in stats)) {
+            if (mayBeMissing(stats) && !('error' in stats)) {
                 log.info(
                     {
                         op: 'flashbots.bundle.stats',

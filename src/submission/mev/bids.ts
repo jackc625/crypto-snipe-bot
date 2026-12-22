@@ -1,4 +1,5 @@
 import { type JsonRpcProvider, type TransactionReceipt, isError, formatUnits } from 'ethers';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import { ReplacementBelowBumpError } from './types.ts';
 import type { ReconcileLogger, BroadcastHandle } from './reconcileConfig.ts';
 
@@ -60,8 +61,8 @@ export type WaitErrorClass = { kind: 'landed'; hash: string; receipt: Transactio
 
 export function classifyWaitError(err: unknown): WaitErrorClass {
     if (isError(err, 'TRANSACTION_REPLACED')) {
-        const receipt = err.receipt;
-        const hash = err.hash ?? receipt?.hash ?? err.replacement?.hash ?? null;
+        const receipt = mayBeMissing(err.receipt);
+        const hash = mayBeMissing(err.hash) ?? receipt?.hash ?? mayBeMissing(err.replacement)?.hash ?? null;
         if (err.reason === 'repriced' && receipt && hash) {
             if (receipt.status === 1) return { kind: 'landed', hash, receipt };
             if (receipt.status === 0) return { kind: 'reverted', hash };
