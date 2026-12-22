@@ -261,11 +261,9 @@ describe('the chain WebSocket owner: lifecycle concurrency (review L174@0b6e6a0)
             expect(owner.current).toBeNull();
             expect(sc.ctx.wsProvider).toBeNull();
             expect(openSockets(sc)).toEqual([]);
-            // No live subscription: none on a socket that is not closed. (The node answers the parked
-            // eth_subscribe calls on release even though their connection had closed, and the harness
-            // records those subscriptions against the closed connection; nothing can reach the bot over
-            // it, so they are counted as dead here, not as the bot's.)
-            expect(sc.node.subscriptions.filter((s) => (s.connection.socket as FakeWebSocket).readyState !== FakeWebSocket.CLOSED)).toEqual([]);
+            // No subscription at all: the parked eth_subscribe calls released after their connection
+            // closed are refused by the node as a closed socket refuses them (AUD-TESTI-032).
+            expect(sc.node.subscriptions).toEqual([]);
             expect(owner.subscribers()).toEqual([]);
             // Nothing reconnects after destroy.
             expect(chainSockets(sc).length).toBe(sockets);

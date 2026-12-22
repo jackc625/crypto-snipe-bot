@@ -64,6 +64,7 @@ import {
     type WebSocketLike,
 } from 'ethers';
 import type { Timeline } from './capture.ts';
+import { must } from '../../helpers/must.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Shared state
@@ -233,7 +234,7 @@ const ERROR_STRING = new ethers.Interface(['function Error(string)']);
 
 /** ABI-encode return data with the real ethers coder. */
 export function encodeResult(types: readonly string[], values: readonly unknown[]): string {
-    return coder.encode(types as string[], values as unknown[]);
+    return coder.encode(types, values);
 }
 
 /** A revert carrying `data` (already ABI-encoded custom error or Error(string)). */
@@ -293,7 +294,7 @@ export function installSeams(opts: InstallSeamsOptions = {}): void {
         ['CommonJS', ethersCjs.FetchRequest],
     ] as const;
     if (!st.getUrlInstalled) {
-        for (const [, Copy] of copies) Copy.registerGetUrl(fetchHook as never);
+        for (const [, Copy] of copies) Copy.registerGetUrl(fetchHook);
         st.getUrlInstalled = true;
     }
     for (const [build, Copy] of copies) {
@@ -440,19 +441,22 @@ export class FakeWebSocket extends EventEmitter {
     #node: FakeNode | null = null;
     #openHeld = false;
 
-    constructor(url: string | URL, _protocols?: unknown, _options?: unknown) {
+    constructor(url: string | URL) {
         super();
         this.url = String(url);
-        const self = this;
         this.connection = {
-            send(text: string): void {
+            send: (text: string): void => {
                 // A push reaches the client after the call that made it, as socket I/O does.
-                queueMicrotask(() => self.#deliver(text));
+                queueMicrotask(() => {
+                    this.#deliver(text);
+                });
             },
             socket: this,
         };
         FakeWebSocket.instances.push(this);
-        queueMicrotask(() => this.#open());
+        queueMicrotask(() => {
+            this.#open();
+        });
     }
 
     get readyState(): number {
@@ -511,7 +515,7 @@ export class FakeWebSocket extends EventEmitter {
             return;
         }
         const text = typeof data === 'string' ? data : Buffer.from(data as Uint8Array).toString('utf8');
-        const node = this.#node!;
+        const node = must(this.#node, "an open socket's node");
         void node.handle(text, this.connection, { endpoint: 'ws', url: this.url }).then((reply) => {
             if (reply !== undefined) this.#deliver(JSON.stringify(reply));
         });
@@ -605,13 +609,17 @@ export class FakeWebSocket extends EventEmitter {
             return;
         }
         this.#state = CLOSING;
-        queueMicrotask(() => this.#closeNow(code, reason));
+        queueMicrotask(() => {
+            this.#closeNow(code, reason);
+        });
     }
 
     /** Server-initiated close (FakeNode.dropSocket), delivered after the call, as socket I/O is. */
     serverClose(code = 1006, reason = ''): void {
         if (this.#state === CLOSED) return;
-        queueMicrotask(() => this.#closeNow(code, reason));
+        queueMicrotask(() => {
+            this.#closeNow(code, reason);
+        });
     }
 
     #closeNow(code: number, reason: string): void {
@@ -923,6 +931,8 @@ export class FakeNode {
     readonly #txs = new Map<string, KnownTx>();
     readonly #receipts = new Map<string, Receipt>();
     readonly #sockets = new Set<FakeWebSocket>();
+    /** Connections that closed (detachConnection); an eth_subscribe answered later on one is refused (AUD-TESTI-032). */
+    readonly #detached = new WeakSet<Connection>();
     readonly #neverMine = new Set<string>();
     #futureNoncePolicy: 'queue' | 'reject' = 'queue';
     /** A chain with no EIP-1559 fields (setFees({ legacy: true })). */
@@ -1007,7 +1017,7 @@ export class FakeNode {
      */
     setStorage(address: string, slot: number | bigint | string, value: string): void {
         if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{0,64}$/.test(value))
-            throw new Error(`setStorage: value must be a hex word of at most 32 bytes, got ${String(value)}`);
+            throw new Error(`setStorage: value must be a hex word of at most 32 bytes, got ${value}`);
         this.#storage.set(
             `${lc(address)}|${storageSlotKey(slot, 'setStorage')}`,
             ethers.zeroPadValue(value.length % 2 === 0 ? value : `0x0${value.slice(2)}`, 32).toLowerCase(),
@@ -1212,7 +1222,7 @@ export class FakeNode {
      * answers given so far; `remaining` the ones still to give.
      */
     hideReceipt(hash: string, reads: number): { readonly hidden: number; readonly remaining: number } {
-        if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error(`hideReceipt: not a transaction hash: ${String(hash)}`);
+        if (!/^0x[0-9a-fA-F]{64}$/.test(hash)) throw new Error(`hideReceipt: not a transaction hash: ${hash}`);
         if (!Number.isInteger(reads) || reads < 1) throw new Error(`hideReceipt: reads must be a whole number of at least 1, got ${String(reads)}`);
         const state = { remaining: reads, hidden: 0 };
         this.#hiddenReceipts.set(hash.toLowerCase(), state);
@@ -1238,7 +1248,7 @@ export class FakeNode {
             route: sub.route,
             hash: sub.hash,
             raw: sub.raw,
-            from: getAddress(sub.tx.from!),
+            from: getAddress(must(sub.tx.from, "a submission's sender")),
             to: sub.tx.to ? getAddress(sub.tx.to) : null,
             nonce: sub.tx.nonce,
             status: sub.status,
@@ -1276,7 +1286,8 @@ export class FakeNode {
         if (tx.type === 0 && tx.chainId === 0n) return refuse('only replay-protected (EIP-155) transactions allowed over RPC');
         if (this.#legacy && (tx.type ?? 0) >= 2) return refuse('transaction type not supported');
         if (tx.gasLimit > this.#head.gasLimit) return refuse('exceeds block gas limit');
-        if (tx.type === 2 && tx.maxPriorityFeePerGas! > tx.maxFeePerGas!) return refuse('max priority fee per gas higher than max fee per gas');
+        if (tx.type === 2 && must(tx.maxPriorityFeePerGas, 'a type-2 maxPriorityFeePerGas') > must(tx.maxFeePerGas, 'a type-2 maxFeePerGas'))
+            return refuse('max priority fee per gas higher than max fee per gas');
         if (tx.chainId !== BigInt(this.chainId)) return refuse(`invalid sender: invalid chain id for signer: have ${tx.chainId} want ${this.chainId}`);
         const intrinsic = intrinsicGas(tx);
         if (tx.gasLimit < intrinsic) return refuse(`intrinsic gas too low: gas ${tx.gasLimit}, minimum needed ${intrinsic}`);
@@ -1421,7 +1432,12 @@ export class FakeNode {
         const take = (t: KnownTx): void => {
             const used = t.tx.gasLimit < DEFAULT_ESTIMATE ? t.tx.gasLimit : DEFAULT_ESTIMATE;
             const effectiveGasPrice =
-                this.#legacy || t.tx.type !== 2 ? (t.tx.gasPrice ?? 0n) : minBig(t.tx.maxFeePerGas!, baseFeePerGas + t.tx.maxPriorityFeePerGas!);
+                this.#legacy || t.tx.type !== 2
+                    ? (t.tx.gasPrice ?? 0n)
+                    : minBig(
+                          must(t.tx.maxFeePerGas, 'a type-2 maxFeePerGas'),
+                          baseFeePerGas + must(t.tx.maxPriorityFeePerGas, 'a type-2 maxPriorityFeePerGas'),
+                      );
             const key = lc(t.from);
             nextNonce.set(key, t.tx.nonce + 1);
             spent.set(key, (spent.get(key) ?? 0n) + used * effectiveGasPrice + t.tx.value);
@@ -1497,7 +1513,7 @@ export class FakeNode {
         const senders = new Set(picked.map((p) => lc(p.t.from)));
         for (const other of this.#txs.values()) {
             if (other.status !== 'accepted' && other.status !== 'queued') continue;
-            if (!senders.has(lc(other.from)) || other.tx.nonce >= nextNonce.get(lc(other.from))!) continue;
+            if (!senders.has(lc(other.from)) || other.tx.nonce >= must(nextNonce.get(lc(other.from)), "a picked sender's next nonce")) continue;
             const winner = picked.find((p) => lc(p.t.from) === lc(other.from) && p.t.tx.nonce === other.tx.nonce);
             this.#setStatus(other, 'dropped');
             this.history.push({
@@ -1607,7 +1623,7 @@ export class FakeNode {
         const dropSet = new Set(dropped);
         // A chain no node can have: a mined nonce above a dropped one of the same sender.
         for (const h of dropped) {
-            const t = this.#txs.get(h)!;
+            const t = must(this.#txs.get(h), 'a dropped transaction');
             for (const other of this.#txs.values()) {
                 if (other.status !== 'mined' || dropSet.has(other.hash) || lc(other.from) !== lc(t.from) || other.tx.nonce <= t.tx.nonce) continue;
                 throw new Error(
@@ -1620,13 +1636,13 @@ export class FakeNode {
         const senders = new Set<string>();
         // 1. The dropped transactions leave their blocks.
         for (const h of dropped) {
-            const t = this.#txs.get(h)!;
-            const r = this.#receipts.get(h)!;
+            const t = must(this.#txs.get(h), 'a dropped transaction');
+            const r = must(this.#receipts.get(h), "a dropped transaction's receipt");
             const key = lc(t.from);
             senders.add(key);
             this.#balances.set(key, (this.#balances.get(key) ?? 0n) + r.gasUsed * r.effectiveGasPrice + (r.status === 1 ? t.tx.value : 0n));
             this.#receipts.delete(h);
-            const left = t.block!;
+            const left = must(t.block, "a dropped transaction's block");
             this.#setStatus(t, 'accepted');
             t.block = null;
             t.index = null;
@@ -1635,21 +1651,20 @@ export class FakeNode {
             this.history.push({ seq: nextSeq(), event: 'reorged', hash: h, from: t.from, nonce: t.tx.nonce, route: t.route, block: left });
         }
         // 2. The replacement blocks: new hashes, chained parents, the kept transactions and logs.
-        let parentHash = this.#blocks.get(fromBlock - 1)!.hash;
+        let parentHash = must(this.#blocks.get(fromBlock - 1), 'the block below fromBlock').hash;
         for (let n = fromBlock; n <= head; n++) {
-            const old = this.#blocks.get(n)!;
+            const old = must(this.#blocks.get(n), `reorged block ${n}`);
             const transactions = old.transactions.filter((h) => !dropSet.has(h));
             const hash = reorgedBlockHashOf(n, parentHash, transactions, this.#reorgSeq);
             let gasUsed = 0n;
             transactions.forEach((h, index) => {
-                const r = this.#receipts.get(h)!;
+                const r = must(this.#receipts.get(h), "a kept transaction's receipt");
                 r.index = index;
                 gasUsed += r.gasUsed;
-                this.#txs.get(h)!.index = index;
+                must(this.#txs.get(h), 'a kept transaction').index = index;
             });
             let logIndex = 0;
-            for (let i = 0; i < this.logs.length; i++) {
-                const l = this.logs[i];
+            for (const [i, l] of this.logs.entries()) {
                 if (l.blockHash !== old.hash) continue;
                 if (dropSet.has(l.transactionHash)) continue;
                 // A new object: a log a test already holds keeps describing the old block.
@@ -1659,8 +1674,9 @@ export class FakeNode {
             this.#blocks.set(n, { ...old, hash, parentHash, transactions, gasUsed });
             parentHash = hash;
         }
-        for (let i = this.logs.length - 1; i >= 0; i--) if (dropSet.has(this.logs[i].transactionHash)) this.logs.splice(i, 1);
-        this.#head = this.#blocks.get(head)!;
+        const keptLogs = this.logs.filter((l) => !dropSet.has(l.transactionHash));
+        this.logs.splice(0, this.logs.length, ...keptLogs);
+        this.#head = must(this.#blocks.get(head), 'the head block');
         for (const s of senders) this.#promote(s);
         return { fromBlock, head, dropped };
     }
@@ -1751,15 +1767,15 @@ export class FakeNode {
         for (const [i, l] of logs.entries()) {
             const full = l as Partial<FakeLog>;
             const b = full.blockNumber !== undefined ? this.#blocks.get(Number(BigInt(full.blockNumber))) : this.#head;
-            if (!b) throw new Error(`emitLogs: logs[${i}] names block ${full.blockNumber}, which this node never mined`);
+            if (!b) throw new Error(`emitLogs: logs[${i}] names block ${String(full.blockNumber)}, which this node never mined`);
             if (full.blockHash !== undefined && full.blockHash.toLowerCase() !== b.hash)
                 throw new Error(`emitLogs: logs[${i}] block hash ${full.blockHash} is not the hash of block ${b.number}`);
             const txHash = l.transactionHash ?? (b.transactions.length === 1 ? b.transactions[0] : undefined);
             if (txHash === undefined)
                 throw new Error(`emitLogs: logs[${i}] names no transactionHash and block ${b.number} holds ${b.transactions.length} transactions`);
-            const [log] = this.#storeLogs(b, [{ address: l.address, topics: l.topics, data: l.data, transactionHash: txHash }]);
+            const log = must(this.#storeLogs(b, [{ address: l.address, topics: l.topics, data: l.data, transactionHash: txHash }])[0], 'the stored log');
             for (const k of ['transactionIndex', 'logIndex'] as const) {
-                if (full[k] !== undefined && BigInt(full[k]!) !== BigInt(log[k])) {
+                if (full[k] !== undefined && BigInt(full[k]) !== BigInt(log[k])) {
                     this.logs.pop();
                     throw new Error(`emitLogs: logs[${i}] ${k} ${full[k]} disagrees with the node (${log[k]})`);
                 }
@@ -1784,7 +1800,10 @@ export class FakeNode {
         if (typeof on !== 'boolean') throw new Error('hangSocketOpens: on must be a boolean');
         this.#hangOpens = on;
         if (on) return;
-        for (const ws of this.#heldOpens.splice(0)) queueMicrotask(() => ws.completeHeldOpen());
+        for (const ws of this.#heldOpens.splice(0))
+            queueMicrotask(() => {
+                ws.completeHeldOpen();
+            });
     }
 
     /**
@@ -1837,12 +1856,13 @@ export class FakeNode {
 
     /**
      * A connection closed (an in-process FakeWebSocket or a real loopback socket, loopback.ts):
-     * its subscriptions go, so no later push is ever written to a dead socket.
+     * its subscriptions go, so no later push is ever written to a dead socket. The connection is
+     * remembered as closed, so a parked eth_subscribe released after the close records nothing.
      */
     detachConnection(connection: Connection): void {
-        for (let i = this.subscriptions.length - 1; i >= 0; i--) {
-            if (this.subscriptions[i].connection === connection) this.subscriptions.splice(i, 1);
-        }
+        this.#detached.add(connection);
+        const kept = this.subscriptions.filter((s) => s.connection !== connection);
+        this.subscriptions.splice(0, this.subscriptions.length, ...kept);
     }
 
     /**
@@ -1858,7 +1878,7 @@ export class FakeNode {
 
     #wakeSubscriptionWaiters(): void {
         for (let i = this.#subscriptionWaiters.length - 1; i >= 0; i--) {
-            const w = this.#subscriptionWaiters[i];
+            const w = must(this.#subscriptionWaiters[i], 'a subscription waiter');
             if (this.subscriptions.length >= w.n) {
                 this.#subscriptionWaiters.splice(i, 1);
                 w.resolve();
@@ -2135,7 +2155,7 @@ export class FakeNode {
         // An older block this scenario never touched: empty, 12 s apart, deterministic.
         const parentHash = keccak256(toUtf8Bytes(`realpath-block:${number - 1}`));
         const first = Math.min(...this.#blocks.keys());
-        const firstBlock = this.#blocks.get(first)!;
+        const firstBlock = must(this.#blocks.get(first), 'the first stored block');
         return {
             number,
             hash: number === first - 1 ? firstBlock.parentHash : blockHashOf(number, parentHash, []),
@@ -2194,8 +2214,8 @@ export class FakeNode {
         if (t.status !== 'mined' && (t.route === 'bundle' || t.route === 'bloxroute')) return null;
         if (t.status === 'replaced' || t.status === 'dropped') return null;
         const tx = t.tx;
-        const block = t.block !== null ? this.#blocks.get(t.block)! : null;
-        const sig = tx.signature!;
+        const block = t.block !== null ? must(this.#blocks.get(t.block), "a mined transaction's block") : null;
+        const sig = must(tx.signature, "a transaction's signature");
         const out: Record<string, unknown> = {
             hash: t.hash,
             from: t.from.toLowerCase(),
@@ -2228,11 +2248,11 @@ export class FakeNode {
     #formatReceipt(hash: string): Record<string, unknown> | null {
         const r = this.#receipts.get(hash);
         if (!r) return null;
-        const t = this.#txs.get(hash)!;
-        const block = this.#blocks.get(r.block)!;
+        const t = must(this.#txs.get(hash), "a receipt's transaction");
+        const block = must(this.#blocks.get(r.block), "a receipt's block");
         let cumulative = 0n;
         for (const h of block.transactions) {
-            cumulative += this.#receipts.get(h)!.gasUsed;
+            cumulative += must(this.#receipts.get(h), "a block transaction's receipt").gasUsed;
             if (h === hash) break;
         }
         return {
@@ -2281,7 +2301,7 @@ export class FakeNode {
                 seq: nextSeq(),
                 kind: 'method',
                 method: 'mine',
-                detail: `harness error deciding ${tx.hash} in mine: ${e instanceof Error ? e.message : String(e)}`,
+                detail: `harness error deciding ${String(tx.hash)} in mine: ${e instanceof Error ? e.message : String(e)}`,
             });
             return false;
         }
@@ -2327,7 +2347,7 @@ export class FakeNode {
         const num = (tag: unknown): number => {
             if (tag === undefined || tag === null || tag === 'latest' || tag === 'pending' || tag === 'safe' || tag === 'finalized') return this.#head.number;
             if (tag === 'earliest') return 0;
-            return Number(BigInt(String(tag)));
+            return Number(BigInt(scalarText(tag)));
         };
         const from = num(f.fromBlock);
         const to = num(f.toBlock);
@@ -2345,6 +2365,9 @@ export class FakeNode {
 
     #subscribe(p: unknown[], connection: Connection | undefined): Outcome {
         if (!connection) return { error: { code: -32601, message: 'notifications not supported' } };
+        // AUD-TESTI-032: a subscribe answered after its connection closed (a hold released late) is
+        // refused as a closed socket refuses it, and no subscription is recorded for that connection.
+        if (this.#detached.has(connection)) return { error: { code: -32000, message: 'WebSocket is not open: readyState 3 (CLOSED)' } };
         const kind = String(p[0]);
         if (kind !== 'newHeads' && kind !== 'logs' && kind !== 'newPendingTransactions') {
             this.strays.push({ seq: nextSeq(), kind: 'method', method: 'eth_subscribe', detail: `unknown subscription kind "${kind}"` });
@@ -2382,22 +2405,40 @@ export class FakeNode {
 
     #sendBundle(p: Record<string, unknown> | undefined): Outcome {
         const txs = (p?.txs ?? []) as string[];
-        const target = Number(BigInt(String(p?.blockNumber ?? '0x0')));
+        const target = Number(BigInt(scalarText(p?.blockNumber ?? '0x0')));
         const hashes: string[] = [];
         for (const raw of txs) {
             const tx = Transaction.from(raw);
-            const hash = tx.hash!;
+            const hash = must(tx.hash, "a bundle transaction's hash");
             hashes.push(hash);
             let sub = this.submitted.find((s) => s.hash === hash);
             if (!sub) {
                 sub = { raw, hash, tx, route: 'bundle', status: 'accepted', targetBlocks: [], block: null };
                 this.#pushSubmitted(sub);
                 if (!this.#txs.has(hash))
-                    this.#txs.set(hash, { seq: nextSeq(), raw, hash, tx, from: tx.from!, route: 'bundle', status: 'accepted', block: null, index: null });
+                    this.#txs.set(hash, {
+                        seq: nextSeq(),
+                        raw,
+                        hash,
+                        tx,
+                        from: must(tx.from, "a bundle transaction's sender"),
+                        route: 'bundle',
+                        status: 'accepted',
+                        block: null,
+                        index: null,
+                    });
             }
             if (!sub.targetBlocks.includes(target)) {
                 sub.targetBlocks.push(target);
-                this.history.push({ seq: nextSeq(), event: 'accepted', hash, from: tx.from!, nonce: tx.nonce, route: 'bundle', block: target });
+                this.history.push({
+                    seq: nextSeq(),
+                    event: 'accepted',
+                    hash,
+                    from: must(tx.from, "a bundle transaction's sender"),
+                    nonce: tx.nonce,
+                    route: 'bundle',
+                    block: target,
+                });
             }
         }
         return { result: { bundleHash: bundleHashOf(hashes) } };
@@ -2415,7 +2456,7 @@ export class FakeNode {
             const outcome = this.#enforceReverts ? this.#evaluate({ to: tx.to, from: tx.from, data: tx.data, value: tx.value }) : undefined;
             const revert = outcome !== undefined && typeof outcome !== 'string' ? { error: 'execution reverted', revert: outcome.revert } : {};
             const gasUsed = Number(tx.gasLimit < DEFAULT_ESTIMATE ? tx.gasLimit : DEFAULT_ESTIMATE);
-            const priority = tx.type === 2 ? tx.maxPriorityFeePerGas! : (tx.gasPrice ?? 0n) - baseFee;
+            const priority = tx.type === 2 ? must(tx.maxPriorityFeePerGas, 'a type-2 maxPriorityFeePerGas') : (tx.gasPrice ?? 0n) - baseFee;
             const gasPrice = tx.type === 2 ? baseFee + priority : (tx.gasPrice ?? 0n);
             const fees = BigInt(gasUsed) * gasPrice;
             totalGas += gasUsed;
@@ -2436,7 +2477,7 @@ export class FakeNode {
         return {
             result: {
                 bundleGasPrice: totalGas > 0 ? (totalFees / BigInt(totalGas)).toString() : '0',
-                bundleHash: bundleHashOf(results.map((r) => r.txHash!)),
+                bundleHash: bundleHashOf(results.map((r) => must(r.txHash, "a simulated transaction's hash"))),
                 coinbaseDiff: results.reduce((a, r) => a + BigInt(r.coinbaseDiff), 0n).toString(),
                 ethSentToCoinbase: '0',
                 gasFees: totalFees.toString(),
@@ -2448,8 +2489,8 @@ export class FakeNode {
     }
 
     #bundleStats(p: Record<string, unknown> | undefined): Outcome {
-        const block = Number(BigInt(String(p?.blockNumber ?? '0x0')));
-        const bundleHash = String(p?.bundleHash ?? '');
+        const block = Number(BigInt(scalarText(p?.blockNumber ?? '0x0')));
+        const bundleHash = scalarText(p?.bundleHash ?? '');
         const sub = this.submitted.find((s) => bundleHashOf([s.hash]) === bundleHash);
         const at = new Date(Date.now()).toISOString();
         const builder = { pubkey: '0x' + 'ab'.repeat(48), timestamp: at };
@@ -2562,7 +2603,7 @@ function normaliseMatch(method: string, m: OperationMatch): NormalisedMatch {
         if (m.blockTag !== 'numbered') throw new Error(`fault/hold on ${method}: blockTag must be 'numbered', got ${String(m.blockTag)}`);
     }
     const parts = [`"${method}"`];
-    if (m.selector !== undefined) parts.push(`selector ${m.selector}${m.selector.includes('(') ? ` (${selector})` : ''}`);
+    if (m.selector !== undefined) parts.push(`selector ${m.selector}${m.selector.includes('(') ? ` (${String(selector)})` : ''}`);
     if (to) parts.push(`to ${to}`);
     if (m.blockTag) parts.push(`at a ${m.blockTag} block`);
     if (m.after) parts.push('after <predicate>');
@@ -2737,8 +2778,9 @@ function bloomOf(logs: Array<{ address: string; topics: string[] }>): string {
     const add = (hex: string): void => {
         const h = ethers.getBytes(keccak256(hex));
         for (let i = 0; i < 6; i += 2) {
-            const v = ((h[i] << 8) | h[i + 1]) & 2047;
-            bits[255 - (v >> 3)] |= 1 << (v & 7);
+            const v = ((must(h[i], 'a hash byte') << 8) | must(h[i + 1], 'a hash byte')) & 2047;
+            const at = 255 - (v >> 3);
+            bits[at] = must(bits[at], 'a bloom byte') | (1 << (v & 7));
         }
     };
     for (const l of logs) {
@@ -2748,18 +2790,28 @@ function bloomOf(logs: Array<{ address: string; topics: string[] }>): string {
     return ethers.hexlify(bits);
 }
 
+/**
+ * A JSON-RPC parameter as text, as String() gives it for a string, number, bigint or boolean. Anything
+ * else becomes "[<type>]", which no hex or hash parse accepts, as String() of an object never was.
+ */
+function scalarText(v: unknown): string {
+    if (typeof v === 'string') return v;
+    if (typeof v === 'number' || typeof v === 'bigint' || typeof v === 'boolean') return String(v);
+    return `[${typeof v}]`;
+}
+
 function minBig(a: bigint, b: bigint): bigint {
     return a < b ? a : b;
 }
 
 /** The fee cap a pool compares: maxFeePerGas for EIP-1559, gasPrice otherwise. */
 function feeCap(tx: Transaction): bigint {
-    return tx.type === 2 ? tx.maxFeePerGas! : (tx.gasPrice ?? 0n);
+    return tx.type === 2 ? must(tx.maxFeePerGas, 'a type-2 maxFeePerGas') : (tx.gasPrice ?? 0n);
 }
 
 /** The tip a pool compares: maxPriorityFeePerGas for EIP-1559, gasPrice otherwise. */
 function tipCap(tx: Transaction): bigint {
-    return tx.type === 2 ? tx.maxPriorityFeePerGas! : (tx.gasPrice ?? 0n);
+    return tx.type === 2 ? must(tx.maxPriorityFeePerGas, 'a type-2 maxPriorityFeePerGas') : (tx.gasPrice ?? 0n);
 }
 
 /** geth tx.Cost(): gas limit times fee cap, plus value. */

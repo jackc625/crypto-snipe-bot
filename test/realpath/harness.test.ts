@@ -1506,6 +1506,23 @@ describe('FakeWebSocket matches ws when the socket is not OPEN (Phase 23 review 
         FakeWebSocket.instances.length = 0;
     });
 
+    it('AUD-TESTI-032: an eth_subscribe held across its socket closing is refused on release and records no subscription', async () => {
+        const { node } = bareNode();
+        const ws = new FakeWebSocket(BARE_WS);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        const held = node.hold('eth_subscribe');
+        ws.send(JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'eth_subscribe', params: ['newHeads'] }));
+        for (let i = 0; i < 10 && held.parkedNow === 0; i++) await Promise.resolve();
+        expect(held.parkedNow).toBe(1);
+        node.dropSocket();
+        for (let i = 0; i < 3; i++) await Promise.resolve();
+        expect(ws.readyState).toBe(FakeWebSocket.CLOSED);
+        held.release();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        expect(node.subscriptions).toEqual([]);
+        FakeWebSocket.instances.length = 0;
+    });
+
     it('hangSocketOpens keeps new sockets CONNECTING (a stalled handshake) until turned off, then opens the ones still waiting', async () => {
         const { node } = bareNode();
         node.hangSocketOpens(true);
