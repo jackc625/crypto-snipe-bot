@@ -5,16 +5,16 @@ milestone_name: Full Audit & Modernization
 current_phase: 28
 current_phase_name: Lint-Zero & Real-Path Test Quality
 status: executing
-stopped_at: Completed 28-08-PLAN.md
-last_updated: "2026-12-22T00:53:26.941Z"
+stopped_at: Completed 28-09-PLAN.md
+last_updated: "2026-12-22T01:13:14.986Z"
 last_activity: 2026-12-21
 last_activity_desc: Phase 28 execution started
-state_head: 2edc37ed75b5436890e0cc67227ac21cc1bcb2c6
+state_head: b07bcdc5212b037e430afa74728c479c28c5cebb
 progress:
   total_phases: 11
   completed_phases: 6
   total_plans: 226
-  completed_plans: 178
+  completed_plans: 179
   percent: 55
 ---
 
@@ -30,7 +30,7 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 ## Current Position
 
 Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 9 of 56
+Plan: 10 of 56
 Status: Ready to execute
 Last activity: 2026-12-21 — Phase 28 execution started
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
@@ -318,11 +318,12 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 28 P06 | 12min | 3 tasks | 15 files |
 | Phase 28 P07 | 14min | 3 tasks | 7 files |
 | Phase 28 P08 | 14min | 2 tasks | 5 files |
+| Phase 28 P09 | 78min | 3 tasks | 25 files |
 
 ## Session
 
-**Last session:** 2026-12-22T00:53:25.496Z
-**Stopped at:** Completed 28-08-PLAN.md
+**Last session:** 2026-12-22T01:13:13.683Z
+**Stopped at:** Completed 28-09-PLAN.md
 **Resume file:** None
 
 ## Decisions
@@ -468,6 +469,8 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 28]: 28-07: parseRevert and decodeResult declare typed results via an overload over an unknown implementation (ethers has no generic for parseError/decodeFunctionResult); 28-08's CheckedInterface makes them true
 - [Phase 28]: 28-07: Revert<A> includes ethers' built-in Error(string) and Panic(uint256), which parseError matches for any ABI
 - [Phase 28]: 28-08 OD-20 live: readContract/decodeResult/parseRevert decode through a cached CheckedInterface; a bad answer (ContractResultError, code BAD_DATA, or ethers BAD_DATA) is logged as contract-read.bad-result and alerted once per chain:address:fn for held/buying/shared reads (re-armed by a good answer); candidate logs only; optional silent on empty, never alerts
+- [Phase 28]: 28-09: the confirm-gate and V3-grace block listeners log with an op and rethrow, so an unexpected rejection still reaches the process-level handler (BOT STOPPED, controlled shutdown) as before; whether to contain() them instead is an operator behavior decision
+- [Phase 28]: 28-09: the V3 pending entry keeps runTimeout beside blockHandler so the rug-event closer's watcherFailed path keeps its logTickerFailed catch
 
 ### Blockers
 None
