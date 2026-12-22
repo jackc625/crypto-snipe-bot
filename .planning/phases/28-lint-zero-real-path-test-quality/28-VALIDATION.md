@@ -34,6 +34,7 @@ created: "2026-12-21"
 - **Before `/gsd-verify-work`:** full suite green, and the operator fork run on the final code (AC-43).
 - **Max feedback latency:** about 120 seconds for per-commit checks (a single real-path file plus typecheck).
 - A one-time demonstration (a rule, a gate or a property shown failing) is a command whose output goes in the plan SUMMARY, not a permanent test (D-02).
+- **W1 (28-13, 2026-12-22):** passed under the operator ruling of 2026-12-21 (`gate/W1-ALLOWED-FAILURES.txt`) at gate head `eacca1b3` (record `gate/W1-GATE-RESULT.json`, `gate_fail_after_ruling` 0). Suite 530 files, 3353 tests: 3239 passed, 114 failed, 0 skipped; all 114 failures are in 25 of the 39 allowed files. Recordings compared equal; census 17 transaction-signing sites (floor 17); every other step exit 0. Run 1 at `181d9b0c` failed six checks outside the ruling, fixed in `4c63907f`..`eacca1b3`.
 
 ---
 
@@ -44,11 +45,11 @@ Filled by the planner per task and confirmed by `/gsd-validate-phase`. Requireme
 | Requirement | Behavior | Test Type | Automated Command | File Exists | Status |
 |-------------|----------|-----------|-------------------|-------------|--------|
 | QUAL-01 | lint zero per folder; a folder with 0 files fails | gate | `npm run lint` (blocking mode) | script ✅, blocking ❌ W0 | ⬜ pending |
-| QUAL-02 | no floating or misused promise | lint | part of `npm run lint` | ✅ | ⬜ pending |
-| QUAL-03 | bad contract result = failed read; buy refused, sell goes on | real-path | `test/realpath/contractResult.test.ts` (uses `sc.node.setRead`) | ❌ W0 | ⬜ pending |
-| QUAL-03 | raw-check limits (0, max, over-range, bool, address, trailing bytes, empty) | unit | `test/unit/infra/contractRead.test.ts` | ❌ W0 | ⬜ pending |
+| QUAL-02 | no floating or misused promise | lint | part of `npm run lint` | ✅ | ✅ green for src/ and the dashboard at W1 (28-09 `31e8a8dd`..`b07bcdc5`, 28-10, 28-11; offBlockListener moved to the registry `6f37e30f`); test sites with their rewrite or lint plans |
+| QUAL-03 | bad contract result = failed read; buy refused, sell goes on | real-path | `test/realpath/contractResult.test.ts` (uses `sc.node.setRead`) | ✅ 28-08 | ✅ green: `aa6cea4f` (test, failing) then `2edc37ed` (behavior, OD-20); 4/4 passed at W1 |
+| QUAL-03 | raw-check limits (0, max, over-range, bool, address, trailing bytes, empty) | unit | `test/unit/infra/contractRead.test.ts` | ✅ 28-08 | ✅ green: `565a3820` (test, failing) then `ec86f2ad`; 17/17 passed at W1 |
 | QUAL-06 | ≥ 99% per folder, unrounded; empty folder fails | gate | `node scripts/check-type-coverage.ts` | ❌ W0 | ⬜ pending |
-| QUAL-07 | flag on, typecheck clean | gate | `npm run typecheck` | ✅ | ⬜ pending |
+| QUAL-07 | flag on, typecheck clean | gate | `npm run typecheck` | ✅ | ✅ green for src/ index access (28-12 `ba955a8b`..`49d52226`) and the dashboard flag on (`2f5cb8f9`); typecheck exit 0 at W1. Root flag: 28-41, 28-42 |
 | TOOL-08 | refused and allowed commits | one-time demo | lefthook in a scratch clone; output in SUMMARY | — | ⬜ pending |
 | TEST-06 | no fakes in any suite; resolved paths; casts (D-10) | gate | extended `check:realpath-mocks` or new `check:fakes` | partial ❌ W0 | ⬜ pending |
 | TEST-07 | case counts reconcile per suite | one-time | case-count command at phase start and end; SUMMARY | ❌ | ⬜ pending |
