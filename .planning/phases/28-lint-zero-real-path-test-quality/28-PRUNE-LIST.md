@@ -235,9 +235,9 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
-| unit | 1335 | 1 | 265 | 1071 |
+| unit | 1335 | 1 | 280 | 1056 |
 | integration | 280 | 0 | 163 | 117 |
-| realpath | 1263 | 247 | 0 | 1510 |
+| realpath | 1263 | 262 | 0 | 1525 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -282,3 +282,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 - 28-28: test/unit/preflight/staleData.test.ts (4 cases) is rewritten in place with no case change (it stays a unit test: the check reads only the database, D-07).
 - 28-28: test/unit/preflight/crossEnvRules.test.ts (10 cases) is rewritten in place with no case change (it stays a unit test: the rules read only settings, D-07).
 - 28-28: test/unit/preflight/antiRugLiveGate.test.ts (5 cases) is rewritten in place with no case change (it stays a unit test: the gate reads one database row, D-07).
+- 28-28: test/unit/preflight/exitAffordability.test.ts (15 cases) moved to test/realpath/modules/preflight/exitAffordability.test.ts as 15 rewritten cases (unit to realpath: the gate's balance and fee reads go through the chain's provider, D-07). The pure computeWorstCasePublicExitGas case moved with its file. Each balance change steps the clock 1 s so ethers' 250 ms request cache does not answer a second read of the same call with the first one's balance (real provider behavior).
