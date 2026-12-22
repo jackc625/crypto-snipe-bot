@@ -361,7 +361,8 @@ export async function evaluateV3Signals(
     const signals: RugSignals = {
         lpRemovedPct,
         destination: destination.toLowerCase(),
-        allowlistHit: allowlistHit ? 'safe' : 'unsafe',
+        // V3 counts no allowlist hit (allowlistHit is the constant false above), so the record says 'unsafe'.
+        allowlistHit: 'unsafe',
         sellSimSlippagePct,
         v2ReservePctBelow: null,
     };

@@ -8,6 +8,7 @@ import { log, alertQuietly } from './detectorLog.ts';
 import { pendingV3Burn, rugEventHandle } from './eventState.ts';
 import { markInFlight } from './checkpoints.ts';
 import { evaluateV2MultiSignal } from './signals/evaluate.ts';
+import { mayBeMissing } from '../infra/guardReads.ts';
 
 /** Per chain: the block listener that closes complete events, installed while any event is kept. */
 export const rugEventTickers = new Map<string, { provider: ChainContext['httpProvider']; handler: (block: number) => void }>();
@@ -30,7 +31,7 @@ export function rugEventFor(ctx: ChainContext, position: RegisteredPosition, log
     if (!ev) {
         ev = {
             id,
-            txHash: (logEvent.transactionHash ?? '').toLowerCase(),
+            txHash: (mayBeMissing(logEvent.transactionHash) ?? '').toLowerCase(),
             blockNumber: logEvent.blockNumber,
             logs: [],
             status: 'open',
@@ -79,7 +80,7 @@ export function closeCompleteRugEvents(ctx: ChainContext, block: number, opts: {
     if (!perChain) return;
     const retention = Math.max(ctx.chain.antiRug.maxBackfillBlocks, 1);
     const waitingV3 = new Set<string>();
-    for (const p of pendingV3Burn.values()) waitingV3.add((p.burnEvent.transactionHash ?? '').toLowerCase());
+    for (const p of pendingV3Burn.values()) waitingV3.add((mayBeMissing(p.burnEvent.transactionHash) ?? '').toLowerCase());
     for (const [position, perPosition] of perChain) {
         for (const [id, ev] of perPosition) {
             // Plan 24-31 Task 13 (AUD-ANTIRUG-039, CR-25): an event with an evaluation still running stays open.

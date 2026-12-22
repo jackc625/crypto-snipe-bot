@@ -70,7 +70,7 @@ async function attemptAntiRugEscape(ctx: ChainContext, pending: PendingEscape): 
     // Ended: sold (the sale's own close already unregistered the position and dropped the pending
     // escape), a deliberate non-sell, or a position no longer held.
     if (outcome !== 'failed' || !isRegistered(position) || !stillPending) {
-        if (stillPending) perChain?.delete(position);
+        if (stillPending) perChain.delete(position);
         log.info(
             {
                 ...positionLogFields(position.ref),
