@@ -1225,8 +1225,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/fork/rails/forkRails.fork.test.ts': 'cast: 1',
     'test/fork/realMainnetGate.fork.test.ts': 'cast: 1',
     'test/helpers/botModules.ts': 'cast: 1',
-    'test/integration/api/wsPush.test.ts':
-        'fake: api/helpers/positions.ts, api/middleware/auth.ts, api/routes/auth.ts, api/routes/controls.ts, api/routes/risk.ts, api/routes/trades.ts, api/ws/handler.ts, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts',
     'test/integration/exitMonitor.test.ts':
         'fake: config/requiredEnv.ts, exit/config.ts, infra/concurrency/exitManager.ts, infra/db/index.ts, submission/txManager.ts',
     'test/integration/fixtures/startupFailureChild.ts': 'cast: 1',
@@ -1282,8 +1280,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/realpath/triage/fixtures/notifierFailedAlert.ts': 'cast: 2',
     'test/unit/anti-rug/allowlist.test.ts': 'cast: 6',
     'test/unit/anti-rug/circuitBreaker.test.ts': 'cast: 24',
-    'test/unit/api/antiRug.test.ts':
-        'fake: anti-rug/circuitBreaker.ts, api/helpers/positions.ts, api/routes/controls.ts, exit/exitEngine.ts, infra/db/index.ts, risk/riskManager.ts',
     'test/unit/botNodeFloor.test.ts': 'cast: 2',
     'test/unit/chainRegistry.test.ts': 'fake: infra/providers/index.ts; cast: 1',
     'test/unit/chainRegistry/antiRugConfig.test.ts': 'fake: infra/providers/index.ts; cast: 2',
