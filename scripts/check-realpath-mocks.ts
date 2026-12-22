@@ -1315,8 +1315,6 @@ export const PENDING: Readonly<Record<string, string>> = Object.freeze({
     'test/unit/logRange.test.ts': 'cast: 1',
     'test/unit/mevStrategies/gasMultiplier.test.ts': 'cast: 4',
     'test/unit/mevStrategies/gasPriceCeiling.test.ts': 'cast: 14',
-    'test/unit/mevStrategies/inclusionReconciliation.test.ts':
-        'fake: @flashbots/ethers-provider-bundle, anti-rug/allowlist.ts, anti-rug/detector.ts, anti-rug/lpBaseline.ts, anti-rug/registry.ts, api/server.ts, detection/telegramListener.ts, ethers, exit/exitEngine.ts, infra/db/index.ts, infra/providers/index.ts, ops/preflight/index.ts, risk/affordability.ts, risk/riskManager.ts, safety/honeypot/bytecodeScan.ts, safety/honeypot/index.ts, safety/honeypot/sanitize.ts, safety/tokenSafety.ts, submission/txManager.ts; cast: 3',
     'test/unit/mevStrategies/inclusionReconciliationConfig.test.ts': 'cast: 3',
     'test/unit/nodeFloor.test.ts': 'cast: 1',
     'test/unit/preflight/antiRugLiveGate.test.ts': 'fake: infra/db/index.ts, submission/txManager.ts; cast: 5',
