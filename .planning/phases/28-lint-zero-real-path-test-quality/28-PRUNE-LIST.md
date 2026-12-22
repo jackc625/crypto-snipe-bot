@@ -201,8 +201,8 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 | Suite | Start | Added | Deleted | Now |
 |-------|------:|------:|--------:|----:|
 | unit | 1335 | 0 | 244 | 1091 |
-| integration | 280 | 0 | 113 | 167 |
-| realpath | 1263 | 209 | 0 | 1472 |
+| integration | 280 | 0 | 117 | 163 |
+| realpath | 1263 | 213 | 0 | 1476 |
 | fork | 63 | 0 | 0 | 63 |
 
 ## Notes
@@ -230,3 +230,4 @@ One row per deleted case: suite, old file â€º case, and the covering test file â
 - 28-25: test/integration/preflightInvocation.test.ts (3 cases) moved to test/realpath/modules/app/preflightInvocation.test.ts as 2 rewritten cases (the failed and the passing preflight of a whole-bot boot); its call-order case is covered (row above). The passing case's alpha drop is how the boot's Telegram listener is shown to carry the bot's own handlers (the old case compared the handler objects passed to a mocked listener).
 - 28-25: test/integration/pauseCli.test.ts (13 cases) is rewritten in place (it stays in the integration suite: each case runs a script as a child, D-07) as 10 cases: Tests 1 and 2 are the two script cases, Test 3 merged into them, Test 4 covered by the T-20-05 empty-key case, Test 5 merged into test/realpath/wiring/pauseFlow.test.ts (rows above); the T-20-05 and 20-09 cases are unchanged.
 - 28-25: test/integration/preflightCli.test.ts (5 cases; not in Table B, it fakes nothing; AUD-TESTI-014) is rewritten in place as 3 cases, each a railed child of the real CLI on a temporary database: the sentinel env's refused RPC (Test 1, Tests 2 and 4 merged), a reachable stand-in RPC whose getCode answers 0x (Test 3, now asserting the honeypot-checker-code line and the address it names, AUD-TESTI-014's recommendation), and the load invariant (unchanged but for the temporary database and its exit code, now exactly 1).
+- 28-25: test/integration/midRunWalletCheck.test.ts (4 cases) moved to test/realpath/modules/app/midRunWalletCheck.test.ts as 4 rewritten cases; the two interval cases boot the whole bot, the two undercut cases run the real startMidRunWalletCheck over the scenario's chain context.
