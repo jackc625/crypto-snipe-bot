@@ -6,10 +6,10 @@ current_phase: 29
 current_phase_name: Remaining Findings, Relay Client & Dashboard
 status: planning
 stopped_at: Phase 28 complete, ready to plan Phase 29
-last_updated: "2026-12-23T19:37:42.196Z"
+last_updated: "2026-12-23T19:40:27.025Z"
 last_activity: 2026-12-23
-last_activity_desc: Phase 28 complete, transitioned to Phase 29
-state_head: 2da59de0dc16eb8a5add97cedb50ad7742b2c9c8
+last_activity_desc: Phase 28 shipped (PR to main opened)
+state_head: 110ccc3fdeb00bd23f6ba323dafe7337ca4c4e07
 progress:
   total_phases: 11
   completed_phases: 7
@@ -32,7 +32,7 @@ See: .planning/PROJECT.md (updated 2026-12-23 at the Phase 28 transition)
 Phase: 29 — Remaining Findings, Relay Client & Dashboard
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-23 — Phase 28 complete, transitioned to Phase 29
+Last activity: 2026-12-23 -- Phase 28 shipped (PR to main opened)
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
