@@ -34,7 +34,7 @@
 // signs with FORK_ONLY_TEST_KEY and the rugger with FORK_ONLY_SECOND_KEY (the public Hardhat accounts #0 and
 // #1, test/fork/helpers/realMainnetGate.ts); every non-loopback axios request is refused (thirdPartyHttpFence).
 
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { ethers } from 'ethers';
 import * as path from 'path';
 import { FORK_ONLY_TEST_KEY, FORK_ONLY_SECOND_KEY } from './helpers/realMainnetGate.ts';
@@ -67,6 +67,15 @@ import { _resetForTesting as resetCircuitBreakers, getRecentTriggers } from '../
 import { executeDeliberateBuy } from '../../src/execution/deliberateExecute.ts';
 import { clearAllTimers, clearAllTimersForToken } from '../../src/infra/concurrency/exitManager.ts';
 import { insertTrade, requireDb, selectDryRunEvents, upsertChainState, type DryRunEventRow } from '../../src/infra/db/index.ts';
+
+// The permissive risk settings every fork test uses, read when the setup file's beforeAll initialises the risk
+// config. The bot's buy cooldown (30 s by default) refuses the second and third case's buy, made seconds after the
+// first one's.
+vi.stubEnv('MAX_POSITION_SIZE', '1');
+vi.stubEnv('MAX_OPEN_POSITIONS', '50');
+vi.stubEnv('SNIPE_COOLDOWN_MS', '0');
+vi.stubEnv('DAILY_LOSS_PCT', '99');
+vi.stubEnv('MAX_TOTAL_EXPOSURE', '1000');
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -122,6 +131,8 @@ let rugger: ethers.Wallet;
 let rugArtifact: Artifact;
 let horse: HorseFixture;
 let fence: ThirdPartyHttpFence | null = null;
+/** The forks pinned so far (freshFork). */
+let forksPinned = 0;
 
 /** One field of a value read back (a detection's signal entry), or undefined. */
 function field(o: unknown, key: string): unknown {
@@ -167,12 +178,16 @@ function uniswapV3(chain: ChainConfig): DexConfigV3 {
 
 /**
  * Pin the fork at the HORSE fixture's block (mainnet state with Uniswap V2 and V3), gate it, fund both
- * accounts and set the base fee. Each case starts from this state, so no case sees another's pair or pool.
+ * accounts and set the base fee. Each case starts from this state, so no case sees another's pair or pool. The
+ * pin also resets the rugger's nonce, which decides the address of the token it deploys: it is moved on by one more
+ * for each case, so every case has a token of its own and never finds an earlier case's rows in the test database.
  */
 async function freshFork(label: string): Promise<void> {
     await pinFork(provider, horse.forkBlockNumber, label);
     await prepareFork(provider, botWallet);
     await provider.send('hardhat_setBalance', [rugger.address, ethers.toQuantity(ethers.parseEther('1000'))]);
+    forksPinned += 1;
+    await provider.send('hardhat_setNonce', [rugger.address, ethers.toQuantity((await provider.getTransactionCount(rugger.address)) + forksPinned)]);
     await provider.send('hardhat_setNextBlockBaseFeePerGas', [ethers.toQuantity(FORK_BASE_FEE_WEI)]);
     await provider.send('evm_mine', []);
 }
