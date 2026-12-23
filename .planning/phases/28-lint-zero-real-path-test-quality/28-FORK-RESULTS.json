@@ -42,7 +42,7 @@
   "failed": 0,
   "verdict": "passed",
   "data_untouched": true,
-  "data_untouched_basis": "file times only, checked by the orchestrator after the run: nothing in data/ modified since 2026-12-10, bot.db not since 2026-12-08. npm run test:fork prints no data/ verdict line, and the run was not wrapped in verify-prod-untouched.",
+  "data_untouched_basis": "file times only, checked by the orchestrator after the run: nothing in data/ modified since 2026-12-10, bot.db not since 2026-12-08. npm run test:fork prints no data/ verdict line, and the run was not wrapped in verify-prod-untouched. Proven afterwards (2026-12-23, 28-SECURITY.md T-28-77): verify-prod-untouched --manifest against the 2026-12-09 backup says untouched, manifest equal (SHA-256, size and modified time of all five files), which spans both fork runs.",
   "run": {
     "run_by": "the operator, in Git Bash",
     "run_id": "run-20261223T171653-14500-102d9f",

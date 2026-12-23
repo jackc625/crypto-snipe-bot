@@ -89,7 +89,7 @@
   "triage": {
     "outcome": "fixed",
     "phase": "28",
-    "note": "test/fork/antiRugDetector.fork.test.ts: RugPull.sol is a real pair or pool's token, no module faked, the real detector through its HTTP poller and real Contract reads, a live anti-rug exit sold on the fork; run proof: the 28-56 operator fork run; a failure there reopens it",
+    "note": "test/fork/antiRugDetector.fork.test.ts: RugPull.sol is a real pair or pool's token, no module faked, the real detector through its HTTP poller and real Contract reads, a live anti-rug exit sold on the fork. Run proof: the 28-56 operator fork runs of 2026-12-23: run 1 failed 3 of the 6 cases (test defects: one token address for every case, the 30 s buy cooldown), fixed in dafff142 (test only); run 2 on dafff142 passed 54 of 54",
     "fix_commit": "e5b98c5dc66361d85ec11435f201467a452eeb7a"
   }
 }
