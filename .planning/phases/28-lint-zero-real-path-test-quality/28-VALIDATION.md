@@ -3,9 +3,9 @@ phase: "28"
 slug: "lint-zero-real-path-test-quality"
 # status lifecycle: draft (seeded by plan-phase) → validated (set by validate-phase §6)
 # audit-milestone §5.5 distinguishes NOT-VALIDATED (draft) from PARTIAL (validated + nyquist_compliant: false) (#2117)
-status: draft
-nyquist_compliant: false
-wave_0_complete: false
+status: validated
+nyquist_compliant: true
+wave_0_complete: true
 created: "2026-12-21"
 ---
 
@@ -38,6 +38,7 @@ created: "2026-12-21"
 - **W2 (28-34, 2026-12-22):** passed on the first run at gate head `f6a4c45f` (record `gate/W2-GATE-RESULT.json`, `gate_fail` 0; the W1 allowance no longer applies). Suite 533 files, 3112 tests: 3112 passed, 0 failed, 0 skipped. Recordings compared: 152 of 152 tracked recordings match, 0 differ. Census 17 transaction-signing sites (floor 17). Fake-ban gate: 0 violations, 48 cast-only PENDING files, 0 stale. Every other step exit 0 (type-coverage and coverage floors not yet run, exit null by design).
 - **W3 (28-45, 2026-12-22):** passed on the second run at gate head `61f46eb1` (record `gate/W3-GATE-RESULT.json`, `gate_fail` 0). Suite 536 files, 3112 tests: 3112 passed, 0 failed, 0 skipped. Recordings compared: 152 of 152 tracked recordings match, 0 differ. Census 17 transaction-signing sites (floor 17), 0 problems. Fake-ban gate: 0 violations, 0 PENDING files. Lint and type coverage ran as blocking steps, both exit 0; every other step exit 0 (coverage floors exit null, W4 only). Run 1 at `898f7014` failed two tests and the census step, fixed in `7b55db32`, `b88021bd` and `61f46eb1`.
 - **W4 (28-55, 2026-12-22):** passed on the second run at gate head `92c690c6` (record `gate/W4-GATE-RESULT.json`, wave `W4R`, `gate_fail` 0, all 23 steps exit 0, none null). Suite 584 files, 3362 tests: 3362 passed, 0 failed, 0 skipped, run once with coverage and `CI` unset, so the property tests drew fresh seeds. Recordings compared: 152 of 152 tracked recordings match, 0 differ. Census 17 transaction-signing sites (floor 17), 0 problems. Fake-ban gate: 0 violations, 0 PENDING files. Type coverage: src 99.3646%, test 99.5462%, scripts 99.5534%, dashboard/src 99.6682%. Branch coverage: buy 99.6390%, exit 99.6315%, anti-rug 98.9273%, nonce 100%, submission 99.6863%, each at or above its floor. Run 1 at `13bfe1b1` failed one test (`initGuards.test.ts`, log lines in another order), and so wrote no coverage report for the floors step; fixed in `92c690c6`.
+- **Review fixes (2026-12-22):** the code review ran after W4 and its fixes landed (28-REVIEW-DISPOSITION.md, 0 open); the gate passed again on them at head `315c060f` (record `gate/W4R-REVIEW-GATE-RESULT.json`, `gate_fail` 0, 23 of 23 steps, 3364 of 3364 tests). The one code change after it is `dafff142`, in `test/fork` only, proven by the fork run.
 
 ---
 
@@ -79,7 +80,7 @@ Plans that build and prove each row (planner, 2026-12-21; every task carries its
 
 | Behavior | Requirement | Why Manual | Test Instructions | Result |
 |----------|-------------|------------|-------------------|--------|
-| Fork run on the final code | R15 (AC-43) | needs the operator's fork RPC; the one allowed network use | operator runs `npm run test:fork` on the final code commit; results saved in the phase folder | ⬜ pending (28-56) |
+| Fork run on the final code | R15 (AC-43) | needs the operator's fork RPC; the one allowed network use | operator runs `npm run test:fork` on the final code commit; results saved in the phase folder | ✅ passed 2026-12-23 on `dafff142`: 54 passed, 0 failed, 0 skipped, 18 files, 43 node-talking (28-FORK-RESULTS.json) |
 | Old-scripts list | R14 (AC-39) | operator decision | D-15 stop 1, before any of the ten files is cleaned | ✅ answered 2026-12-21: `proposed-plus-red-proof`, "As proposed, and also delete the red-proof family (four files)." Eight files deleted in 28-03, two kept and lint-cleaned (28-OLD-SCRIPTS.md) |
 | Won't-fix and unreachable-branch lists | R8, R12 (AC-25, AC-37) | operator decision | D-15 stop 2, after coverage is measured on the rewritten tests | ✅ answered 2026-12-22 (D-25, 28-STOP2-LISTS.md): list 1 "Close all 28 (Recommended)"; list 2 "Approve 396, test 22 (Recommended)"; IN-95 "Keep the names (Recommended)"; the four older findings "Fix 3, close 1 (Recommended)" |
 
@@ -87,11 +88,11 @@ Plans that build and prove each row (planner, 2026-12-21; every task carries its
 
 ## Validation Sign-Off
 
-- [ ] All tasks have `<automated>` verify or Wave 0 dependencies
-- [ ] Sampling continuity: no 3 consecutive tasks without automated verify
-- [ ] Wave 0 covers all MISSING references
-- [ ] No watch-mode flags
-- [ ] Feedback latency < 120s
-- [ ] `nyquist_compliant: true` set in frontmatter
+- [x] All tasks have `<automated>` verify or Wave 0 dependencies
+- [x] Sampling continuity: no 3 consecutive tasks without automated verify
+- [x] Wave 0 covers all MISSING references
+- [x] No watch-mode flags
+- [x] Feedback latency < 120s
+- [x] `nyquist_compliant: true` set in frontmatter
 
-**Approval:** pending
+**Approval:** validated 2026-12-23 (28-56)
