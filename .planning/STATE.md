@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v7.0
 milestone_name: Full Audit & Modernization
-current_phase: 28
-current_phase_name: Lint-Zero & Real-Path Test Quality
-status: verifying
-stopped_at: Completed 28-56-PLAN.md
-last_updated: "2026-12-23T17:53:12.754Z"
-last_activity: 2026-12-22
-last_activity_desc: Phase 28 execution started
-state_head: 5fef33a1ac191c4cafff299182583d0da606da99
+current_phase: 29
+current_phase_name: Remaining Findings, Relay Client & Dashboard
+status: planning
+stopped_at: Phase 28 complete, ready to plan Phase 29
+last_updated: "2026-12-23T19:37:42.196Z"
+last_activity: 2026-12-23
+last_activity_desc: Phase 28 complete, transitioned to Phase 29
+state_head: 2da59de0dc16eb8a5add97cedb50ad7742b2c9c8
 progress:
   total_phases: 11
-  completed_phases: 6
+  completed_phases: 7
   total_plans: 226
   completed_plans: 226
-  percent: 55
+  percent: 64
 ---
 
 # Project State
@@ -29,10 +29,10 @@ See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
 
 ## Current Position
 
-Phase: 28 (Lint-Zero & Real-Path Test Quality) — EXECUTING
-Plan: 56 of 56
-Status: Phase complete — ready for verification
-Last activity: 2026-12-22 — Phase 28 execution started
+Phase: 29 — Remaining Findings, Relay Client & Dashboard
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-23 — Phase 28 complete, transitioned to Phase 29
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
@@ -370,46 +370,11 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 ## Session
 
 **Last session:** 2026-12-23T17:53:11.168Z
-**Stopped at:** Completed 28-56-PLAN.md
+**Stopped at:** Phase 28 complete, ready to plan Phase 29
 **Resume file:** None
 
 ## Decisions
 
-- [Phase 26]: 26-01: 26-VITEST-COUNT-DIFF.json holds the Vitest 4.1.2 baseline at 9bc382f3 (476 files, 2,689 tests, all passed) under the top-level key vitest4 {version, commit, totals, projects.<project>.<file>}; 26-08 adds its Vitest 5 counts beside it
-- [Phase 26]: 26-02: every command script is inert on import (exported runCli() under a main guard); a fixture that loads a CLI must call runCli()
-- [Phase 26]: 26-02: the script Node floor is the side-effect import scripts/lib/requireNodeFloor.ts, which names the tool from process.argv[1]; a new script that needs the floor imports it first (second after the env loader) and adds a table row
-- [Phase 26]: 26-03: src/main.ts imports the bot's Node floor first (src/guards/nodeFloor.ts, 26.15.0 by major, minor and patch; pre-release and unreadable versions refused) and the env loader second
-- [Phase 26]: 26-03: the two-stage shutdown is src/twoStageShutdown.ts, moved verbatim; bot.ts re-exports it and closes the database through its static import, so in-process boot tests assert shutdown.complete and exit 0
-- [Phase 26]: Test children start as node <file>.ts; TS_RUNNER in test/rails/spawnRailedChild.ts is the one line that adds ts-node, and 26-10 deletes it
-- [Phase 26]: spawnRailedChild refuses npx and every flag that loads code, including the underscore loader spelling and the config-file flags
-- [Phase 26]: 26-05: exitTrigger Test 10 was corrected after the plan (23c32c21, D-12): it asserts the same position object reaches executeFullSell; no type error is left in test/ outside test/realpath
-- [Phase 26]: 26-05: the canSnipe stubs in botWiring, pauseFlow and inclusionReconciliation compare the amount with the cap they are given, and the reservation forwards to them
-- [Phase 26]: v2Dex() in test/realpath/harness narrows a scenario's DEX to V2 and throws on any other type; it imports types only (26-06)
-- [Phase 26]: The capture test keeps its bigint above 2^53: the real upsert gets a wider parameter type, not a smaller value (26-06)
-- [Phase 26]: 26-07: every relative specifier names its .ts file (a folder import names index.ts) and an all-types import is import type; tsconfig.bot.json and tsconfig.fork24.json are gone and tsconfig.json has noEmit
-- [Phase 26]: 26-07: singleton.test.ts imports its casing aliases as literals cast to string and the spawn-site gate reads a literal through such a cast, so the gate needs no exemption
-- [Phase 26]: 26-07: CI's tsconfig.bot.json type-check step (test.yml lines 110-111) fails until 26-15 removes it; do not push before that
-- [Phase 26]: 26-08: W1 gate GATE_FAIL=0 at 743b8a15 on Node v26.15.0 and Vitest 5.1.2 (2700/2700 in 477 files, recordings 158/158, census 17/floor 17); every count difference from Vitest 4 (2689 in 476 files) traced to a commit; static fork count 66 cases in 19 files
-- [Phase 26]: 26-08: a deleted or renamed file that was added after the audit base loses its audit ledger row in the same commit (moduleScopeDb.cjs now, duplicateLoadProbe.cjs in 26-10)
-- [Phase 26]: 26-09: the root package is ES modules on plain Node; ts-node is removed with no fallback, npm start is node src/main.ts, and the bot loads by import() after the lock
-- [Phase 26]: 26-09: the signing census filters its root names to src/ and scripts/ in code, because tsconfig.json now also lists test/
-- [Phase 26]: 26-10: fixtures record loads with module.registerHooks through test/helpers/recordLoads.ts; what ran (not only what loaded) comes from V8 precise coverage, used by db-upgrade's floor case
-- [Phase 26]: 26-10: the realpath project loads ethers as production does (no alias); installSeams hooks and checks both copies, and check:realpath-mocks refuses any resolve key on the project
-- [Phase 26]: 26-11: the import smoke records better-sqlite3 opens at the native addon's Database class (as the rails wrap it), checked by its own in-memory open; replacing module.exports is invisible to ES module importers
-- [Phase 26]: 26-11: check:realpath-mocks reads the seeded-dashboard config as a companion of vitest.config.ts (project realpath-seeded-dashboard, setupFiles from the repo root); the config writes root: root
-- [Phase 26]: 26-12: the wave gate resolves typescript from check.ts's folder and records it as a step before the phase24 check (check.ts prints no compiler version); W2 used @typescript/typescript6 6.0.2, compiler 6.0.3
-- [Phase 26]: 26-12: hardhat compile was also run with --force through the rails because the plain run said Nothing to compile; the rebuilt artifacts and typings were byte-identical
-- [Phase 26]: 26-14: OD-4, OD-5 and the OD-23 target are recorded as ruled in the ROADMAP Operator Decision Index, each naming its decision, with no card files (D-19); 26-SPEC carries a note beside each text D-03..D-19 amend, the D-06/D-07 notes conditional on the Ctrl+C proof
-- [Phase 26]: 26-14: REQUIREMENTS TOOL-03 and TOOL-F1 name typescript-eslint issue #10940 (D-15); 25-REVIEW IN-33 is fixed for the root by 26-09 (9137b77c) and re-owned to Phase 30 for contracts/
-- [Phase 26]: 26-13: Ctrl+C proof 2026-12-15: npm fails D-06 in Git Bash (prompt before EXITING); direct node passes in Git Bash and PowerShell; D-07 applies, D-08 not needed. Start and deliberate buy are Node 26 node.exe by full path on src/main.ts, one line per shell; stop is one Ctrl+C then wait for the prompt; npm start kept in package.json but not for real runs
-- [Phase 26]: 26-13: scripts/deliberate-buy.ts is no longer documented as an equivalent command; its own single-Ctrl+C stop was not part of the proof, so the docs name the direct-node line
-- [Phase 26]: 26-15: CI pins every action to a 40-hex commit SHA with its tag comment (checkout v7.0.1, setup-node v7.2.0, setup-python v7.1.0, paths-filter v4.0.3, all as the plan listed), npm run check:pins blocks any other form; the token is contents: read, with pull-requests: read only on detect-contract-changes
-- [Phase 26]: 26-15: ESLint 10 strictTypeChecked over src/, test/, scripts/ and dashboard/src with the OD-4 (D-09, unused directives reported as errors), OD-5 and D-10 exceptions only; npm run lint fails only on an unsound run; Phase 26 baseline 826 files, 8196 errors, 4 warnings, 0 fatal (26-LINT-BASELINE.json)
-- [Phase 26]: 26-16: AC-04/AC-44 pass on the ESM bot: operator fork run 2026-12-15 had 65 passed + 1 labelled skip = 66, the static count, verdict untouched; the skip is honeypotChecker's unpinned V3 fixture (AUD-TESTI-021, Phase 28); the 7 production-sell-replay cases drive the real Flashbots strategy against the capture relay
-- [Phase 26]: 26-16: D-11 closed with no findings (no finding ID, no knownBug( added, 0 behavior: commits in Phase 26), so no operator batch and no W3 gate; AC-49 keeps test/unit/ci/actionPins.test.ts:104 (asserts CI has no ts-node, NAC-02)
-
-- [Phase 26]: phase gates 2026-12-15: 26-REVIEW (270 substantive files; 469 mechanical-only excluded) found 0 critical, 3 warning, 2 info, all fixed inline (26-REVIEW-FIX.md, 26-REVIEW-DISPOSITION.md 0 of 5 open). WR-03 went to the operator under D-11: ruling D-20 on card OD-79 "Fix now", RED 2ae9af56 then behavior(26-findings) ac5bc48d (alert, refusal and usage text name Node 26's node.exe on src/main.ts; no trading decision or recording changed). This supersedes the 26-16 line "0 behavior: commits". The W2 wave gate re-ran once at 8a213ee9 (GATE_FAIL=0, 2,709 passed, 158 recordings equal) as D-11's re-run and the regression gate; 26-VERIFICATION.md passed 11/11
-- [Phase 26]: 26-REVIEW IN-01 rest (singleton.test.ts's six 'as string' alias imports, harnessCapture's widened upsertExitState binding) is recorded for Phase 28 in 26 deferred-items.md under D-12; the action-pin and realpath-config gates were hardened (WR-01 any YAML uses form, WR-02 any root resolve key)
 - [Phase 27]: 27-01: OD-12 decided decompose (D-24), OD-63 typed-schema (D-25), poll-overlap card OD-80 skip-in-flight for four loops incl. WebSocket health check (D-26), all via set-ruling.ts
 - [Phase 27]: 27-01: closure-record phases live in lib.ts CLOSURE_RECORD_PHASES ['25','27']; set-triage.ts --phase 27 uses the Phase 25 contract (judgePhase25Fix unchanged), PROTOCOL.md section 12
 - [Phase 27]: 27-02: size counter counts a whitespace-only line inside a multi-line template as a code line (AC-11); reproduces SPEC 16 files / 29 functions

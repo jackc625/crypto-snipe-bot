@@ -111,7 +111,7 @@ Config granularity `fine` applies to plan sizing, not phase count.
 - [x] **Phase 25: Behavior-Neutral Cleanup & Dependencies** - Line endings and Prettier, dead code and cycles out, contracts package on Hardhat 2, all runtime deps at latest with 0 prod vulns (completed 2026-12-10)
 - [x] **Phase 26: Toolchain & ESM** - Vitest 5, ESLint 10 config, nodenext tsconfigs, SHA-pinned Node 26 CI, ESM under Node type stripping, TS 7 gate (completed 2026-12-14)
 - [x] **Phase 27: Domain Restructure & Runtime Seams** - Domain layout with `bot.ts` dissolved last, 400-line gate, dependency-cruiser rules, side-effect-free imports, single config module (completed 2026-12-21)
-- [ ] **Phase 28: Lint-Zero & Real-Path Test Quality** - `strictTypeChecked` at zero, typed bindings, mechanism mocks rewritten and banned, property tests, money-path coverage floors
+- [x] **Phase 28: Lint-Zero & Real-Path Test Quality** - `strictTypeChecked` at zero, typed bindings, mechanism mocks rewritten and banned, property tests, money-path coverage floors (completed 2026-12-23)
 - [ ] **Phase 29: Remaining Findings, Relay Client & Dashboard** - S2–S4 findings closed, in-repo Flashbots relay client, dashboard upgrade and hardening, operator scripts audit
 - [ ] **Phase 30: Hardhat 3 & ETH Checker Redeploy** - Hardhat 3 toolchain, then the hardened checker: Sepolia rehearsal, mainnet deploy, verify, re-audit, read-only validation, config switch
 - [ ] **Phase 31: Blocking CI Gates & Docs** - Every gate blocking at a zero baseline, supply-chain guards, architecture doc, ADRs, cold-start README, CI-checked runbook
@@ -709,7 +709,7 @@ Plans:
 **Operator decisions**: Decided 2026-12-21 (SPEC interview round 2, recorded in plan 28-01): OD-20 typed-checked (card OD-20; D-22, implemented by D-03 to D-06), OD-23 strict-floors (card OD-23; D-23, floors stored per D-18) and OD-24 calc-modules-once (card OD-24; D-24, Stryker in a temporary copy per D-14). OD-4 and OD-5 stay as ruled in Phase 26.
 **Moved here**: from Phase 31, the blocking CI steps for lint, the format check and type coverage (part of CI-01) and for the fake ban and the coverage floors (part of CI-02); from Phase 29, the test findings AUD-TESTI-031 to AUD-TESTI-034 (owner phase 28, 28-SPEC.md Interview Log round 1).
 **Research flag**: Yes (typed-ABI approach per OD-20; `no-unnecessary-condition` policy for fail-closed branches per OD-4; StrykerJS vitest-runner compatibility with Vitest 5).
-**Plans**: 56/56 plans executed in 56 sequential waves (executors commit one at a time on the main working tree). Wave gates: W1 28-13, W2 28-34, W3 28-45, W4 28-55. Operator stops (D-15): 28-02 old-scripts list, 28-51 won't-fix and unreachable-branch lists, 28-56 fork run. Shared executor rules: `28-EXECUTION-RULES.md`.
+**Plans**: 56/56 plans complete in 56 sequential waves (executors commit one at a time on the main working tree). Wave gates: W1 28-13, W2 28-34, W3 28-45, W4 28-55. Operator stops (D-15): 28-02 old-scripts list, 28-51 won't-fix and unreachable-branch lists, 28-56 fork run. Shared executor rules: `28-EXECUTION-RULES.md`.
 
 Plans:
 **Wave 1**
@@ -1053,7 +1053,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | 25. Behavior-Neutral Cleanup & Dependencies | 26/26 | Complete    | 2026-12-10 |
 | 26. Toolchain & ESM | 16/16 | Complete    | 2026-12-14 |
 | 27. Domain Restructure & Runtime Seams | 35/35 | Complete    | 2026-12-21 |
-| 28. Lint-Zero & Real-Path Test Quality | 56/56 | In Progress | - |
+| 28. Lint-Zero & Real-Path Test Quality | 56/56 | Complete    | 2026-12-23 |
 | 29. Remaining Findings, Relay Client & Dashboard | 0/TBD | Not started | - |
 | 30. Hardhat 3 & ETH Checker Redeploy | 0/TBD | Not started | - |
 | 31. Blocking CI Gates & Docs | 0/TBD | Not started | - |
