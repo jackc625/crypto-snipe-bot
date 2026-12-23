@@ -1,0 +1,39 @@
+{
+  "plan": "28-56",
+  "status": "prepared",
+  "final_code_commit": "dafff142375935eb20780aa30fdb3c2277a43be1",
+  "final_code_commit_subject": "test(28-findings): each fork rug case has its own token and no buy cooldown (AUD-TESTI-022)",
+  "final_code_commit_method": "git log -1 --format=%H -- src test scripts at HEAD a5be4c45",
+  "static_fork_case_count": 51,
+  "static_fork_files": 18,
+  "static_count_method": "28-CASE-COUNTS.json end.fork, copied unchanged. The method counts an it() inside a for loop once, however many rows the loop runs.",
+  "expected_run": {
+    "cases": 54,
+    "loops_beyond_static_count": [
+      {
+        "file": "test/fork/realLaunchReplay.fork.test.ts",
+        "line": 257,
+        "static_cases": 1,
+        "run_cases": 3,
+        "why": "one it() in a loop over FIXTURE_FILES (3 names)"
+      },
+      {
+        "file": "test/fork/phase24/ufv09-price-probe.fork.test.ts",
+        "line": 255,
+        "static_cases": 2,
+        "run_cases": 3,
+        "why": "one it() in a loop over 2 fixtures, plus one plain it()"
+      }
+    ],
+    "explanation": "51 static + 2 (realLaunchReplay) + 1 (ufv09-price-probe) = 54. The static count is right by its own method; 28-CASE-COUNTS.json is not changed.",
+    "node_free_cases": 11,
+    "expected_executed_node_talking": 43
+  },
+  "preparation_checks": {
+    "typecheck": "pass at dafff142 (npm run typecheck; run by the orchestrator, not repeated)",
+    "check_vi_mock": "pass at dafff142 (npm run check:vi-mock; same)",
+    "check_realpath_mocks": "pass at dafff142 (npm run check:realpath-mocks; same)",
+    "zero_tests_guard": "scripts/run-fork-suite.ts: git diff a745c2bf..HEAD changes two type annotations in judgeForkReport (| null | undefined); the zero-tests guard lines are unchanged"
+  },
+  "gate_on_this_code": "gate/W4R-REVIEW-GATE-RESULT.json: gate_fail 0 at 315c060f, 3364/3364, 23 of 23 steps. The one code change after it is dafff142, one file under test/fork, a suite the gate does not run."
+}
