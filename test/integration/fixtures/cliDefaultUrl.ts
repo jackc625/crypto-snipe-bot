@@ -18,6 +18,7 @@
 
 import * as net from 'node:net';
 import { spawnRailedChildAsync } from '../../rails/spawnRailedChild.ts';
+import { must } from '../../helpers/must.ts';
 
 export type CliScript = 'pause.ts' | 'resume.ts';
 
@@ -44,27 +45,39 @@ export function runCliScript(script: CliScript, envOverrides: Record<string, str
     child.stderr?.on('data', (c: Buffer) => {
         output += c.toString('utf8');
     });
-    return new Promise((resolve) => child.once('close', (status) => resolve({ status, output })));
+    return new Promise((resolve) => {
+        child.once('close', (status) => {
+            resolve({ status, output });
+        });
+    });
 }
 
 /** The URL a script names in its "could not reach" message, or null. */
 export function dialed(output: string): string | null {
     const m = /Could not reach the dashboard API at (\S+) \(/.exec(output);
-    return m ? m[1] : null;
+    return m ? must(m[1], 'the URL in the could-not-reach message') : null;
 }
 
 /** A loopback port with nothing listening on it (bound, read, closed). */
 export async function closedPort(): Promise<number> {
     const srv = net.createServer();
-    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+    await new Promise<void>((resolve) => {
+        srv.listen(0, '127.0.0.1', () => {
+            resolve();
+        });
+    });
     const { port } = srv.address() as net.AddressInfo;
-    await new Promise<void>((resolve) => srv.close(() => resolve()));
+    await new Promise<void>((resolve) => {
+        srv.close(() => {
+            resolve();
+        });
+    });
     return port;
 }
 
 /** The targets the dial probe recorded, in order (host:port as the script's HTTP agent asked for them). */
 function probeDials(output: string): string[] {
-    return [...output.matchAll(/^cliDialProbe: dial (\S+)$/gm)].map((m) => m[1]);
+    return [...output.matchAll(/^cliDialProbe: dial (\S+)$/gm)].map((m) => must(m[1], 'the dial target'));
 }
 
 export interface DefaultUrlRun extends CliRun {
@@ -93,6 +106,10 @@ export async function runDefaultUrlCase(script: CliScript): Promise<DefaultUrlRu
     child.stderr?.on('data', (c: Buffer) => {
         output += c.toString('utf8');
     });
-    const status = await new Promise<number | null>((resolve) => child.once('close', (code) => resolve(code)));
+    const status = await new Promise<number | null>((resolve) => {
+        child.once('close', (code) => {
+            resolve(code);
+        });
+    });
     return { status, output, dialed: dialed(output), sockets: probeDials(output) };
 }

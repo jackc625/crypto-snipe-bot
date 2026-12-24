@@ -33,6 +33,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
 import { heldPosition, type HeldPosition } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyRow, opEntries } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const ROUTER = new Interface([
     'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
@@ -58,7 +59,7 @@ interface AttemptRow {
 
 /** A real ETH V2 position, bought and armed; its exit poll stopped so only the test acts. */
 async function held(): Promise<{ sc: Scenario<'v2'>; pos: HeldPosition }> {
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
     const pos = await heldPosition(sc);
     sc.graph.exitManager.clearAllTimersForToken(sc.chain, sc.token);
     return { sc, pos };
@@ -190,7 +191,10 @@ describe('decideExitAttempt characterization (src/exit/attempts.ts 90-250)', () 
             const block = sc.node.mine({ include: [sale] });
             expect(sc.node.succeeded(sale)).toBe(false);
             const id = seedAttempt(sc, { tradeId: pos.tradeId, nonce: n, hashes: [{ hash: sale, nonce: n, deadlineTs: 1 }] });
-            const row = sc.graph.dbModule.selectUnresolvedExitAttempts().find((r) => r.id === id)!;
+            const row = must(
+                sc.graph.dbModule.selectUnresolvedExitAttempts().find((r) => r.id === id),
+                'sc.graph.dbModule.selectUnresolvedExitAttempts().find((r) => r.id =...',
+            );
             const fromLog = recordedLogs().length;
             const both = await stepUntil(
                 Promise.all([sc.graph.exitEngine.decideExitAttempt(sc.ctx, row), sc.graph.exitEngine.decideExitAttempt(sc.ctx, row)]),
@@ -420,7 +424,7 @@ describe('decideExitAttempt characterization (src/exit/attempts.ts 90-250)', () 
                 .slice(fromAlert)
                 .filter((a) => a.message.includes('[EXIT UNRESOLVED]'));
             expect(unresolved).toHaveLength(1);
-            expect(unresolved[0].message).toContain(`exit attempt ${id}'s nonce ${n} is used but no receipt of its hashes is visible`);
+            expect(must(unresolved[0], 'unresolved[0]').message).toContain(`exit attempt ${id}'s nonce ${n} is used but no receipt of its hashes is visible`);
             expect(attempt(sc, id).state).toBe('signed');
             expect(sellRows(sc)).toEqual([]);
         },
@@ -500,6 +504,64 @@ describe('decideExitAttempt characterization (src/exit/attempts.ts 90-250)', () 
             await bootPass(sc);
             expect(opEntries('exit.attempt.open', fromLog).map((e) => e.why)).toEqual(['window open']);
             expect(attempt(sc, id).state).toBe('signed');
+        },
+    );
+
+    it(
+        "28-52: two attempts open after the boot check, one of them resolving: the other's nonce scan goes on where it stopped, reading no block twice",
+        { timeout: 120_000 },
+        async () => {
+            const { sc, pos } = await held();
+            const n = nextNonce(sc);
+            const createdBlock = sc.node.head;
+            for (let i = 0; i < 70; i++) sc.node.mine({ include: [] });
+            const foreign = await walletTx(sc, n, sc.wallet.address, '0x');
+            sc.node.mine({ include: [foreign] });
+            const scanning = seedAttempt(sc, { tradeId: pos.tradeId, nonce: n, createdBlock, hashes: [{ hash: unseen('own'), nonce: n, deadlineTs: 1 }] });
+            // The second attempt's only nonce is unused and its bundle can land in the next block only.
+            const window = seedAttempt(sc, {
+                tradeId: pos.tradeId,
+                nonce: n + 1,
+                hashes: [{ hash: unseen('bundle'), nonce: n + 1, lastTargetBlock: sc.node.head }],
+            });
+            const fromCall = sc.node.callLog.length;
+            await bootPass(sc);
+            expect(attempt(sc, scanning).state).toBe('signed');
+            expect(attempt(sc, window).state).toBe('signed');
+            sc.node.mine({ include: [] });
+            await stepFor(13_000, 100);
+            expect(attempt(sc, window)).toMatchObject({ state: 'not-landed', outcome: { reason: 'window-passed' } });
+            expect(attempt(sc, scanning)).toMatchObject({ state: 'not-landed', outcome: { reason: 'nonce-used-by-other', hash: foreign, nonce: n } });
+            const scanned = sc.node.callLog
+                .slice(fromCall)
+                .filter((c) => c.method === 'eth_getBlockByNumber' && Array.isArray(c.params) && c.params[1] === true)
+                .map((c) => Number((c.params as [string])[0]));
+            expect(scanned).toContain(createdBlock);
+            expect(new Set(scanned).size).toBe(scanned.length);
+        },
+    );
+
+    it(
+        '28-52: an unresolved attempt of a chain that is not enabled at this start is left open and named in the log; the enabled chain is still decided',
+        { timeout: 120_000 },
+        async () => {
+            const { sc, pos } = await held();
+            const n = nextNonce(sc);
+            // A position the bot bought on BSC before that chain was taken out of ENABLED_CHAINS.
+            const bscTrade = Number(
+                sc.graph.db
+                    .prepare(
+                        "INSERT INTO trades (token, chain, action, tx_hash, timestamp, amount_in, status, pool_type, dex_name) VALUES (?, 'bsc', 'buy', ?, ?, '1', 'pending', 'v2', 'pancakeswap-v2')",
+                    )
+                    .run(labelAddress('char-decide.bsc-token').toLowerCase(), unseen('bsc-buy'), Math.floor(Date.now() / 1000)).lastInsertRowid,
+            );
+            const other = seedAttempt(sc, { tradeId: bscTrade, nonce: n, hashes: [{ hash: unseen('bsc-sell'), nonce: n, deadlineTs: 1 }] });
+            const mine = seedAttempt(sc, { tradeId: pos.tradeId, nonce: n, hashes: [{ hash: unseen('own'), nonce: n, lastTargetBlock: sc.node.head - 1 }] });
+            const fromLog = recordedLogs().length;
+            await bootPass(sc);
+            expect(opEntries('exit.attempt.no-chain', fromLog)).toMatchObject([{ attemptId: other, chain: 'bsc' }]);
+            expect(attempt(sc, other)).toMatchObject({ state: 'signed', resolved_at: null });
+            expect(attempt(sc, mine).state).toBe('not-landed');
         },
     );
 });

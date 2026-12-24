@@ -38,6 +38,7 @@ import { driveChain, heldPosition } from '../triage/fixtures/AUD-API-001-dashboa
 import { foreignTrade } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, opEntries, opLogged } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 import { lpTotalSupply, pullLiquidity, pullV3Liquidity, type LiquidityPull } from '../triage/fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 const HEADER_NOT_FOUND = { code: -32000, message: 'header not found' };
 
@@ -131,11 +132,11 @@ describe('scheduleConfirmBlocksGate characterization (27-24, AC-16)', () => {
             const failed = opEntries('antirug.confirm-gate.confirm-failed', fromLog);
             expect(failed).toEqual([expect.objectContaining({ tradeId: pos.tradeId, failedReads: 3, retryBlocks: 2, token: sc.token })]);
             // ethers reports the node's -32000 answer to an eth_call as a CALL_EXCEPTION with no revert data.
-            expect(String(failed[0].err)).toMatch(/^missing revert data \(action="call".*code=CALL_EXCEPTION/);
+            expect(String(must(failed[0], 'failed[0]').err)).toMatch(/^missing revert data \(action="call".*code=CALL_EXCEPTION/);
             expect(
                 recordedAlerts()
                     .slice(fromAlert)
-                    .map((a) => String(a.message))
+                    .map((a) => a.message)
                     .filter((m) => m.includes('[ANTI-RUG CONFIRM FAILED]')),
             ).toEqual([expect.stringContaining('the confirm re-read failed 3 time(s) (RPC errors), so no anti-rug exit was sent')]);
             expect(fault.fired).toBeGreaterThanOrEqual(3);
@@ -176,7 +177,7 @@ describe('scheduleConfirmBlocksGate characterization (27-24, AC-16)', () => {
                 tradeId: pos.tradeId,
                 originalSignals: { lpRemovedPct: 95, allowlistHit: 'unsafe', sellSimSlippagePct: null },
             });
-            expect(detripped[0].currentSignals).toMatchObject({ lpRemovedPct: 0, v2ReservePctBelow: 0 });
+            expect(must(detripped[0], 'detripped[0]').currentSignals).toMatchObject({ lpRemovedPct: 0, v2ReservePctBelow: 0 });
             await emptyBlock(sc);
             expect(opEntries('antirug.exit.dispatch', fromLog)).toEqual([]);
             expect(opEntries('antirug.dry-run.would-have-sold', fromLog)).toEqual([]);
@@ -265,7 +266,7 @@ describe('scheduleConfirmBlocksGate characterization (27-24, AC-16)', () => {
             expect(
                 recordedAlerts()
                     .slice(fromAlert)
-                    .map((a) => String(a.message))
+                    .map((a) => a.message)
                     .some((m) => m.includes('confirm gate')),
             ).toBe(true);
             expect(opEntries('antirug.confirm-gate.scheduled', fromLog)).toHaveLength(2);
@@ -312,7 +313,7 @@ describe('scheduleConfirmBlocksGate characterization (27-24, AC-16)', () => {
             await stepUntil(
                 scheduleConfirmBlocksGate(
                     sc.ctx,
-                    position!,
+                    must(position, 'position'),
                     { verdict: 'unknown', reason: 'characterization: no signals' },
                     'v2',
                     destination,
@@ -325,8 +326,12 @@ describe('scheduleConfirmBlocksGate characterization (27-24, AC-16)', () => {
             await stepUntilTrue(() => opLogged('antirug.signal-detripped', fromLog), { what: 'the gate de-tripping', maxSteps: 2_000 });
             const detripped = opEntries('antirug.signal-detripped', fromLog);
             expect(detripped).toHaveLength(1);
-            expect(detripped[0].originalSignals).toBeUndefined();
-            expect(detripped[0].currentSignals).toMatchObject({ lpRemovedPct: 0, destination: destination.toLowerCase(), allowlistHit: 'unsafe' });
+            expect(must(detripped[0], 'detripped[0]').originalSignals).toBeUndefined();
+            expect(must(detripped[0], 'detripped[0]').currentSignals).toMatchObject({
+                lpRemovedPct: 0,
+                destination: destination.toLowerCase(),
+                allowlistHit: 'unsafe',
+            });
             expect(opEntries('antirug.dry-run.would-have-sold', fromLog)).toEqual([]);
         },
     );

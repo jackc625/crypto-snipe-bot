@@ -61,7 +61,7 @@ async function snipeNewV3Pool(
     blockNumber: number,
     attempt: BuyAttempt,
     liquidity: 'mint-wait' | 'present',
-): Promise<'skipped-transient' | void> {
+): Promise<'skipped-transient' | undefined> {
     // Plan 24-11 Task 7 (AUD-BUY-027, OD-30, D-14): only a wrapped-native pool is judged and bought.
     if (skipIfNotWrappedNative(ctx, token0, token1, { pool: poolAddress, dex: dex.name, route: 'v3', feeTier })) return;
 
@@ -81,7 +81,7 @@ async function snipeNewV3Pool(
     if (!reserved.reservation) {
         const riskResult = reserved.result;
         ctx.log.warn({ token: targetToken, reason: riskResult.reason, details: riskResult.details }, 'Risk check failed, skipping V3 snipe');
-        await sendCtxAlert(ctx, `*Risk: ${riskResult.details}* -- skipping V3 \`${targetToken}\``);
+        await sendCtxAlert(ctx, `*Risk: ${String(riskResult.details)}* -- skipping V3 \`${targetToken}\``);
         return 'skipped-transient';
     }
     attempt.reservation = reserved.reservation;

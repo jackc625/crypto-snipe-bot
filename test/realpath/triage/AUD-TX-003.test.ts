@@ -73,10 +73,11 @@ import { decodeSellRaw, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 import { graphWithNonceLock, missBundlesUntil } from './fixtures/AUD-TX-002-lock.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 const BUDGET_MS = 60_000;
 const ROUTINE_WAIT_MS = 450_000;
-const APPROVE = ERC20.getFunction('approve')!.selector;
+const APPROVE = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 
 function opsAt(sc: Scenario, op: string, from = 0): OpEntry[] {
     return sc.timeline.entries.slice(from).filter((e): e is OpEntry => e.kind === 'op' && e.op === op);
@@ -104,7 +105,7 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
             expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([pos.tradeId]);
 
             // 2. Token B launches 31 s later (past the 30 s cooldown) and the bot snipes it; its bundles miss.
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             const bRouter = getAddress(b.dex.routerAddress);
@@ -112,7 +113,10 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
                 node.submitted.filter((s) => s.route === 'bundle' && s.tx.to !== null && getAddress(s.tx.to) === bRouter).map((s) => s.hash);
             await b.fire();
             await missBundlesUntil(sc, { until: () => bBuys().length === 1, what: "B's first private buy attempt", maxVirtualMs: 60_000 });
-            const bFirstSubmit = submitsAt(sc).find((e) => e.hash === bBuys()[0])!;
+            const bFirstSubmit = must(
+                submitsAt(sc).find((e) => e.hash === bBuys()[0]),
+                'submitsAt(sc).find((e) => e.hash === bBuys()[0])',
+            );
 
             // 3. Right after one of A's exit polls, the rug; the confirm block; the anti-rug dispatch.
             const quotesBefore = exitQuotes(sc).length;
@@ -126,7 +130,7 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
             });
             node.mine({ include: [] });
             await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
-            const dispatch = opsAt(sc, 'antirug.exit.dispatch', fromEntry)[0];
+            const dispatch = must(opsAt(sc, 'antirug.exit.dispatch', fromEntry)[0], 'dispatch');
             expect(dispatch.fields.tradeId).toBe(pos.tradeId);
 
             // A's emergency sell has started once the wallet sends an approve or sell of A, or logs it.
@@ -187,13 +191,16 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
             // window; A's abandoned exit sending only after B let go -> A selling the position now.
             expect(opsAt(sc, 'antirug.exit.bounded-abort', fromEntry)).toEqual([]);
             expect(firstAStart).not.toBeNull();
-            expect(firstAStart! - dispatch.at).toBeLessThan(BUDGET_MS);
+            expect(must(firstAStart, 'firstAStart') - dispatch.at).toBeLessThan(BUDGET_MS);
             const preempted = opsAt(sc, 'mev.escalation.preempted', fromEntry);
             expect(preempted).toHaveLength(1);
-            expect(preempted[0].at).toBeLessThanOrEqual(firstAStart!);
+            expect(must(preempted[0], 'preempted[0]').at).toBeLessThanOrEqual(must(firstAStart, 'firstAStart'));
             expect(bBuys()).toHaveLength(1);
             expect(opLogged('buy.snipe.fail-clean')).toBe(false);
-            const bNonce = node.submitted.find((s) => s.hash === bBuys()[0])!.tx.nonce;
+            const bNonce = must(
+                node.submitted.find((s) => s.hash === bBuys()[0]),
+                'node.submitted.find((s) => s.hash === bBuys()[0])',
+            ).tx.nonce;
             // Plan 24-19 (AUD-ANTIRUG-003): the one dispatch's sell is logged (exit.full.submitted, which
             // ended the wait above) a step before its submission reaches the node; wait for that send.
             await missBundlesUntil(sc, {
@@ -201,13 +208,16 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
                 what: "A's first emergency send reaching the node",
                 maxVirtualMs: 10_000,
             });
-            const firstASend = submitsAt(sc, fromEntry)
-                .filter(classify)
-                .sort((x, y) => x.at - y.at)[0];
+            const firstASend = must(
+                submitsAt(sc, fromEntry)
+                    .filter(classify)
+                    .sort((x, y) => x.at - y.at)[0],
+                'firstASend',
+            );
             expect(firstASend.nonce).toBe(bNonce);
             // The one "can no longer land" window: B's first submission to its yield, at most 3 target
             // blocks x 12 s + a poll and an RPC bound (24-FIX-PROTOCOL.md section 11, about 51 s).
-            expect(preempted[0].at - bFirstSubmit.at).toBeLessThanOrEqual(3 * 12_000 + 15_000 + 4_000);
+            expect(must(preempted[0], 'preempted[0]').at - bFirstSubmit.at).toBeLessThanOrEqual(3 * 12_000 + 15_000 + 4_000);
             // No routine exit of A ran before the anti-rug dispatch or took A's sell lock from it. The
             // first anti-rug exit took the lock; the pull's other pair logs each dispatched again at the
             // same fake time (how many is AUD-ANTIRUG-003's claim, not asserted here), and each of those
@@ -219,12 +229,12 @@ describe('AUD-TX-003: a snipe buy holds the wallet nonce lock through its privat
                 .slice(fromLog)
                 .filter((l) => l.msg === 'Another exit already handling token, skipping');
             expect(refusals).toHaveLength(dispatches.length - 1);
-            expect(refusals.every((l) => l.obj?.reason === 'anti-rug' && l.obj?.token === sc.token)).toBe(true);
+            expect(refusals.every((l) => l.obj?.reason === 'anti-rug' && l.obj.token === sc.token)).toBe(true);
 
             // B's handler reports the yield (once) and does not retry; A's exit sells the position.
             await stepUntilTrue(() => opLogged('buy.preempted-by-antirug', fromLog), { what: "B's handler reporting the yield", maxSteps: 2_000 });
             expect(opsAt(sc, 'buy.preempted-by-antirug', fromEntry)).toHaveLength(1);
-            await driveChain(sc, { mode: 'land', until: () => buyRow(sc)!.status === 'sold', what: "A's emergency sell landing" });
+            await driveChain(sc, { mode: 'land', until: () => must(buyRow(sc), 'buyRow(sc)').status === 'sold', what: "A's emergency sell landing" });
             expect(sellsSubmitted(sc).length).toBeGreaterThanOrEqual(1);
             expect(bBuys()).toHaveLength(1);
         },

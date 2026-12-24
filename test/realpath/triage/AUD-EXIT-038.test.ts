@@ -46,8 +46,12 @@ describe('AUD-EXIT-038: a live anti-rug dispatch that joins an upgrade whose fir
             const fromLog = recordedLogs().length;
             const settle = (p: Promise<boolean>, set: (v: Outcome) => void): void => {
                 p.then(
-                    (v) => set(v),
-                    () => set('threw'),
+                    (v) => {
+                        set(v);
+                    },
+                    () => {
+                        set('threw');
+                    },
                 );
             };
             let routine: Outcome;

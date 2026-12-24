@@ -30,6 +30,7 @@ import { sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
 import { ETH_BLOCK_MS, TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from './fixtures/AUD-TX-036-takeover.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const TARGET = labelAddress('aud-tx-048.first-taker');
 
@@ -86,8 +87,8 @@ describe("AUD-TX-048: the next taker of a returned unsettled grant does not see 
                 () => (firstDone = true),
             );
             await driveEth(sc, { forMs: 30_000, held: w.held, mode: 'miss', until: () => firstHash !== null });
-            if (firstHash === null) throw new Error('setup: the first taker did not sign');
-            const firstTx: string = firstHash;
+            const firstTx = readNow(() => firstHash);
+            if (firstTx === null) throw new Error('setup: the first taker did not sign');
             // Setup facts: the first taker signed on the lender's nonce, its hash reached the lender.
             expect(firstNonce).toBe(w.stuckNonce);
             expect(opEntries('nonce.lock.lent').map((e) => e.taker)).toEqual(['antirug.sell']);

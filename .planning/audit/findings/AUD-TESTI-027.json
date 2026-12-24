@@ -42,7 +42,7 @@
     }
   ],
   "sibling_sites_checked": "The unit sibling AUD-TESTU-006 (in-process arming) and every other deliberate-buy test in the slice (none). No test runs scripts/deliberate-buy.ts.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -67,5 +67,11 @@
   "affected_cases": [
     "deliberate buy LANDS on the fork and wires register -> monitor: real hash + trades row + anti-rug registered + exit monitor armed"
   ],
-  "escaped_regression": "Today: a deliberate buy through scripts/deliberate-buy.ts lands and the script exits, leaving the position with no exit monitor and no anti-rug watch until the main bot restarts (AUD-BUY-001), while this test passes."
+  "escaped_regression": "Today: a deliberate buy through scripts/deliberate-buy.ts lands and the script exits, leaving the position with no exit monitor and no anti-rug watch until the main bot restarts (AUD-BUY-001), while this test passes.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/fork/deliberateBuyReplay.fork.test.ts retitled as the in-process wiring check (AUD-BUY-001 fixed in Phase 24; the boot path is test/realpath/modules/buy/deliberateBuyArmMonitoring.test.ts); run proof: the 28-56 operator fork run; a failure there reopens it",
+    "fix_commit": "417b681f25d155146ee9d25b48fb38f9c7ef98ac"
+  }
 }

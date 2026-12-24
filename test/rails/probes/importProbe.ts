@@ -30,6 +30,7 @@ import { createRequire } from 'node:module';
 import * as net from 'node:net';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 export const RESULT_PREFIX = 'IMPORT_PROBE ';
 
@@ -63,7 +64,9 @@ export function computeSmokeEntries(root: string): string[] {
     const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
     for (const [name, command] of Object.entries(pkg.scripts ?? {})) {
         for (const m of command.matchAll(NPM_NODE_TARGET_RE)) {
-            const rel = path.posix.normalize(m[1].replace(/\\/g, '/'));
+            const target = m[1];
+            if (target === undefined) throw new Error(`importProbe: npm script ${name} has a node target with no path`);
+            const rel = path.posix.normalize(target.replace(/\\/g, '/'));
             if (!fs.statSync(path.join(root, rel), { throwIfNoEntry: false })?.isFile()) {
                 throw new Error(`importProbe: npm script ${name} names ${rel}, which is not a file`);
             }
@@ -85,6 +88,7 @@ function runProbe(): void {
     // The rails keep their state on globalThis and mark each function they wrap (test/rails/core.cjs).
     const railsState: unknown = Reflect.get(globalThis, Symbol.for('crypto-snipe-bot.rails'));
     const railsMode: unknown = typeof railsState === 'object' && railsState !== null ? Reflect.get(railsState, 'mode') : undefined;
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- reads the rails' marker property on the function object; never called
     const railsWrapped = Reflect.get(net.Socket.prototype.connect, Symbol.for('crypto-snipe-bot.rails.wrapper')) === true;
     const result: ProbeResult = {
         entry,
@@ -118,16 +122,18 @@ function runProbe(): void {
         return;
     }
 
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called back through Reflect.apply with the server as this
     const origListen = net.Server.prototype.listen;
     net.Server.prototype.listen = function (this: net.Server, ...args: unknown[]) {
         result.listen++;
         return Reflect.apply(origListen, this, args) as net.Server;
     } as typeof net.Server.prototype.listen;
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- called back through Reflect.apply with the socket as this
     const origConnect = net.Socket.prototype.connect;
     net.Socket.prototype.connect = function (this: net.Socket, ...args: unknown[]) {
         result.connect++;
         return Reflect.apply(origConnect, this, args) as net.Socket;
-    } as typeof net.Socket.prototype.connect;
+    };
 
     // Every better-sqlite3 open, whatever the import form, ends in `new addon.Database(filename, ...)`
     // in its lib/database.js, which reads addon.Database at each open. The rails load that native
@@ -150,7 +156,7 @@ function runProbe(): void {
         const inner: unknown = typeof addon === 'object' && addon !== null ? Reflect.get(addon, 'Database') : undefined;
         if (typeof addon !== 'object' || addon === null || typeof inner !== 'function') continue;
         const recording = function (this: unknown, ...args: unknown[]): unknown {
-            if (!new.target) return Reflect.apply(inner, this, args);
+            if (!mayBeMissing(new.target)) return Reflect.apply(inner, this, args);
             result.databases.push(String(args[0]));
             return Reflect.construct(inner, args, new.target);
         };

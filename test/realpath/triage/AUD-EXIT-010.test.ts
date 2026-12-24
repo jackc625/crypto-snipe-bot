@@ -40,6 +40,8 @@ import { createScenario, type Scenario } from '../harness/world.ts';
 import { heldPosition, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const FOT_SELL_SIG = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
 const WINDOW_MS = 4 * 60_000;
@@ -74,7 +76,7 @@ function isFallbackSell(sc: Scenario, s: Submitted): boolean {
 
 interface ToFallback {
     exit: Promise<boolean>;
-    settled(): boolean;
+    settled: () => boolean;
     sell: Submitted;
     fromLog: number;
 }
@@ -107,14 +109,14 @@ async function toPublicFallback(sc: Scenario, pos: HeldPosition): Promise<ToFall
     const end = Date.now() + 400_000;
     for (;;) {
         if (Date.now() >= end) throw new Error('toPublicFallback: the fallback sell was not sent within 400 s of fake time');
-        if (settled) throw new Error('toPublicFallback: the exit ended before its public fallback sell');
+        if (readNow(() => settled)) throw new Error('toPublicFallback: the exit ended before its public fallback sell');
         await vi.advanceTimersByTimeAsync(200);
         for (const s of node.submitted.slice(fromSubmit)) {
             if (s.status !== 'accepted' || (s.tx.from ?? '').toLowerCase() !== wallet) continue;
             if (isFallbackSell(sc, s)) return { exit, settled: () => settled, sell: s, fromLog };
             if (s.route === 'bundle') {
                 if (!seenAt.has(s.hash)) seenAt.set(s.hash, Date.now());
-                if (Date.now() - seenAt.get(s.hash)! >= 12_000) {
+                if (Date.now() - must(seenAt.get(s.hash), 'seenAt.get(s.hash)') >= 12_000) {
                     node.mine({ include: [] });
                     seenAt.set(s.hash, Date.now());
                 }
@@ -165,12 +167,12 @@ describe('AUD-EXIT-010: wait() errors on exit paths are not classified', () => {
                 type: 2,
                 chainId: o.chainId,
                 nonce: o.nonce,
-                to: o.to!,
+                to: must(o.to, 'o.to'),
                 data: o.data,
                 value: o.value,
                 gasLimit: o.gasLimit,
-                maxFeePerGas: (o.maxFeePerGas! * 12n) / 10n,
-                maxPriorityFeePerGas: (o.maxPriorityFeePerGas! * 12n) / 10n,
+                maxFeePerGas: (must(o.maxFeePerGas, 'o.maxFeePerGas') * 12n) / 10n,
+                maxPriorityFeePerGas: (must(o.maxPriorityFeePerGas, 'o.maxPriorityFeePerGas') * 12n) / 10n,
             });
             const replacementHash = sc.node.addForeignTransaction(raw);
             // Setup facts, true under the bug and every fix: the replacement took the pool slot and mined.
@@ -208,7 +210,7 @@ describe('AUD-EXIT-010: wait() errors on exit paths are not classified', () => {
                 ['full', 'not-landed'],
                 ['fallback', 'landed'],
             ]);
-            expect(JSON.parse(atts()[0].outcome_json ?? '{}')).toMatchObject({ reason: 'nonce-used-by-attempt' });
+            expect(JSON.parse(must(atts()[0], 'atts()[0]').outcome_json ?? '{}')).toMatchObject({ reason: 'nonce-used-by-attempt' });
         },
     );
 

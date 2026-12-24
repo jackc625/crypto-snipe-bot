@@ -58,6 +58,7 @@ import {
 } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { ERC20, buyRow, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { emergencyJobDriven } from './fixtures/AUD-API-004-emergency.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The public fallback's swap (src/exitEngine.ts executePublicFallbackSell). */
 const PUBLIC_FALLBACK_SWAP = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
@@ -104,7 +105,9 @@ async function failedHeldPosition(): Promise<FailedHeld> {
     expect(opEntries('exit.fallback.public.submit').length).toBe(1);
     const failedOps = opEntries('exit.full.failed');
     expect(failedOps).toHaveLength(1);
-    expect(String((failedOps[0].err as Error)?.message ?? failedOps[0].err)).toContain('TRANSFER_FROM_FAILED');
+    expect((must(failedOps[0], 'failedOps[0]').err as { message?: string } | null | undefined)?.message ?? must(failedOps[0], 'failedOps[0]').err).toContain(
+        'TRANSFER_FROM_FAILED',
+    );
     expect(buyRow(sc)?.status).not.toBe('sold');
     expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
     expect(opEntries('exit.failed.held').map((o) => o.tradeId)).toEqual([pos.tradeId]);
@@ -139,7 +142,7 @@ describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held
             expect(sc.node.submitted.length).toBe(fromSubmit + 1);
             expect(newSells.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
             expect(sc.graph.db.prepare("SELECT action, status, tx_hash FROM trades WHERE action != 'buy'").all()).toEqual([
-                { action: 'sell', status: 'sold', tx_hash: newSells[0].hash },
+                { action: 'sell', status: 'sold', tx_hash: must(newSells[0], 'newSells[0]').hash },
             ]);
             expect(buyRow(sc)?.status).toBe('sold');
             expect(await heldBalance(sc)).toBe(0n);
@@ -163,7 +166,7 @@ describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held
         });
         // Counterparts of the old pins ("No open positions to sell", no send, no initiation, still
         // held): the emergency sell runs, sells the position once, and the wallet no longer holds it.
-        expect(post).toEqual({ status: 200, body: expect.objectContaining({ jobId: job.jobId, reused: false, positionCount: 1, paused: true }) });
+        expect(post).toEqual({ status: 200, body: expect.objectContaining({ jobId: job.jobId, reused: false, positionCount: 1, paused: true }) as unknown });
         expect(job.positions.map((p) => [p.tradeId, p.state, p.reason])).toEqual([[pos.tradeId, 'sold', null]]);
         expect(sc.node.submitted.length).toBe(fromSubmit + 1);
         expect(newSells.map((s) => sc.node.statusOf(s.hash))).toEqual(['mined']);
@@ -176,7 +179,7 @@ describe('AUD-API-001: dashboard force-sell and emergency-sell skip a still-held
 // OD-64, D-23). They guard what that commit builds (their RED runs are in the plan SUMMARY).
 describe('AUD-API-001: the dashboard and the resume see a failed-held position as open, and only open positions', () => {
     it('failed-held-listed-open: the positions and trades routes list a still-held position whose exit failed as open, with its exit status and failure count', async () => {
-        const { sc, dash, cookie, pos } = await failedHeldPosition();
+        const { dash, cookie, pos } = await failedHeldPosition();
         const positions = await stepUntil(dash.request('GET', '/api/positions', { cookie }));
         expect(positions.status).toBe(200);
         const listed = (positions.body as { positions: Array<{ tradeId: number; exitStatus: string | null; exitFailureCount: number }> }).positions;
@@ -230,7 +233,7 @@ describe('AUD-API-001: the dashboard and the resume see a failed-held position a
         expect(
             recordedAlerts()
                 .slice(fromAlert)
-                .filter((a) => String(a.message).includes('zero balance at resume')),
+                .filter((a) => a.message.includes('zero balance at resume')),
         ).toEqual([]);
         // The close itself refuses a position that is not open.
         expect(() => sc.graph.dbModule.closeZeroBalancePosition(buyId)).toThrow(/not an open position/);

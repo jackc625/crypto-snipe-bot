@@ -44,6 +44,7 @@ import { decodeSellRaw, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path
 import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
 import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
 import { secondLaunch, type SecondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 /** An unsafe three-signal anti-rug evaluation (the shape src/anti-rug/detector.ts hands triggerAntiRugExit). */
 const RUG = {
@@ -71,7 +72,7 @@ interface World {
 
 /** B (the scenario token) and A (the second token) both held and armed, their router allowances in place. */
 async function heldAAndB(overrides: Record<string, string> = {}): Promise<World> {
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...liveOverrides(10), ...overrides } })) as Scenario<'v2'>;
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...liveOverrides(10), ...overrides } });
     const { node } = sc;
     liveGates(sc, 10);
     const wallet = sc.wallet.address.toLowerCase();
@@ -79,7 +80,7 @@ async function heldAAndB(overrides: Record<string, string> = {}): Promise<World>
     const b = await heldPosition(sc);
     node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
     node.setRead(a.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-    await sc.graph.bot.startDexListener(sc.ctx, a.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, a.dex);
     await stepUntilTrue(() => subscribedTo(sc, a.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
     // A is sniped 31 s later (past SNIPE_COOLDOWN_MS).
     await stepFor(31_000, 100);
@@ -99,7 +100,7 @@ async function heldAAndB(overrides: Record<string, string> = {}): Promise<World>
         const hashes = new Set(sellsSubmitted(sc).map((x) => x.hash));
         return node.submitted.filter((s) => hashes.has(s.hash));
     };
-    return { sc, a, aTradeId: aRow()!.id, bTradeId: b.tradeId, aSells, bSells };
+    return { sc, a, aTradeId: must(aRow(), 'aRow()').id, bTradeId: b.tradeId, aSells, bSells };
 }
 
 /** The virtual time of the first timeline entry matching `pick`, or null. */
@@ -136,7 +137,10 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
             });
             // Setup fact: A's escalation made its two private attempts, none landed.
             expect(w.aSells().filter((s) => s.route === 'bundle').length).toBe(2);
-            const decidedAt = firstAt(sc, (e) => e.kind === 'op' && e.op === 'exit.private.not-landed' && sc.timeline.entries.indexOf(e) >= fromTimeline)!;
+            const decidedAt = must(
+                firstAt(sc, (e) => e.kind === 'op' && e.op === 'exit.private.not-landed' && sc.timeline.entries.indexOf(e) >= fromTimeline),
+                "firstAt(sc, (e) => e.kind === 'op' && e.op === 'exit.private.not-landed' && sc.timeline.entries.indexOf(e) >= fromTimeline)",
+            );
 
             // B's anti-rug exit, queued for the wallet while A's guard runs.
             const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
@@ -208,8 +212,11 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
                 what: "A's last private attempt sent",
                 maxVirtualMs: 300_000,
             });
-            const aLast = aBundles()[1];
-            const lastSentAt = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === aLast.hash)!.at;
+            const aLast = must(aBundles()[1], 'aLast');
+            const lastSentAt = must(
+                sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === aLast.hash),
+                "sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === aLast.hash)",
+            ).at;
             // B's anti-rug exit, queued for the wallet before A's guard wait starts.
             const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
             let bResult: boolean | 'threw' | undefined;
@@ -219,8 +226,8 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
             );
             // The head reaches A's last attempt's first target block, then the node mines nothing more: the head stays
             // below the attempt's last target block.
-            while (node.head < aLast.targetBlocks[0]) node.mine({ include: [] });
-            const lastTarget = aLast.targetBlocks[aLast.targetBlocks.length - 1];
+            while (node.head < must(aLast.targetBlocks[0], 'aLast.targetBlocks[0]')) node.mine({ include: [] });
+            const lastTarget = must(aLast.targetBlocks[aLast.targetBlocks.length - 1], 'lastTarget');
             expect(node.head).toBeLessThan(lastTarget);
             // Every second head read during A's guard wait fails (armed from A's escalation giving up), up to two polls
             // before the bound the wait can reach at the latest; the read at the bound answers. (A read that failed at the
@@ -244,18 +251,21 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
             // A's guard wait ended at its bound.
             const waits = opEntries('exit.guard.target-wait', fromLog);
             expect(waits).toHaveLength(1);
-            expect(waits[0].end).toBe('bound');
-            expect(waits[0].lastTargetBlock).toBe(lastTarget);
+            expect(must(waits[0], 'waits[0]').end).toBe('bound');
+            expect(must(waits[0], 'waits[0]').lastTargetBlock).toBe(lastTarget);
             // It really waited (its bound was still ahead when it started) and its failed head reads were logged.
-            expect(waits[0].boundMs as number).toBeGreaterThan(2 * pollMs);
+            expect(must(waits[0], 'waits[0]').boundMs as number).toBeGreaterThan(2 * pollMs);
             expect(opEntries('flashbots.wait.head-error', fromLog).length).toBeGreaterThanOrEqual(1);
             // Then A's last attempt was reconciled once more (the window-0 reconcile): its receipt read, then, with no
             // receipt, the wallet's 'latest' nonce read. The receipt read itself does not reach the node
             // here: it is the same request as the escalation's last read at the same fake instant, which ethers answers
             // from its 250 ms request cache; the nonce read that follows it does reach the node.
-            const waitSeq = recordedLogs()
-                .slice(fromLog)
-                .find((l) => l.obj?.op === 'exit.guard.target-wait')!.seq;
+            const waitSeq = must(
+                recordedLogs()
+                    .slice(fromLog)
+                    .find((l) => l.obj?.op === 'exit.guard.target-wait'),
+                "recordedLogs() .slice(fromLog) .find((l) => l.obj?.op === 'exit.guard.target-wait')",
+            ).seq;
             const wallet = sc.wallet.address.toLowerCase();
             const reconcileNonceRead = node.callLog.find(
                 (c) =>
@@ -269,9 +279,12 @@ describe('AUD-EXIT-050: a missed private sell holds the wallet lock for a second
             // bound ((MEV_BUY_TARGET_BLOCKS + 1) x block time + RPC_TIMEOUT_MS) with the one head read in flight at it
             // (RPC_TIMEOUT_MS), the window-0 reconcile and the balance read.
             const bound = lastSentAt + (bundleTargetBlocks() + 1) * sc.ctx.chain.blockTimeMs + 2 * rpc + reconcileInclusionBoundMs(0) + rpc;
-            const bFirst = w.bSells()[0];
+            const bFirst = must(w.bSells()[0], 'bFirst');
             expect(bFirst).toBeDefined();
-            const bSignedAt = sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === bFirst.hash)!.at;
+            const bSignedAt = must(
+                sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === bFirst.hash),
+                "sc.timeline.entries.find((e) => e.kind === 'submit' && e.hash === bFirst.hash)",
+            ).at;
             expect(bSignedAt).toBeLessThanOrEqual(bound);
 
             // Let both exits end before teardown (the chain moves again).

@@ -42,7 +42,8 @@ export const CLASS_IDS: string[] = Array.from({ length: 20 }, (_, i) => `C${Stri
 export const RC_IDS: string[] = Array.from({ length: 28 }, (_, i) => `RC-${String(i + 1).padStart(2, '0')}`);
 export const SEVERITIES = ['S0', 'S1', 'S2', 'S3', 'S4'];
 export const CAPITAL_IMPACTS = ['LOSS', 'STRAND', 'OVERSPEND', 'EXPOSURE', 'none'];
-export const STATUSES = ['candidate', 'confirmed', 'decided', 'fixed', 'verified', 'NOT-A-BUG'];
+/** `wont-fix` (plan 28-01, D-21): closed by an operator won't-fix decision, recorded only as a phase-28 operator-wont-fix record (PROTOCOL.md section 13). */
+export const STATUSES = ['candidate', 'confirmed', 'decided', 'fixed', 'verified', 'NOT-A-BUG', 'wont-fix'];
 export const ORIGINS = ['research-candidate', 'independent', 'external', 'rails-discovery', 're-audit'];
 export const TIERS = ['immediate', 'area-batch', 'pre-phase'];
 export const SECRET_CLASSES = ['known-public', 'non-public', 'scan-record'];
@@ -83,23 +84,31 @@ export const LIFECYCLE_TEXT =
 // Phase 23 triage record (D-21). Shared by check.ts (the rules) and
 // set-triage.ts (the one writer), so the two can never disagree; the written
 // contract is PROTOCOL.md "Phase 23 triage record".
-export const TRIAGE_OUTCOMES = ['confirmed', 'NOT-A-BUG', 'fixed', 'unreproduced', 'duplicate'];
+export const TRIAGE_OUTCOMES = ['confirmed', 'NOT-A-BUG', 'fixed', 'unreproduced', 'duplicate', 'operator-wont-fix'];
 /** Outcomes valid only on a Phase 24 record (phase "24"): a duplicate candidate (AC-18, plan 24-02 Task 4). */
 export const PHASE24_ONLY_OUTCOMES = ['duplicate'];
 /**
+ * Outcomes valid only on a Phase 28 record (phase "28"; plan 28-01, D-21, PROTOCOL.md section 13): an operator
+ * won't-fix decision, {outcome operator-wont-fix, phase "28", note, ruling} with status wont-fix, where ruling names
+ * the operator's answer (28-STOP2-LISTS.md and the date). Recorded only after the operator answers (AC-25).
+ */
+export const PHASE28_ONLY_OUTCOMES = ['operator-wont-fix'];
+/**
  * The phases whose triage record is a closure record only (PROTOCOL.md sections 11 and 12):
  * {outcome fixed, phase, note, fix_commit[, test_id]}, accepted only when d120.ts
- * judgePhase25Fix finds the line "Fixes: <ID>" on the fix commit. Phase 25 (plan 25-01) and
- * Phase 27 (plan 27-01). set-triage.ts writes them and check.ts judges them from this one list.
+ * judgePhase25Fix finds the line "Fixes: <ID>" on the fix commit. Phase 25 (plan 25-01),
+ * Phase 27 (plan 27-01) and Phase 28 (plan 28-01, which also allows PHASE28_ONLY_OUTCOMES).
+ * set-triage.ts writes them and check.ts judges them from this one list.
  */
-export const CLOSURE_RECORD_PHASES = ['25', '27'];
+export const CLOSURE_RECORD_PHASES = ['25', '27', '28'];
 /** The phases a triage record may carry: Phase 23 triage, Phase 24 records, and the closure-record phases. */
 export const TRIAGE_PHASES = ['23', '24', ...CLOSURE_RECORD_PHASES];
-/** Where PROTOCOL.md writes down a closure-record phase's contract (Phase 25: section 11; Phase 27: section 12, the same contract). */
-export const closureSection = (phase: string): string => (phase === '25' ? 'PROTOCOL.md section 11' : 'PROTOCOL.md sections 11 and 12');
+/** Where PROTOCOL.md writes down a closure-record phase's contract (Phase 25: section 11; Phase 27: section 12 and Phase 28: section 13, the same fixed contract). */
+export const closureSection = (phase: string): string =>
+    phase === '25' ? 'PROTOCOL.md section 11' : phase === '28' ? 'PROTOCOL.md sections 11 and 13' : 'PROTOCOL.md sections 11 and 12';
 /** Every key a triage block may carry, in the order set-triage.ts writes them. */
 export const TRIAGE_KEYS = [
-    'outcome', 'phase', 'note', 'test_id', 'proof', 'fix_commit', 'rail_test', 'ruling_ref', 'needs_fork', 'fork_question',
+    'outcome', 'phase', 'note', 'test_id', 'proof', 'fix_commit', 'rail_test', 'ruling_ref', 'ruling', 'needs_fork', 'fork_question',
     'fork_ref', 'manual_evidence', 'proven_claims', 'open_claims', 'evidence', 'assertion_edits',
 ];
 /** Every key of one triage.assertion_edits entry (plan 24-02 Task 4), in the order set-triage.ts writes them. */
@@ -170,6 +179,13 @@ function endsRuling(line: string): boolean {
     return line.startsWith('- **') || line.startsWith('### ') || line.startsWith('## ') || line.startsWith('<');
 }
 
+/** `xs[i]`, or an Error naming `what` when there is no element there (plan 28-41: index reads checked, never defaulted). */
+function elementAt<T>(xs: readonly T[], i: number, what: string): T {
+    const v = xs[i];
+    if (v === undefined) throw new Error(`${what} is missing (index ${i} of ${xs.length})`);
+    return v;
+}
+
 /**
  * The verbatim ruling paragraphs of `ids` in a CONTEXT.md, one per ID, in the
  * order given. Pure: no file access. Line endings are normalised first (CRLF to
@@ -190,10 +206,15 @@ export function extractRulingParagraphsEach(markdown: string, ids: string[]): st
         lines.forEach((l, i) => {
             if (l.startsWith(head)) starts.push(i);
         });
-        if (!starts.length) throw new RulingExtractError(`${id} has no ruling paragraph (no line starts "${head}")`);
+        const start = starts[0];
+        if (start === undefined) throw new RulingExtractError(`${id} has no ruling paragraph (no line starts "${head}")`);
         if (starts.length > 1) throw new RulingExtractError(`${id} has ${starts.length} ruling paragraphs (lines ${starts.map((i) => i + 1).join(', ')}); a ruling ID must have exactly one`);
-        const out: string[] = [lines[starts[0]]];
-        for (let j = starts[0] + 1; j < lines.length && !endsRuling(lines[j]); j++) out.push(lines[j]);
+        // The bullet's own line, then each line after it up to the first that ends the ruling.
+        const out: string[] = [];
+        for (const line of lines.slice(start)) {
+            if (out.length > 0 && endsRuling(line)) break;
+            out.push(line);
+        }
         return out.join('\n').trim();
     });
 }
@@ -210,13 +231,16 @@ export function extractRulingParagraphs(markdown: string, ids: string[]): string
  * paragraph that names no card in its lead (D-05, D-57) gives [].
  */
 export function rulingLeadCards(paragraph: string): string[] {
-    const first = paragraph.replace(/\r\n/g, '\n').split('\n')[0];
+    const first = elementAt(paragraph.replace(/\r\n/g, '\n').split('\n'), 0, 'the first line of the ruling paragraph');
     const close = first.indexOf(')');
     const lead = close >= 0 ? first.slice(0, close + 1) : first;
     const out: string[] = [];
     const re = /(?<![A-Za-z0-9-])OD-([1-9]\d*)(?!\d)/g;
     let m: RegExpExecArray | null;
-    while ((m = re.exec(lead))) if (!out.includes(`OD-${m[1]}`)) out.push(`OD-${m[1]}`);
+    while ((m = re.exec(lead))) {
+        const card = `OD-${elementAt(m, 1, 'the OD card number')}`;
+        if (!out.includes(card)) out.push(card);
+    }
     return out;
 }
 
@@ -276,7 +300,7 @@ export function parseArgs(
     const flags: Record<string, string | boolean | string[] | undefined> = {};
     const positional: string[] = [];
     for (let i = 0; i < argv.length; i++) {
-        const a = argv[i];
+        const a = elementAt(argv, i, 'the argument');
         if (!a.startsWith('--')) {
             positional.push(a);
             continue;
@@ -294,7 +318,7 @@ export function parseArgs(
         if (eq >= 0) value = a.slice(eq + 1);
         else {
             if (i + 1 >= argv.length) throw new UsageError(`--${name} needs a value`);
-            value = argv[++i];
+            value = elementAt(argv, ++i, `the value of --${name}`);
         }
         if (kind === 'multi') {
             const prev = (flags[name] as string[] | undefined) ?? [];
@@ -379,6 +403,7 @@ export function listTree(repo: string, sha: string): Map<string, TreeEntry> {
         const tab = rec.indexOf('\t');
         if (tab < 0) throw new Error(`unexpected ls-tree record: ${JSON.stringify(rec)}`);
         const [mode, type, oid] = rec.slice(0, tab).split(' ');
+        if (mode === undefined || type === undefined || oid === undefined) throw new Error(`unexpected ls-tree record: ${JSON.stringify(rec)}`);
         map.set(rec.slice(tab + 1), { mode, type, oid });
     }
     treeCache.set(key, map);
@@ -654,9 +679,10 @@ export function parseTar(buf: Buffer): TarFile[] {
     while (off + 512 <= buf.length) {
         const h = buf.subarray(off, off + 512);
         if (h.every((b) => b === 0)) break;
-        if (h[124] & 0x80) throw new Error('tar entry uses base-256 size (unsupported)');
+        if (h.readUInt8(124) & 0x80) throw new Error('tar entry uses base-256 size (unsupported)');
         const size = parseInt(cstr(h, 124, 12).trim() || '0', 8);
-        const type = h[156] === 0 ? '0' : String.fromCharCode(h[156]);
+        const typeByte = h.readUInt8(156);
+        const type = typeByte === 0 ? '0' : String.fromCharCode(typeByte);
         const name = cstr(h, 0, 100);
         const prefix = cstr(h, 257, 6).startsWith('ustar') ? cstr(h, 345, 155) : '';
         const linkname = cstr(h, 157, 100);

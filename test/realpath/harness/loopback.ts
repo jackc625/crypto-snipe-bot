@@ -78,7 +78,9 @@ export async function serveLoopback(node: FakeNode): Promise<Loopback> {
             }
             const text = Buffer.concat(chunks).toString('utf8');
             node.handle(text, undefined, { endpoint: 'rpc', url: httpUrl }).then(
-                (answer) => reply(200, answer === undefined ? '' : JSON.stringify(answer)),
+                (answer) => {
+                    reply(200, answer === undefined ? '' : JSON.stringify(answer));
+                },
                 (e: unknown) => {
                     stray(httpUrl, `harness error answering a loopback HTTP body: ${e instanceof Error ? e.message : String(e)}`);
                     reply(500, JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32603, message: 'internal error' } }));
@@ -134,7 +136,9 @@ export async function serveLoopback(node: FakeNode): Promise<Loopback> {
                 (answer) => {
                     if (answer !== undefined) connection.send(JSON.stringify(answer));
                 },
-                (e: unknown) => stray(wsUrl, `harness error answering a loopback WebSocket frame: ${e instanceof Error ? e.message : String(e)}`),
+                (e: unknown) => {
+                    stray(wsUrl, `harness error answering a loopback WebSocket frame: ${e instanceof Error ? e.message : String(e)}`);
+                },
             );
         });
         socket.on('error', (e: Error) => socketErrors.push(e.message));
@@ -150,9 +154,18 @@ export async function serveLoopback(node: FakeNode): Promise<Loopback> {
         if (closing) return closing;
         closing = (async () => {
             for (const s of sockets) s.terminate();
-            await new Promise<void>((resolve) => wss.close(() => resolve()));
+            await new Promise<void>((resolve) => {
+                wss.close(() => {
+                    resolve();
+                });
+            });
             server.closeAllConnections();
-            await new Promise<void>((resolve, reject) => server.close((e) => (e ? reject(e) : resolve())));
+            await new Promise<void>((resolve, reject) => {
+                server.close((e) => {
+                    if (e) reject(e);
+                    else resolve();
+                });
+            });
         })();
         return closing;
     };

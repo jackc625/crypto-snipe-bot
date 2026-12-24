@@ -39,6 +39,7 @@ import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from
 import type { BuyHandlerOutcome } from '../../../src/execution/buyState.ts';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 function logged(msg: string): Array<Record<string, unknown> | undefined> {
     return recordedLogs()
@@ -62,7 +63,7 @@ async function stepUntilOrFor(pred: () => boolean, windowMs: number): Promise<vo
 /** The real dashboard for this scenario's graph, logged in. */
 async function dashboardFor(sc: Scenario<'v2'>): Promise<{ dash: Dashboard; cookie: string }> {
     const { startApiServer } = await import('../../../src/api/server.ts');
-    const dash = await startDashboard(startApiServer as never, [sc.ctx]);
+    const dash = await startDashboard(startApiServer, [sc.ctx]);
     const cookie = await dash.login();
     return { dash, cookie };
 }
@@ -87,7 +88,7 @@ function factoryQueries(sc: Scenario<'v2'>, from: number): Array<{ fromBlock: nu
         .slice(from)
         .filter((c) => c.method === 'eth_getLogs' && JSON.stringify(c.params).toLowerCase().includes(sc.dex.factoryAddress.toLowerCase()))
         .map((c) => {
-            const f = (c.params as Array<{ fromBlock?: string; toBlock?: string }>)[0];
+            const f = must((c.params as Array<{ fromBlock?: string; toBlock?: string }>)[0], 'f');
             return { fromBlock: Number(f.fromBlock), toBlock: Number(f.toBlock) };
         });
 }
@@ -113,7 +114,8 @@ async function queuedBuy(sc: Scenario<'v2'>): Promise<{
     });
     await stepUntilTrue(() => entered, { what: 'the test taking the wallet nonce lock' });
     const launch = await sc.fireNewPair();
-    const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+    const token0 = getAddress('0x' + must(launch.log.topics[1], 'the token0 topic').slice(26));
+    const token1 = getAddress('0x' + must(launch.log.topics[2], 'the token1 topic').slice(26));
     let settled = false;
     const handler = sc.graph.bot.handleNewPairForChain(sc.ctx, sc.dex, token0, token1, sc.pair).finally(() => (settled = true));
     await stepUntilTrue(() => logged('All safety checks passed, buying').length === 1, { what: 'the buy passing its gates', maxSteps: 20_000 });
@@ -127,7 +129,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
         expect(sc.ctx.wsProvider).toBeNull();
-        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling').length === 1, { what: 'the HTTP poller starting' });
         const { dash, cookie } = await dashboardFor(sc);
         await stopChain(dash, cookie);
@@ -156,7 +158,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
             overrides: { ...LOOPBACK_DASHBOARD_ENV, TELEGRAM_ALLOWED_SENDERS: '111222333', TELEGRAM_ALLOWED_CHANNELS: '-1001112223334' },
         });
         const { node, graph, dex, pair, token } = sc;
-        await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, dex);
         await stepUntilTrue(
             () =>
                 node.subscriptions.some(
@@ -197,7 +199,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
     it('queued-buy-signs-after-stop: a buy waiting for the nonce lock when Stop is pressed is dropped before it signs, and its claim and reservation are released', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
-        const risk = (await import('../../../src/risk/riskManager.ts')) as typeof import('../../../src/risk/riskManager.ts');
+        const risk = await import('../../../src/risk/riskManager.ts');
         const { dash, cookie } = await dashboardFor(sc);
         const q = await queuedBuy(sc);
 
@@ -250,7 +252,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
     it('Start is idempotent on an HTTP chain: started again after Stop it runs one poller, and a pair launched while the chain was stopped is not bought', async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
-        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling').length === 1, { what: 'the HTTP poller starting' });
         const { dash, cookie } = await dashboardFor(sc);
         await stopChain(dash, cookie);
@@ -265,10 +267,10 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
         // "already running".
         const start = await dash.request('POST', '/api/chains/eth/start', { cookie });
         expect(start.status).toBe(200);
-        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
-        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, sc.dex);
+        await graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => logged('Listening for PairCreated events via HTTP polling').length === 2, { what: 'the HTTP poller starting again' });
-        await graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepFor(1_000);
         expect(logged('Listening for PairCreated events via HTTP polling')).toHaveLength(2);
         expect(opLogged('dex.http-poller.already-running')).toEqual([{ op: 'dex.http-poller.already-running', dex: sc.dex.name, chain: 'eth' }]);
@@ -282,7 +284,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
         await stepFor(10_000);
         const queries = factoryQueries(sc, from);
         expect(queries).toHaveLength(1);
-        expect(queries[0].fromBlock).toBe(queries[0].toBlock);
+        expect(must(queries[0], 'queries[0]').fromBlock).toBe(must(queries[0], 'queries[0]').toBlock);
         expect(logged('New pair detected')).toHaveLength(0);
         expect(opLogged('dex.rescan.found')).toHaveLength(0);
         expect(node.submitted).toHaveLength(0);
@@ -291,7 +293,7 @@ describe('AUD-BUY-011: dashboard Stop stops buying on the chain', () => {
     it('a buy waiting for the nonce lock when the bot is paused is dropped before it signs (buy.skip.paused-at-sign)', async () => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const { node, graph } = sc;
-        const risk = (await import('../../../src/risk/riskManager.ts')) as typeof import('../../../src/risk/riskManager.ts');
+        const risk = await import('../../../src/risk/riskManager.ts');
         const { dash, cookie } = await dashboardFor(sc);
         const q = await queuedBuy(sc);
 

@@ -47,7 +47,7 @@
     }
   ],
   "sibling_sites_checked": "Every integration case that injects a wait() result (git grep -n \"wait:\" test/integration at the base SHA): mevStrategies.test.ts:81, :126, :176, :209 (Flashbots bundle wait 0), :377 (passthrough status 1), :428 (this case); txManager.test.ts:303 (bundle wait 1), :341. Only :428 injects a rejection, and it is a timeout shape ethers does not emit. No integration case leaves wait() pending, which is the real outcome.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -72,5 +72,11 @@
   "affected_cases": [
     "PassthroughMevStrategy: reconciles a wait-timeout to a landed tx and returns the real hash (no resubmit)"
   ],
-  "escaped_regression": "The current code already escapes: on Base or Arbitrum a passthrough buy or sell whose tx is never mined leaves tx.wait(3) pending forever inside withNonceLock, blocking every later buy and exit of the wallet (AUD-TX-002), and this case stays green because it replaces the hang with an immediate rejection."
+  "escaped_regression": "The current code already escapes: on Base or Arbitrum a passthrough buy or sell whose tx is never mined leaves tx.wait(3) pending forever inside withNonceLock, blocking every later buy and exit of the wallet (AUD-TX-002), and this case stays green because it replaces the hang with an immediate rejection.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "28-20: the passthrough cases run real ethers TransactionResponses on the fake node: never mined (replaced within PUBLIC_TX_WAIT_MS, replacement reconciled) and status 0 (mined-but-reverted), test/realpath/modules/submission/mevStrategies.test.ts",
+    "fix_commit": "7d777753f64fdf857b25d1927af0d2fc464a98b0"
+  }
 }

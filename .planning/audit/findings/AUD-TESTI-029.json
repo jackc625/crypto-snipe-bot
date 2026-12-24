@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "Every stepping helper in test/realpath/harness/world.ts (stepUntil, stepUntilTrue, stepFor, expectStillPending) and every triage fixture loop built on them (fixtures/*.ts driveChain, driveFor, driveExits, landNextSell, pendingWindow, missBundlesUntil, stepUntilOrFor): none checks for a disposed scenario or a changed test, so the leak is the same for every realpath test that times out. The setup-file afterEach is the only teardown (AUD-TESTI-028 is the related case where that hook is skipped). Child-process tests (spawnRailedChild, runRailedChildToEnd) are not affected the same way: their disposer kills a still-running child. Today a timeout is the only trigger; no committed test times out alone.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,5 +61,11 @@
   "affected_cases": [
     "the tests that follow, in the same file, a realpath test that timed out"
   ],
-  "escaped_regression": "A later test in the same file fails (or, in principle, passes) on state from the timed-out test, and an unhandled rejection from the leaked body is attributed to it, which misleads diagnosis; the run stays red because the timeout itself is reported."
+  "escaped_regression": "A later test in the same file fails (or, in principle, passes) on state from the timed-out test, and an unhandled rejection from the leaked body is attributed to it, which misleads diagnosis; the run stays red because the timeout itself is reported.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "the teardown bumps harnessState().testGeneration; stepUntil, stepUntilTrue, stepFor and expectStillPending (test/realpath/harness/world.ts stepClock) throw a named error once their test has ended",
+    "fix_commit": "3f377a1e12d21eb7e69463c2791e1db1793fad73"
+  }
 }

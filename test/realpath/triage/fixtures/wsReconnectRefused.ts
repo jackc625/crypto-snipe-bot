@@ -10,7 +10,7 @@
 //   detector  the real startChainAntiRugListener(ctx) (src/anti-rug/detector.ts) arms the socket's
 //             close handler, which runs the private handleWsClose; that builds the new
 //             WebSocketProvider in its reconnect loop.
-//   dex-v3    the real startDexListener(ctx, dex, registry) (src/bot.ts) with the registry's first
+//   dex-v3    the real startDexListener(ctx, dex) (src/bot.ts) with the registry's first
 //             V3 dex (isDexV3): its handleWsCloseV3 builds the new provider.
 //   dex-v2    the same with the first V2 dex (isDexV2): its handleWsClose builds the new provider.
 //   boot      the real getWsProvider (src/utils/provider.ts), the call createChainContext makes at
@@ -63,6 +63,7 @@ import {
 } from './loopbackChain.ts';
 import { loadBotModules } from '../../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { must } from '../../../helpers/must.ts';
 
 const SITES = ['detector', 'dex-v3', 'dex-v2', 'boot'] as const;
 type Site = (typeof SITES)[number];
@@ -125,7 +126,7 @@ async function main(): Promise<void> {
         } else {
             const dex = site === 'dex-v3' ? cfg.dexes.find(reg.isDexV3) : cfg.dexes.find(reg.isDexV2);
             if (!dex) return setupError(`the real registry has no ${site} dex on eth`);
-            await bot.startDexListener(ctx, dex, registry);
+            await bot.startDexListener(ctx, dex);
             await until(() => chain.logSubscriptions >= 1, 10_000, `the ${site} listener's eth_subscribe`);
         }
         mark(`ARMED ${site}`);
@@ -140,7 +141,9 @@ async function main(): Promise<void> {
         setTimeout(() => {
             chain
                 .reopenWs()
-                .then(() => mark('WS_REOPENED'))
+                .then(() => {
+                    mark('WS_REOPENED');
+                })
                 .catch((e: unknown) => setupError(`reopening the WebSocket port failed: ${String(e)}`));
         }, REOPEN_AFTER_MS);
     }
@@ -162,7 +165,7 @@ async function main(): Promise<void> {
     const settled = chain.wsConnectedAfter(markAt, { subscribed: site === 'dex-v3' || site === 'dex-v2' });
     // The independent heartbeat call goes through the bot's own HTTP provider for this chain.
     const { getProvider } = await import('../../../../src/infra/providers/index.ts');
-    await finishAlive(ticker.current!, () => getProvider(cfg.name, cfg.httpRpcUrl).getBlockNumber(), settled);
+    await finishAlive(must(ticker.current, 'ticker.current'), () => getProvider(cfg.name, cfg.httpRpcUrl).getBlockNumber(), settled);
 }
 
 runFixture(main);

@@ -24,6 +24,7 @@ import { parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const GWEI = 1_000_000_000n;
 const TARGET = labelAddress('aud-exit-029.target');
@@ -75,7 +76,7 @@ describe('AUD-EXIT-029: whenAntiRugUpgradeRequested waiters are never removed', 
                     done = true;
                     value = v;
                 },
-                (e) => {
+                (e: unknown) => {
                     done = true;
                     value = e;
                 },
@@ -84,7 +85,7 @@ describe('AUD-EXIT-029: whenAntiRugUpgradeRequested waiters are never removed', 
             await sentP;
             const end = Date.now() + 2 * 60_000;
             let next = Date.now() + 12_000;
-            while (!done && Date.now() < end) {
+            while (!readNow(() => done) && Date.now() < end) {
                 await stepFor(250, 50);
                 if (Date.now() >= next) {
                     sc.node.mine();

@@ -62,8 +62,9 @@ import * as path from 'path';
 import { ethers } from 'ethers';
 
 import { initLogger, logger } from '../src/infra/logger.ts';
-import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, PAIR_ABI, ERC20_ABI } from '../src/infra/abis.ts';
+import { FACTORY_ABI, V3_FACTORY_ABI, V3_POOL_ABI, ERC20_ABI } from '../src/infra/abis.ts';
 import { readEnvText, resolveEthRpcUrl } from '../src/config/envNumber.ts';
+import { must } from './lib/must.ts';
 
 const log = logger.child({ module: 'capture-launch' });
 
@@ -131,7 +132,7 @@ function parseArgs(argv: string[]): CliArgs {
         log.fatal({ dex: dexRaw }, 'Invalid --dex (expected v2 or v3)');
         process.exit(1);
     }
-    const dex = dexRaw as 'v2' | 'v3';
+    const dex = dexRaw;
 
     let block: number | null = null;
     const blockRaw = getOpt('block');
@@ -242,15 +243,15 @@ async function findCreationEvent(
     if (args.dex === 'v2') {
         const factory = new ethers.Contract(ETH.UNISWAP_V2_FACTORY, FACTORY_ABI, provider);
         // PairCreated(token0, token1, pair, uint): token is token0 OR token1.
-        const asT0 = await factory.queryFilter(factory.filters.PairCreated(token), fromBlock, toBlock);
-        const asT1 = await factory.queryFilter(factory.filters.PairCreated(null, token), fromBlock, toBlock);
+        const asT0 = await factory.queryFilter(factory.getEvent('PairCreated')(token), fromBlock, toBlock);
+        const asT1 = await factory.queryFilter(factory.getEvent('PairCreated')(null, token), fromBlock, toBlock);
         const all = [...asT0, ...asT1].filter((e): e is ethers.EventLog => 'args' in e);
         if (all.length === 0) {
             log.fatal({ token, fromBlock, toBlock }, 'No V2 PairCreated event found in window — check --block / --window / --dex.');
             process.exit(1);
         }
         all.sort((a, b) => a.blockNumber - b.blockNumber);
-        const ev = all[0];
+        const ev = must(all[0], 'the earliest PairCreated event');
         const token0 = ev.args[0] as string;
         const token1 = ev.args[1] as string;
         const pair = ev.args[2] as string;
@@ -260,8 +261,8 @@ async function findCreationEvent(
 
     // V3
     const factory = new ethers.Contract(ETH.UNISWAP_V3_FACTORY, V3_FACTORY_ABI, provider);
-    const asT0 = await factory.queryFilter(factory.filters.PoolCreated(token), fromBlock, toBlock);
-    const asT1 = await factory.queryFilter(factory.filters.PoolCreated(null, token), fromBlock, toBlock);
+    const asT0 = await factory.queryFilter(factory.getEvent('PoolCreated')(token), fromBlock, toBlock);
+    const asT1 = await factory.queryFilter(factory.getEvent('PoolCreated')(null, token), fromBlock, toBlock);
     let all = [...asT0, ...asT1].filter((e): e is ethers.EventLog => 'args' in e);
     if (args.fee !== null) {
         all = all.filter((e) => Number(e.args[2]) === args.fee);
@@ -271,7 +272,7 @@ async function findCreationEvent(
         process.exit(1);
     }
     all.sort((a, b) => a.blockNumber - b.blockNumber);
-    const ev = all[0];
+    const ev = must(all[0], 'the earliest PoolCreated event');
     const token0 = ev.args[0] as string;
     const token1 = ev.args[1] as string;
     const fee = Number(ev.args[2]);
@@ -294,7 +295,7 @@ async function findFirstEventBlock(contract: ethers.Contract, filter: ethers.Def
         if (events.length > 0) {
             // Earliest by block then logIndex.
             const sorted = [...events].sort((a, b) => a.blockNumber - b.blockNumber || a.index - b.index);
-            return sorted[0].blockNumber;
+            return must(sorted[0], 'the earliest event').blockNumber;
         }
     }
     return null;
@@ -306,24 +307,24 @@ async function findFirstMintBlock(provider: ethers.JsonRpcProvider, dex: 'v2' | 
         // V2 Mint(address indexed sender, uint amount0, uint amount1)
         const v2PairMintAbi = ['event Mint(address indexed sender, uint amount0, uint amount1)'];
         const pair = new ethers.Contract(pairOrPool, v2PairMintAbi, provider);
-        return findFirstEventBlock(pair, pair.filters.Mint(), fromBlock);
+        return findFirstEventBlock(pair, pair.getEvent('Mint')(), fromBlock);
     }
     const pool = new ethers.Contract(pairOrPool, V3_POOL_ABI, provider);
-    return findFirstEventBlock(pool, pool.filters.Mint(), fromBlock);
+    return findFirstEventBlock(pool, pool.getEvent('Mint')(), fromBlock);
 }
 
 /** Find the first Swap event on the pair/pool at or after the mint block. */
 async function findFirstSwapBlock(provider: ethers.JsonRpcProvider, dex: 'v2' | 'v3', pairOrPool: string, fromBlock: number): Promise<number | null> {
     const abi = dex === 'v2' ? PAIR_SWAP_ABI : V3_POOL_SWAP_ABI;
     const contract = new ethers.Contract(pairOrPool, abi, provider);
-    return findFirstEventBlock(contract, contract.filters.Swap(), fromBlock);
+    return findFirstEventBlock(contract, contract.getEvent('Swap')(), fromBlock);
 }
 
 /** Read the token symbol via archive state at the creation block (best-effort). */
 async function readSymbol(provider: ethers.JsonRpcProvider, token: string, atBlock: number): Promise<string | null> {
     try {
         const erc20 = new ethers.Contract(token, ERC20_ABI, provider);
-        const sym = await erc20.symbol({ blockTag: atBlock });
+        const sym: unknown = await erc20.getFunction('symbol')({ blockTag: atBlock });
         return typeof sym === 'string' ? sym : null;
     } catch {
         return null;
@@ -427,7 +428,7 @@ export function runCli(): void {
     // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
     // the logger read from LOG_LEVEL when it loaded before.
     initLogger({ level: readEnvText('LOG_LEVEL') });
-    main().catch((err) => {
+    main().catch((err: unknown) => {
         log.fatal({ err: err instanceof Error ? err.message : String(err) }, 'capture-launch crashed');
         process.exit(2);
     });

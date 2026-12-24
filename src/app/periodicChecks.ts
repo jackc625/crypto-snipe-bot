@@ -97,8 +97,7 @@ async function checkEachWallet(contexts: readonly ChainContext[]): Promise<void>
             // NAC-9: the one RPC is ctx.httpProvider.getBalance, bounded by the provider itself (buildHttpProvider:
             // every request has the RPC_TIMEOUT_MS wall-clock transport bound); a read that times out fails the
             // check closed as any failed read does today (passed false, the bot pauses).
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const result = await checkWalletBalance(pchain as any);
+            const result = await checkWalletBalance(pchain);
             if (!result.passed) {
                 // T-20-04 idempotence: skip duplicate alerts when already paused
                 const currentPause = getPauseState.get() as { paused: number };
@@ -111,7 +110,7 @@ async function checkEachWallet(contexts: readonly ChainContext[]): Promise<void>
                     broadcast('pause_state_change', { paused: true, pausedBy: 'preflight', reason: result.reason });
                     ctx.log.fatal({ ...result }, 'Mid-run wallet balance check failed; bot paused');
                     // Bounded by the notifier: each Telegram request has the RPC_TIMEOUT_MS timeout (AUD-EXIT-021).
-                    await sendCtxAlert(ctx, `*BOT PAUSED* (wallet undercut) -- ${result.reason}`);
+                    await sendCtxAlert(ctx, `*BOT PAUSED* (wallet undercut) -- ${String(result.reason)}`);
                 }
             }
         } catch (err) {

@@ -13,7 +13,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from './harness/capture.ts';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from './harness/world.ts';
+import { createScenario, stepFor, stepUntilTrue } from './harness/world.ts';
 
 function evaluations(pair: string): number {
     return recordedLogs().filter((l) => l.msg === 'New pair detected' && String(l.obj?.pair).toLowerCase() === pair.toLowerCase()).length;
@@ -21,9 +21,9 @@ function evaluations(pair: string): number {
 
 describe('factory rescan (AUD-BUY-019, D-16): a pair delivered by the head read and by the rescan is evaluated once', () => {
     it("the launch is read at the head, then re-read by the next polls' rescan of the last 3 blocks: one evaluation", async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', MAX_OPEN_POSITIONS: '0' } })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', MAX_OPEN_POSITIONS: '0' } });
         expect(sc.ctx.chain.factoryRescanBlocks).toBe(3);
-        await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => recordedLogs().some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'), {
             what: 'the HTTP poller starting',
         });

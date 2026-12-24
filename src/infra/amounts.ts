@@ -64,7 +64,7 @@ export function buyCostWei(row: AmountRow): bigint {
     if (row.action !== 'buy' && !(row.action === 'fail' && row.amount_in !== null)) {
         throw new Error(`buyCostWei: ${rowName(row)} is not a buy row`);
     }
-    if (row.amount_in === null || row.amount_in === undefined) throw new Error(`buyCostWei: ${rowName(row)} has no amount_in`);
+    if (row.amount_in == null) throw new Error(`buyCostWei: ${rowName(row)} has no amount_in`);
     return parseUnits(row, 'amount_in', row.amount_in);
 }
 
@@ -78,7 +78,7 @@ export function sellProceedsWei(row: AmountRow): bigint | null {
 /** A sell-side row's sold token quantity in token base units (amount_in), or null when unknown. */
 export function soldTokenUnits(row: AmountRow): bigint | null {
     requireSellSide(row, 'soldTokenUnits');
-    if (row.amount_in === null || row.amount_in === undefined) return null;
+    if (row.amount_in == null) return null;
     return parseUnits(row, 'amount_in', row.amount_in);
 }
 
@@ -133,5 +133,5 @@ export function ethNumberToWei(n: number): bigint {
     let text = String(n);
     if (/e/i.test(text)) text = n.toFixed(18);
     const [whole, frac = ''] = text.split('.');
-    return ethers.parseEther(`${whole}.${frac.slice(0, 18) || '0'}`);
+    return ethers.parseEther(`${String(whole)}.${frac.slice(0, 18) || '0'}`);
 }

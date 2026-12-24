@@ -31,11 +31,12 @@
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
 import { describe, expect, it } from 'vitest';
-import { Interface, Transaction, Wallet, ethers, getAddress, getCreate2Address, parseEther, solidityPackedKeccak256 } from 'ethers';
+import { Interface, Wallet, ethers, getAddress, getCreate2Address, parseEther, solidityPackedKeccak256 } from 'ethers';
 import { encodeResult, labelAddress } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The Uniswap V3 pool init code hash on Ethereum, and the position manager the launch goes through. */
 const UNISWAP_V3_POOL_INIT_CODE_HASH = '0xe34f199b19b2b4f47f68442619d555527d244f78a3297ea89325f843f87b8b54';
@@ -112,7 +113,7 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
             encodeResult(['uint256'], [String(args[0]).toLowerCase() === DEAD.toLowerCase() ? (lpSupply * 95n) / 100n : 0n]),
         );
 
-        await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, dex);
         await stepUntilTrue(
             () =>
                 node.subscriptions.some(
@@ -175,7 +176,7 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
                 route: 'v2',
             },
         ]);
-        expect(recordedAlerts().some((a) => String(a.message).startsWith('*New Token Detected!*'))).toBe(false);
+        expect(recordedAlerts().some((a) => a.message.startsWith('*New Token Detected!*'))).toBe(false);
         expect(node.callLog.filter((c) => c.method === 'eth_call' && c.to === abPair.toLowerCase())).toHaveLength(0);
         expect(node.submitted).toHaveLength(0);
         expect(graph.db.prepare('SELECT 1 FROM trades').get()).toBeUndefined();
@@ -186,7 +187,7 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
     it('non-native-v3-pool-processed: a PoolCreated for an A/B V3 pool reaches the real V3 listener and is processed as a snipe of A', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
         const { node, graph, dex, token, weth } = sc;
-        const fee = sc.feeTier!;
+        const fee = must(sc.feeTier, 'sc.feeTier');
         // B: another ERC-20, ordered after A so the A/B pool's token0 is A (the bot's target).
         let other = '';
         for (let i = 0; ; i++) {
@@ -214,7 +215,7 @@ describe('AUD-BUY-027: factory events are not filtered to wrapped-native pairs',
         node.setRead(abPool, 'liquidity()', encodeResult(['uint128'], [liquidity]));
         node.setRead(abPool, 'slot0()', encodeResult(['uint160', 'int24', 'uint16', 'uint16', 'uint16', 'uint8', 'bool'], [sqrtPriceX96, 0, 0, 1, 1, 0, true]));
 
-        await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, dex);
         await stepUntilTrue(
             () =>
                 node.subscriptions.some(

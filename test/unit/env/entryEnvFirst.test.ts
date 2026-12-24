@@ -23,7 +23,7 @@
 //   (c) every top-level scripts/*.ts is in exactly one of the two lists, so a new script fails here
 //       until it is classified;
 //   (d) in src/ and scripts/ only the module exporting loadEnvOnce uses dotenv's loader (dotenv's
-//       pure parse, as in nac01-exact-value-check, is allowed);
+//       pure parse is allowed);
 //   (e) CONTRACTS_ENV_ENTRIES (named D-11 exception): exactly these files under contracts/ use dotenv's
 //       loader, and each passes an explicit path (the root .env).
 
@@ -32,6 +32,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
 import { loadRepoModules, moduleExporting, reachable, REPO_ROOT, resolveSpecifier, type RepoModule } from '../../helpers/sourceGraph.ts';
+import { must } from '../../helpers/must.ts';
 
 type Variant = 'plain' | 'legacy-log-order';
 
@@ -57,6 +58,7 @@ const ENV_FREE_SCRIPTS: Readonly<Record<string, string>> = {
     'scripts/capture-baselines.ts': 'baseline capture (npm ls, audit, eslint, test counts, hashes); needs no .env setting',
     'scripts/check-action-pins.ts': 'CI gate that every workflow uses: line is a pinned SHA; reads the workflow files only',
     'scripts/check-commit-taxonomy.ts': 'gate tool over git history (recording-commit taxonomy); needs no .env setting',
+    'scripts/check-coverage-floors.ts': 'per-area branch-coverage gate over a merged coverage report and the src/ sources; reads no env at all',
     'scripts/check-deps.ts': 'dependency-direction gate: runs dependency-cruiser over src/ and scripts/; needs no .env setting',
     'scripts/check-empty-files-selftest.ts': 'self-test of check-empty-files.sh in throwaway git repositories; Node built-ins only',
     'scripts/check-knownbug-flips.ts': 'gate tool over Vitest reports and commit trailers; needs no .env setting',
@@ -64,9 +66,9 @@ const ENV_FREE_SCRIPTS: Readonly<Record<string, string>> = {
     'scripts/check-real-db-migration.ts': 'R9 migration check on a copy of a backed-up database; its paths come from the command line',
     'scripts/check-realpath-mocks.ts': 'CI gate over the mocks in test/realpath; reads no env at all',
     'scripts/check-recordings-compared.ts': 'gate that a realpath run compared every recording; reads only the shell env (CI)',
-    'scripts/check-restructure-commit.ts': 'pure-move judge over git history; passes the shell env (GIT_* removed) to its git children only',
     'scripts/check-signing-census.ts': 'signing-census gate over the source of src/ and scripts/; needs no .env setting',
     'scripts/check-sizes.ts': 'file and function size gate over the source of src/; needs no .env setting',
+    'scripts/check-type-coverage.ts': 'per-folder type-coverage gate: runs type-coverage over the four folders and judges the counts; reads no env at all',
     'scripts/check-vi-mock-paths.ts': 'CI gate that every vi.mock path exists; reads no env at all',
     'scripts/deliberate-buy.ts': 'thin launcher: starts src/main.ts as a child process, which loads .env itself; reads no env',
     'scripts/forensic-db.ts': 'read-only report on a copy of a backed-up database; its header rules out dotenv and src/ imports',
@@ -74,16 +76,10 @@ const ENV_FREE_SCRIPTS: Readonly<Record<string, string>> = {
     'scripts/fork-results-extract.ts': 'turns Vitest JSON reports into the sanitized fork results file; reads no env at all',
     'scripts/import-smoke.ts': 'real-Node import smoke: imports each entry in a railed child with the inert test env; reads no env itself',
     'scripts/lint-report.ts': 'npm run lint: runs ESLint over the four lint folders and counts the results; reads no env at all',
-    'scripts/move-module.ts': 'the restructure move codemod (git mv plus reference rewrites); needs no .env setting',
-    'scripts/nac01-exact-value-check.ts': "parses an env file with dotenv's pure parse to scan a backup; never loads it into process.env",
-    'scripts/red-proof-bot-wiring.ts': 'RED-proof runner for botWiring.test.ts; reads no env at all',
-    'scripts/red-proof-conversions.ts': 'RED-proof runner for the source-text conversions; its dotenv lines are mutant find strings',
     'scripts/revert-proof.ts': 'R2 proof tool over git history; needs no .env setting',
     'scripts/run-fork-suite.ts': 'npm run test:fork wrapper; the fork rails give the workers their env',
-    'scripts/triage-report.ts': 'builds the triage report from Vitest reports and the register; its dotenv text is an operator one-liner',
     'scripts/update-recordings.ts': 'the explicit golden-master re-record command; passes the shell env to its Vitest child',
     'scripts/verify-prod-untouched.ts': 'prod-untouched wrapper around Vitest runs; its header rules out .env, dotenv and src/ imports',
-    'scripts/vitest.in-memory-mutant.config.ts': 'the Vitest config the RED-proof runner uses; a config file, not a command',
 };
 
 const CONTRACTS_REASON =
@@ -103,25 +99,29 @@ function isIdentifierCall(node: ts.Node, name: string): node is ts.CallExpressio
 
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
     visit(node);
-    ts.forEachChild(node, (c) => walk(c, visit));
+    ts.forEachChild(node, (c) => {
+        walk(c, visit);
+    });
 }
 
 /** The variant a config init call selects: no argument is plain; { holdBack: ['LOG_LEVEL'] } is legacy-log-order. */
 function callVariant(call: ts.CallExpression): Variant | 'other' {
     const args = call.arguments;
     if (args.length === 0) return 'plain';
-    const [arg] = args;
-    if (args.length !== 1 || !ts.isObjectLiteralExpression(arg) || arg.properties.length !== 1) return 'other';
-    const [p] = arg.properties;
-    const holdsLogLevelOnly =
-        ts.isPropertyAssignment(p) &&
-        ts.isIdentifier(p.name) &&
-        p.name.text === 'holdBack' &&
-        ts.isArrayLiteralExpression(p.initializer) &&
-        p.initializer.elements.length === 1 &&
-        ts.isStringLiteralLike(p.initializer.elements[0]) &&
-        p.initializer.elements[0].text === 'LOG_LEVEL';
-    return holdsLogLevelOnly ? 'legacy-log-order' : 'other';
+    if (args.length !== 1) return 'other';
+    const arg = must(args[0], 'the config init argument');
+    if (!ts.isObjectLiteralExpression(arg) || arg.properties.length !== 1) return 'other';
+    const p = must(arg.properties[0], 'the config init option');
+    if (
+        !ts.isPropertyAssignment(p) ||
+        !ts.isIdentifier(p.name) ||
+        p.name.text !== 'holdBack' ||
+        !ts.isArrayLiteralExpression(p.initializer) ||
+        p.initializer.elements.length !== 1
+    )
+        return 'other';
+    const entry = must(p.initializer.elements[0], 'the holdBack entry');
+    return ts.isStringLiteralLike(entry) && entry.text === 'LOG_LEVEL' ? 'legacy-log-order' : 'other';
 }
 
 /** Every call of `name` in a module, at any depth. */
@@ -200,7 +200,7 @@ function dotenvLoaderUses(sf: ts.SourceFile): { line: number; what: string; call
             if (ts.isStringLiteral(ref) && isDotenvConfigEntry(ref.text)) at(node, `import = require('${ref.text}')`);
         } else if (
             ts.isCallExpression(node) &&
-            node.arguments.length >= 1 &&
+            node.arguments[0] !== undefined &&
             ts.isStringLiteralLike(node.arguments[0]) &&
             ((ts.isIdentifier(node.expression) && node.expression.text === 'require') || node.expression.kind === ts.SyntaxKind.ImportKeyword)
         ) {
@@ -285,13 +285,14 @@ describe('every env-loading entry calls the shared config init first; env-free s
         for (const [file, variant] of Object.entries(ENV_ENTRIES)) {
             const m = mods.get(file);
             expect(m, `${file} exists`).toBeDefined();
+            const mod = must(m, `module ${file}`);
             if (file === 'src/app/main.ts') {
-                const [first] = m!.sf.statements;
+                const first = must(mod.sf.statements[0], `${file}: its first statement`);
                 expect(ts.isImportDeclaration(first) && first.importClause === undefined, `${file}: the first statement is a side-effect import`).toBe(true);
                 const target = resolveSpecifier(file, ((first as ts.ImportDeclaration).moduleSpecifier as ts.StringLiteral).text);
                 expect(target, `${file}: the first import is the bot's Node floor`).toBe(moduleExporting(mods, 'BOT_NODE_FLOOR').file);
             }
-            const imports = m!.sf.statements.filter(
+            const imports = mod.sf.statements.filter(
                 (st): st is ts.ImportDeclaration =>
                     ts.isImportDeclaration(st) &&
                     resolveSpecifier(file, (st.moduleSpecifier as ts.StringLiteral).text) === loader.file &&
@@ -300,12 +301,12 @@ describe('every env-loading entry calls the shared config init first; env-free s
                     st.importClause.namedBindings.elements.some((e) => e.name.text === 'initConfig' && e.propertyName === undefined),
             );
             expect(imports, `${file}: imports initConfig from the loader module`).toHaveLength(1);
-            const calls = callsOf(m!.sf, 'initConfig');
+            const calls = callsOf(mod.sf, 'initConfig');
             expect(calls, `${file}: one config init call`).toHaveLength(1);
-            const first = firstEntryStatement(file, m!);
+            const first = firstEntryStatement(file, mod);
             const firstIsTheCall = first !== undefined && ts.isExpressionStatement(first) && first.expression === calls[0];
             expect(firstIsTheCall, `${file}: the config init is the first statement the entry runs`).toBe(true);
-            expect(callVariant(calls[0]), `${file}: the config init's variant`).toBe(variant);
+            expect(callVariant(must(calls[0], `${file}: the config init call`)), `${file}: the config init's variant`).toBe(variant);
         }
     });
 
@@ -320,8 +321,7 @@ describe('every env-loading entry calls the shared config init first; env-free s
             const viaLoader = [...reached.entries()].filter(([f]) => loaderFiles.has(f)).map(([, p]) => p.join(' -> '));
             expect(viaLoader, `${file} reaches a loader module`).toEqual([]);
             const configSpecs = [...reached.keys()].flatMap((f) =>
-                mods
-                    .get(f)!
+                must(mods.get(f), `module ${f}`)
                     .specifiers.filter(isDotenvConfigEntry)
                     .map((s) => `${f}: ${s}`),
             );
@@ -347,7 +347,8 @@ describe('every env-loading entry calls the shared config init first; env-free s
             .filter((u) => u.uses.length > 0)
             .map((u) => `${u.file}: ${u.uses.map((x) => `${x.what} (line ${x.line})`).join(', ')}`);
         expect(users).toHaveLength(1);
-        expect(users[0].startsWith(`${loader.file}: `), users[0]).toBe(true);
+        const user = must(users[0], 'the one dotenv loader user');
+        expect(user.startsWith(`${loader.file}: `), user).toBe(true);
     });
 
     it("(e) the named contracts exception: exactly CONTRACTS_ENV_ENTRIES use dotenv's loader under contracts/, each by explicit path", () => {
@@ -358,7 +359,7 @@ describe('every env-loading entry calls the shared config init first; env-free s
         for (const u of users) {
             const calls = u.uses.filter((x) => x.call !== undefined);
             expect(calls.length, `${u.file}: one dotenv config call`).toBe(1);
-            const [arg] = calls[0].call!.arguments;
+            const [arg] = must(must(calls[0], `${u.file}: the dotenv config call`).call, `${u.file}: the dotenv config call expression`).arguments;
             const hasPath =
                 arg !== undefined &&
                 ts.isObjectLiteralExpression(arg) &&

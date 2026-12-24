@@ -47,7 +47,7 @@
     }
   ],
   "sibling_sites_checked": "All nine cases of controls.test.ts; pauseFlow Tests 5-8 and pauseCli Tests 1-3/5 (pause/resume routes, db mocked); chains.test.ts (AUD-TESTI-008). No integration or fork test sells a failed-held position from the dashboard.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -76,5 +76,11 @@
     "sells all open positions",
     "tracks errors when some sells fail"
   ],
-  "escaped_regression": "Today: emergency-sell with a still-held failed position in the wallet sells nothing for it (AUD-API-001) and reports success for the rest; the suite stays green because the stub returns only the rows the case injects."
+  "escaped_regression": "Today: emergency-sell with a still-held failed position in the wallet sells nothing for it (AUD-API-001) and reports success for the rest; the suite stays green because the stub returns only the rows the case injects.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "controls.test.ts rewritten on the real path (test/realpath/modules/api/controls.test.ts): a still-held failed position bought on sushiswap-v2 is sold by Force Sell and by Emergency Sell All through the real executeFullSell on the sushiswap-v2 router with the operator's reason; other cases covered by controlRoutes.test.ts and triage tests",
+    "fix_commit": "1a404df02eb95ac86fae4a06ca0bce18fd15b1a9"
+  }
 }

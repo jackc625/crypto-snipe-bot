@@ -69,6 +69,7 @@ import {
     opLogged,
     waitAntiRugArmed,
 } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** An alert telling the operator a position has no exit monitoring (any wording a fix might use). */
 const UNPROTECTED = /unprotected|unmonitored|not monitored|no exit monitor|monitor (not started|failed)|exit monitor.*(fail|not)/i;
@@ -115,7 +116,7 @@ async function firstQuoteFailure(persistent: boolean): Promise<{ protectedOrOper
 
     // Setup facts, true under the bug and under either fix: the fault fired, the buy is
     // recorded as an open position, and the tokens are held.
-    expect(monitorQuote!.fired).toBeGreaterThanOrEqual(1);
+    expect(must(monitorQuote, 'monitorQuote').fired).toBeGreaterThanOrEqual(1);
     const row = buyRow(sc);
     expect(row?.status).toBe('pending');
     const heldStateRow = row ? exitStateRow(sc, row.id) : undefined;
@@ -124,7 +125,7 @@ async function firstQuoteFailure(persistent: boolean): Promise<{ protectedOrOper
     const aboutThisPosition = (m: string): boolean => m.toLowerCase().includes(token.toLowerCase()) || m.includes('RPLT');
     const unprotectedAlert = recordedAlerts()
         .slice(fromAlertBuy)
-        .some((a) => UNPROTECTED.test(String(a.message)) && aboutThisPosition(String(a.message)));
+        .some((a) => UNPROTECTED.test(a.message) && aboutThisPosition(a.message));
 
     const protectedOrOperatorTold = timer || unprotectedAlert;
     return {
@@ -141,24 +142,24 @@ async function firstQuoteFailure(persistent: boolean): Promise<{ protectedOrOper
             expect(heldStateRow).toBeDefined();
             if (persistent) {
                 // Still unbaselined: no quote ever succeeded, and nothing was invented.
-                expect(heldStateRow!.entry_price).toBeNull();
-                expect(heldStateRow!.high_water_mark).toBeNull();
+                expect(must(heldStateRow, 'heldStateRow').entry_price).toBeNull();
+                expect(must(heldStateRow, 'heldStateRow').high_water_mark).toBeNull();
                 expect(opLogged('exit.monitor.baselined')).toBe(false);
             } else {
                 // The first good quote (the next poll) set both to that price.
-                expect(heldStateRow!.entry_price).toBeGreaterThan(0);
-                expect(heldStateRow!.high_water_mark).toBe(heldStateRow!.entry_price);
+                expect(must(heldStateRow, 'heldStateRow').entry_price).toBeGreaterThan(0);
+                expect(must(heldStateRow, 'heldStateRow').high_water_mark).toBe(must(heldStateRow, 'heldStateRow').entry_price);
                 expect(opLogged('exit.monitor.baselined')).toBe(true);
             }
             // The poll loop runs: at least one exit quote per poll interval.
             expect(exitQuotes(sc).length - quotesBeforeObservation).toBeGreaterThanOrEqual(6);
             const observedAlerts = recordedAlerts()
                 .slice(fromAlert)
-                .map((a) => String(a.message));
+                .map((a) => a.message);
             if (persistent) {
                 // One alert at EXIT_NULL_QUOTE_ALERT_COUNT consecutive null quotes, about this position, never one per poll.
                 expect(observedAlerts).toHaveLength(1);
-                expect(aboutThisPosition(observedAlerts[0])).toBe(true);
+                expect(aboutThisPosition(must(observedAlerts[0], 'observedAlerts[0]'))).toBe(true);
                 expect(observedAlerts[0]).toMatch(/consecutive exit polls without a price quote/);
                 expect(opLogged('exit.quote.null-streak')).toBe(true);
             } else {
@@ -166,7 +167,7 @@ async function firstQuoteFailure(persistent: boolean): Promise<{ protectedOrOper
                 expect(opLogged('exit.quote.null-streak')).toBe(false);
             }
             // Anti-rug registered the position as before.
-            expect(sc.graph.registry.getRegisteredPositions('eth').some((p) => p.tradeId === row!.id)).toBe(true);
+            expect(sc.graph.registry.getRegisteredPositions('eth').some((p) => p.tradeId === must(row, 'row').id)).toBe(true);
             // The error lines are the unbaselined arming and, when the quotes keep failing, the one null-streak
             // line. The false first-start gap of a fresh database (AUD-ANTIRUG-024, registered by plan 23-01) is
             // left out of the comparison: it is another finding's line (review WR-19).

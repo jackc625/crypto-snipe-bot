@@ -69,6 +69,7 @@ import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { Transaction, hexlify } from 'ethers';
 import type { TimelineEntry } from './capture.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 export const RECORDINGS_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'recordings');
 export const UPDATE_SWITCH = 'VITEST_CSB_UPDATE_RECORDINGS';
@@ -137,11 +138,18 @@ function isErrorLike(v: object): v is Error {
     return v instanceof Error || Object.prototype.toString.call(v) === '[object Error]';
 }
 
+/** String(v) for a value of any type (an error-like object may carry anything in name or message). */
+function textOf(v: unknown): string {
+    return String(v);
+}
+
 function normalizeError(e: Error, stack: object[]): unknown {
-    const out: Record<string, unknown> = { name: normalizeString(String(e.name ?? 'Error')) };
+    // name and message are read as unknown: an error-like object (isErrorLike) may carry any value there at run time.
+    const { name, message }: { name?: unknown; message?: unknown } = e;
+    const out: Record<string, unknown> = { name: normalizeString(textOf(name ?? 'Error')) };
     const code = (e as { code?: unknown }).code;
     if (code !== undefined) out.code = normalizeInner(code, stack);
-    out.message = normalizeString(String(e.message ?? ''));
+    out.message = normalizeString(textOf(message ?? ''));
     return { $error: out };
 }
 
@@ -214,7 +222,7 @@ export function normalizeForRecording(value: unknown): unknown {
 /** One JSON line of a normalized value (no LF, no CR). */
 export function recordingLine(value: unknown): string {
     const text = JSON.stringify(normalizeForRecording(value));
-    if (text === undefined) throw new Error('recordingLine: the value has no JSON form');
+    if (mayBeMissing(text) === undefined) throw new Error('recordingLine: the value has no JSON form');
     return text;
 }
 

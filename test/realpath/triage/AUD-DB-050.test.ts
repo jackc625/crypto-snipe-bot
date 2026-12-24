@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordedLogs } from '../harness/capture.ts';
 import { buildChainRegistry } from '../../../src/chain/registry.ts';
 import { validateCrossEnvRules } from '../../../src/ops/preflight/index.ts';
+import { must } from '../../helpers/must.ts';
 
 const FLASHBOTS_KEY = `0x${'11'.repeat(32)}`;
 /** Every setting the enabled chains need, all set. */
@@ -49,7 +50,7 @@ function registryRefusal(): string | null {
             .slice(from)
             .filter((l) => l.level === 'fatal');
         expect(fatal).toHaveLength(1);
-        return `${String(fatal[0].msg)} ${JSON.stringify(fatal[0].obj)}`;
+        return `${String(must(fatal[0], 'fatal[0]').msg)} ${JSON.stringify(must(fatal[0], 'fatal[0]').obj)}`;
     }
 }
 
@@ -58,7 +59,7 @@ describe('AUD-DB-050: a whitespace-only auth key or RPC URL is refused as missin
     beforeEach(() => {
         for (const k of KEYS) {
             saved.set(k, process.env[k]);
-            delete process.env[k];
+            Reflect.deleteProperty(process.env, k);
         }
         Object.assign(process.env, BASE);
         vi.spyOn(process, 'exit').mockImplementation((code) => {
@@ -68,7 +69,7 @@ describe('AUD-DB-050: a whitespace-only auth key or RPC URL is refused as missin
     afterEach(() => {
         vi.restoreAllMocks();
         for (const [k, v] of saved) {
-            if (v === undefined) delete process.env[k];
+            if (v === undefined) Reflect.deleteProperty(process.env, k);
             else process.env[k] = v;
         }
     });
@@ -81,7 +82,7 @@ describe('AUD-DB-050: a whitespace-only auth key or RPC URL is refused as missin
         ['ARB_RPC_URL', 'arb', 'Missing HTTP RPC URL for enabled chain'],
     ])('%s set to spaces refuses as unset does, at the preflight and at the registry', (key, chain, message) => {
         process.env.ENABLED_CHAINS = chain;
-        delete process.env[key];
+        Reflect.deleteProperty(process.env, key);
         const unset = { preflight: preflightRefusals(), registry: registryRefusal() };
         expect(unset.preflight).toEqual([expect.stringContaining(key)]);
         expect(unset.registry).toContain(message);
@@ -96,8 +97,8 @@ describe('AUD-DB-050: a whitespace-only auth key or RPC URL is refused as missin
         process.env.BSC_RPC_URL = ' https://bsc.example.invalid ';
         expect(preflightRefusals()).toEqual([]);
         const registry = buildChainRegistry();
-        expect(registry.get('eth')!.mevConfig.authKey).toBe(FLASHBOTS_KEY);
-        expect(registry.get('bsc')!.mevConfig.authHeader).toBe('header-text');
-        expect(registry.get('bsc')!.httpRpcUrl).toBe('https://bsc.example.invalid');
+        expect(must(registry.get('eth'), "registry.get('eth')").mevConfig.authKey).toBe(FLASHBOTS_KEY);
+        expect(must(registry.get('bsc'), "registry.get('bsc')").mevConfig.authHeader).toBe('header-text');
+        expect(must(registry.get('bsc'), "registry.get('bsc')").httpRpcUrl).toBe('https://bsc.example.invalid');
     });
 });

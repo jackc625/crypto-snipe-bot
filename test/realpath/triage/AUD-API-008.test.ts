@@ -63,6 +63,7 @@ import {
     newCaseId,
     stdoutLines,
 } from './fixtures/crashRun.ts';
+import { must } from '../../helpers/must.ts';
 
 const FIXTURE = 'test/realpath/triage/fixtures/hostHeaderCrash.ts';
 const SIGNAL = 'TypeError: Invalid URL';
@@ -109,7 +110,7 @@ describe('AUD-API-008: one malformed Host header on an upgrade request ends the 
         } | null;
         expect(leak).not.toBeNull();
         expect(leak).toMatchObject({ requests: 5, answered400: 5, closedByServer: 5 });
-        expect(leak!.tcpAfter).toBe(leak!.tcpBefore);
+        expect(must(leak, 'leak').tcpAfter).toBe(must(leak, 'leak').tcpBefore);
         expect(hasMarker(r, 'CONTAINED')).toBe(false);
     });
 

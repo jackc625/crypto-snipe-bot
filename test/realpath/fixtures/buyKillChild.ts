@@ -54,9 +54,11 @@ import { createRequire } from 'module';
 import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
+import type { AxiosResponse } from 'axios';
 import type { FetchGetUrlFunc } from 'ethers';
 import { loadBotModules } from '../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../rails/initChild.ts';
+import { must } from '../../helpers/must.ts';
 
 const LIFETIME_MS = 150_000;
 const MODES = ['kill', 'end', 'drain'] as const;
@@ -127,8 +129,10 @@ async function installThirdPartySeams(base: string): Promise<void> {
         });
         return {
             statusCode: Number(answer.statusCode),
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a forwarded answer field of any type: String() keeps the text the parent sent
             statusMessage: String(answer.statusMessage ?? ''),
             headers: (answer.headers ?? {}) as Record<string, string>,
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a forwarded answer field of any type: String() keeps the text the parent sent
             body: new Uint8Array(Buffer.from(String(answer.body ?? ''), 'base64')),
         };
     };
@@ -151,32 +155,37 @@ async function installThirdPartySeams(base: string): Promise<void> {
                 /* keep the text */
             }
         }
+        const params: unknown = config.params ?? null;
         const answer = await forward(base, '/axios', {
             method: (config.method ?? 'get').toLowerCase(),
             url,
             data,
-            params: config.params ?? null,
-            headers: { ...(config.headers ?? {}) },
+            params,
+            // eslint-disable-next-line @typescript-eslint/no-misused-spread -- AxiosHeaders keeps each header as an own property; the spread copies them (its iterator is not used)
+            headers: { ...config.headers },
         });
-        const response = {
+        // The response an axios adapter returns, built as axios' own adapters build it.
+        const response: AxiosResponse = {
             data: answer.data,
             status: Number(answer.status),
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a forwarded answer field of any type: String() keeps the text the parent sent
             statusText: String(answer.statusText ?? ''),
-            headers: (answer.headers ?? {}) as Record<string, string>,
+            headers: answer.headers ?? {},
             config,
             request: {},
         };
         if (answer.error) {
-            const e = answer.error as { message?: string; code?: string };
+            const e = answer.error as { message?: unknown; code?: string };
             throw new axios.AxiosError(
+                // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a forwarded answer field of any type: String() keeps the text the parent sent
                 String(e.message ?? 'forwarded request failed'),
                 e.code,
                 config,
                 {},
-                answer.status === undefined ? undefined : (response as never),
+                answer.status === undefined ? undefined : response,
             );
         }
-        return response as never;
+        return response;
     };
 }
 
@@ -241,7 +250,9 @@ async function main(): Promise<void> {
         process.env.TELEGRAM_API_ID = '';
         process.env.TELEGRAM_API_HASH = '';
         process.env.TELEGRAM_SESSION = '';
-        process.on('exit', (code) => say(`EXIT_STATE ${JSON.stringify({ code, dbOpen: db.requireDb().open, atMs: Date.now(), ...exitState })}`));
+        process.on('exit', (code) => {
+            say(`EXIT_STATE ${JSON.stringify({ code, dbOpen: db.requireDb().open, atMs: Date.now(), ...exitState })}`);
+        });
         await bot.startMultiChainBot();
         say('BOOTED');
     }
@@ -273,8 +284,12 @@ async function main(): Promise<void> {
     say('CHILD_READY');
     if (mode === 'drain') {
         run().then(
-            () => say('HANDLER_RETURNED'),
-            (e: unknown) => say(`HANDLER_THREW ${e instanceof Error ? e.message : String(e)}`),
+            () => {
+                say('HANDLER_RETURNED');
+            },
+            (e: unknown) => {
+                say(`HANDLER_THREW ${e instanceof Error ? e.message : String(e)}`);
+            },
         );
         for (;;) {
             await new Promise((r) => setTimeout(r, 25));
@@ -299,4 +314,12 @@ async function main(): Promise<void> {
     }, LIFETIME_MS);
 }
 
-main().catch((e: unknown) => fail(1, e instanceof Error ? `${e.name}: ${e.message}`.split('\n')[0] : String(e)));
+main().catch((e: unknown) =>
+    fail(
+        1,
+        must(
+            e instanceof Error ? `${e.name}: ${e.message}`.split('\n')[0] : String(e),
+            "e instanceof Error ? `${e.name}: ${e.message}`.split('\\n')[0] : Str...",
+        ),
+    ),
+);

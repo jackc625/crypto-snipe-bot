@@ -20,7 +20,11 @@ interface GuardedModule {
     relPath: string;
     aliasBase: string;
     load: () => Promise<unknown>;
-    /** Imports the module under its casing alias. `as string` keeps the compiler from reading one file under two casings (TS1149). */
+    /**
+     * Imports the module under its casing alias through vi.importActual: a typed loader whose argument the
+     * compiler takes as a plain string (a literal import() of the alias would be TS1149, one file under two
+     * casings), resolved against this file into the same module graph as an import() of it.
+     */
     loadAlias: () => Promise<unknown>;
 }
 
@@ -30,28 +34,28 @@ const GUARDED_MODULES: GuardedModule[] = [
         relPath: 'src/infra/concurrency/nonceAuthority.ts',
         aliasBase: 'NonceAuthority.ts',
         load: () => import('../../../src/infra/concurrency/nonceAuthority.ts'),
-        loadAlias: () => import('../../../src/infra/concurrency/NonceAuthority.ts' as string),
+        loadAlias: () => vi.importActual('../../../src/infra/concurrency/NonceAuthority.ts'),
     },
     {
         name: 'exitManager',
         relPath: 'src/infra/concurrency/exitManager.ts',
         aliasBase: 'ExitManager.ts',
         load: () => import('../../../src/infra/concurrency/exitManager.ts'),
-        loadAlias: () => import('../../../src/infra/concurrency/ExitManager.ts' as string),
+        loadAlias: () => vi.importActual('../../../src/infra/concurrency/ExitManager.ts'),
     },
     {
         name: 'exitEngine',
         relPath: 'src/exit/exitEngine.ts',
         aliasBase: 'ExitEngine.ts',
         load: () => import('../../../src/exit/exitEngine.ts'),
-        loadAlias: () => import('../../../src/exit/ExitEngine.ts' as string),
+        loadAlias: () => vi.importActual('../../../src/exit/ExitEngine.ts'),
     },
     {
         name: 'antiRugDetector',
         relPath: 'src/anti-rug/detector.ts',
         aliasBase: 'Detector.ts',
         load: () => import('../../../src/anti-rug/detector.ts'),
-        loadAlias: () => import('../../../src/anti-rug/Detector.ts' as string),
+        loadAlias: () => vi.importActual('../../../src/anti-rug/Detector.ts'),
     },
     // 25-REVIEW IN-52: the position-registry leaf the exit engine and the detector share since 25-17
     // (a duplicate would split position state), and chainStop (guarded since 24-18).
@@ -60,14 +64,14 @@ const GUARDED_MODULES: GuardedModule[] = [
         relPath: 'src/anti-rug/registry.ts',
         aliasBase: 'Registry.ts',
         load: () => import('../../../src/anti-rug/registry.ts'),
-        loadAlias: () => import('../../../src/anti-rug/Registry.ts' as string),
+        loadAlias: () => vi.importActual('../../../src/anti-rug/Registry.ts'),
     },
     {
         name: 'chainStop',
         relPath: 'src/chain/chainStop.ts',
         aliasBase: 'ChainStop.ts',
         load: () => import('../../../src/chain/chainStop.ts'),
-        loadAlias: () => import('../../../src/chain/ChainStop.ts' as string),
+        loadAlias: () => vi.importActual('../../../src/chain/ChainStop.ts'),
     },
 ];
 
@@ -78,13 +82,23 @@ interface DuplicateError {
     secondIdentity?: string;
 }
 
+/** A rejection's duplicate-load fields, read without assuming the rejection's shape (a field that is not a string reads as undefined). */
+function duplicateError(err: unknown): DuplicateError {
+    const read = (key: keyof DuplicateError): string | undefined => {
+        if (typeof err !== 'object' || err === null) return undefined;
+        const value: unknown = Reflect.get(err, key);
+        return typeof value === 'string' ? value : undefined;
+    };
+    return { code: read('code'), canonicalPath: read('canonicalPath'), firstIdentity: read('firstIdentity'), secondIdentity: read('secondIdentity') };
+}
+
 /** The probe's result line and, from mode single, the names the loaded modules registered (null when not printed). */
 function runProbe(mode: string, relPaths: string[], nodeOptions: string[] = []): { line: string; registered: string[] | null; detail: string } {
     const result = spawnRailedChild(process.execPath, [PROBE, mode, ...relPaths], { nodeOptions, timeoutMs: CHILD_TIMEOUT_MS });
     const line = result.stdout.match(RESULT_LINE)?.[0]?.trim() ?? '';
     const names = result.stdout.match(/^REGISTERED (.*)$/m)?.[1];
     const registered = names === undefined ? null : (JSON.parse(names) as string[]);
-    return { line, registered, detail: `probe line: ${JSON.stringify(line)}; exit ${result.status}; stderr: ${result.stderr.slice(0, 2000)}` };
+    return { line, registered, detail: `probe line: ${JSON.stringify(line)}; exit ${String(result.status)}; stderr: ${result.stderr.slice(0, 2000)}` };
 }
 
 describe('duplicate-load guard: normal boot shape', () => {
@@ -115,7 +129,7 @@ describe.each(GUARDED_MODULES)('duplicate-load guard: $name', (mod) => {
             await mod.load();
             const outcome = await mod.loadAlias().then(
                 () => ({ resolved: true, err: undefined }),
-                (err: DuplicateError) => ({ resolved: false, err }),
+                (err: unknown) => ({ resolved: false, err: duplicateError(err) }),
             );
             expect(outcome.resolved).toBe(false);
             if (IS_WIN) {

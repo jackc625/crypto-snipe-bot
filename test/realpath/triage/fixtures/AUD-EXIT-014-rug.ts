@@ -25,6 +25,7 @@
 import { Interface, Wallet, ZeroAddress, ethers } from 'ethers';
 import { encodeResult } from '../../harness/chain.ts';
 import type { Scenario } from '../../harness/world.ts';
+import { must } from '../../../helpers/must.ts';
 
 /** The scenario's NonfungiblePositionManager on ETH Uniswap V3 (the launch minted through it). */
 const ETH_V3_NPM = '0xC36442b4a4522E871399CD717aBDD847Ab11FE88';
@@ -146,7 +147,7 @@ export async function pullV3Liquidity(sc: Scenario, opts: { removeBps: bigint })
     const outToken = (reserves.token * opts.removeBps) / 10_000n;
     const wethIs0 = token0 === weth.toLowerCase();
     const [a0, a1] = wethIs0 ? [outWeth, outToken] : [outToken, outWeth];
-    const spacing = V3_TICK_SPACING[sc.feeTier!];
+    const spacing = must(V3_TICK_SPACING[must(sc.feeTier, 'sc.feeTier')], 'spacing');
     const tickBound = Math.floor(887272 / spacing) * spacing;
     const deadline = BigInt(Math.floor(Date.now() / 1000) + 600);
     const data = NPM.encodeFunctionData('multicall', [

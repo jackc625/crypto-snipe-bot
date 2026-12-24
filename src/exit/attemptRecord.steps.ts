@@ -1,6 +1,7 @@
-import { ethers, Contract } from 'ethers';
+import { ethers } from 'ethers';
 import type { ChainContext } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { upsertExitState, getExitState, updateTradeBlockById, markExitAttemptReorgedOut, recordLandedExitSell } from '../infra/db/index.ts';
 import type { ExitAttemptRow, ExitAttemptState, UnresolvedExitAttempt, InsertTradeParams } from '../infra/db/index.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
@@ -41,7 +42,7 @@ export async function closeRecordedSale(
     receipt: ethers.TransactionReceipt,
     sellRowId: number,
 ): Promise<ExitAttemptDecision> {
-    const depth = ctx.chain.confirmDepth ?? 3;
+    const depth = ctx.chain.confirmDepth;
     const head = await ctx.httpProvider.getBlockNumber();
     if (head - receipt.blockNumber + 1 >= depth) {
         teardownGenuineClose(ctx, tokenAddress, ref);
@@ -57,13 +58,20 @@ export async function closeRecordedSale(
         lastTargetBlock: null,
         wallet: ctx.wallet,
         provider: ctx.httpProvider,
-        finality: { depth, blockTimeMs: ctx.chain.blockTimeMs ?? 12_000, alert: (m: string) => sendCtxAlert(ctx, m) },
+        finality: { depth, blockTimeMs: ctx.chain.blockTimeMs, alert: (m: string) => sendCtxAlert(ctx, m) },
         onFinality: async (outcome, info) => {
             if (outcome.kind === 'relanded') {
                 updateTradeBlockById.run(outcome.blockNumber, sellRowId);
                 return;
             }
-            const nowHeld: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+            const nowHeld = await readContract(ctx, {
+                address: tokenAddress,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.wallet,
+                role: 'held',
+            });
             if (nowHeld <= (await dustThresholdFor(ctx, tokenAddress, ref))) {
                 if (outcome.kind === 'final') teardownGenuineClose(ctx, tokenAddress, ref);
                 return;
@@ -146,7 +154,14 @@ export async function recordPartialFromChain(ctx: ChainContext, run: RecordedAtt
     // (fail safe: it stays monitored and its next poll decides from the balance).
     let heldAfter = -1n;
     try {
-        heldAfter = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        heldAfter = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
     } catch (err) {
         ctx.log.warn(
             { err, token: tokenAddress, ...positionLogFields(ref), attemptId: row.id, op: 'exit.attempt.recovered-partial.balance-failed' },

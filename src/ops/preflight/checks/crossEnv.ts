@@ -79,7 +79,7 @@ export function validateCrossEnvRules(): PreflightResult[] {
     // passes here too.
     for (const chainName of enabledChains) {
         const envKey = rpcEnvMap[chainName];
-        const set = chainName === 'eth' ? resolveEthRpcUrl() !== undefined : !!readEnvText(envKey)?.trim();
+        const set = chainName === 'eth' ? resolveEthRpcUrl() !== undefined : envKey !== undefined && !!readEnvText(envKey)?.trim();
         if (envKey && !set) {
             results.push({
                 chain: 'global',

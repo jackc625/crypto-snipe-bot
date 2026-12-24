@@ -16,6 +16,7 @@ import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { RiskExposure, RiskLimits, HealthResponse, AntiRugEvent } from '../types/api';
 import { dailyPnLCardText, exposureCardText, totalPnLCardText } from '../lib/currencyFigures';
 import { antiRugTileChains } from '../lib/antiRugSurfaces';
+import { sentText } from '../utils/formatters';
 import {
   FORCE_SELL_BUSY_LABEL,
   FORCE_SELL_IDLE,
@@ -85,7 +86,7 @@ export function Overview() {
       totalPnL: totalPnLCardText(positions),
       openPositions: String(openCount),
       totalExposure: exposureCardText(exposure?.byCurrency),
-      dailyPnL: dailyPnLCardText(health?.positions?.dailyPnLByCurrency),
+      dailyPnL: dailyPnLCardText(health?.positions.dailyPnLByCurrency),
     };
   }, [positions, exposure, health]);
 
@@ -103,8 +104,8 @@ export function Overview() {
       });
 
       if (!response.ok) {
-        const errData = await response.json().catch(() => ({ error: 'Unknown error' }));
-        next = forceSellAnswered(pressed.state, { ok: false, error: forceSellFailureText(String(errData.error ?? '')) });
+        const errData = (await response.json().catch(() => ({ error: 'Unknown error' }))) as { error?: unknown };
+        next = forceSellAnswered(pressed.state, { ok: false, error: forceSellFailureText(sentText(errData.error ?? '')) });
       } else {
         next = forceSellAnswered(pressed.state, { ok: true });
       }
@@ -147,7 +148,12 @@ export function Overview() {
   return (
     <div className="space-y-8">
       {/* Phase 19 — CB-tripped banner (sticky at top when any chain tripped) */}
-      <CircuitBreakerBanner trips={circuitBreakerTrips} onResetClick={(chain) => setResetModalTarget(chain)} />
+      <CircuitBreakerBanner
+        trips={circuitBreakerTrips}
+        onResetClick={(chain) => {
+          setResetModalTarget(chain);
+        }}
+      />
 
       {/* Phase 19 — Per-chain gap-detected banners */}
       {Object.entries(gapEventByChain).map(([chain, evt]) => (
@@ -172,7 +178,9 @@ export function Overview() {
           setForceSellState(FORCE_SELL_IDLE);
           setForceSellTarget({ tradeId, token, chain });
         }}
-        onAntiRugBadgeClick={(tradeId, token, chain) => setAntiRugDetailTarget({ tradeId, token, chain })}
+        onAntiRugBadgeClick={(tradeId, token, chain) => {
+          setAntiRugDetailTarget({ tradeId, token, chain });
+        }}
       />
 
       {/* Risk gauges + Event feed side-by-side */}
@@ -256,14 +264,16 @@ export function Overview() {
         title={`Force Sell ${forceSellTarget?.token ? forceSellTarget.token.slice(0, 10) + '...' : ''}?`}
         body={`This will immediately market sell your entire ${
           forceSellTarget?.token ? forceSellTarget.token.slice(0, 10) + '...' : 'token'
-        } position on ${forceSellTarget?.chain?.toUpperCase() || 'unknown chain'}. This action cannot be undone.`}
+        } position on ${forceSellTarget?.chain.toUpperCase() || 'unknown chain'}. This action cannot be undone.`}
         confirmLabel={FORCE_SELL_LABEL}
         dismissLabel="Keep Position"
         variant="destructive"
         busy={forceSell.inFlight}
         busyLabel={FORCE_SELL_BUSY_LABEL}
         error={forceSell.error}
-        onConfirm={handleForceSell}
+        onConfirm={() => {
+          void handleForceSell();
+        }}
         onDismiss={() => {
           setForceSellTarget(null);
           setForceSellState(FORCE_SELL_IDLE);
@@ -276,8 +286,12 @@ export function Overview() {
         chain={resetModalTarget ?? ''}
         triggers={resetModalTriggers}
         windowHours={resetModalWindowHours}
-        onConfirmed={() => setResetModalTarget(null)}
-        onDismiss={() => setResetModalTarget(null)}
+        onConfirmed={() => {
+          setResetModalTarget(null);
+        }}
+        onDismiss={() => {
+          setResetModalTarget(null);
+        }}
       />
 
       {/* Phase 19 — Anti-Rug exit detail modal
@@ -291,7 +305,9 @@ export function Overview() {
         chain={antiRugDetailTarget?.chain ?? ''}
         signals={detailPosition?.antiRugLastSignals}
         success={detailPosition?.antiRugLastSuccess}
-        onDismiss={() => setAntiRugDetailTarget(null)}
+        onDismiss={() => {
+          setAntiRugDetailTarget(null);
+        }}
       />
     </div>
   );

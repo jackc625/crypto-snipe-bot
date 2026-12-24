@@ -49,6 +49,7 @@ import { opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EX
 import { missBundlesUntil } from '../triage/fixtures/AUD-TX-002-lock.ts';
 import { secondLaunch } from '../triage/fixtures/AUD-TX-003-second-launch.ts';
 import { TAKEOVER_WINDOW_MS, dispatchEthAntiRug, driveEth, heldTAndDeliberatePublic } from '../triage/fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 1_000_000_000n;
 const AMOUNT = parseEther('0.01');
@@ -70,17 +71,17 @@ const RUG = {
 };
 
 interface Buy {
-    done(): boolean;
+    done: () => boolean;
     value(): string | null | undefined;
     error(): unknown;
 }
 
 async function world(overrides: Record<string, string> = {}, chain: ScenarioChain = 'eth'): Promise<Scenario<'v2'>> {
-    const sc = (await createScenario({
+    const sc = await createScenario({
         chain,
         dexType: 'v2',
         overrides: { MEV_CONFIRM_WINDOW_MS: '5000', DELIBERATE_BUY_PRIVATE_ATTEMPTS: '1', ...overrides },
-    })) as Scenario<'v2'>;
+    });
     sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
     return sc;
 }
@@ -128,7 +129,7 @@ function buyRows(sc: Scenario, token: string): Array<{ id: number; tx_hash: stri
 function alerts(from: number): string[] {
     return recordedAlerts()
         .slice(from)
-        .map((a) => String(a.message));
+        .map((a) => a.message);
 }
 
 /** A 0-value transaction of the wallet at `nonce`, signed with its key and broadcast outside the bot (its own wallet app). */
@@ -236,7 +237,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             const fromAlert = recordedAlerts().length;
             const b = buy(sc);
             await stepUntilTrue(() => walletSends(sc, 'bundle').length === 1, { what: 'the private attempt', maxSteps: 20_000 });
-            const p1 = walletSends(sc, 'bundle')[0];
+            const p1 = must(walletSends(sc, 'bundle')[0], "walletSends(sc, 'bundle')[0]");
             await stepFor(12_000);
             sc.node.mine({ include: [p1.hash] });
             await blocksUntil(sc, b.done, 'the deliberate buy ending');
@@ -261,7 +262,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             const fromAlert = recordedAlerts().length;
             const b = buy(sc);
             await stepUntilTrue(() => walletSends(sc, 'public').length === 1 || b.done(), { what: 'the public send', maxSteps: 20_000 });
-            const pub = walletSends(sc, 'public')[0];
+            const pub = must(walletSends(sc, 'public')[0], "walletSends(sc, 'public')[0]");
             expect(walletSends(sc, 'bundle')).toEqual([]);
             expect(pub.tx.nonce).toBe(sc.node.minedCount(sc.wallet.address));
             await driveChain(sc, { mode: 'miss', until: b.done, what: 'the deliberate buy ending', maxVirtualMs: 120_000 });
@@ -307,7 +308,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             const fromAlert = recordedAlerts().length;
             const b = buy(sc);
             await missUntil(sc, () => held.heldCount === 1, "the guard's token balance read");
-            const p1 = walletSends(sc, 'bundle')[0];
+            const p1 = must(walletSends(sc, 'bundle')[0], "walletSends(sc, 'bundle')[0]");
             const other = await walletElsewhere(sc, p1.tx.nonce, 'nonce-user');
             sc.node.mine({ include: [other] });
             await stepFor(1_000, 50);
@@ -341,7 +342,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             expect(b.value()).toBeNull();
             const refused = opEntries('buy.fallback.affordability.refused', fromLog);
             expect(refused).toHaveLength(1);
-            expect(String(refused[0].reason)).toContain('entry-exit-affordability (deliberate): wallet cannot guarantee an exit');
+            expect(String(must(refused[0], 'refused[0]').reason)).toContain('entry-exit-affordability (deliberate): wallet cannot guarantee an exit');
             expect(alerts(fromAlert).filter((m) => m.startsWith('*[DELIBERATE BUY → PUBLIC ABORTED]* live affordability re-check failed'))).toHaveLength(1);
             expect(walletSends(sc, 'public')).toEqual([]);
         },
@@ -356,7 +357,9 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
         expect(b.value()).toBeNull();
         const failed = opEntries('buy.fallback.quote-failed', fromLog);
         expect(failed).toHaveLength(1);
-        expect(String((failed[0].err as Error).message)).toContain('getAmountsOut returned a malformed/short array (length 1)');
+        expect(String((must(failed[0], 'failed[0]').err as { message?: unknown }).message)).toContain(
+            'getAmountsOut returned a malformed/short array (length 1)',
+        );
         expect(walletSends(sc, 'public')).toEqual([]);
     });
 
@@ -434,7 +437,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             const fromLog = recordedLogs().length;
             const b = buy(sc);
             await missUntil(sc, () => walletSends(sc, 'public').length === 1 || b.done(), 'the public send');
-            const pub = walletSends(sc, 'public')[0];
+            const pub = must(walletSends(sc, 'public')[0], "walletSends(sc, 'public')[0]");
             sc.node.setRead(sc.dex.routerAddress, PUB_SWAP, revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT'));
             sc.node.mine({ include: [pub.hash] });
             expect(sc.node.succeeded(pub.hash)).toBe(false);
@@ -453,11 +456,11 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             const fromAlert = recordedAlerts().length;
             const b = buy(sc);
             await missUntil(sc, () => walletSends(sc, 'public').length === 1 || b.done(), 'the public send');
-            const pub = walletSends(sc, 'public')[0];
+            const pub = must(walletSends(sc, 'public')[0], "walletSends(sc, 'public')[0]");
             sc.node.neverMine(pub.hash);
             // Unmined past PUBLIC_TX_WAIT_MS: the settle re-signs it on the same nonce (its hash goes to the intent first).
             await blocksUntil(sc, () => walletSends(sc, 'public').length === 2, 'the stuck public buy re-signed', 120_000);
-            const replacement = walletSends(sc, 'public')[1];
+            const replacement = must(walletSends(sc, 'public')[1], "walletSends(sc, 'public')[1]");
             expect(replacement.tx.nonce).toBe(pub.tx.nonce);
             sc.node.neverMine(replacement.hash);
             const intentRow = sc.graph.db.prepare("SELECT signed_hashes FROM buy_intents WHERE source = 'deliberate'").get() as { signed_hashes: string };
@@ -483,7 +486,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             const fromAlert = recordedAlerts().length;
             const b = buy(sc);
             await missUntil(sc, () => walletSends(sc, 'public').length === 1 || b.done(), 'the public send');
-            const pub = walletSends(sc, 'public')[0];
+            const pub = must(walletSends(sc, 'public')[0], "walletSends(sc, 'public')[0]");
             sc.node.neverMine(pub.hash);
             const other = await walletElsewhere(sc, pub.tx.nonce, 'old-nonce-user');
             sc.node.mine({ include: [other] });
@@ -504,11 +507,11 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             const fromLog = recordedLogs().length;
             const b = buy(sc);
             await stepUntilTrue(() => walletSends(sc, 'bundle').length === 1, { what: 'the private attempt', maxSteps: 20_000 });
-            const p1 = walletSends(sc, 'bundle')[0];
+            const p1 = must(walletSends(sc, 'bundle')[0], "walletSends(sc, 'bundle')[0]");
             await stepFor(12_000);
             sc.node.mine({ include: [] });
             await stepUntilTrue(() => walletSends(sc, 'public').length === 1 || b.done(), { what: 'the public send', maxSteps: 30_000 });
-            const pub = walletSends(sc, 'public')[0];
+            const pub = must(walletSends(sc, 'public')[0], "walletSends(sc, 'public')[0]");
             expect(pub.tx.nonce).toBe(p1.tx.nonce);
             sc.node.setRead(sc.dex.routerAddress, PRIV_SWAP, REVERT_EMPTY);
             expect(p1.targetBlocks).toContain(sc.node.head + 1);
@@ -530,7 +533,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             const fromAlert = recordedAlerts().length;
             const b = buy(sc);
             await stepUntilTrue(() => walletSends(sc, 'bundle').length === 1, { what: 'the private attempt', maxSteps: 20_000 });
-            const p1 = walletSends(sc, 'bundle')[0];
+            const p1 = must(walletSends(sc, 'bundle')[0], "walletSends(sc, 'bundle')[0]");
             await stepFor(12_000);
             sc.node.mine({ include: [p1.hash] });
             let lag = sc.node.hideReceipt(p1.hash, 10_000);
@@ -556,7 +559,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             const fromAlert = recordedAlerts().length;
             const b = buy(sc);
             await stepUntilTrue(() => walletSends(sc, 'bundle').length === 1, { what: 'the private attempt', maxSteps: 20_000 });
-            const p1 = walletSends(sc, 'bundle')[0];
+            const p1 = must(walletSends(sc, 'bundle')[0], "walletSends(sc, 'bundle')[0]");
             await stepFor(12_000);
             sc.node.mine({ include: [p1.hash] });
             sc.node.hideReceipt(p1.hash, 100_000);
@@ -593,7 +596,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             await stepUntilTrue(() => bBundles().length === 1, { what: 'the first private attempt', maxSteps: 20_000 });
             const { triggerAntiRugExit } = await import('../../../src/anti-rug/exitTrigger.ts');
             let exitDone = false;
-            triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: pos.tradeId }, RUG as never).then(
+            triggerAntiRugExit(sc.ctx, sc.dex, sc.token, null, { kind: 'trade', tradeId: pos.tradeId }, RUG).then(
                 () => (exitDone = true),
                 () => (exitDone = true),
             );
@@ -635,7 +638,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
                 }
             }
             expect(cancels()).toHaveLength(1);
-            const cancel = cancels()[0];
+            const cancel = must(cancels()[0], 'cancels()[0]');
             expect(sc.node.statusOf(cancel.hash)).toBe('mined');
             const row = sc.graph.db.prepare("SELECT state, resolution_reason, signed_hashes FROM buy_intents WHERE source = 'deliberate'").get() as {
                 state: string;
@@ -699,11 +702,11 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             const fromLog = recordedLogs().length;
             const b = buy(sc);
             await stepUntilTrue(() => walletSends(sc, 'bundle').length === 1, { what: 'the private attempt', maxSteps: 20_000 });
-            const p1 = walletSends(sc, 'bundle')[0];
+            const p1 = must(walletSends(sc, 'bundle')[0], "walletSends(sc, 'bundle')[0]");
             await stepFor(12_000);
             sc.node.mine({ include: [] });
             await stepUntilTrue(() => walletSends(sc, 'public').length === 1 || b.done(), { what: 'the public send', maxSteps: 30_000 });
-            const pub = walletSends(sc, 'public')[0];
+            const pub = must(walletSends(sc, 'public')[0], "walletSends(sc, 'public')[0]");
             expect(p1.targetBlocks).toContain(sc.node.head + 1);
             sc.node.mine({ include: [p1.hash] });
             await blocksUntil(sc, b.done, 'the deliberate buy ending');
@@ -734,7 +737,7 @@ describe('deliberateBuyBody characterization (src/execution/deliberateBuy.ts 37-
             expect(takeovers).toEqual([expect.objectContaining({ takeover: { by: 'antirug.sell' } })]);
             expect(opEntries('buy.preempted-by-antirug', fromLog)).toHaveLength(1);
             expect(row.state).toBe('not-landed');
-            expect(row.resolution_reason).toBe(`preempted-by-antirug: ${takeovers[0].hash}`);
+            expect(row.resolution_reason).toBe(`preempted-by-antirug: ${must(takeovers[0], 'takeovers[0]').hash}`);
             expect(sc.node.statusOf(w.publicSend.hash)).not.toBe('mined');
         },
     );

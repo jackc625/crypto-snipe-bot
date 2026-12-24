@@ -33,8 +33,9 @@ import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/wo
 import { driveChain, exitStatusOf, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { ERC20, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
-const BALANCE_OF = ERC20.getFunction('balanceOf')!.selector;
+const BALANCE_OF = must(ERC20.getFunction('balanceOf'), "ERC20.getFunction('balanceOf')").selector;
 
 /** The token moves half of what each sale names: the wallet holds `bought` less half of every mined sale. */
 function halfMovingSales(sc: Scenario, bought: bigint): void {
@@ -106,7 +107,7 @@ describe('AUD-EXIT-036: exit_failure_count is never reset, so the consecutive-fa
             // Every failure counted (five exit-errors), no landed sale counted, and each landed sale that left tokens alerted once.
             expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['exit-error', 'exit-error', 'exit-error', 'exit-error', 'exit-error']);
             expect(opEntries('exit.failed.held', fromLog).map((o) => o.failureCount)).toEqual([1, 1, 1, 1, 1]);
-            expect(recordedAlerts().filter((a) => String(a.message).includes('sell left tokens')).length).toBe(4);
+            expect(recordedAlerts().filter((a) => a.message.includes('sell left tokens')).length).toBe(4);
         },
     );
 });

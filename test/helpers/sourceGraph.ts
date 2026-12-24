@@ -20,12 +20,13 @@
 // modulesExporting(mods, name) is the symbol lookup; consoleCallCount(sf) counts console.<x>()
 // calls; reachable(mods, roots) is the transitive import closure with one path per module.
 //
-// Every read goes through the compiler host, so an in-memory mutant (scripts/red-proof-conversions.ts,
-// reach worker) is seen exactly as a changed file would be.
+// Every read goes through the compiler host, so a source text replaced in memory is seen exactly as a
+// changed file would be.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
+import { must } from './must.ts';
 
 export const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
@@ -44,6 +45,7 @@ const COMPILER_OPTIONS: ts.CompilerOptions = {
     types: [],
     allowJs: false,
     module: ts.ModuleKind.CommonJS,
+    // eslint-disable-next-line @typescript-eslint/no-deprecated -- resolveSpecifier resolves as Node10 (CommonJS) resolution does; another mode would change which file a specifier reaches
     moduleResolution: ts.ModuleResolutionKind.Node10,
     target: ts.ScriptTarget.ES2022,
     esModuleInterop: true,
@@ -107,9 +109,15 @@ function specifiers(sf: ts.SourceFile): string[] {
             ts.isStringLiteral(node.moduleReference.expression)
         ) {
             out.push(node.moduleReference.expression.text);
-        } else if (ts.isCallExpression(node) && node.arguments.length >= 1 && ts.isStringLiteralLike(node.arguments[0])) {
+        } else if (ts.isCallExpression(node)) {
+            const first = node.arguments.at(0);
             const callee = node.expression;
-            if ((ts.isIdentifier(callee) && callee.text === 'require') || callee.kind === ts.SyntaxKind.ImportKeyword) out.push(node.arguments[0].text);
+            if (
+                first !== undefined &&
+                ts.isStringLiteralLike(first) &&
+                ((ts.isIdentifier(callee) && callee.text === 'require') || callee.kind === ts.SyntaxKind.ImportKeyword)
+            )
+                out.push(first.text);
         }
         ts.forEachChild(node, visit);
     };
@@ -157,7 +165,7 @@ export function modulesExporting(mods: Map<string, RepoModule>, name: string): R
 export function moduleExporting(mods: Map<string, RepoModule>, name: string): RepoModule {
     const found = modulesExporting(mods, name);
     if (found.length !== 1) throw new Error(`sourceGraph: ${found.length} modules export ${name}: ${JSON.stringify(found.map((m) => m.file))}`);
-    return found[0];
+    return must(found[0], `the module that exports ${name}`);
 }
 
 /** A split file seen as one module: its entry (surface) module and the members, the entry first. */
@@ -217,7 +225,7 @@ export function moduleGroupExporting(mods: Map<string, RepoModule>, name: string
             `sourceGraph: ${found.length} modules export ${name} (${JSON.stringify(found.map((m) => m.file))}) and ${holding.length} of their groups hold them all`,
         );
     }
-    return holding[0];
+    return must(holding[0], `the module group that holds every exporter of ${name}`);
 }
 
 /** Every module reachable through imports from the roots, each with one import path from a root. */

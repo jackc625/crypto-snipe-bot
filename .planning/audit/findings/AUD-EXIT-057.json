@@ -1,0 +1,75 @@
+{
+  "id": "AUD-EXIT-057",
+  "title": "An exit that runs while its position gets its trades row keeps the buy-intent identity to its end: a failed one starts a second price poll and counts no failure, a sold one leaves the trade open",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/exit/nonClosing.ts",
+    "src/exit/monitor.ts",
+    "src/exit/positionMemory.ts",
+    "src/exit/fullSell.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/execution/intentArm.ts:289-305@0d5675666e1af4c904ab44e73e6ff2d6c7e5f2b4",
+      "note": "rebindIntentPosition moves the monitor and the anti-rug registration of a position held in memory to its trade id; nothing tells an exit already running, whose reference was fixed when executeFullSell was called"
+    },
+    {
+      "type": "code",
+      "ref": "src/exit/nonClosing.ts:178-223@0d5675666e1af4c904ab44e73e6ff2d6c7e5f2b4",
+      "note": "a failed exit under the old reference finds no in-memory position (line 181), so nothing is counted, and no poll under the intent, so it re-arms one"
+    },
+    {
+      "type": "code",
+      "ref": "src/exit/monitor.ts:200-298@0d5675666e1af4c904ab44e73e6ff2d6c7e5f2b4",
+      "note": "that re-arm finds no in-memory state (it moved to the trade) and builds a second state and a second interval under the intent"
+    },
+    {
+      "type": "code",
+      "ref": "src/exit/positionMemory.ts:279-303@0d5675666e1af4c904ab44e73e6ff2d6c7e5f2b4",
+      "note": "a sale under the old reference closes the intent identity only: no close handler, an alert, and the trade's buy row, exit_state and anti-rug registration stay"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-EXIT-057.test.ts (28-52, Node 26.15.0, the realpath harness)",
+      "note": "a snipe whose buy row a trigger refuses; the refusal ends while an anti-rug exit waits on a read; knownBugs second-poll-and-lost-count and sold-position-left-pending"
+    }
+  ],
+  "sibling_sites_checked": "The poll itself moves correctly (its state object is re-pointed by rebindExitPosition). A failure counted in memory before the move is also not carried to exit_state: rebindExitPosition deletes the in-memory record (src/exit/positionMemory.ts:326-343), so the routine-failure count starts again at 0.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 28-52 executor under the operator's standing instruction not to interrupt for grading (28-50 suspected the same grade from the code). No sell is lost, and the sell lock and the balance check stop a double sell. It needs a refused trades write that clears in the middle of an exit. Then a sold position stays recorded open: it takes a position slot and exposure, and the next start records it closed with zero proceeds, so its full cost counts toward the daily-loss limit; the operator is alerted once. After a failed exit the position is priced twice per interval and its failures do not reach the routine pause.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-002",
+    "AUD-EXIT-018"
+  ],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: resolve the position's identity when it is used, not when the exit starts (for example a reference the rebind updates, or a lookup from intent to trade kept after the rebind), and carry the in-memory failure count into the seeded exit_state. The two knownBug claims assert the correct end states.",
+  "reported_by": [
+    "claude (28-52 executor)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "0d5675666e1af4c904ab44e73e6ff2d6c7e5f2b4",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-52, NAC-7; suspected in 28-50); knownBugs second-poll-and-lost-count and sold-position-left-pending in test/realpath/triage/AUD-EXIT-057.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-API-042); owner phase 29",
+    "test_id": "AUD-EXIT-057"
+  }
+}

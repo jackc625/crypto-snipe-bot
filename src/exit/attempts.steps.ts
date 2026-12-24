@@ -131,7 +131,7 @@ export async function usedNonceOutcome(ctx: ChainContext, run: ExitAttemptRun, n
         decided.push({ reason: 'nonce-used-by-other', hash: scan.hash, nonce, head });
         return null;
     }
-    const depth = ctx.chain.confirmDepth ?? 3;
+    const depth = ctx.chain.confirmDepth;
     const since = exitAttemptUnresolvedSince.get(row.id) ?? head;
     exitAttemptUnresolvedSince.set(row.id, since);
     if (head - since >= 2 * depth) {

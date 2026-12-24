@@ -37,7 +37,10 @@ export async function bootOnce(sc: Scenario): Promise<BootOutcome> {
     const onEnd = (m: unknown): void => void bound.push((m as { server: net.Server }).server);
     dc.subscribe(LISTEN_END, onEnd);
     const exitCalls: unknown[] = [];
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => void exitCalls.push(code)) as never);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((code?: unknown) => {
+        exitCalls.push(code);
+        return undefined as never;
+    });
     const fromLog = recordedLogs().length;
     let refused: string | null = null;
     try {

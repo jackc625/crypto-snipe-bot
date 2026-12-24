@@ -11,13 +11,16 @@
 // bounded attempt; it was 4, initial + 3 retries) and decides from the LP burned on chain (before 24-11
 // the Unicrypt check's own burn-check fallback, the path every live attempt took in that run).
 
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import axios from 'axios';
 import { ethers } from 'ethers';
 import { fenceThirdPartyHttp, isLoopbackHost, THIRD_PARTY_HTTP_REFUSED } from '../fork/helpers/thirdPartyHttpFence.ts';
 import { initForTest } from '../rails/initSetup.ts';
+import { must } from '../helpers/must.ts';
+import { startLoopbackRpc, type RpcCall, type RpcReply } from '../helpers/loopbackRpc.ts';
+import type { ChainContext } from '../../src/chain/index.ts';
 
 let server: http.Server;
 let base: string;
@@ -27,12 +30,20 @@ beforeAll(async () => {
         res.setHeader('content-type', 'application/json');
         res.end(JSON.stringify({ ok: true }));
     });
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    await new Promise<void>((resolve) =>
+        server.listen(0, '127.0.0.1', () => {
+            resolve();
+        }),
+    );
     base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
 afterAll(async () => {
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    await new Promise<void>((resolve) =>
+        server.close(() => {
+            resolve();
+        }),
+    );
 });
 
 describe('thirdPartyHttpFence (24-04 repair: fork tests make no live third-party HTTP call)', () => {
@@ -74,36 +85,38 @@ describe('thirdPartyHttpFence (24-04 repair: fork tests make no live third-party
         const pairIface = new ethers.Interface(['function balanceOf(address) view returns (uint256)', 'function totalSupply() view returns (uint256)']);
         const coder = ethers.AbiCoder.defaultAbiCoder();
         const DEAD = '0x000000000000000000000000000000000000dead';
-        // A read-only stand-in for ctx.httpProvider: 95 % of the LP supply sits at the dead address.
-        const runner = {
-            provider: null,
-            call: async (tx: { data: string }) => {
-                const sel = tx.data.slice(0, 10);
-                if (sel === pairIface.getFunction('balanceOf')!.selector) {
-                    const [who] = pairIface.decodeFunctionData('balanceOf', tx.data);
-                    return coder.encode(['uint256'], [String(who).toLowerCase() === DEAD ? 950n : 0n]);
-                }
-                if (sel === pairIface.getFunction('totalSupply')!.selector) return coder.encode(['uint256'], [1000n]);
-                throw new Error(`unexpected call ${sel}`);
-            },
+        const balanceOf = must(pairIface.getFunction('balanceOf'), 'the balanceOf fragment').selector;
+        const totalSupply = must(pairIface.getFunction('totalSupply'), 'the totalSupply fragment').selector;
+        // The pair's reads, answered by a loopback JSON-RPC node: 95 % of the LP supply sits at the dead address.
+        const answer = (m: RpcCall): RpcReply => {
+            if (m.method !== 'eth_call') return { error: { code: -32601, message: `unexpected method ${m.method}` } };
+            const data = must((m.params[0] as { data?: string } | undefined)?.data, 'the eth_call data');
+            const sel = data.slice(0, 10);
+            if (sel === balanceOf) {
+                const [who] = pairIface.decodeFunctionData('balanceOf', data);
+                return { result: coder.encode(['uint256'], [String(who).toLowerCase() === DEAD ? 950n : 0n]) };
+            }
+            if (sel === totalSupply) return { result: coder.encode(['uint256'], [1000n]) };
+            return { error: { code: 3, message: `unexpected call ${sel}` } };
         };
-        const log = { warn: () => undefined, info: () => undefined, debug: () => undefined, error: () => undefined };
-        const ctx = {
-            chain: { chainId: 1, safetyApis: { liquidityLock: 'unicrypt', tokenSecurity: 'goplus', honeypot: 'honeypot.is' } },
-            httpProvider: runner,
-            log,
-        } as unknown as Parameters<typeof isLiquidityLockedForChain>[0];
+        const rpc = await startLoopbackRpc(answer);
+        // The real eth chain context (plan 28-40, D-10: no hand-built context cast to ChainContext), built as boot builds
+        // it with its HTTP RPC on the loopback node, and the lock and token-security providers the fork run used.
+        const reg = await import('../../src/chain/index.ts');
+        const config = must(reg.buildChainRegistry().get('eth'), 'the eth chain config');
+        const real = reg.createChainContext({ ...config, httpRpcUrl: rpc.url, wsRpcUrl: null });
+        const ctx: ChainContext = {
+            ...real,
+            chain: { ...real.chain, safetyApis: { ...real.chain.safetyApis, liquidityLock: 'unicrypt', tokenSecurity: 'goplus', honeypot: 'honeypot.is' } },
+        };
         const fence = fenceThirdPartyHttp(axios);
-        vi.useFakeTimers();
         try {
-            const pending = isLiquidityLockedForChain(ctx, '0x1111111111111111111111111111111111111111', '0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3');
-            await vi.runAllTimersAsync();
-            const locked = await pending;
+            const locked = await isLiquidityLockedForChain(ctx, '0x1111111111111111111111111111111111111111', '0x77A838d43Aa717b5C0eEd82E3A3078560e9429b3');
             expect([...fence.refused].sort()).toEqual(['api.gopluslabs.io', 'api.unicrypt.network']);
             expect(locked).toBe(true);
         } finally {
-            vi.useRealTimers();
             fence.remove();
+            await rpc.close();
         }
     });
 });

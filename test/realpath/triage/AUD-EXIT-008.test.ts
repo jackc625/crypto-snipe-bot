@@ -98,7 +98,7 @@ async function pausedPosition(): Promise<{ sc: Scenario; tradeId: number }> {
     expect(sc.graph.exitEngine.isRoutinePaused('eth', sc.token)).toBe(true);
     expect(opEntries('exit.failed.held.routine-paused').map((o) => [o.tradeId, o.reason, o.failureCount])).toEqual([[pos.tradeId, 'stop-loss', 1]]);
     expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
-    expect(recordedAlerts().some((a) => String(a.message).includes('[EXIT ROUTINE PAUSED]') && String(a.message).includes('resume manually'))).toBe(true);
+    expect(recordedAlerts().some((a) => a.message.includes('[EXIT ROUTINE PAUSED]') && a.message.includes('resume manually'))).toBe(true);
     return { sc, tradeId: pos.tradeId };
 }
 
@@ -121,7 +121,7 @@ describe('AUD-EXIT-008: dashboard sells are refused once routine retries are pau
             actual: { operatorSellRuns: newSells.length > 0 },
         });
         // The operator sell ran under its own reason, was not skipped by the pause, and landed.
-        expect(reply).toEqual({ status: 200, body: expect.objectContaining({ ok: true, tradeId }) });
+        expect(reply).toEqual({ status: 200, body: expect.objectContaining({ ok: true, tradeId }) as unknown });
         expect(opEntries('exit.routine.paused-skip', fromLog)).toEqual([]);
         expect(opEntries('exit.full.submitted', fromLog).map((o) => o.reason)).toContain('operator-sell');
         expect(buyRow(sc)?.status).toBe('sold');

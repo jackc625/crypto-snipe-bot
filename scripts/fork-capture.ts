@@ -56,6 +56,22 @@ import { ethers } from 'ethers';
 import { resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
 import { redactForkError } from '../test/fork/helpers/redactForkUrl.ts';
 import { scanForSecrets } from './fork-results-extract.ts';
+import { must } from './lib/must.ts';
+
+/** A decoded ABI address (ethers types decoded values as any): checksummed, or a TypeError naming what it was. */
+function toAddress(v: unknown): string {
+    if (typeof v !== 'string') throw new TypeError(`fork-capture: expected an address string, got ${typeof v}`);
+    return ethers.getAddress(v);
+}
+
+/** A decoded ABI integer (ethers types decoded values as any) as BigInt() converts it, or a TypeError naming what it was. */
+function toBig(v: unknown): bigint {
+    if (typeof v === 'bigint' || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') return BigInt(v);
+    throw new TypeError(`fork-capture: expected an integer, got ${typeof v}`);
+}
+
+/** A chain-read value as String() writes it. */
+const asText = (v: unknown): string => String(v);
 
 // ---------------------------------------------------------------------------
 // Constants (public Ethereum mainnet contract addresses)
@@ -96,7 +112,7 @@ export function assertReadMethod(method: string): void {
 
 /** A JsonRpcProvider that refuses every non-read method before sending it. */
 export class ReadOnlyProvider extends ethers.JsonRpcProvider {
-    override async send(method: string, params: Array<any> | Record<string, any>): Promise<any> {
+    override async send(method: string, params: unknown[] | Record<string, unknown>): Promise<unknown> {
         assertReadMethod(method);
         return super.send(method, params);
     }
@@ -165,30 +181,30 @@ function eq(a: string, b: string): boolean {
 /** Decode the V3 removal logs of one receipt (pool Burn/Collect, position-manager DecreaseLiquidity/Collect). */
 export function decodeV3RemovalLogs(logs: readonly LogLike[]): V3Removal {
     const out: V3Removal = { burns: [], poolCollects: [], npmDecreases: [], npmCollects: [] };
-    const burnT = V3_POOL_EVENTS.getEvent('Burn')!.topicHash;
-    const pcollT = V3_POOL_EVENTS.getEvent('Collect')!.topicHash;
-    const decT = V3_NPM_EVENTS.getEvent('DecreaseLiquidity')!.topicHash;
-    const ncollT = V3_NPM_EVENTS.getEvent('Collect')!.topicHash;
+    const burnT = must(V3_POOL_EVENTS.getEvent('Burn'), 'the V3 pool Burn event').topicHash;
+    const pcollT = must(V3_POOL_EVENTS.getEvent('Collect'), 'the V3 pool Collect event').topicHash;
+    const decT = must(V3_NPM_EVENTS.getEvent('DecreaseLiquidity'), 'the position-manager DecreaseLiquidity event').topicHash;
+    const ncollT = must(V3_NPM_EVENTS.getEvent('Collect'), 'the position-manager Collect event').topicHash;
     for (const l of logs) {
         const t0 = l.topics[0];
         if (t0 === burnT) {
             const d = V3_POOL_EVENTS.decodeEventLog('Burn', l.data, l.topics);
             out.burns.push({
                 pool: ethers.getAddress(l.address),
-                owner: ethers.getAddress(d.owner),
+                owner: toAddress(d.owner),
                 tickLower: Number(d.tickLower),
                 tickUpper: Number(d.tickUpper),
-                amount: BigInt(d.amount),
+                amount: toBig(d.amount),
             });
         } else if (t0 === pcollT && !eq(l.address, V3_NPM)) {
             const d = V3_POOL_EVENTS.decodeEventLog('Collect', l.data, l.topics);
-            out.poolCollects.push({ pool: ethers.getAddress(l.address), owner: ethers.getAddress(d.owner), recipient: ethers.getAddress(d.recipient) });
+            out.poolCollects.push({ pool: ethers.getAddress(l.address), owner: toAddress(d.owner), recipient: toAddress(d.recipient) });
         } else if (t0 === decT && eq(l.address, V3_NPM)) {
             const d = V3_NPM_EVENTS.decodeEventLog('DecreaseLiquidity', l.data, l.topics);
-            out.npmDecreases.push({ tokenId: BigInt(d.tokenId), liquidity: BigInt(d.liquidity) });
+            out.npmDecreases.push({ tokenId: toBig(d.tokenId), liquidity: toBig(d.liquidity) });
         } else if (t0 === ncollT && eq(l.address, V3_NPM)) {
             const d = V3_NPM_EVENTS.decodeEventLog('Collect', l.data, l.topics);
-            out.npmCollects.push({ tokenId: BigInt(d.tokenId), recipient: ethers.getAddress(d.recipient) });
+            out.npmCollects.push({ tokenId: toBig(d.tokenId), recipient: toAddress(d.recipient) });
         }
     }
     return out;
@@ -259,10 +275,10 @@ export function resolveV2TokenSide(token0: string, token1: string): string {
 
 /** The `to` of the pair's V2 Burn in a removal receipt; refuses a receipt with no Burn of that pair. */
 export function decodeV2BurnTo(logs: readonly LogLike[], pair: string): string {
-    const t = V2_PAIR_EVENTS.getEvent('Burn')!.topicHash;
+    const t = must(V2_PAIR_EVENTS.getEvent('Burn'), 'the V2 pair Burn event').topicHash;
     const burn = logs.find((l) => eq(l.address, pair) && l.topics[0] === t);
     if (!burn) throw new Error('v2-fixture: the removal receipt has no V2 Burn of the pair');
-    return ethers.getAddress(V2_PAIR_EVENTS.decodeEventLog('Burn', burn.data, burn.topics).to);
+    return toAddress(V2_PAIR_EVENTS.decodeEventLog('Burn', burn.data, burn.topics).to);
 }
 
 // ---------------------------------------------------------------------------
@@ -286,7 +302,7 @@ const ADDR_RE = /^0x[0-9a-fA-F]{40}$/;
 
 /** Validate the candidates file shape; a malformed file fails naming the field. */
 export function parseCandidates(data: unknown): Candidates {
-    const bad = (field: string, why: string): never => {
+    const bad: (field: string, why: string) => never = (field, why) => {
         throw new Error(`capture-candidates: ${field} ${why}`);
     };
     if (!data || typeof data !== 'object' || Array.isArray(data)) bad('(top level)', 'must be an object');
@@ -298,7 +314,7 @@ export function parseCandidates(data: unknown): Candidates {
     });
     if (!Array.isArray(c.v3RugTxs)) bad('v3RugTxs', 'is missing or not an array');
     (c.v3RugTxs as unknown[]).forEach((x, i) => {
-        const e = x as Record<string, unknown>;
+        const e = x as Record<string, unknown> | null | undefined;
         if (!e || typeof e !== 'object') bad(`v3RugTxs[${i}]`, 'must be an object');
         if (typeof e.tx !== 'string' || !HASH_RE.test(e.tx)) bad(`v3RugTxs[${i}].tx`, 'must be a 0x hash of 64 hex');
         if (typeof e.pool !== 'string' || !ADDR_RE.test(e.pool)) bad(`v3RugTxs[${i}].pool`, 'must be a 0x address of 40 hex');
@@ -307,7 +323,7 @@ export function parseCandidates(data: unknown): Candidates {
     if (c.v3ScanHits !== undefined) {
         if (!Array.isArray(c.v3ScanHits)) bad('v3ScanHits', 'must be an array when present');
         (c.v3ScanHits as unknown[]).forEach((x, i) => {
-            const e = x as Record<string, unknown>;
+            const e = x as Record<string, unknown> | null | undefined;
             if (!e || typeof e !== 'object') bad(`v3ScanHits[${i}]`, 'must be an object');
             if (typeof e.tx !== 'string' || !HASH_RE.test(e.tx)) bad(`v3ScanHits[${i}].tx`, 'must be a 0x hash of 64 hex');
             if (e.pool !== undefined) bad(`v3ScanHits[${i}].pool`, 'must be absent (the pool is taken from the receipt; list a known pool under v3RugTxs)');
@@ -316,7 +332,7 @@ export function parseCandidates(data: unknown): Candidates {
     }
     if (!Array.isArray(c.taxedTokens)) bad('taxedTokens', 'is missing or not an array');
     (c.taxedTokens as unknown[]).forEach((x, i) => {
-        const e = x as Record<string, unknown>;
+        const e = x as Record<string, unknown> | null | undefined;
         if (!e || typeof e !== 'object') bad(`taxedTokens[${i}]`, 'must be an object');
         if (typeof e.token !== 'string' || !ADDR_RE.test(e.token)) bad(`taxedTokens[${i}].token`, 'must be a 0x address of 40 hex');
         if (typeof e.symbol !== 'string' || e.symbol === '') bad(`taxedTokens[${i}].symbol`, 'must be a non-empty text');
@@ -324,7 +340,7 @@ export function parseCandidates(data: unknown): Candidates {
     });
     const w = c.scanWindow as Record<string, unknown> | undefined;
     if (!w || typeof w !== 'object') bad('scanWindow', 'is missing');
-    if (!Number.isSafeInteger(w!.from) || !Number.isSafeInteger(w!.to) || (w!.from as number) <= 0 || (w!.to as number) < (w!.from as number))
+    if (!Number.isSafeInteger(w.from) || !Number.isSafeInteger(w.to) || (w.from as number) <= 0 || (w.to as number) < (w.from as number))
         bad('scanWindow', 'needs integer from <= to');
     return c as unknown as Candidates;
 }
@@ -333,7 +349,9 @@ export function parseCandidates(data: unknown): Candidates {
 // Chain reads
 // ---------------------------------------------------------------------------
 
-const say = (s: string) => console.log(`fork-capture: ${s}`);
+const say = (s: string): void => {
+    console.log(`fork-capture: ${s}`);
+};
 
 /**
  * eth_getLogs over [from, to] in ascending chunks; a refused range shrinks the chunk (down to 10
@@ -383,7 +401,7 @@ async function creationBlock(provider: ethers.JsonRpcProvider, address: string, 
 }
 
 function safeSymbol(s: unknown): string {
-    const t = String(s ?? '')
+    const t = asText(s ?? '')
         .replace(/[^A-Za-z0-9]/g, '')
         .slice(0, 12);
     return t === '' ? 'token' : t;
@@ -436,29 +454,29 @@ async function captureV3RugPool(
 ): Promise<V3RugCapture> {
     const block = receipt.blockNumber;
     const pc = new ethers.Contract(pool, POOL_ABI, provider);
-    const liquidityBefore = BigInt(await pc.getFunction('liquidity')({ blockTag: block - 1 }));
-    const slot0 = await pc.getFunction('slot0')({ blockTag: block - 1 });
+    const liquidityBefore = toBig(await pc.getFunction('liquidity')({ blockTag: block - 1 }));
+    const slot0 = (await pc.getFunction('slot0')({ blockTag: block - 1 })) as ethers.Result;
     const tickBefore = Number(slot0[1]);
     const npm = new ethers.Contract(V3_NPM, NPM_ABI, provider);
     const owners: string[] = [];
     for (const d of removal.npmDecreases) {
         try {
-            owners.push(ethers.getAddress(await npm.getFunction('ownerOf')(d.tokenId, { blockTag: block - 1 })));
+            owners.push(toAddress(await npm.getFunction('ownerOf')(d.tokenId, { blockTag: block - 1 })));
         } catch {
             /* position burned in the same block: no owner at block - 1 is possible only for a new position */
         }
     }
     const classification = classifyV3Removal({ pool, removal, liquidityBefore, tickBefore, positionOwners: owners, lockers: ETH_V3_LOCKERS });
-    const token0 = ethers.getAddress(await pc.getFunction('token0')({ blockTag: block - 1 }));
-    const token1 = ethers.getAddress(await pc.getFunction('token1')({ blockTag: block - 1 }));
+    const token0 = toAddress(await pc.getFunction('token0')({ blockTag: block - 1 }));
+    const token1 = toAddress(await pc.getFunction('token1')({ blockTag: block - 1 }));
     const fee = Number(await pc.getFunction('fee')({ blockTag: block - 1 }));
     const token = eq(token0, WETH) ? token1 : eq(token1, WETH) ? token0 : null;
     // The scan already knows the pool's creation block (its PoolCreated log); a --tx candidate finds it by eth_getCode search.
     const created = createdHint !== undefined ? createdHint : await creationBlock(provider, pool, block - 1);
-    const mintT = V3_POOL_EVENTS.getEvent('Mint')!.topicHash;
+    const mintT = must(V3_POOL_EVENTS.getEvent('Mint'), 'the V3 pool Mint event').topicHash;
     // Only the earliest Mint is used (lpAddBlock), so the ascending search stops at the first hit.
     const mints = await getLogsChunked(provider, { address: pool, topics: [mintT] }, created, Math.min(block - 1, created + 7200), 2000, { stopAtFirst: true });
-    const lpAddBlock = mints.length ? mints[0].blockNumber : null;
+    const lpAddBlock = mints.length ? must(mints[0], 'the earliest Mint log').blockNumber : null;
     const symbol = token ? await symbolOf(provider, token) : 'token';
     const burnOwner = removal.burns.find((b) => eq(b.pool, pool))?.owner ?? null;
     const recipient = classification.recipients[0] ?? null;
@@ -498,16 +516,16 @@ export async function scanV3Rugs(
     to: number,
     chunk: number,
 ): Promise<{ tx: string; pool: string; removedBps: number; block: number; createdBlock: number }[]> {
-    const createdT = V3_FACTORY_EVENTS.getEvent('PoolCreated')!.topicHash;
+    const createdT = must(V3_FACTORY_EVENTS.getEvent('PoolCreated'), 'the V3 factory PoolCreated event').topicHash;
     const wethTopic = ethers.zeroPadValue(WETH.toLowerCase(), 32);
     const created = [
         ...(await getLogsChunked(provider, { address: V3_FACTORY, topics: [createdT, wethTopic] }, Math.max(1, from - 7200), to, chunk)),
         ...(await getLogsChunked(provider, { address: V3_FACTORY, topics: [createdT, null, wethTopic] }, Math.max(1, from - 7200), to, chunk)),
     ];
     say(`scan: ${created.length} WETH pool(s) created in the window`);
-    const burnT = V3_POOL_EVENTS.getEvent('Burn')!.topicHash;
+    const burnT = must(V3_POOL_EVENTS.getEvent('Burn'), 'the V3 pool Burn event').topicHash;
     const createdAt = new Map<string, number>();
-    for (const c of created) createdAt.set(ethers.getAddress(V3_FACTORY_EVENTS.decodeEventLog('PoolCreated', c.data, c.topics).pool), c.blockNumber);
+    for (const c of created) createdAt.set(toAddress(V3_FACTORY_EVENTS.decodeEventLog('PoolCreated', c.data, c.topics).pool), c.blockNumber);
     // One Burn query over every candidate pool at once (address groups of 100), not one per pool:
     // on a provider capped at 10 blocks per eth_getLogs that is the difference between thousands
     // and hundreds of thousands of archive reads.
@@ -536,7 +554,7 @@ export async function captureTaxedV2(provider: ethers.JsonRpcProvider, candidate
     const out: { token: string; pair: string; block: number }[] = [];
     for (const t of candidates.taxedTokens) {
         const token = ethers.getAddress(t.token);
-        const pair = ethers.getAddress(await factory.getFunction('getPair')(token, WETH, { blockTag: head }));
+        const pair = toAddress(await factory.getFunction('getPair')(token, WETH, { blockTag: head }));
         if (pair === ethers.ZeroAddress) {
             say(`taxed-v2: ${token} has no WETH V2 pair; skipped`);
             continue;
@@ -548,8 +566,8 @@ export async function captureTaxedV2(provider: ethers.JsonRpcProvider, candidate
             const block = head - 64 - k * 50_000;
             if (block <= 0) break;
             try {
-                const r = await pc.getFunction('getReserves')({ blockTag: block });
-                const wethReserve = BigInt(wethIs0 ? r[0] : r[1]);
+                const r = (await pc.getFunction('getReserves')({ blockTag: block })) as ethers.Result;
+                const wethReserve = toBig(wethIs0 ? r[0] : r[1]);
                 if (wethReserve >= ethers.parseEther('2')) found = block;
             } catch {
                 /* the pair did not exist yet at that block */
@@ -584,7 +602,7 @@ export async function captureTaxedV3(
         const token = ethers.getAddress(t.token);
         const pools: { pool: string; fee: number }[] = [];
         for (const fee of V3_FEE_TIERS) {
-            const pool = ethers.getAddress(await factory.getFunction('getPool')(token, WETH, fee, { blockTag: head }));
+            const pool = toAddress(await factory.getFunction('getPool')(token, WETH, fee, { blockTag: head }));
             if (pool !== ethers.ZeroAddress) pools.push({ pool, fee });
         }
         let best: { pool: string; fee: number; block: number; bal: bigint } | null = null;
@@ -594,7 +612,7 @@ export async function captureTaxedV3(
             for (const p of pools) {
                 let bal: bigint;
                 try {
-                    bal = BigInt(await weth.getFunction('balanceOf')(p.pool, { blockTag: block }));
+                    bal = toBig(await weth.getFunction('balanceOf')(p.pool, { blockTag: block }));
                 } catch {
                     continue;
                 }
@@ -755,7 +773,9 @@ export function formatCaptureError(err: unknown, url: string | undefined): strin
 export async function captureMain(
     args: string[],
     env: NodeJS.ProcessEnv = process.env,
-    printError: (line: string) => void = (l) => console.error(l),
+    printError: (line: string) => void = (l) => {
+        console.error(l);
+    },
 ): Promise<number> {
     if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
         console.log(HELP);

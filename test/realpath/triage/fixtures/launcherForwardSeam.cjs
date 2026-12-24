@@ -23,6 +23,7 @@
 // require(), and gives the bot's later import the same copy. Each ESM build is named by its file, because
 // require() of the bare package name gives the CommonJS one.
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- a CommonJS preload (--require) loads its modules with require
 const http = require('http');
 
 function isLoopbackUrl(url) {
@@ -74,9 +75,11 @@ function install(base) {
         throw new Error(`launcherForwardSeam: the forwarding URL is not a loopback URL: ${JSON.stringify(base)}`);
     if (installed) throw new Error('launcherForwardSeam: installed twice');
     installed = true;
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- a CommonJS preload (--require) loads its modules with require
     const ethersCjs = require('ethers');
     // The ES module builds the bot's import gets (same files, so the same module instances), by literal relative
     // paths: neither package exports these subpaths, and the spawn-site gate refuses a computed require.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- a CommonJS preload (--require) loads its modules with require
     const ethersEsm = require('../../../../node_modules/ethers/lib.esm/index.js');
     if (ethersCjs.FetchRequest === ethersEsm.FetchRequest) throw new Error('launcherForwardSeam: one ethers copy is loaded, not the two the bot runs with');
     const own = ethersEsm.FetchRequest.createGetUrlFunc();
@@ -95,6 +98,7 @@ function install(base) {
         };
     };
     for (const { FetchRequest } of [ethersEsm, ethersCjs]) FetchRequest.registerGetUrl(getUrl);
+    // eslint-disable-next-line @typescript-eslint/no-require-imports -- a CommonJS preload (--require) loads its modules with require
     const axios = require('../../../../node_modules/axios/index.js').default;
     const ownAdapter = axios.defaults.adapter;
     axios.defaults.adapter = async (config) => {

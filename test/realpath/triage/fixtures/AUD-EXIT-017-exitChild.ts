@@ -25,6 +25,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { loadBotModules } from '../../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { must } from '../../../helpers/must.ts';
 
 const LIFETIME_MS = 100_000;
 
@@ -58,7 +59,7 @@ async function main(): Promise<void> {
     const cfg = reg.buildChainRegistry().get('base');
     if (!cfg || !cfg.enabled) fail(3, 'the real registry has no enabled base chain');
     const ctx = reg.createChainContext(cfg);
-    bot.resumeMultiChainMonitoring([ctx]);
+    bot.resumeMultiChainMonitoring([ctx]).catch((e: unknown) => fail(1, `resumeMultiChainMonitoring rejected: ${e instanceof Error ? e.message : String(e)}`));
     say('CHILD_RESUMED');
     setTimeout(() => {
         say('CHILD_NOT_KILLED');
@@ -66,4 +67,4 @@ async function main(): Promise<void> {
     }, LIFETIME_MS);
 }
 
-main().catch((e: unknown) => fail(1, e instanceof Error ? `${e.name}: ${e.message}`.split('\n')[0] : String(e)));
+main().catch((e: unknown) => fail(1, must(e instanceof Error ? `${e.name}: ${e.message}`.split('\n')[0] : String(e), 'the error line')));

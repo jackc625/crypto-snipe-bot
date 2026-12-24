@@ -23,6 +23,7 @@ import * as path from 'node:path';
 import { describe, it } from 'vitest';
 import { REPO_ROOT } from '../../rails/spawnRailedChild.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The MAX_TOTAL_EXPOSURE line and the comment-only lines right after it. */
 function maxTotalExposureNote(): string {
@@ -30,7 +31,7 @@ function maxTotalExposureNote(): string {
     const at = lines.findIndex((l) => l.startsWith('MAX_TOTAL_EXPOSURE='));
     if (at < 0) throw new Error('.env.example has no MAX_TOTAL_EXPOSURE line');
     const out = [lines[at]];
-    for (let i = at + 1; i < lines.length && /^\s+#/.test(lines[i]); i++) out.push(lines[i]);
+    for (let i = at + 1; i < lines.length && /^\s+#/.test(must(lines[i], 'lines[i]')); i++) out.push(lines[i]);
     return out.join('\n');
 }
 

@@ -1,0 +1,70 @@
+{
+  "id": "AUD-BUY-073",
+  "title": "A position held in memory stays monitored after a reorg took its buy out for good, and its later close is alerted as unrecorded and retried every block",
+  "kind": "finding",
+  "area": "src",
+  "slice": "BUY",
+  "severity": "S4",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/execution/buyFinality.ts",
+    "src/execution/intents.steps.ts",
+    "src/execution/intentArm.ts",
+    "src/execution/closedRecords.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/execution/buyFinality.ts:107-113@e067972a79dd63da9274a8fb1b177ff5598cf83e",
+      "note": "the finality repair of a buy with no trades row logs mev.inclusion.reorged-unbound and returns; it does not know the position is armed under its buy intent"
+    },
+    {
+      "type": "code",
+      "ref": "src/execution/intents.steps.ts:88-105@e067972a79dd63da9274a8fb1b177ff5598cf83e",
+      "note": "the intent's re-check resolves it not-landed (window-passed) once its window passed; it ends no monitoring of an armed intent"
+    },
+    {
+      "type": "code",
+      "ref": "src/execution/intentArm.ts:381-411@e067972a79dd63da9274a8fb1b177ff5598cf83e",
+      "note": "when an exit of the empty position closes it, the close hook starts the closed-record writer although the intent is already resolved not-landed"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-BUY-073.test.ts (28-52, Node 26.15.0, the realpath harness)",
+      "note": "a snipe whose buy row a trigger refuses is reorged out; the intent resolves not-landed while its exit monitor and anti-rug go on; one exit then alerts a closed position and the writer is refused at every block (knownBug monitored-after-the-buy-is-gone)"
+    }
+  ],
+  "sibling_sites_checked": "A reorged-out buy with its trades row is handled: buyFinalityWatch sets the row failed and stops its monitoring (stopMonitoringReorgedBuy). The other resolutions of an intent armed in memory (reverted, landed-not-ours) have the same gap: resolveBuyIntent has no disarm step.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S4, capital none, graded by the 28-52 executor under the operator's standing instruction not to interrupt for grading. It needs a refused trades write and a reorg of the same buy. Nothing is bought, sold or signed: the wallet holds none of the token, so every exit closes at balance 0. The effect is needless polling and anti-rug watching until an exit, then one wrong alert and one refused write per block until a restart.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-BUY-002",
+    "AUD-TX-012"
+  ],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: when an intent armed in memory is resolved as not landed, end its monitoring in the same step (as stopMonitoringReorgedBuy does for a trades row), and let the closed-record writer stop when its intent is not a closed-before-row one. The knownBug test asserts both.",
+  "reported_by": [
+    "claude (28-52 executor)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "e067972a79dd63da9274a8fb1b177ff5598cf83e",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-52, NAC-7); knownBug monitored-after-the-buy-is-gone in test/realpath/triage/AUD-BUY-073.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-API-042); owner phase 29",
+    "test_id": "AUD-BUY-073"
+  }
+}

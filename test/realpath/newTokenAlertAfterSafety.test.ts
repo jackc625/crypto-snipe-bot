@@ -26,7 +26,7 @@ const MUTABLE_TOKEN_CODE = DISPATCHER_PREFIX + [...ERC20_SELECTORS, SET_TAX].map
 
 /** Start the real listener and wait for its factory subscription. */
 async function listen(sc: Scenario): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             sc.node.subscriptions.some(
@@ -37,11 +37,11 @@ async function listen(sc: Scenario): Promise<void> {
 }
 
 function skipLine(msg: string): { checks?: Record<string, unknown> } | undefined {
-    return recordedLogs().find((l) => l.msg === msg)?.obj as { checks?: Record<string, unknown> } | undefined;
+    return recordedLogs().find((l) => l.msg === msg)?.obj;
 }
 
 function newTokenAlerts(header: string): unknown[] {
-    return recordedAlerts().filter((a) => String(a.message).startsWith(header));
+    return recordedAlerts().filter((a) => a.message.startsWith(header));
 }
 
 describe('PRE-A2: the New-Token alert is sent only after the safety bank passes', () => {

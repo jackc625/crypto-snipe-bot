@@ -34,14 +34,15 @@ import { heldPosition, type HeldPosition } from '../triage/fixtures/AUD-API-001-
 import { approvalsSubmitted, sellsSubmitted } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, opEntries, opLogged } from '../triage/fixtures/AUD-EXIT-002-position.ts';
 import { dispatchExit, driveWallet, heldT, heldU, routineFallbackOfU, TAKEOVER_WINDOW_MS } from '../triage/fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
 const ERC20 = new Interface(['function approve(address spender, uint256 amount) returns (bool)']);
-const APPROVE = ERC20.getFunction('approve')!.selector;
+const APPROVE = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 const ROUTER02 = new Interface(['function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)']);
 
 /** A real ETH V3 position, bought and armed, with no private attempt budget; its exit poll stopped so only the test sells. */
 async function armed(overrides: Record<string, string> = {}): Promise<{ sc: Scenario<'v3'>; pos: HeldPosition }> {
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v3', overrides: { MEV_SELL_FALLBACK_ATTEMPTS: '0', ...overrides } })) as Scenario<'v3'>;
+    const sc = await createScenario({ chain: 'eth', dexType: 'v3', overrides: { MEV_SELL_FALLBACK_ATTEMPTS: '0', ...overrides } });
     const pos = await heldPosition(sc);
     sc.graph.exitManager.clearAllTimersForToken(sc.chain, sc.token);
     // The token's approve answers an eth_call as a real ERC-20 does (a takeover approval is simulated before it is sent).
@@ -176,7 +177,10 @@ async function takerWorld(): Promise<{
 
 /** The deadline of a SwapRouter02 multicall sell. */
 function deadlineOf(sc: Scenario, hash: string): bigint {
-    const s = sc.node.submitted.find((x) => x.hash === hash)!;
+    const s = must(
+        sc.node.submitted.find((x) => x.hash === hash),
+        'sc.node.submitted.find((x) => x.hash === hash)',
+    );
     return ROUTER02.decodeFunctionData('multicall', s.tx.data)[0] as bigint;
 }
 
@@ -199,8 +203,8 @@ describe('executePublicFallbackSellV3 characterization (src/exit/publicFallbackV
             expect(opEntries('exit.fallback.public.requoted', fromLog)).toHaveLength(1);
             const sells = after(sc, sellsSubmitted(sc), fromSubmit);
             expect(sells.map((s) => [s.route, s.call, s.amountIn])).toEqual([['public', 'multicall/exactInputSingle', pos.bought]]);
-            expect(deadlineOf(sc, sells[0].hash) > BigInt(Math.floor(Date.now() / 1000))).toBe(true);
-            expect(sc.node.isMined(sells[0].hash)).toBe(true);
+            expect(deadlineOf(sc, must(sells[0], 'sells[0]').hash) > BigInt(Math.floor(Date.now() / 1000))).toBe(true);
+            expect(sc.node.isMined(must(sells[0], 'sells[0]').hash)).toBe(true);
             expect(fallbackAlerts(fromAlert)).toHaveLength(1);
             expect(buyRow(sc)?.status).toBe('sold');
         },
@@ -363,7 +367,7 @@ describe('executePublicFallbackSellV3 characterization (src/exit/publicFallbackV
             });
             await driveSlots(sc, () => sell.done() && d.settled(), 'the upgraded exit and the anti-rug dispatch ending');
             const approvals = after(sc, approvalsSubmitted(sc), fromSubmit);
-            expect(approvals[0].nonce).toBe(approvals[1].nonce);
+            expect(must(approvals[0], 'approvals[0]').nonce).toBe(must(approvals[1], 'approvals[1]').nonce);
             expect(approvals.map((a) => a.amount)).toEqual([pos.bought, pos.bought]);
             expect(approvals.map((a) => sc.node.isMined(a.hash))).toEqual([false, true]);
             expect(opEntries('tx.takeover.upgraded-exit', fromLog).map((e) => e.what)).toEqual(['approval']);
@@ -392,7 +396,7 @@ describe('executePublicFallbackSellV3 characterization (src/exit/publicFallbackV
             await driveSlots(sc, () => sell.done() && d.settled(), 'the upgraded exit and the anti-rug dispatch ending');
             const approvals = after(sc, approvalsSubmitted(sc), fromSubmit);
             expect(approvals.slice(0, 2).map((a) => a.amount)).toEqual([0n, 0n]);
-            expect(approvals[0].nonce).toBe(approvals[1].nonce);
+            expect(must(approvals[0], 'approvals[0]').nonce).toBe(must(approvals[1], 'approvals[1]').nonce);
             expect(opEntries('tx.takeover.upgraded-exit', fromLog).map((e) => e.what)).toEqual(['approval']);
             expect(sell.result()).toBe(true);
         },
@@ -412,9 +416,9 @@ describe('executePublicFallbackSellV3 characterization (src/exit/publicFallbackV
             await stepUntilTrue(() => after(sc, sellsSubmitted(sc), fromSubmit).length === 2, { what: 'the upgraded sell taking its own over', stepMs: 50 });
             await driveSlots(sc, () => sell.done() && d.settled(), 'the upgraded exit and the anti-rug dispatch ending');
             const sells = after(sc, sellsSubmitted(sc), fromSubmit);
-            expect(sells[0].nonce).toBe(sells[1].nonce);
+            expect(must(sells[0], 'sells[0]').nonce).toBe(must(sells[1], 'sells[1]').nonce);
             expect(sells.map((x) => x.amountIn)).toEqual([pos.bought, pos.bought]);
-            expect(sells[1].minOut < sells[0].minOut).toBe(true);
+            expect(must(sells[1], 'sells[1]').minOut < must(sells[0], 'sells[0]').minOut).toBe(true);
             expect(sells.map((x) => sc.node.isMined(x.hash))).toEqual([false, true]);
             expect(opEntries('tx.takeover.upgraded-exit', fromLog).map((e) => e.what)).toEqual(['sell']);
             expect(sell.result()).toBe(true);
@@ -439,7 +443,7 @@ describe('executePublicFallbackSellV3 characterization (src/exit/publicFallbackV
             await driveSlots(sc, () => sell.done() && d.settled() && buyRow(sc)?.status === 'sold', 'the exits ending and the stuck sale recorded');
             const publicSells = after(sc, sellsSubmitted(sc), fromSubmit).filter((x) => x.route === 'public');
             expect(publicSells).toHaveLength(1);
-            expect(sc.node.isMined(publicSells[0].hash)).toBe(true);
+            expect(sc.node.isMined(must(publicSells[0], 'publicSells[0]').hash)).toBe(true);
             expect(opEntries('tx.takeover.upgraded-exit', fromLog).map((e) => e.what)).toEqual(['sell']);
             expect(
                 recordedLogs()
@@ -468,11 +472,11 @@ describe('executePublicFallbackSellV3 characterization (src/exit/publicFallbackV
             expect(opLogged('nonce.lock.promoted', fromLog)).toBe(true);
             const approvals = after(sc, approvalsSubmitted(sc), fromSubmit);
             expect(approvals.map((a) => [a.nonce, a.route, a.spender])).toEqual([[r.stuckNonce, 'public', getAddress(sc.dex.swapRouterAddress)]]);
-            expect(sc.node.isMined(approvals[0].hash)).toBe(true);
+            expect(sc.node.isMined(must(approvals[0], 'approvals[0]').hash)).toBe(true);
             expect(sc.node.isMined(r.fallback.hash)).toBe(false);
             const sells = after(sc, sellsSubmitted(sc), fromSubmit).filter((x) => x.route === 'public');
             expect(sells.map((x) => x.nonce)).toEqual([r.stuckNonce + 1]);
-            expect(sc.node.isMined(sells[0].hash)).toBe(true);
+            expect(sc.node.isMined(must(sells[0], 'sells[0]').hash)).toBe(true);
             expect(sell.result()).toBe(true);
             expect(buyRow(sc)?.status).toBe('sold');
         },
@@ -492,9 +496,9 @@ describe('executePublicFallbackSellV3 characterization (src/exit/publicFallbackV
             await driveWallet(sc, { forMs: TAKEOVER_WINDOW_MS, held: r.held, until: () => sell.done() && d.settled() && r.result() !== undefined });
             const sells = after(sc, sellsSubmitted(sc), fromSubmit).filter((x) => x.route === 'public');
             expect(sells.map((x) => x.nonce)).toEqual([r.stuckNonce]);
-            expect(sc.node.isMined(sells[0].hash)).toBe(true);
+            expect(sc.node.isMined(must(sells[0], 'sells[0]').hash)).toBe(true);
             expect(sc.node.isMined(r.fallback.hash)).toBe(false);
-            expect(opEntries('exit.fallback.public.mined', fromLog).map((e) => e.txHash)).toContain(sells[0].hash);
+            expect(opEntries('exit.fallback.public.mined', fromLog).map((e) => e.txHash)).toContain(must(sells[0], 'sells[0]').hash);
             expect(after(sc, approvalsSubmitted(sc), fromSubmit)).toEqual([]);
             expect(sell.result()).toBe(true);
             expect(buyRow(sc)?.status).toBe('sold');
@@ -532,7 +536,7 @@ describe('executePublicFallbackSellV3 characterization (src/exit/publicFallbackV
             expect(opEntries('tx.takeover.lost-race', fromLog).map((e) => [e.what, e.nonce])).toEqual([['sell', r.stuckNonce]]);
             const sells = after(sc, sellsSubmitted(sc), fromSubmit).filter((x) => x.route === 'public');
             expect(sells.map((x) => x.nonce)).toEqual([r.stuckNonce + 1]);
-            expect(sc.node.isMined(sells[0].hash)).toBe(true);
+            expect(sc.node.isMined(must(sells[0], 'sells[0]').hash)).toBe(true);
             expect(sell.result()).toBe(true);
             expect(buyRow(sc)?.status).toBe('sold');
         },

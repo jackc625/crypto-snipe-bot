@@ -13,6 +13,8 @@
 //     /api/controls/jobs/current gives when the page mounts (a reload re-attaches to the running job);
 //   - rowLabel: the state a row shows ("sold (late)" for a late sale).
 
+import { sentText } from '../utils/formatters.ts';
+
 export type JobPositionState = 'queued' | 'waiting-for-wallet' | 'blocked' | 'selling' | 'settling' | 'sold' | 'failed-held' | 'skipped';
 
 export interface JobPosition {
@@ -112,10 +114,13 @@ export function currentJobView(answer: HttpAnswer): JobView | null {
   return nextPoll(null, { status: 200, body: job });
 }
 
+/** Plan 28-12 (D-11): the labels by any state text, as the server may send a state this dashboard has no label for. */
+const LABEL_BY_STATE: Readonly<Record<string, string>> = LABELS;
+
 /** The label a position's row shows. A sale that landed after its budget expired reads "sold (late)". */
 export function rowLabel(p: Pick<JobPosition, 'state' | 'late'>): string {
   if (p.state === 'sold' && p.late) return 'sold (late)';
-  return LABELS[p.state] ?? String(p.state);
+  return LABEL_BY_STATE[p.state] ?? sentText(p.state);
 }
 
 function jobIdIn(body: unknown): string | null {

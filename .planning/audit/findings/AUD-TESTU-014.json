@@ -33,7 +33,7 @@
     }
   ],
   "sibling_sites_checked": "Other snipe-failure tests in the slice: none drive a throw after a broadcast that later lands (reconciliation inconclusive, relay hiccup AUD-TX-009). inclusionReconciliation.test.ts covers the strategies' own false-negative handling with the strategy real, but not the bot.ts catch.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -58,5 +58,11 @@
   "affected_cases": [
     "a snipe ceiling-hit throws -> ZERO ETH spent, NO trades row inserted (insertTrade.run never called)"
   ],
-  "escaped_regression": "Today's code already escapes (AUD-BUY-002): a submit that throws after its bundle was broadcast and later lands leaves no trades row and no monitor, and this case stays green (it requires exactly that). Any change that widens the catch at src/bot.ts:1177 also stays green."
+  "escaped_regression": "Today's code already escapes (AUD-BUY-002): a submit that throws after its bundle was broadcast and later lands leaves no trades row and no monitor, and this case stays green (it requires exactly that). Any change that widens the catch at src/bot.ts:1177 also stays green.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "Rewritten as test/realpath/modules/buy/snipeFailClean.test.ts: a genuine never-broadcast case (relay refuses every simulation: fail-clean, no row, intent never-sent, claim released) and AUD-BUY-002's correct behavior (bundle sent before the strategy threw lands: one row, armed, no fail-clean)",
+    "fix_commit": "8b0837b96525fe87e72a744e1e502a9069fe8c3c"
+  }
 }

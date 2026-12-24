@@ -27,6 +27,7 @@
 // The job's status is finished only when no position is queued, waiting-for-wallet, blocked, selling or settling.
 
 import type { ChainContext } from '../chain/index.ts';
+import { readNow } from '../infra/guardReads.ts';
 import { executeFullSell, type FullSellReport } from '../exit/exitEngine.ts';
 import { createExitBudget, dashboardSellBudgetMs, type ExitBudget } from '../exit/exitBudget.ts';
 import { clearAllTimersForToken } from '../infra/concurrency/exitManager.ts';
@@ -230,8 +231,8 @@ async function runPosition(contexts: ChainContext[], job: Job, p: JobPosition): 
             log.error({ err, jobId: job.jobId, tradeId: t.id, op: 'operator.emergency.exit-threw' }, 'Emergency sell of a position threw');
         },
     );
-    while (!settled && !budget.expired()) await Promise.race([exit, sleep(BUDGET_TICK_MS)]);
-    if (settled) {
+    while (!readNow(() => settled) && !budget.expired()) await Promise.race([exit, sleep(BUDGET_TICK_MS)]);
+    if (readNow(() => settled)) {
         finish(p, result, report, false);
         return;
     }
@@ -240,7 +241,9 @@ async function runPosition(contexts: ChainContext[], job: Job, p: JobPosition): 
     if (budget.sellSigned) {
         Object.assign(p, { state: 'settling', reason: 'budget expired after the sell was broadcast; settling' });
         log.warn({ jobId: job.jobId, tradeId: t.id, op: 'operator.emergency.settling' }, 'Emergency sell budget expired with the sell broadcast: settling');
-        void exit.then(() => finish(p, result, report, true));
+        void exit.then(() => {
+            finish(p, result, report, true);
+        });
         return;
     }
     Object.assign(p, { state: 'failed-held', reason: 'budget-expired' });
@@ -251,7 +254,9 @@ async function runPosition(contexts: ChainContext[], job: Job, p: JobPosition): 
     // Plan 24-28 Task 2 (AUD-API-022, WR-39): the exit's own final outcome is always written in when it ends (late):
     // held with its reason, or sold should a sell still have gone out, so the row never keeps a reason the exit
     // did not end with.
-    void exit.then(() => finish(p, result, report, true));
+    void exit.then(() => {
+        finish(p, result, report, true);
+    });
 }
 
 /**

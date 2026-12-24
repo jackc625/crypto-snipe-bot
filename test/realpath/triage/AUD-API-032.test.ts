@@ -43,6 +43,7 @@ import { jobOf } from './fixtures/AUD-API-019-job.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A reconcile's longest run (reconcileInclusionBoundMs): MEV_CONFIRM_WINDOW_MS 45 s + 4 x RPC_TIMEOUT_MS 15 s. */
 const CONFIRM_BOUND_MS = 45_000 + 4 * 15_000;
@@ -62,11 +63,11 @@ describe('AUD-API-032: the public fallback sell can still be signed after the jo
         'fallback-signed-after-budget-expired: a budget that ends while the fallback sell reads the nonce still lets it be signed and sent',
         { timeout: 600_000 },
         async (ctx) => {
-            const sc = (await createScenario({
+            const sc = await createScenario({
                 chain: 'eth',
                 dexType: 'v2',
                 overrides: { ...LOOPBACK_DASHBOARD_ENV, NONCE_LOCK_PRIORITY_WAIT_MS: String(ETH_BUDGET_MS + 60_000) },
-            })) as Scenario<'v2'>;
+            });
             const pos = await heldPosition(sc);
             const tradeId = pos.tradeId;
 
@@ -120,7 +121,7 @@ describe('AUD-API-032: the public fallback sell can still be signed after the jo
                 until: () => Date.now() >= budgetStart + ETH_BUDGET_MS + 3_000,
                 what: 'three seconds after the budget ended',
             });
-            const atExpiry = positionOf(await jobOf(d, p.reply()!), tradeId);
+            const atExpiry = positionOf(await jobOf(d, must(p.reply(), 'p.reply()')), tradeId);
             nonceRead.release();
             await driveChain(sc, {
                 mode: 'miss',
@@ -135,7 +136,7 @@ describe('AUD-API-032: the public fallback sell can still be signed after the jo
                 maxVirtualMs: 30_000,
             }).catch(() => undefined);
             await stepFor(3_000);
-            const after = positionOf(await jobOf(d, p.reply()!), tradeId);
+            const after = positionOf(await jobOf(d, must(p.reply(), 'p.reply()')), tradeId);
             // Setup fact: the body that was parked is the fallback's (its submit was logged once).
             expect(opEntries('exit.fallback.public.submit', fromLog)).toHaveLength(1);
 

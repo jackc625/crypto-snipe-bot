@@ -58,6 +58,7 @@ import {
     waitAntiRugArmed,
 } from './fixtures/AUD-EXIT-002-position.ts';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The position's exit_state writes recorded on the timeline from entry `from`. */
 function exitStateWrites(sc: Scenario, tradeId: number, from: number): DbEntry[] {
@@ -82,20 +83,20 @@ describe('AUD-EXIT-005: overlapping exit-poll cycles on one shared state (RC-21)
         await buyAndMine(sc);
         await waitAntiRugArmed(sc);
         expect(opLogged('exit.monitor.started')).toBe(true);
-        const tradeId = buyRow(sc)!.id;
+        const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
         // Plan 24-17 Task 2 (AUD-EXIT-003, D-30): the probe the monitor stored with its entry, and its price
         // unit, WETH wei per whole token (src/exitEngine.ts probePricePerToken).
-        const stored = exitStateRow(sc, tradeId)!;
-        const probe = BigInt(stored.probe_amount_raw!);
-        const perToken = (out: bigint): number => (Number(out) / Number(probe)) * 10 ** stored.token_decimals!;
+        const stored = must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)');
+        const probe = BigInt(must(stored.probe_amount_raw, 'stored.probe_amount_raw'));
+        const perToken = (out: bigint): number => (Number(out) / Number(probe)) * 10 ** must(stored.token_decimals, 'stored.token_decimals');
 
         // The next exit quote on the router is held: only the first such call (the poll's own).
-        let held: HoldHandle | undefined;
-        held = node.hold('eth_call', { selector: GET_AMOUNTS_OUT, to: sc.dex.routerAddress, after: () => (held?.heldCount ?? 0) === 0 });
+        // node.hold never calls `after` while arming (test/realpath/harness/chain.ts hold), so held is set by then.
+        const held: HoldHandle = node.hold('eth_call', { selector: GET_AMOUNTS_OUT, to: sc.dex.routerAddress, after: () => held.heldCount === 0 });
         const fromCall = node.callLog.length;
         const fromTimeline = sc.timeline.entries.length;
         const fromLog = recordedLogs().length;
-        await stepUntilTrue(() => held!.parkedNow === 1, { what: 'the next exit-poll quote being held', maxSteps: 1_000 });
+        await stepUntilTrue(() => must(held, 'held').parkedNow === 1, { what: 'the next exit-poll quote being held', maxSteps: 1_000 });
         const heldQuote = exitQuotes(sc, fromCall);
         expect(heldQuote).toHaveLength(1);
         expect(heldQuote[0]).toEqual(expect.objectContaining({ to: getAddress(sc.dex.routerAddress), amountIn: probe, tokenOut: getAddress(sc.weth) }));
@@ -103,7 +104,7 @@ describe('AUD-EXIT-005: overlapping exit-poll cycles on one shared state (RC-21)
 
         // Past the next poll interval, short of the one after; the first quote is still held.
         await stepFor(pollMs + 2_000);
-        expect(held!.parkedNow).toBe(1);
+        expect(must(held, 'held').parkedNow).toBe(1);
         const finishedOf = (l: LogSinkEntry): boolean => l.obj?.op === 'exit.poll.cycle' || l.msg === 'Exit engine poll error';
         const events = [
             ...exitQuotes(sc, fromCall).map((q) => ({ seq: q.seq, step: 1 })),
@@ -128,7 +129,7 @@ describe('AUD-EXIT-005: overlapping exit-poll cycles on one shared state (RC-21)
 
         // Held-call count: only the first quote was parked, and no second cycle's quote reached the
         // node: the tick that came while it was pending was skipped.
-        expect(held!.heldCount).toBe(1);
+        expect(must(held, 'held').heldCount).toBe(1);
         expect(exitQuotes(sc, fromCall).map((q) => q.amountIn)).toEqual([probe]);
         expect(opEntries('exit.poll.skipped-in-flight', fromLog).length).toBeGreaterThanOrEqual(1);
 
@@ -136,14 +137,14 @@ describe('AUD-EXIT-005: overlapping exit-poll cycles on one shared state (RC-21)
         await foreignTrade(sc, { buyEth: sc.reserves.weth / 100n });
         const priceAfterMove = perToken(v2AmountOut(probe, sc.reserves.token, sc.reserves.weth));
         expect(priceAfterMove).not.toBe(priceBeforeMove);
-        held!.release();
+        must(held, 'held').release();
         await stepFor(1_000);
 
         // One cycle persisted the state: one write, whose last sample is the price of the moved pool (its
         // held quote was answered after the move).
         const writes = exitStateWrites(sc, tradeId, fromTimeline);
         expect(writes).toHaveLength(1);
-        const [only] = writes.map(samplesOf);
+        const only = must(writes.map(samplesOf)[0], 'the one exit_state write');
         expect(only[only.length - 1]).toBe(priceAfterMove);
         // One cycle's telemetry, when it completed; it overran the budget.
         const cycles = opEntries('exit.poll.cycle', fromLog);

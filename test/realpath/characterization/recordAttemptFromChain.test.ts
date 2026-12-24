@@ -27,6 +27,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
 import { heldPosition, type HeldPosition } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyRow, exitStateRow, opEntries } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const ROUTER = new Interface([
     'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
@@ -34,12 +35,12 @@ const ROUTER = new Interface([
 
 /** A real ETH V2 position with one take-profit tier (2x:50), bought and armed; its exit poll stopped so only the test acts. */
 async function held(): Promise<{ sc: Scenario<'v2'>; pos: HeldPosition }> {
-    const sc = (await createScenario({
+    const sc = await createScenario({
         chain: 'eth',
         dexType: 'v2',
         db: { file: createTempDbFile() },
         overrides: { PARTIAL_SELL_TARGETS: '2x:50' },
-    })) as Scenario<'v2'>;
+    });
     const pos = await heldPosition(sc);
     sc.graph.exitManager.clearAllTimersForToken(sc.chain, sc.token);
     return { sc, pos };
@@ -266,7 +267,10 @@ describe('recordAttemptFromChain characterization (src/exit/attemptRecord.ts 61-
             const fromAlert = recordedAlerts().length;
             const fromLog = recordedLogs().length;
             await bootPass(sc);
-            expect(attemptState(sc, id)).toMatchObject({ state: 'landed', outcome: { hash: sale.hash, sellRowId: sellRows(sc)[0].id } });
+            expect(attemptState(sc, id)).toMatchObject({
+                state: 'landed',
+                outcome: { hash: sale.hash, sellRowId: must(sellRows(sc)[0], 'sellRows(sc)[0]').id },
+            });
             expect(sellRows(sc)).toMatchObject([{ action: 'sell', tx_hash: sale.hash }]);
             expect(opEntries('exit.attempt.recovered-partial', fromLog)[0]).toMatchObject({ inserted: false });
             expect(recoveredAlerts(fromAlert)).toEqual([]);

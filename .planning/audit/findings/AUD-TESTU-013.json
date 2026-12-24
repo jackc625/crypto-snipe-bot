@@ -35,7 +35,7 @@
     }
   ],
   "sibling_sites_checked": "git grep \"expect(true)\" and \"it.skip|test.skip|it.todo|describe.skip|.only(\" over test/unit at the base SHA: the only live expect(true) is detectorEvaluator.test.ts:1288; no skipped or focused case exists.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -55,5 +55,11 @@
   "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
   "affected_cases": [
     "Test 10d: Multiple V3 Burns for same pool within grace window → LAST-WINS (latest burn held)"
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "detectorEvaluator rewritten on the real path (test/realpath/modules/anti-rug/detectorEvaluator.test.ts): _getPendingV3BurnForTesting used unconditionally, header says what is tested; the two mevStrategies headers fixed in 28-20",
+    "fix_commit": "79af7817d7c7c0f19a88412aca68defbda6201aa"
+  }
 }

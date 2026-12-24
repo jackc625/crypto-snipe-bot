@@ -9,6 +9,7 @@ import * as path from 'path';
 import * as ts from 'typescript';
 import { resolveForkRpcUrl, hasForkRpcUrl } from '../../fork/helpers/forkRpcUrl.ts';
 import { resolveForkRpcUrl as reExportedResolver } from '../../fork/setup.ts';
+import { must } from '../../helpers/must.ts';
 
 const FALLBACK_ONLY = { ALCHEMY_URL: 'http://127.0.0.1:1' };
 const SHELL_SET = { ETH_FORK_RPC_URL: 'http://127.0.0.1:1' };
@@ -58,8 +59,8 @@ describe('test/fork/setup.ts wiring (AC-17, setup() is never called)', () => {
         const sf = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
         const setup = sf.statements.find((s): s is ts.FunctionDeclaration => ts.isFunctionDeclaration(s) && s.name?.text === 'setup');
         expect(setup?.body).toBeDefined();
-        const body = setup!.body!;
-        expect(body.statements[0].getText(sf)).toContain('resolveForkRpcUrl()');
+        const body = must(setup?.body, 'the setup function body');
+        expect(must(body.statements[0], 'the first statement of setup').getText(sf)).toContain('resolveForkRpcUrl()');
 
         const positionsOf = (name: string): number[] => {
             const found: number[] = [];

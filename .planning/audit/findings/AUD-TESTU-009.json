@@ -42,7 +42,7 @@
     }
   ],
   "sibling_sites_checked": "Other tests of the buy-row recording: bot/noDoubleBuyReconcile and bot/deliberateBuy* (deliberate path, real insert call observed); bot/snipeFailClean (asserts no row on a throw, AUD-TESTU-014). No unit test runs handleNewPairForChain or handleNewV3PoolForChain to a successful insert.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -67,5 +67,11 @@
     "D-RECORD-REAL-HASH: buy success path records trades.tx_hash === real hash, not 'mev_bundle' (insert-wiring observable)",
     "D-RECORD-REAL-HASH: src/bot.ts wires realHash into BOTH the V2 and V3 buy inserts (source/behavior coupling)"
   ],
-  "escaped_regression": "Move the insertTrade.run at src/bot.ts:1127 after a later await that can throw (for example the decodeReceipt call), so a landed buy that hits the error reaches the catch at :1177 with no row: the first case still passes (it never runs bot.ts) and the source check still finds two txHash: realHash ?? 'mev_bundle' literals."
+  "escaped_regression": "Move the insertTrade.run at src/bot.ts:1127 after a later await that can throw (for example the decodeReceipt call), so a landed buy that hits the error reaches the catch at :1177 with no row: the first case still passes (it never runs bot.ts) and the source check still finds two txHash: realHash ?? 'mev_bundle' literals.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "28-20: the in-test copy of the buy insert is deleted; the real V2 and V3 snipe handlers run to a landed buy whose trades row records the signed hash, test/realpath/modules/submission/inclusionReconciliation.test.ts",
+    "fix_commit": "8b17a20f1eae41ed55a01692040228d185805d5a"
+  }
 }

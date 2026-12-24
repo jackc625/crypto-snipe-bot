@@ -1,6 +1,7 @@
-import { ethers, Contract } from 'ethers';
+import { ethers } from 'ethers';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { registerExitMonitor } from '../infra/concurrency/exitManager.ts';
 import { upsertExitState, getExitState } from '../infra/db/index.ts';
 import { asTradeId, positionKey, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
@@ -170,7 +171,9 @@ export async function startExitMonitor(
     const interval: TimerHandle = every(
         'exit.poll',
         exitConfig.pollIntervalMs,
-        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearTimer(interval)),
+        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => {
+            clearTimer(interval);
+        }),
     );
 
     // Register in timer registry for cleanup on shutdown/external sell
@@ -234,8 +237,14 @@ export async function resumeExitMonitor(
         // No exit_state row -- trade predates Phase 7. Start fresh. Plan 24-17 Task 1 (AUD-EXIT-002, D-29):
         // a failed quote arms the monitor unbaselined here too, never "skipping" the position. Task 2 (D-30):
         // the probe is one-thousandth of the held balance, with the decimals read once.
-        const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
-        const balance: bigint = await token.balanceOf(ctx.wallet.address);
+        const balance = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
         const probeAmountRaw = probeAmountFor(balance);
         const tokenDecimals = await readProbeDecimals(ctx, tokenAddress, ref);
         const entryQuote = tokenDecimals === null ? null : await probePricePerToken(ctx, dex, tokenAddress, feeTier, probeAmountRaw, tokenDecimals);
@@ -278,7 +287,9 @@ export async function resumeExitMonitor(
     const interval: TimerHandle = every(
         'exit.poll',
         exitConfig.pollIntervalMs,
-        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => clearTimer(interval)),
+        pollTick(ctx, dex, tokenAddress, feeTier, buyAmountWei, state, () => {
+            clearTimer(interval);
+        }),
     );
 
     liveExitStates.set(positionKey(ref), state);

@@ -33,9 +33,12 @@
 //     24. .env.example ANTIRUG_LIVE_EXECUTE lines default to false AND have 'dry-run' in inline comment
 //     25. .env.example ETH_ANTIRUG_BACKFILL_CAP_BLOCKS=10 (Alchemy-cited); BSC/BASE/ARB=500
 //
-// Pattern: same env-mocking + vi.resetModules() as existing chainRegistry.test.ts,
+// Pattern: same env setup + vi.resetModules() as chainRegistry.test.ts,
 // plus vi.spyOn(process, 'exit') for fail-loud paths (same pattern as the
 // chainRegistry.test.ts Test 6/7/8 honeypot tax-threshold fail-loud tests).
+//
+// Phase 28 plan 28-29 Task 2 (D-07, AUD-TESTU-015): the provider fake is removed (the registry builds no
+// provider), and the env goes through vi.stubEnv, restored after each case.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
@@ -44,6 +47,7 @@ import { ethers } from 'ethers';
 import * as ts from 'typescript';
 import { loadRepoModules } from '../../helpers/sourceGraph.ts';
 import { initForTest } from '../../rails/initSetup.ts';
+import { must } from '../../helpers/must.ts';
 
 vi.mock('../../../src/infra/logger.ts', () => ({
     logger: {
@@ -58,11 +62,6 @@ vi.mock('../../../src/infra/logger.ts', () => ({
         warn: vi.fn(),
         fatal: vi.fn(),
     },
-}));
-
-vi.mock('../../../src/infra/providers/index.ts', () => ({
-    getProvider: vi.fn(() => ({})),
-    getWsProvider: vi.fn(() => null),
 }));
 
 const ANTIRUG_ENV_KEYS = [
@@ -106,25 +105,23 @@ const ANTIRUG_ENV_KEYS = [
 
 beforeEach(() => {
     // Baseline env required for buildChainRegistry to succeed for eth.
-    process.env.ENABLED_CHAINS = 'eth';
-    process.env.ETH_RPC_URL = 'https://eth-rpc.example.com';
+    vi.stubEnv('ENABLED_CHAINS', 'eth');
+    vi.stubEnv('ETH_RPC_URL', 'https://eth-rpc.example.com');
     // Plan 27-17 (AC-29, OD-63): the Flashbots auth key is a signing key (64 hex digits); the boot's
     // schema validation refuses any other text.
-    process.env.FLASHBOTS_AUTH_KEY = `0x${'f'.repeat(64)}`;
-    process.env.PRIVATE_KEY = '0x' + '1'.repeat(64);
+    vi.stubEnv('FLASHBOTS_AUTH_KEY', `0x${'f'.repeat(64)}`);
+    vi.stubEnv('PRIVATE_KEY', '0x' + '1'.repeat(64));
 
-    // Clear all anti-rug overlay keys so each test starts from defaults.
+    // Unset all anti-rug overlay keys so each test starts from defaults.
     for (const key of ANTIRUG_ENV_KEYS) {
-        delete process.env[key];
+        vi.stubEnv(key, undefined);
     }
 
     vi.resetModules();
 });
 
 afterEach(() => {
-    for (const key of ANTIRUG_ENV_KEYS) {
-        delete process.env[key];
-    }
+    vi.unstubAllEnvs();
 });
 
 // ---------------------------------------------------------------------------
@@ -145,13 +142,13 @@ async function buildRegistry() {
  * asserts the build throws naming the key, with process.exit never called.
  */
 async function expectRefused(envKey: string, envVal: string, message: string | RegExp = `${envKey} (set to ${envVal}) is not valid`) {
-    process.env[envKey] = envVal;
+    vi.stubEnv(envKey, envVal);
     vi.resetModules();
     const mod = await import('../../../src/chain/index.ts');
     await initForTest();
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => {
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((): never => {
         throw new Error('process.exit-called');
-    }) as never);
+    });
     try {
         expect(() => mod.buildChainRegistry()).toThrow(message);
         expect(exitSpy).not.toHaveBeenCalled();
@@ -169,7 +166,6 @@ const PINKLOCK_V2_BSC = '0x407993575c91ce7643a4d4cCaCc9A98c36eE1BBE';
 const DEAD_ADDRESS = '0x000000000000000000000000000000000000dEaD';
 const UNCX_V3_ETH = '0xFD235968e65B0990584585763f837A5b5330e6DE';
 const UNCX_V3_BSC = '0xfe88DAB083964C56429baa01F37eC2265AbF1557';
-const UNCX_V3_BASE = '0x231278eDd38B00B07fBd52120CEf685B9BaEBCC1';
 const UNCX_V3_ARB = '0x6b5360B419e0851b4b81644e0F63c1A9778f2506';
 const UNCX_V3_POR2_ARB = '0xcb8B00D4018ad6031e28A44Bf74616014BFB62EC';
 
@@ -180,33 +176,33 @@ const UNCX_V3_POR2_ARB = '0xcb8B00D4018ad6031e28A44Bf74616014BFB62EC';
 describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
     it('Test 1: ETH antiRug.liveExecute === false default (dry-run safety per D-LIVE-PER-CHAIN)', async () => {
         const registry = await buildRegistry();
-        expect(registry.get('eth')!.antiRug.liveExecute).toBe(false);
+        expect(must(registry.get('eth'), 'eth config').antiRug.liveExecute).toBe(false);
     });
 
     it('Test 2: ETH antiRug.lpRemovalPct === 50 default', async () => {
         const registry = await buildRegistry();
-        expect(registry.get('eth')!.antiRug.lpRemovalPct).toBe(50);
+        expect(must(registry.get('eth'), 'eth config').antiRug.lpRemovalPct).toBe(50);
     });
 
     it('Test 3: ETH antiRug.backfillCapBlocks === 10 (Alchemy-safe); BSC/BASE/ARB === 500', async () => {
         const registry = await buildRegistry();
-        expect(registry.get('eth')!.antiRug.backfillCapBlocks).toBe(10);
-        expect(registry.get('bsc')!.antiRug.backfillCapBlocks).toBe(500);
-        expect(registry.get('base')!.antiRug.backfillCapBlocks).toBe(500);
-        expect(registry.get('arb')!.antiRug.backfillCapBlocks).toBe(500);
+        expect(must(registry.get('eth'), 'eth config').antiRug.backfillCapBlocks).toBe(10);
+        expect(must(registry.get('bsc'), 'bsc config').antiRug.backfillCapBlocks).toBe(500);
+        expect(must(registry.get('base'), 'base config').antiRug.backfillCapBlocks).toBe(500);
+        expect(must(registry.get('arb'), 'arb config').antiRug.backfillCapBlocks).toBe(500);
     });
 
     it('Test 4: ETH antiRug.gasMultiplier === 2.0 default', async () => {
         const registry = await buildRegistry();
-        expect(registry.get('eth')!.antiRug.gasMultiplier).toBe(2.0);
+        expect(must(registry.get('eth'), 'eth config').antiRug.gasMultiplier).toBe(2.0);
     });
 
     it('Test 5: ETH_ANTIRUG_LP_REMOVAL_PCT=75 overrides default to 75', async () => {
-        process.env.ETH_ANTIRUG_LP_REMOVAL_PCT = '75';
+        vi.stubEnv('ETH_ANTIRUG_LP_REMOVAL_PCT', '75');
         const registry = await buildRegistry();
-        expect(registry.get('eth')!.antiRug.lpRemovalPct).toBe(75);
+        expect(must(registry.get('eth'), 'eth config').antiRug.lpRemovalPct).toBe(75);
         // Independent per-prefix: BSC retains default
-        expect(registry.get('bsc')!.antiRug.lpRemovalPct).toBe(50);
+        expect(must(registry.get('bsc'), 'bsc config').antiRug.lpRemovalPct).toBe(50);
     });
 
     it('Test 6: ETH_ANTIRUG_LP_REMOVAL_PCT=150 (>100) → refused, naming the key', async () => {
@@ -219,28 +215,28 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
 
     it('Test 8: ETH_ANTIRUG_LIVE_EXECUTE=true → liveExecute=true; other values → false (strict match)', async () => {
         // Strict 'true' match → true
-        process.env.ETH_ANTIRUG_LIVE_EXECUTE = 'true';
+        vi.stubEnv('ETH_ANTIRUG_LIVE_EXECUTE', 'true');
         let registry = await buildRegistry();
-        expect(registry.get('eth')!.antiRug.liveExecute).toBe(true);
+        expect(must(registry.get('eth'), 'eth config').antiRug.liveExecute).toBe(true);
 
         // 'TRUE' → false (case-sensitive safety)
-        delete process.env.ETH_ANTIRUG_LIVE_EXECUTE;
-        process.env.ETH_ANTIRUG_LIVE_EXECUTE = 'TRUE';
+        vi.stubEnv('ETH_ANTIRUG_LIVE_EXECUTE', undefined);
+        vi.stubEnv('ETH_ANTIRUG_LIVE_EXECUTE', 'TRUE');
         vi.resetModules();
         registry = await buildRegistry();
-        expect(registry.get('eth')!.antiRug.liveExecute).toBe(false);
+        expect(must(registry.get('eth'), 'eth config').antiRug.liveExecute).toBe(false);
 
         // '1' → false
-        process.env.ETH_ANTIRUG_LIVE_EXECUTE = '1';
+        vi.stubEnv('ETH_ANTIRUG_LIVE_EXECUTE', '1');
         vi.resetModules();
         registry = await buildRegistry();
-        expect(registry.get('eth')!.antiRug.liveExecute).toBe(false);
+        expect(must(registry.get('eth'), 'eth config').antiRug.liveExecute).toBe(false);
 
         // undefined → false
-        delete process.env.ETH_ANTIRUG_LIVE_EXECUTE;
+        vi.stubEnv('ETH_ANTIRUG_LIVE_EXECUTE', undefined);
         vi.resetModules();
         registry = await buildRegistry();
-        expect(registry.get('eth')!.antiRug.liveExecute).toBe(false);
+        expect(must(registry.get('eth'), 'eth config').antiRug.liveExecute).toBe(false);
     });
 
     it('Test 9: ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS=0 (<1) → refused, naming the key', async () => {
@@ -256,7 +252,7 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
     });
 
     it('Test 12: ETH_ANTIRUG_MAX_BACKFILL_BLOCKS < BACKFILL_CAP_BLOCKS → refused, naming both keys', async () => {
-        process.env.ETH_ANTIRUG_BACKFILL_CAP_BLOCKS = '100';
+        vi.stubEnv('ETH_ANTIRUG_BACKFILL_CAP_BLOCKS', '100');
         await expectRefused(
             'ETH_ANTIRUG_MAX_BACKFILL_BLOCKS',
             '50',
@@ -266,10 +262,10 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
 
     // Plan 24-09 Task 3 (AUD-ANTIRUG-017, D-19, D-22): empty means the default; the new bounds.
     it('Test 12b: an empty anti-rug key means its documented default, never 0', async () => {
-        process.env.ETH_ANTIRUG_LP_REMOVAL_PCT = '';
-        process.env.ETH_ANTIRUG_CONFIRM_BLOCKS = '';
-        process.env.ETH_ANTIRUG_GAS_MULTIPLIER = ' ';
-        const eth = (await buildRegistry()).get('eth')!;
+        vi.stubEnv('ETH_ANTIRUG_LP_REMOVAL_PCT', '');
+        vi.stubEnv('ETH_ANTIRUG_CONFIRM_BLOCKS', '');
+        vi.stubEnv('ETH_ANTIRUG_GAS_MULTIPLIER', ' ');
+        const eth = must((await buildRegistry()).get('eth'), 'eth config');
         expect(eth.antiRug.lpRemovalPct).toBe(50);
         expect(eth.antiRug.confirmBlocks).toBe(1);
         expect(eth.antiRug.gasMultiplier).toBe(2);
@@ -277,17 +273,17 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
 
     it('Test 12c: GAS_MULTIPLIER above 5, LP_REMOVAL_PCT 0, CONFIRM_BLOCKS 0 and a fractional window are refused', async () => {
         await expectRefused('ETH_ANTIRUG_GAS_MULTIPLIER', '1000');
-        delete process.env.ETH_ANTIRUG_GAS_MULTIPLIER;
+        vi.stubEnv('ETH_ANTIRUG_GAS_MULTIPLIER', undefined);
         await expectRefused('ETH_ANTIRUG_LP_REMOVAL_PCT', '0');
-        delete process.env.ETH_ANTIRUG_LP_REMOVAL_PCT;
+        vi.stubEnv('ETH_ANTIRUG_LP_REMOVAL_PCT', undefined);
         await expectRefused('ETH_ANTIRUG_CONFIRM_BLOCKS', '0');
-        delete process.env.ETH_ANTIRUG_CONFIRM_BLOCKS;
+        vi.stubEnv('ETH_ANTIRUG_CONFIRM_BLOCKS', undefined);
         await expectRefused('ETH_ANTIRUG_CIRCUIT_BREAKER_WINDOW_HOURS', '1.5');
     });
 
     it('Test 13: ETH allowlistV2 includes UNCX UniLockerV2 ETH + TeamFinance ETH + PinkLock V2 ETH + 0xdEaD', async () => {
         const registry = await buildRegistry();
-        const eth = registry.get('eth')!;
+        const eth = must(registry.get('eth'), 'eth config');
         const addresses = eth.antiRug.allowlistV2.map((e) => e.address.toLowerCase());
         expect(addresses).toContain(UNCX_V2_ETH.toLowerCase());
         expect(addresses).toContain(TEAMFINANCE_V2_ETH.toLowerCase());
@@ -297,7 +293,7 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
 
     it('Test 14: ETH allowlistV3 includes UNCX V3 Locker ETH + TeamFinance V2+V3 unified proxy (D-V3-ALLOWLIST Task 3 resolution)', async () => {
         const registry = await buildRegistry();
-        const eth = registry.get('eth')!;
+        const eth = must(registry.get('eth'), 'eth config');
         const addresses = eth.antiRug.allowlistV3.map((e) => e.address.toLowerCase());
         expect(addresses).toContain(UNCX_V3_ETH.toLowerCase());
         // D-V3-ALLOWLIST Task 3 (2026-05-23): TeamFinance proxy upgraded for V3 NFT
@@ -313,14 +309,14 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
         // allowlist; if PinkLock ships V3 ETH support in the future, this
         // test must be updated alongside the new HARDCODED_V3_ALLOWLIST entry.
         const registry = await buildRegistry();
-        const eth = registry.get('eth')!;
+        const eth = must(registry.get('eth'), 'eth config');
         const addresses = eth.antiRug.allowlistV3.map((e) => e.address.toLowerCase());
         expect(addresses).not.toContain(PINKLOCK_V2_ETH.toLowerCase());
     });
 
     it('Test 15: BSC allowlistV2 includes UNCX V2 + PinkLock V2 BSC; allowlistV3 includes UNCX V3 BSC', async () => {
         const registry = await buildRegistry();
-        const bsc = registry.get('bsc')!;
+        const bsc = must(registry.get('bsc'), 'bsc config');
         const v2addresses = bsc.antiRug.allowlistV2.map((e) => e.address.toLowerCase());
         expect(v2addresses).toContain(UNCX_V2_BSC.toLowerCase());
         expect(v2addresses).toContain(PINKLOCK_V2_BSC.toLowerCase());
@@ -330,7 +326,7 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
 
     it('Test 16: Arbitrum allowlistV3 includes UNCX V3 Locker Arb AND UNCX V3 Proof-of-Reserves 2 Arb (ANTIRUG-15)', async () => {
         const registry = await buildRegistry();
-        const arb = registry.get('arb')!;
+        const arb = must(registry.get('arb'), 'arb config');
         const addresses = arb.antiRug.allowlistV3.map((e) => e.address.toLowerCase());
         expect(addresses).toContain(UNCX_V3_ARB.toLowerCase());
         expect(addresses).toContain(UNCX_V3_POR2_ARB.toLowerCase());
@@ -339,9 +335,9 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
     it('Test 17: ETH_ANTIRUG_ALLOWLIST_EXTRA merges into BOTH allowlistV2 and allowlistV3', async () => {
         const extra1 = ethers.getAddress('0x1111111111111111111111111111111111111111');
         const extra2 = ethers.getAddress('0x2222222222222222222222222222222222222222');
-        process.env.ETH_ANTIRUG_ALLOWLIST_EXTRA = `${extra1},${extra2}`;
+        vi.stubEnv('ETH_ANTIRUG_ALLOWLIST_EXTRA', `${extra1},${extra2}`);
         const registry = await buildRegistry();
-        const eth = registry.get('eth')!;
+        const eth = must(registry.get('eth'), 'eth config');
         const v2 = eth.antiRug.allowlistV2.map((e) => e.address.toLowerCase());
         const v3 = eth.antiRug.allowlistV3.map((e) => e.address.toLowerCase());
         expect(v2).toContain(extra1.toLowerCase());
@@ -356,7 +352,7 @@ describe('Phase 19 plan 19-02 Task 1 — ChainConfig.antiRug field', () => {
     it('Test 18: All hardcoded allowlist addresses are checksummed per ethers.getAddress()', async () => {
         const registry = await buildRegistry();
         for (const chainName of ['eth', 'bsc', 'base', 'arb']) {
-            const cfg = registry.get(chainName)!;
+            const cfg = must(registry.get(chainName), `${chainName} config`);
             for (const entry of cfg.antiRug.allowlistV2) {
                 // ethers.getAddress throws on invalid checksum; if address is
                 // already checksummed, it returns the same string.
@@ -410,19 +406,20 @@ function requiredEnvVarEntries(): { files: string[]; entries: EnvSpecEntry[] } {
     for (const mod of loadRepoModules(['src']).values()) {
         const visit = (node: ts.Node): void => {
             if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === 'SCHEMA_ENTRIES') files.push(mod.file);
+            const fields = ts.isCallExpression(node) && node.arguments.length === 1 ? node.arguments[0] : undefined;
             if (
                 ts.isCallExpression(node) &&
                 ts.isIdentifier(node.expression) &&
                 SCHEMA_BUILDERS.includes(node.expression.text) &&
-                node.arguments.length === 1 &&
-                ts.isObjectLiteralExpression(node.arguments[0])
+                fields !== undefined &&
+                ts.isObjectLiteralExpression(fields)
             ) {
                 const perChain = node.expression.text === 'chainNumberFields';
-                for (const p of node.arguments[0].properties) {
+                for (const p of fields.properties) {
                     if (!ts.isPropertyAssignment(p) || !ts.isIdentifier(p.name)) continue;
                     let init: ts.Expression = p.initializer;
                     // A rule key is written Object.freeze({ ... }).
-                    if (ts.isCallExpression(init) && init.arguments.length === 1) init = init.arguments[0];
+                    if (ts.isCallExpression(init) && init.arguments.length === 1) init = must(init.arguments[0], 'Object.freeze argument');
                     const spec = ts.isObjectLiteralExpression(init) ? init : undefined;
                     const description = literalText(
                         spec?.properties.find(
@@ -459,10 +456,12 @@ describe('Phase 19 plan 19-02 Task 2 — config.ts + .env.example', () => {
         const envExample = fs.readFileSync(path.resolve(process.cwd(), '.env.example'), 'utf-8');
         const names = [...new Set(envExample.match(/^[A-Z]+_ANTIRUG_[A-Z_]+(?==)/gm) ?? [])];
         expect(names.length).toBeGreaterThanOrEqual(32);
-        for (const name of [...names, ...ANTIRUG_ENV_KEYS]) delete process.env[name];
+        for (const name of [...names, ...ANTIRUG_ENV_KEYS]) vi.stubEnv(name, undefined);
 
         vi.resetModules();
-        const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+        const exitSpy = vi.spyOn(process, 'exit').mockImplementation((): never => {
+            throw new Error('process.exit-called');
+        });
         try {
             // Plan 27-17 (OD-63): the boot's settings validation (the legacy CONFIG module that loaded it is gone).
             const { validateEnvVars } = await import('../../../src/config/requiredEnv.ts');
@@ -475,7 +474,7 @@ describe('Phase 19 plan 19-02 Task 2 — config.ts + .env.example', () => {
                 .filter((call) => call[1] === 'Missing required environment variables')
                 .flatMap((call) => (call[0] as { missing: string[] }).missing)
                 // Each entry reads "NAME: description"; the names keep the failure message short.
-                .map((entry) => entry.split(':')[0].trim());
+                .map((entry) => must(entry.split(':')[0], 'setting name').trim());
             expect(missing).toEqual([]);
             expect(fatal).not.toHaveBeenCalled();
             expect(exitSpy).not.toHaveBeenCalled();

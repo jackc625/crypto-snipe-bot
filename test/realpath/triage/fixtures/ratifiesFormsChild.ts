@@ -31,7 +31,9 @@ const REC = PROTECTED_DIR;
 function main(): void {
     const fx = new Fixture('aud-scripts-015', false);
     try {
-        const edit = (rel: string, tail: string) => fx.put(rel, `${fx.read(rel).toString('utf8')}${tail}\n`);
+        const edit = (rel: string, tail: string) => {
+            fx.put(rel, `${fx.read(rel).toString('utf8')}${tail}\n`);
+        };
         fx.put(`.planning/audit/findings/${AUD}.json`, `{"id":"${AUD}"}\n`);
         fx.put('src/app.ts', 'export const a = 0;\n');
         fx.commit('chore: start');

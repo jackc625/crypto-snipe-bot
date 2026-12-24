@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
-import { ethers, WebSocketProvider, type WebSocketLike } from 'ethers';
+import { readNow } from '../guardReads.ts';
+import { ethers, WebSocketProvider } from 'ethers';
 import type WsWebSocket from 'ws';
 import { readEnvNumber } from '../../config/envNumber.ts';
 import { clear, once } from '../timers.ts';
@@ -156,7 +157,7 @@ export class ChainWsOwner {
                     'WebSocket error (handled): the connection is down',
                 );
             });
-            return ws as unknown as WebSocketLike;
+            return ws;
         }, this.chainId);
     }
 
@@ -195,8 +196,12 @@ export class ChainWsOwner {
             this.#s.generation += 1;
             this.#onDown(gen, false);
         });
-        ws.once('open', () => clear(timer));
-        ws.once('close', () => clear(timer));
+        ws.once('open', () => {
+            clear(timer);
+        });
+        ws.once('close', () => {
+            clear(timer);
+        });
     }
 
     /** Run `fn` in the owner's queue, after every change queued before it (subscription changes of a subscriber). */
@@ -213,8 +218,8 @@ export class ChainWsOwner {
             if (this.#s.destroyed) return;
             const entry: WsEntry = { sub, state: 'active', detach: null, generation: null, backfilledThrough: null, owedFrom: null };
             const i = this.#s.entries.findIndex((e) => e.sub.name === sub.name);
-            if (i >= 0) {
-                const old = this.#s.entries[i];
+            const old = this.#s.entries[i];
+            if (old !== undefined) {
                 old.state = 'unregistered';
                 await detachEntry(this.#s, old);
                 this.#s.entries[i] = entry;
@@ -363,7 +368,7 @@ export class ChainWsOwner {
         while (this.#s.reconnecting && !this.#s.destroyed) {
             this.#attempts += 1;
             await this.#sleepFor(wsReconnectDelayMs(this.#attempts));
-            if (this.#s.destroyed || !this.#s.reconnecting) return;
+            if (readNow(() => this.#s.destroyed || !this.#s.reconnecting)) return;
             let result: 'opened' | 'retry' | 'stop' = 'retry';
             let started: { provider: WebSocketProvider; ws: WsWebSocket | null; gen: number; lastLive: number | null; outcome: Promise<OpenOutcome> } | null =
                 null;
@@ -414,7 +419,7 @@ export class ChainWsOwner {
         const gen = ++this.#s.generation;
         const old = this.#s.current;
         if (old) await destroyQuietly(old, this.network);
-        if (this.#s.destroyed) return null;
+        if (readNow(() => this.#s.destroyed)) return null;
         const provider = this.build();
         this.#s.current = provider;
         this.#s.up = false;
@@ -469,7 +474,9 @@ export class ChainWsOwner {
                 this.#openWaiters.delete(onDestroy);
                 resolve(o);
             };
-            const onDestroy = (): void => settle('destroyed');
+            const onDestroy = (): void => {
+                settle('destroyed');
+            };
             this.#openWaiters.add(onDestroy);
             const timer = once('ws.open-deadline', readEnvNumber('RPC_TIMEOUT_MS'), () => {
                 // The opening deadline: invalidate the attempt's generation at once.

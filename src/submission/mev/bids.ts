@@ -1,4 +1,5 @@
 import { type JsonRpcProvider, type TransactionReceipt, isError, formatUnits } from 'ethers';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import { ReplacementBelowBumpError } from './types.ts';
 import type { ReconcileLogger, BroadcastHandle } from './reconcileConfig.ts';
 
@@ -60,8 +61,8 @@ export type WaitErrorClass = { kind: 'landed'; hash: string; receipt: Transactio
 
 export function classifyWaitError(err: unknown): WaitErrorClass {
     if (isError(err, 'TRANSACTION_REPLACED')) {
-        const receipt = err.receipt;
-        const hash = err.hash ?? receipt?.hash ?? err.replacement?.hash ?? null;
+        const receipt = mayBeMissing(err.receipt);
+        const hash = mayBeMissing(err.hash) ?? receipt?.hash ?? mayBeMissing(err.replacement)?.hash ?? null;
         if (err.reason === 'repriced' && receipt && hash) {
             if (receipt.status === 1) return { kind: 'landed', hash, receipt };
             if (receipt.status === 0) return { kind: 'reverted', hash };
@@ -94,6 +95,12 @@ export interface AttemptContext {
     tipCapKnob?: string;
 }
 
+/** `String(value ?? fallback)`: the value's text, or `fallback` when it is null or undefined. */
+export function textOr(value: unknown, fallback: string): string {
+    const text = String(value);
+    return value === undefined || value === null ? fallback : text;
+}
+
 /**
  * Plan 24-12 Task 9 (AUD-BUY-018, OD-32, D-16): the transaction one attempt signs. Attempt 0 signs the
  * first build; a later attempt of an escalation whose handle carries `rebuild` (a buy) calls it and
@@ -108,8 +115,8 @@ export async function attemptRequest<T extends { to?: unknown; value?: unknown; 
 ): Promise<T> {
     if (a.attempt === 0 || !broadcast?.rebuild) return first;
     const fresh = await broadcast.rebuild();
-    const same = (x: unknown, y: unknown): boolean => String(x ?? '').toLowerCase() === String(y ?? '').toLowerCase();
-    if (!same(fresh.to, first.to) || BigInt(String(fresh.value ?? 0)) !== BigInt(String(first.value ?? 0))) {
+    const same = (x: unknown, y: unknown): boolean => textOr(x, '').toLowerCase() === textOr(y, '').toLowerCase();
+    if (!same(fresh.to, first.to) || BigInt(textOr(fresh.value, '0')) !== BigInt(textOr(first.value, '0'))) {
         throw new Error(`attemptRequest: the rebuilt transaction of attempt ${a.attempt} changed its target or value; not signed`);
     }
     return { ...first, data: fresh.data };

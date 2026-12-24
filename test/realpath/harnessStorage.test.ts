@@ -19,6 +19,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { JsonRpcProvider, Network, ethers } from 'ethers';
 import { FakeNode, harnessState, installSeams, labelAddress } from './harness/chain.ts';
 import { stepUntil, useFixedClock } from './harness/world.ts';
+import { must } from '../helpers/must.ts';
 
 const RPC = 'http://127.0.0.1:18545/harness-storage';
 /** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1). */
@@ -62,7 +63,7 @@ describe('HARNESS-SELFTEST FakeNode.setStorage and eth_getStorageAt (plan 24-03)
         // The call reached the node as eth_getStorageAt, with its address and slot.
         const calls = node.callLog.filter((c) => c.method === 'eth_getStorageAt');
         expect(calls).toHaveLength(3);
-        expect(String((calls[0].params as unknown[])[0]).toLowerCase()).toBe(PROXY.toLowerCase());
+        expect(String((must(calls[0], 'calls[0]').params as unknown[])[0]).toLowerCase()).toBe(PROXY.toLowerCase());
     });
 
     it('HARNESS-SELFTEST storage: a slot never set, and another address, answer the zero word as a real node does', async () => {
@@ -72,8 +73,12 @@ describe('HARNESS-SELFTEST FakeNode.setStorage and eth_getStorageAt (plan 24-03)
         expect(await stepUntil(provider.getStorage(PROXY, 1))).toBe(ethers.ZeroHash);
         expect(node.strays).toEqual([]);
         // A bad value is a harness mistake, refused at once by name.
-        expect(() => node.setStorage(PROXY, 1, '0x' + '00'.repeat(33))).toThrow(/at most 32 bytes/);
-        expect(() => node.setStorage(PROXY, -1, '0x01')).toThrow(/slot must be/);
+        expect(() => {
+            node.setStorage(PROXY, 1, '0x' + '00'.repeat(33));
+        }).toThrow(/at most 32 bytes/);
+        expect(() => {
+            node.setStorage(PROXY, -1, '0x01');
+        }).toThrow(/slot must be/);
     });
 
     it('HARNESS-SELFTEST storage: failNext and hold narrow eth_getStorageAt by its address', async () => {
@@ -89,7 +94,10 @@ describe('HARNESS-SELFTEST FakeNode.setStorage and eth_getStorageAt (plan 24-03)
         const pending = provider.getStorage(PROXY, IMPLEMENTATION_SLOT);
         await stepUntil(
             new Promise<void>((resolve) => {
-                const tick = (): void => (hold.parkedNow === 1 ? resolve() : void setTimeout(tick, 10));
+                const tick = (): void => {
+                    if (hold.parkedNow === 1) resolve();
+                    else setTimeout(tick, 10);
+                };
                 tick();
             }),
         );

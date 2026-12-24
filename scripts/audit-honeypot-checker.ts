@@ -17,9 +17,30 @@ import { initConfig } from '../src/config/loadEnv.ts';
 // test processes see the difference).
 import { ethers } from 'ethers';
 import { readEnvText, resolveEthRpcUrl } from '../src/config/envNumber.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 const CHECKER_ADDR = '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD';
 const ETHERSCAN_V2 = 'https://api.etherscan.io/v2/api?chainid=1';
+
+/** One row of Etherscan's txlist result. Etherscan sends every field as a string; `to` is '' for a contract creation. */
+interface EtherscanTx {
+    hash: string;
+    from: string;
+    to: string | null;
+    blockNumber: string;
+    timeStamp: string;
+    functionName?: string;
+    methodId?: string;
+    isError: string;
+    gasUsed: string;
+}
+
+/** Etherscan's txlist reply: `result` is the row list when status is '1', and an error text otherwise. */
+interface EtherscanTxList {
+    status: string;
+    message: string;
+    result: EtherscanTx[] | string;
+}
 
 async function main() {
     // ETH_RPC_URL, or its alias ALCHEMY_URL, through the one resolver (AC-28, OD-63; T-27-34).
@@ -53,7 +74,7 @@ async function main() {
         try {
             const txUrl = `${ETHERSCAN_V2}&module=account&action=txlist&address=${CHECKER_ADDR}&startblock=0&endblock=99999999&sort=asc&apikey=${apiKey}`;
             const resp = await fetch(txUrl);
-            const data: any = await resp.json();
+            const data = (await resp.json()) as EtherscanTxList;
             if (data.status === '1' && Array.isArray(data.result)) {
                 const txs = data.result;
                 console.log(`Total normal transactions: ${txs.length}`);
@@ -72,7 +93,7 @@ async function main() {
                 }
 
                 // Find the deploy tx (contract creation) and report creator
-                const deployTx = txs.find((t: any) => t.to === '' || t.to === null);
+                const deployTx = txs.find((t) => t.to === '' || t.to === null);
                 if (deployTx) {
                     console.log(`Contract Creator (deploy wallet): ${deployTx.from}`);
                     console.log('');
@@ -81,7 +102,7 @@ async function main() {
                     console.log('--- Deploy wallet activity ---');
                     const walletUrl = `${ETHERSCAN_V2}&module=account&action=txlist&address=${deployTx.from}&startblock=0&endblock=99999999&sort=desc&apikey=${apiKey}`;
                     const wresp = await fetch(walletUrl);
-                    const wdata: any = await wresp.json();
+                    const wdata = (await wresp.json()) as EtherscanTxList;
                     if (wdata.status === '1' && Array.isArray(wdata.result)) {
                         console.log(`Total outgoing transactions: ${wdata.result.length}`);
                         console.log(`Most recent transactions (last 5):`);
@@ -103,8 +124,8 @@ async function main() {
             } else {
                 console.log(`Etherscan API responded: status=${data.status} message=${data.message}`);
             }
-        } catch (e: any) {
-            console.log(`Etherscan API call failed: ${e.message}`);
+        } catch (e: unknown) {
+            console.log(`Etherscan API call failed: ${(e as Error).message}`);
         }
     } else {
         console.log('--- Transaction activity ---');
@@ -126,13 +147,13 @@ async function main() {
         (await import('../src/config/requiredEnv.ts')).validateEnvVars(logger);
         const reg = buildChainRegistry();
         const ethCfg = reg.get('eth');
-        const regAddr = ethCfg?.honeypotChecker?.deployedAddress;
-        console.log(`chainRegistry ETH literal:  ${regAddr}`);
+        const regAddr = mayBeMissing(ethCfg?.honeypotChecker)?.deployedAddress;
+        console.log(`chainRegistry ETH literal:  ${String(regAddr)}`);
         console.log(`Live deployed address:      ${CHECKER_ADDR}`);
         const match = regAddr && regAddr.toLowerCase() === CHECKER_ADDR.toLowerCase();
         console.log(`Match: ${match ? 'YES' : 'NO — DRIFT (anomaly!)'}`);
-    } catch (e: any) {
-        console.log(`chainRegistry load failed: ${e.message}`);
+    } catch (e: unknown) {
+        console.log(`chainRegistry load failed: ${(e as Error).message}`);
     }
 
     console.log('');
@@ -143,7 +164,7 @@ async function main() {
 export function runCli(): void {
     // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
     initConfig();
-    main().catch((e) => {
+    main().catch((e: unknown) => {
         console.error('Audit failed:', e);
         process.exit(1);
     });

@@ -80,6 +80,8 @@ import * as os from 'os';
 import * as crypto from 'crypto';
 import * as cp from 'child_process';
 import { createRequire } from 'module';
+import { must } from './lib/must.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 // Loaded only after the Node floor above, through createRequire (the package is CommonJS).
 const Database = createRequire(import.meta.filename)('better-sqlite3') as typeof import('better-sqlite3');
@@ -388,6 +390,7 @@ function normCell(v: unknown): Cell {
     if (typeof v === 'bigint') return v.toString();
     if (typeof v === 'number' || typeof v === 'string') return v;
     if (Buffer.isBuffer(v)) return `x'${v.toString('hex')}'`;
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- better-sqlite3 returns only null, number, bigint, string or Buffer; any other value keeps its default text, as before
     return String(v);
 }
 
@@ -409,7 +412,7 @@ function toRollbackHeader(b: Buffer): { buf: Buffer; original: number[]; patched
     if (c.length < 100 || c.subarray(0, 16).toString('latin1') !== 'SQLite format 3\u0000') {
         throw new ForensicFailure(['buffer is not an SQLite database image (bad header)']);
     }
-    const original = [c[18], c[19]];
+    const original = [must(c[18], 'database header byte 18'), must(c[19], 'database header byte 19')];
     let patched = false;
     if (c[18] === 2 && c[19] === 2) {
         c[18] = 1;
@@ -492,7 +495,7 @@ function openImage(raw: Buffer | null, rawError: string | null): { img: ImageDat
                 .filter((c) => Number(normCell(c.pk)) > 0)
                 .sort((a, b) => Number(normCell(a.pk)) - Number(normCell(b.pk)))
                 .map((c) => c.name);
-            const pk = pkCols.length === 1 ? pkCols[0] : pkCols.length === 0 ? 'rowid' : pkCols.join(',');
+            const pk = pkCols.length === 1 ? must(pkCols[0], `the primary key column of ${t}`) : pkCols.length === 0 ? 'rowid' : pkCols.join(',');
             const rows = (db.prepare(`SELECT * FROM "${t}"`).all() as Record<string, unknown>[]).map((r) => {
                 const o: Row = {};
                 for (const k of Object.keys(r)) o[k] = normCell(r[k]);
@@ -632,7 +635,7 @@ function lineOf(starts: number[], off: number): number {
     let hi = starts.length - 1;
     while (lo < hi) {
         const mid = (lo + hi + 1) >> 1;
-        if (starts[mid] <= off) lo = mid;
+        if (must(starts[mid], `line start #${mid}`) <= off) lo = mid;
         else hi = mid - 1;
     }
     return lo + 1;
@@ -642,11 +645,11 @@ function lineOf(starts: number[], off: number): number {
 function extractLiterals(content: string): { plain: { lit: string; line: number }[]; concat: { lit: string; line: number }[]; computedConcat: boolean } {
     const starts = lineStarts(content);
     const plain: { lit: string; line: number }[] = [];
-    for (const m of content.matchAll(HEX_RE)) plain.push({ lit: m[0].toLowerCase(), line: lineOf(starts, m.index ?? 0) });
+    for (const m of content.matchAll(HEX_RE)) plain.push({ lit: m[0].toLowerCase(), line: lineOf(starts, mayBeMissing(m.index) ?? 0) });
     const concat: { lit: string; line: number }[] = [];
     let computedConcat = false;
     for (const m of content.matchAll(CHAIN_RE)) {
-        const idx = m.index ?? 0;
+        const idx = mayBeMissing(m.index) ?? 0;
         let value = '';
         PIECE_RE.lastIndex = 0;
         const text = m[0];
@@ -721,7 +724,7 @@ function windowValues(idx: LiteralIndex, p: string, lineNos: number[]): Set<stri
         const hi = Math.min(ls.length, ln + WINDOW_LINES);
         const text = ls.slice(lo, hi).join('\n');
         for (const m of text.matchAll(/'([^'\\\n]*)'|"([^"\\\n]*)"|`([^`\\\n$]*)`/g)) out.add((m[1] ?? m[2] ?? m[3] ?? '').toLowerCase());
-        for (const m of text.matchAll(/(?<![\w.])(\d[\d_]*(?:\.\d+)?)n?(?![\w.])/g)) out.add(m[1].replace(/_/g, ''));
+        for (const m of text.matchAll(/(?<![\w.])(\d[\d_]*(?:\.\d+)?)n?(?![\w.])/g)) out.add(must(m[1], 'the number literal').replace(/_/g, ''));
         for (const x of extractLiterals(text).concat) out.add(x.lit);
     }
     return out;
@@ -786,7 +789,7 @@ function classify(A: ImageData, B: ImageData, diff: Record<string, TableDiff>, i
     const tradeAttribution = new Map<string, string>();
 
     const changeOf = (t: string, k: string): MatchEntry['in_diff'] => {
-        const d = diff[t];
+        const d = must(diff[t], `the diff of table ${t}`);
         const pk = A.tables[t]?.pk ?? B.tables[t]?.pk ?? EXPECTED_PK[t as TableName];
         if (d.added.some((r) => String(r[pk]) === k)) return 'added';
         if (d.removed.some((r) => String(r[pk]) === k)) return 'removed';
@@ -863,7 +866,7 @@ function classify(A: ImageData, B: ImageData, diff: Record<string, TableDiff>, i
     const unknown: UnknownOriginRow[] = [];
     for (const t of TABLES) {
         const pk = A.tables[t]?.pk ?? B.tables[t]?.pk ?? EXPECTED_PK[t];
-        const d = diff[t];
+        const d = must(diff[t], `the diff of table ${t}`);
         const entries: { key: string; change: UnknownOriginRow['change']; row: Row | null }[] = [
             ...d.added.map((r) => ({ key: String(r[pk]), change: 'added' as const, row: r })),
             ...d.changed.map((c) => ({ key: c.key, change: 'changed' as const, row: null })),
@@ -1091,7 +1094,7 @@ function residualHex(E: string, A: ImageData, B: ImageData, idx: LiteralIndex): 
             .readFileSync(p)
             .toString('latin1')
             .matchAll(/0x([0-9a-fA-F]{40,})/g)) {
-            const h = m[1].toLowerCase();
+            const h = must(m[1], 'the hex run').toLowerCase();
             const c40 = '0x' + h.slice(0, 40);
             const c64 = h.length >= 64 ? '0x' + h.slice(0, 64) : null;
             if (live.has(c40) || (c64 !== null && live.has(c64))) continue;
@@ -1196,7 +1199,7 @@ function runForensic(o: { source: string; out: string; literals: LiteralInput; l
     try {
         // E: byte copy of the source DB set; hashed; never opened.
         for (const rel of DB_FILES) {
-            if (srcBefore[rel].present) fs.copyFileSync(path.join(source, rel), path.join(E, path.basename(rel)));
+            if (must(srcBefore[rel], `the source hash of ${rel}`).present) fs.copyFileSync(path.join(source, rel), path.join(E, path.basename(rel)));
         }
         eBefore = hashFolder(E, 'flat');
         if (!sameHashes(eBefore, srcBefore)) failures.push('E copy hashes differ from the source hashes');
@@ -1230,7 +1233,7 @@ function runForensic(o: { source: string; out: string; literals: LiteralInput; l
         if (!B.integrity_ok) failures.push(`image B (checkpoint) integrity: ${B.integrity}`);
 
         const idx = buildLiteralIndex(o.literals);
-        const byProv: Record<string, number> = { 'production-constant': 0, 'public-historical': 0, synthetic: 0 };
+        const byProv: Record<LiteralInfo['provenance'], number> = { 'production-constant': 0, 'public-historical': 0, synthetic: 0 };
         for (const li of idx.literals.values()) byProv[li.provenance]++;
 
         report = {
@@ -1268,8 +1271,14 @@ function runForensic(o: { source: string; out: string; literals: LiteralInput; l
             const diff = diffImages(A, B);
             const { matches, unknown } = classify(A, B, diff, idx);
             const diffCounts: Record<string, { added: number; removed: number; changed: number }> = {};
-            for (const t of TABLES) diffCounts[t] = { added: diff[t].added.length, removed: diff[t].removed.length, changed: diff[t].changed.length };
-            const changed = (t: string): boolean => diffCounts[t].added + diffCounts[t].removed + diffCounts[t].changed > 0;
+            for (const t of TABLES) {
+                const d = must(diff[t], `the diff of table ${t}`);
+                diffCounts[t] = { added: d.added.length, removed: d.removed.length, changed: d.changed.length };
+            }
+            const changed = (t: string): boolean => {
+                const n = must(diffCounts[t], `the diff counts of table ${t}`);
+                return n.added + n.removed + n.changed > 0;
+            };
             report.diff = diff;
             report.diff_counts = diffCounts;
             report.state_changes = {
@@ -1281,7 +1290,8 @@ function runForensic(o: { source: string; out: string; literals: LiteralInput; l
                 user_version_changed: A.user_version !== B.user_version,
             };
             report.test_literal_matches = matches;
-            for (const m of matches) report.attribution_counts[m.attribution]++;
+            for (const m of matches)
+                report.attribution_counts[m.attribution] = must(report.attribution_counts[m.attribution], `the ${m.attribution} count`) + 1;
             report.unknown_origin_diff_rows = unknown;
             const w = analyzeWal(E, A, B, idx);
             failures.push(...w.failures);
@@ -1346,7 +1356,7 @@ function printDigest(r: RunResult, log: (l: string) => void): void {
     log(`integrity_failed: ${String(rep.integrity_failed)}`);
     for (const k of [IMAGE_A, IMAGE_B]) {
         const im = rep.images[k] as { user_version: number | null; integrity: string; counts: Record<string, unknown> };
-        log(`${k}: user_version=${String(im.user_version)} integrity=${im.integrity.split('\n')[0]} counts=${JSON.stringify(im.counts)}`);
+        log(`${k}: user_version=${String(im.user_version)} integrity=${String(im.integrity.split('\n')[0])} counts=${JSON.stringify(im.counts)}`);
     }
     if (rep.diff_counts) log(`diff B->A:   ${JSON.stringify(rep.diff_counts)}`);
     if (rep.state_changes) log(`state:       ${JSON.stringify(rep.state_changes)}`);
@@ -1444,10 +1454,16 @@ async function selfTest(): Promise<number> {
         const child = cp.spawn(process.execPath, ['-e', childCode, payload], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env });
         let stderr = '';
         child.stderr.on('data', (d: Buffer) => (stderr += d.toString('utf8')));
-        const exited = new Promise<void>((res) => child.on('exit', () => res()));
+        const exited = new Promise<void>((res) => {
+            child.on('exit', () => {
+                res();
+            });
+        });
         await new Promise<void>((res, rej) => {
             let buf = '';
-            const t = setTimeout(() => rej(new Error(`child did not become READY: ${stderr}`)), 30000);
+            const t = setTimeout(() => {
+                rej(new Error(`child did not become READY: ${stderr}`));
+            }, 30000);
             child.stdout.on('data', (d: Buffer) => {
                 buf += d.toString('utf8');
                 if (buf.includes('READY')) {
@@ -1500,11 +1516,11 @@ async function selfTest(): Promise<number> {
             JSON.stringify(imgB.counts),
         );
         check('both in-memory images were header-patched 2 -> 1', imgA.header_patched && imgB.header_patched);
-        const addedKeys = (rep.diff?.trades.added ?? []).map((r) => String(r.id));
+        const addedKeys = (rep.diff ? must(rep.diff.trades, 'the trades diff').added : []).map((r) => String(r.id));
         check('WAL-only rows are added in the B -> A diff', addedKeys.join(',') === '5,6,7', addedKeys.join(','));
         check(
             'pause_state change detected (changed row, state_changes)',
-            rep.state_changes?.pause_state_changed === true && (rep.diff?.pause_state.changed.length ?? 0) === 1,
+            rep.state_changes?.pause_state_changed === true && (rep.diff ? must(rep.diff.pause_state, 'the pause_state diff').changed.length : 0) === 1,
         );
 
         const m = (key: string, col = 'token'): MatchEntry | undefined =>
@@ -1547,7 +1563,7 @@ async function selfTest(): Promise<number> {
         const X = m('4');
         check(
             "X ('0x' + 'ab'.repeat(20)) is matched via concat expansion",
-            X?.attribution === 'literal-match-uncorroborated' && (X?.literal_forms ?? []).includes('concat-expanded'),
+            X?.attribution === 'literal-match-uncorroborated' && (mayBeMissing(X.literal_forms) ?? []).includes('concat-expanded'),
         );
         const lim = rep.extraction_limits.find((e) => e.path === 'test/unit/random.test.ts');
         check(
@@ -1558,7 +1574,10 @@ async function selfTest(): Promise<number> {
         const wal = rep.wal;
         check(
             'WAL replay visits every commit frame (8 single-statement commits)',
-            !!wal && wal.commit_frames === 8 && wal.commit_points.length === 8 && wal.commit_points[wal.commit_points.length - 1].rows_equal_merged_image,
+            !!wal &&
+                wal.commit_frames === 8 &&
+                wal.commit_points.length === 8 &&
+                must(wal.commit_points[wal.commit_points.length - 1], 'the last WAL commit point').rows_equal_merged_image,
             `commits ${String(wal?.commit_frames)}, points ${String(wal?.commit_points.length)}`,
         );
         const T = wal?.transient_rows.find((x) => x.table === 'trades' && x.key === '9');
@@ -1620,7 +1639,7 @@ async function selfTest(): Promise<number> {
         const patchedOk = (() => {
             const pdb = new Database(toRollbackHeader(raw).buf, { readonly: true });
             try {
-                return Number((pdb.prepare('SELECT count(*) AS n FROM trades').get() as { n: number }).n) === 7;
+                return Number((pdb.prepare('SELECT count(*) AS n FROM trades').get() as { n: unknown }).n) === 7;
             } finally {
                 pdb.close();
             }
@@ -1640,14 +1659,14 @@ async function selfTest(): Promise<number> {
         g.exec(FIXTURE_SCHEMA);
         const gi = g.prepare('INSERT INTO trades (token, chain, action, amount_in) VALUES (?, ?, ?, ?)');
         for (let i = 0; i < 200; i++) gi.run(hx('0' + (i % 10).toString(), 20), 'eth', 'buy', 'x'.repeat(100));
-        const rootpage = Number((g.prepare(`SELECT rootpage FROM sqlite_master WHERE name = 'trades'`).get() as { rootpage: number }).rootpage);
+        const rootpage = Number((g.prepare(`SELECT rootpage FROM sqlite_master WHERE name = 'trades'`).get() as { rootpage: unknown }).rootpage);
         const pageSize = Number(g.pragma('page_size', { simple: true }));
         g.close();
         const bytes = fs.readFileSync(badDb);
         bytes[(rootpage - 1) * pageSize] = 0x00; // invalid b-tree page type
         fs.writeFileSync(badDb, bytes);
         const rb = runForensic({ source: bad, out: path.join(root, 'bad-run'), literals, log: quiet });
-        const rbJson = JSON.parse(fs.readFileSync(rb.reportPath, 'utf8')) as { integrity_failed: boolean };
+        const rbJson = JSON.parse(fs.readFileSync(rb.reportPath, 'utf8')) as { integrity_failed: unknown };
         check(
             'corrupted fixture exits 1 with integrity_failed: true',
             rb.exitCode === 1 && rbJson.integrity_failed === true,
@@ -1687,7 +1706,7 @@ function parseArgs(argv: string[]): Map<string, string | true> {
     const valued = new Set(['--source', '--out', '--test-literals-sha']);
     const out = new Map<string, string | true>();
     for (let i = 0; i < argv.length; i++) {
-        const a = argv[i];
+        const a = must(argv[i], `argument #${i}`);
         if (!known.has(a)) throw new ForensicFailure([`unknown argument: ${a}`, USAGE]);
         if (out.has(a)) throw new ForensicFailure([`duplicate argument: ${a}`, USAGE]);
         if (valued.has(a)) {
@@ -1712,7 +1731,9 @@ async function main(): Promise<number> {
     if (typeof source !== 'string' || typeof out !== 'string' || typeof sha !== 'string') {
         throw new ForensicFailure(['--source, --out and --test-literals-sha are all required', USAGE]);
     }
-    const log = (l: string): void => console.log(l);
+    const log = (l: string): void => {
+        console.log(l);
+    };
     const r = runForensic({ source, out, literals: gitLiteralInput(sha), log });
     printDigest(r, log);
     console.log(r.exitCode === 0 ? 'FORENSIC OK' : 'FORENSIC CHECK FAILED');

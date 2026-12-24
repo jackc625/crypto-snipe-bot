@@ -37,6 +37,7 @@ import { JsonRpcProvider } from 'ethers';
 import { requireRealMainnetGate } from './helpers/realMainnetGate.ts';
 import { pinFork } from './phase24/forkResults.ts';
 import { initForTest } from '../rails/initSetup.ts';
+import { must } from '../helpers/must.ts';
 
 /** The local Hardhat fork node test/fork/setup.ts starts (loopback; the only node this file talks to). */
 const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
@@ -76,14 +77,14 @@ describe('HONEY-03: HoneypotChecker deployed on ETH', () => {
     });
 
     it('has bytecode at deployedAddress (not 0x)', async () => {
-        expect(provider).not.toBeNull();
-        expect(resolvedAddress).not.toBeNull();
+        const node = must(provider, 'the local fork provider');
+        const address = must(resolvedAddress, 'the ETH HoneypotChecker address of the bot registry');
         // The local node is a fork of Ethereum mainnet: the code below is mainnet state at the fork block.
-        const meta = (await provider!.send('hardhat_metadata', [])) as HardhatMetadata;
-        expect(meta.forkedNetwork).toBeDefined();
-        expect(meta.forkedNetwork!.chainId).toBe(1);
-        expect(meta.forkedNetwork!.forkBlockNumber, 'the node must still be pinned at the Ignition deploy block').toBe(IGNITION_DEPLOY_BLOCK);
-        const code = await provider!.getCode(resolvedAddress!, meta.forkedNetwork!.forkBlockNumber);
+        const meta = (await node.send('hardhat_metadata', [])) as HardhatMetadata;
+        const forked = must(meta.forkedNetwork, 'the forkedNetwork of hardhat_metadata');
+        expect(forked.chainId).toBe(1);
+        expect(forked.forkBlockNumber, 'the node must still be pinned at the Ignition deploy block').toBe(IGNITION_DEPLOY_BLOCK);
+        const code = await node.getCode(address, forked.forkBlockNumber);
         expect(code).not.toBe('0x');
         expect(code.length).toBeGreaterThan(100);
     });

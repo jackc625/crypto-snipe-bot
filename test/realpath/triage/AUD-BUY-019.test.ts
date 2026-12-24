@@ -23,7 +23,7 @@
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 
 function evaluations(pair: string): number {
     return recordedLogs().filter((l) => l.msg === 'New pair detected' && String(l.obj?.pair).toLowerCase() === pair.toLowerCase()).length;
@@ -31,12 +31,12 @@ function evaluations(pair: string): number {
 
 describe('AUD-BUY-019: factory events are processed at the head only; a log the head read missed is never evaluated', () => {
     it('factory-log-only-in-rescan-range-missed: a PairCreated the poller head reads never return, still within the last few blocks, is evaluated exactly once after the next poll', async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', MAX_OPEN_POSITIONS: '0' } })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_WS_URL: '', MAX_OPEN_POSITIONS: '0' } });
         const launch = await sc.fireNewPair();
         expect(sc.node.head).toBe(launch.block);
 
         // The poller starts one block late: its head reads begin at launch.block + 1.
-        await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+        await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
         await stepUntilTrue(() => recordedLogs().some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'), {
             what: 'the HTTP poller starting',
         });

@@ -2,7 +2,7 @@ import type { ZodType } from 'zod';
 import { type EnvNumberSpec, type ChainEnvNumberSpec, CHAIN_PREFIXES, type ChainPrefix, gweiTextToWei } from './schema/base.ts';
 import { numberField } from './schema/fields.ts';
 import { settingField } from './schema.ts';
-import { shownErrorValue } from './errors.ts';
+import { refusalText, shownErrorValue } from './errors.ts';
 import { ENV_NUMBER_SPECS } from './envSpecs.ts';
 import { CHAIN_ENV_NUMBER_SPECS } from './chainEnvSpecs.ts';
 import { isUnset } from './envRead.ts';
@@ -38,7 +38,7 @@ function specFor<T extends EnvNumberSpec>(key: string, specs: Readonly<Record<st
 function parseSetting(key: string, raw: string | undefined, schemaField: ZodType | undefined, spec: EnvNumberSpec, defaultShown: number | null): number | null {
     const r = (schemaField ?? numberField(key, spec, defaultShown)).safeParse(raw);
     if (r.success) return r.data as number | null;
-    throw new EnvNumberError(key, raw ?? '', r.error.issues[0].message);
+    throw new EnvNumberError(key, raw ?? '', refusalText(r.error));
 }
 
 /** Reads a numeric key that has a documented default. Unset, '' or whitespace -> the default (D-19). */
@@ -83,8 +83,7 @@ export function readChainEnvSetting(
     env: NodeJS.ProcessEnv = process.env,
     specs: Readonly<Record<string, ChainEnvNumberSpec>> = CHAIN_ENV_NUMBER_SPECS,
 ): { value: number; text: string | null } {
-    if (!(CHAIN_PREFIXES as readonly string[]).includes(prefix))
-        throw new Error(`envNumber: ${String(prefix)} is not a chain prefix (${CHAIN_PREFIXES.join(', ')})`);
+    if (!(CHAIN_PREFIXES as readonly string[]).includes(prefix)) throw new Error(`envNumber: ${prefix} is not a chain prefix (${CHAIN_PREFIXES.join(', ')})`);
     const spec = specFor(suffix, specs);
     const chainKey = prefix.toLowerCase() as 'eth' | 'bsc' | 'base' | 'arb';
     const def = spec.defaults ? spec.defaults[chainKey] : spec.default;

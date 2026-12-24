@@ -1,9 +1,10 @@
 // test/fixtures/api.fixtures.ts
-// Shared mock fixtures for API route tests.
-// Creates typed mock ChainContext objects without importing production modules
-// that require live DB/network connections.
+// Shared fixtures for API route tests: a ChainConfig as the registry builds it for ETH, and a ChainContext of
+// real parts on it. Imports no bot module that needs the database or the network.
 
-import type { ChainContext, ChainConfig, DexConfigV2, DexConfigV3 } from '../../src/chain/index.ts';
+import { JsonRpcProvider, Network, Wallet, id } from 'ethers';
+import pino from 'pino';
+import type { ChainContext, ChainConfig } from '../../src/chain/index.ts';
 import { STRATEGY_CHAIN } from '../helpers/strategyChain.ts';
 
 export const MOCK_API_KEY = 'test-dashboard-api-key-12345';
@@ -21,11 +22,11 @@ export function createMockChainConfig(overrides: Partial<ChainConfig> = {}): Cha
         wsRpcUrl: 'wss://eth-mainnet.g.alchemy.com/v2/abc123',
         dexes: [
             {
-                dexType: 'v2' as const,
+                dexType: 'v2',
                 name: 'uniswap-v2',
                 factoryAddress: '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f',
                 routerAddress: '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D',
-            } as DexConfigV2,
+            },
         ],
         mevStrategy: 'flashbots',
         mevConfig: {},
@@ -59,85 +60,23 @@ export function createMockChainConfig(overrides: Partial<ChainConfig> = {}): Cha
     };
 }
 
-/** Create a minimal mock ChainContext for testing */
+/** The test wallet's private key: a fixed 32-byte value, derived here so no key is written out in the file. */
+const TEST_WALLET_KEY = id('test.fixtures.api.wallet');
+
+/**
+ * A ChainContext made of real parts: the ChainConfig above, a real ethers JsonRpcProvider on the config's
+ * httpRpcUrl (static network, so it sends nothing until it is asked; a test that reads the chain points
+ * httpRpcUrl at its own loopback node), no WebSocket, a real Wallet and a silent pino logger.
+ * Phase 28 plan 28-23 (D-10): no hand-built stand-in cast to an ethers or src/ type.
+ */
 export function createMockChainContext(overrides: Partial<ChainConfig> = {}): ChainContext {
     const chain = createMockChainConfig(overrides);
+    const network = Network.from(chain.chainId);
     return {
         chain,
-        httpProvider: {
-            getBlockNumber: async () => 12345678,
-        } as any,
-        wsProvider: {
-            removeAllListeners: () => {},
-        } as any,
-        wallet: {
-            address: '0x1234567890abcdef1234567890abcdef12345678',
-        } as any,
-        log: {
-            info: () => {},
-            warn: () => {},
-            error: () => {},
-            fatal: () => {},
-            debug: () => {},
-            child: () => ({
-                info: () => {},
-                warn: () => {},
-                error: () => {},
-                debug: () => {},
-            }),
-        } as any,
-    };
-}
-
-/** Create a mock ChainContext with a disconnected provider */
-export function createDisconnectedChainContext(overrides: Partial<ChainConfig> = {}): ChainContext {
-    const ctx = createMockChainContext(overrides);
-    ctx.httpProvider = {
-        getBlockNumber: async () => {
-            throw new Error('Provider disconnected');
-        },
-    } as any;
-    return ctx;
-}
-
-/** Create a BSC mock context with both Uniswap V3 and PancakeSwap V3 dexes */
-export function createMockBscMultiDexContext(): ChainContext {
-    return createMockChainContext({
-        chainId: 56,
-        name: 'bsc',
-        displayName: '[BSC]',
-        nativeCurrency: 'BNB',
-        wethAddress: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c',
-        dexes: [
-            {
-                dexType: 'v3' as const,
-                name: 'uniswap-v3',
-                factoryAddress: '0xdB1d10011AD0Ff90774D0C6Bb92e5C5c8b4461F7',
-                swapRouterAddress: '0xB971eF87ede563556b2ED4b1C0b0019111Dd85d2',
-                quoterAddress: '0x78D78E420Da98ad378D7799bE8f4AF69033EB077',
-            } as DexConfigV3,
-            {
-                dexType: 'v3' as const,
-                name: 'pancakeswap-v3',
-                factoryAddress: '0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865',
-                swapRouterAddress: '0x13f4EA83D0bd40E75C8222255bc855a974568Dd4',
-                quoterAddress: '0xB048Bbc1Ee6b733FFfCFb9e9CeF7375518e25997',
-            } as DexConfigV3,
-        ],
-    });
-}
-
-/** Create a mock trade row from the DB */
-export function createMockTradeRow(overrides: Record<string, unknown> = {}) {
-    return {
-        id: 1,
-        token: '0xabcdef1234567890abcdef1234567890abcdef12',
-        chain: 'eth',
-        action: 'buy',
-        pool_type: 'v2',
-        fee_tier: null,
-        status: 'pending',
-        amount_in: '0.01',
-        ...overrides,
+        httpProvider: new JsonRpcProvider(chain.httpRpcUrl, network, { staticNetwork: network, batchMaxCount: 1 }),
+        wsProvider: null,
+        wallet: new Wallet(TEST_WALLET_KEY),
+        log: pino({ level: 'silent' }),
     };
 }

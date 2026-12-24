@@ -92,7 +92,12 @@ export function alertSafely(message: string): void {
 function abortReason(signal: AbortSignal): string {
     const r: unknown = signal.reason;
     if (r instanceof Error) return r.message;
-    return r === undefined ? 'aborted' : String(r);
+    return r === undefined ? 'aborted' : reasonText(r);
+}
+
+/** Plan 28-11 (QUAL-01): an abort reason that is not an Error, as String() gives it (any value a caller passed). */
+function reasonText(value: unknown): string {
+    return String(value);
 }
 
 /** The NONCE_LOCK_ABORTED error, logged once with the stage the abort reached. */
@@ -211,7 +216,9 @@ export function enqueue(
             end(abortedError(key, lock.holder?.op ?? null, w.op, 'queued', signal));
         };
         signal.addEventListener('abort', onAbort, { once: true });
-        w.detachAbort = () => signal.removeEventListener('abort', onAbort);
+        w.detachAbort = () => {
+            signal.removeEventListener('abort', onAbort);
+        };
     }
     const q = lane === 'priority' ? lock.priority : lock.routine;
     if (at === 'head') q.unshift(w);

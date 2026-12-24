@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "All cases of chains.test.ts; the unit sibling test/unit/api/chainRestart.test.ts is AUD-TESTU-020. No integration or fork test registers an anti-rug position and then stops/starts its chain.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -64,5 +64,11 @@
     "POST /api/chains/:name/stop returns 200 and marks chain stopped",
     "broadcasts chain_status_change after stop"
   ],
-  "escaped_regression": "Today: pressing Stop on a chain with open positions removes the anti-rug rug-log subscription (AUD-API-002) and an HTTP-polling chain keeps buying (AUD-BUY-011); the stop test stays green and in fact requires the removeAllListeners call."
+  "escaped_regression": "Today: pressing Stop on a chain with open positions removes the anti-rug rug-log subscription (AUD-API-002) and an HTTP-polling chain keeps buying (AUD-BUY-011); the stop test stays green and in fact requires the removeAllListeners call.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "chains.test.ts rewritten on the real path (test/realpath/modules/api/chains.test.ts): Stop/Start on the booted bot keep the held pair's anti-rug subscription and a later pull is evaluated; on an HTTP-polled chain Stop stops the poller and no buy is signed; api.fixtures.ts stand-ins removed",
+    "fix_commit": "ed99c765094468ff54003dc0b95a391e129778e5"
+  }
 }

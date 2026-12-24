@@ -48,9 +48,10 @@ import {
     useFixedClock,
     type Scenario,
 } from './harness/world.ts';
+import { must } from '../helpers/must.ts';
 
 const req = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
+
 const core = req('../rails/core.cjs') as {
     railsStatus(): { installed: boolean; mode: string; project: string; repoRoot: string; netDenyInstalled: boolean };
 };
@@ -102,13 +103,13 @@ function bareNode(): { node: FakeNode; provider: JsonRpcProvider } {
 
 /** Every message an ethers error carries, including the node's own JSON-RPC error. */
 function errorText(e: unknown): string {
-    const x = e as { message?: string; info?: { error?: { message?: string; code?: number } }; error?: { message?: string; code?: number } };
+    const x = e as { message?: string; info?: { error?: { message?: string; code?: number } }; error?: { message?: string; code?: number } } | null | undefined;
     return [x?.message, x?.info?.error?.message, x?.error?.message].filter(Boolean).join(' | ');
 }
 
 /** Start the real listener and wait for its PairCreated subscription (as AC-01 does). */
 async function listen(sc: Scenario): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             sc.node.subscriptions.some(
@@ -122,7 +123,7 @@ async function listen(sc: Scenario): Promise<void> {
 async function mineAndArm(sc: Scenario, target: number): Promise<void> {
     const { node, graph } = sc;
     await stepFor(12_000);
-    expect(node.mine({ include: [node.submitted[0].hash] })).toBe(target);
+    expect(node.mine({ include: [must(node.submitted[0], 'node.submitted[0]').hash] })).toBe(target);
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the buy' });
     const cursor = (): number | undefined =>
         (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
@@ -163,7 +164,7 @@ describe('realpath harness', () => {
         // the antirug_dryrun_events table; plan 24-28 Task 4 (D-259): schema 18, the chain_stop table.
         expect(graph.db.pragma('user_version', { simple: true })).toBe(18);
 
-        await graph.bot.startDexListener(ctx, dex, sc.registry);
+        await graph.bot.startDexListener(ctx, dex);
         await stepUntilTrue(
             () =>
                 node.subscriptions.some(
@@ -175,7 +176,7 @@ describe('realpath harness', () => {
         const launch = await sc.fireNewPair();
 
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });
-        const buy = node.submitted[0];
+        const buy = must(node.submitted[0], 'node.submitted[0]');
         expect(buy.route).toBe('bundle');
         expect(buy.status).toBe('accepted');
         // A relay acceptance changes no count at latest, and the receipt is a valid null.
@@ -208,17 +209,17 @@ describe('realpath harness', () => {
         // The submitted transaction, decoded with real ethers.
         const tx = Transaction.from(buy.raw);
         expect(tx.hash).toBe(buy.hash);
-        expect(getAddress(tx.to!)).toBe(getAddress(dex.routerAddress));
+        expect(getAddress(must(tx.to, 'tx.to'))).toBe(getAddress(dex.routerAddress));
         expect(tx.value).toBe(parseEther(ctx.chain.snipeAmount));
         expect(tx.chainId).toBe(1n);
-        expect(getAddress(tx.from!)).toBe(getAddress(wallet.address));
+        expect(getAddress(must(tx.from, 'tx.from'))).toBe(getAddress(wallet.address));
         const call = ROUTER.parseTransaction({ data: tx.data, value: tx.value });
         expect(call?.name).toBe('swapExactETHForTokens');
-        expect((call!.args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(weth), getAddress(token)]);
-        expect(getAddress(call!.args[2] as string)).toBe(getAddress(wallet.address));
+        expect((must(call, 'call').args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(weth), getAddress(token)]);
+        expect(getAddress(must(call, 'call').args[2] as string)).toBe(getAddress(wallet.address));
 
         // The trades row, read from the real connection.
-        const row = tradeRow()!;
+        const row = must(tradeRow(), 'tradeRow()');
         expect(row.status).toBe('pending');
         expect(row.action).toBe('buy');
         expect(row.token).toBe(token.toLowerCase());
@@ -235,7 +236,9 @@ describe('realpath harness', () => {
         expect((swallowed as { info?: { error?: { code?: number } } }).info?.error?.code).toBe(-32601);
         expect(errorText(swallowed)).toContain('eth_frobnicate');
         expect(node.strays.map((s) => s.kind)).toEqual(['method']);
-        expect(() => assertNoStrays()).toThrow(/stray call: unknown JSON-RPC method "eth_frobnicate"/);
+        expect(() => {
+            assertNoStrays();
+        }).toThrow(/stray call: unknown JSON-RPC method "eth_frobnicate"/);
         node.strays.length = 0;
     });
 
@@ -249,25 +252,37 @@ describe('realpath harness', () => {
         );
         expect((err as { code?: string }).code).toBe('CALL_EXCEPTION');
         expect(node.strays).toHaveLength(1);
-        expect(() => assertNoStrays()).toThrow(new RegExp(`unknown contract read ${data.slice(0, 10)} on ${token.toLowerCase()}`));
+        expect(() => {
+            assertNoStrays();
+        }).toThrow(new RegExp(`unknown contract read ${data.slice(0, 10)} on ${token.toLowerCase()}`));
         node.strays.length = 0;
     });
 
     it('AC-03: an unknown URL fails the test by name on axios, on ethers FetchRequest and on a WebSocket connect', async () => {
         const { node } = bareNode();
         await expect(axios.get('https://api.not-routed.invalid/v1/thing')).rejects.toThrow(/no route for GET https:\/\/api\.not-routed\.invalid\/v1\/thing/);
-        expect(() => assertNoStrays()).toThrow(/unknown URL https:\/\/api\.not-routed\.invalid\/v1\/thing \(axios GET\)/);
+        expect(() => {
+            assertNoStrays();
+        }).toThrow(/unknown URL https:\/\/api\.not-routed\.invalid\/v1\/thing \(axios GET\)/);
         node.strays.length = 0;
 
         const resp = await stepUntil(new FetchRequest('http://unknown-rpc.invalid/').send());
         expect(resp.statusCode).toBe(404);
-        expect(() => assertNoStrays()).toThrow(/unknown URL http:\/\/unknown-rpc\.invalid\/ \(FetchRequest/);
+        expect(() => {
+            assertNoStrays();
+        }).toThrow(/unknown URL http:\/\/unknown-rpc\.invalid\/ \(FetchRequest/);
         node.strays.length = 0;
 
         const ws = new FakeWebSocket('ws://unknown-ws.invalid/');
-        const closed = new Promise<number>((resolve) => ws.once('close', (code: number) => resolve(code)));
+        const closed = new Promise<number>((resolve) =>
+            ws.once('close', (code: number) => {
+                resolve(code);
+            }),
+        );
         expect(await closed).toBe(1006);
-        expect(() => assertNoStrays()).toThrow(/unknown URL ws:\/\/unknown-ws\.invalid\/ \(WebSocket connect\)/);
+        expect(() => {
+            assertNoStrays();
+        }).toThrow(/unknown URL ws:\/\/unknown-ws\.invalid\/ \(WebSocket connect\)/);
         node.strays.length = 0;
     });
 
@@ -284,7 +299,9 @@ describe('realpath harness', () => {
         expect(axios.isAxiosError(swallowed)).toBe(true);
         expect((swallowed as { code?: string }).code).toBe('ERR_REALPATH_HARNESS');
         expect((swallowed as { response?: { status?: number } }).response?.status).toBe(500);
-        expect(() => assertNoStrays()).toThrow(/stray call: harness error answering axios GET https:\/\/api\.throws\.invalid\/v1\/x: handler blew up/);
+        expect(() => {
+            assertNoStrays();
+        }).toThrow(/stray call: harness error answering axios GET https:\/\/api\.throws\.invalid\/v1\/x: handler blew up/);
         node.strays.length = 0;
     });
 
@@ -312,7 +329,9 @@ describe('realpath harness', () => {
             );
         expect(axios.isAxiosError(err)).toBe(true);
         expect(sc.node.submitted).toHaveLength(0);
-        expect(() => assertNoStrays()).toThrow(
+        expect(() => {
+            assertNoStrays();
+        }).toThrow(
             new RegExp(
                 `stray call: harness error answering axios POST ${endpoint.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}: acceptRelayTransaction: the bloxroute transaction is not signed`,
             ),
@@ -342,7 +361,9 @@ describe('realpath harness', () => {
         // Before the stage: the same call passes, and the fault is reported as never fired.
         expect(await stepUntil(provider.call({ to: token, data: balanceOf }))).toBe(encodeResult(['uint256'], [123n]));
         expect(fault.fired).toBe(0);
-        expect(() => assertAllFaultsFired()).toThrow(
+        expect(() => {
+            assertAllFaultsFired();
+        }).toThrow(
             /a fault never fired: failNext\("eth_call", selector balanceOf\(address\) \(0x70a08231\), to 0x[0-9a-f]{40}, after <predicate>, times 1\): fired 0 of 1/,
         );
 
@@ -359,18 +380,24 @@ describe('realpath harness', () => {
         expect(fault.fired).toBe(1);
         expect(await stepUntil(provider.call({ to: token, data: balanceOf }))).toBe(encodeResult(['uint256'], [123n]));
         expect(fault.fired).toBe(1);
-        expect(() => assertAllFaultsFired()).not.toThrow();
+        expect(() => {
+            assertAllFaultsFired();
+        }).not.toThrow();
 
         // A hold that never parked a call is reported the same way, until it fires.
         const hold = node.hold('eth_getCode', { to: token });
-        expect(() => assertAllFaultsFired()).toThrow(/a hold never fired: hold\("eth_getCode", to 0x[0-9a-f]{40}\): held 0 call\(s\)/);
+        expect(() => {
+            assertAllFaultsFired();
+        }).toThrow(/a hold never fired: hold\("eth_getCode", to 0x[0-9a-f]{40}\): held 0 call\(s\)/);
         const code = provider.getCode(token);
         await stepUntilTrue(() => hold.parkedNow === 1, { what: 'eth_getCode being parked' });
         await expectStillPending(code, 5_000, { what: 'the held eth_getCode' });
         hold.release();
         expect(await stepUntil(code)).toBe('0x');
         expect(hold.heldCount).toBe(1);
-        expect(() => assertAllFaultsFired()).not.toThrow();
+        expect(() => {
+            assertAllFaultsFired();
+        }).not.toThrow();
         expect(node.strays).toEqual([]);
     });
 
@@ -384,7 +411,7 @@ describe('realpath harness', () => {
 
         const calls = node.callLog.filter((c) => c.method === 'eth_call');
         expect(calls).toHaveLength(1);
-        const entry = calls[0];
+        const entry = must(calls[0], 'calls[0]');
         expect(entry.endpoint).toBe('rpc');
         expect(entry.url).toBe(BARE_RPC);
         expect(entry.to).toBe(token.toLowerCase());
@@ -397,7 +424,7 @@ describe('realpath harness', () => {
         expect(params[0].data).toBe(data);
         expect(params[1]).toBe('latest');
         // The calldata is the real encoding: it decodes back to the holder.
-        expect(getAddress(ERC20.decodeFunctionData('balanceOf', entry.data!)[0] as string)).toBe(getAddress(holder));
+        expect(getAddress(ERC20.decodeFunctionData('balanceOf', must(entry.data, 'entry.data'))[0] as string)).toBe(getAddress(holder));
     });
 
     it("AC-03: hold on eth_sendBundle parks the bot's relay call until release, then the buy goes through", async () => {
@@ -411,7 +438,7 @@ describe('realpath harness', () => {
         // The call arrived (logged and on the relay record) but the node has not answered it.
         const parkedCall = node.relay.filter((r) => r.method === 'eth_sendBundle');
         expect(parkedCall).toHaveLength(1);
-        expect(parkedCall[0].url).toBe(sc.ctx.chain.mevConfig.relayUrl);
+        expect(must(parkedCall[0], 'parkedCall[0]').url).toBe(sc.ctx.chain.mevConfig.relayUrl);
         expect(node.submitted).toHaveLength(0);
         // It stays parked while virtual time passes.
         await stepFor(500);
@@ -438,7 +465,7 @@ describe('realpath harness', () => {
                 createScenario({ chain: 'eth', dexType: 'v2', overrides: { REALPATH_STARTUP_PROBE: stage, MEV_BUY_TARGET_BLOCKS: '2' }, failAfter: stage }),
             ).rejects.toThrow(`createScenario: injected failure after the ${stage === 'graph' ? 'graph loaded' : 'chain context was built'}`);
             const st = harnessState();
-            const node = st.nodes[st.nodes.length - 1];
+            const node = must(st.nodes[st.nodes.length - 1], 'st.nodes[st.nodes.length - 1]');
             expect({ ...process.env }).toEqual(envBefore);
             expect(process.env.REALPATH_STARTUP_PROBE).toBeUndefined();
             expect(listeningServers()).toBe(serversBefore);
@@ -454,15 +481,18 @@ describe('realpath harness', () => {
                 expect(node.socketsOpened).toBeGreaterThan(0);
             }
             // Disposing again is a no-op: the disposer is idempotent.
-            await st.disposers.pop()!();
+            await must(st.disposers.pop(), 'st.disposers.pop()')();
         }
     });
 
     it('seam self-check: installSeams throws when its WebSocket swap does not reach ethers', () => {
         installSeams();
+        // eslint-disable-next-line @typescript-eslint/no-extraneous-class -- an empty class is the point: a constructor that is not ethers' WebSocket
         class NotTheEthersWs {}
         const wrong: { WebSocket: unknown } = { WebSocket: NotTheEthersWs };
-        expect(() => installSeams({ wsExports: wrong })).toThrow(/did not reach/);
+        expect(() => {
+            installSeams({ wsExports: wrong });
+        }).toThrow(/did not reach/);
         // The wrong target is left as it was, and the real swap is untouched.
         expect(wrong.WebSocket).toBe(NotTheEthersWs);
         expect((createRequire(req.resolve('ethers'))('ws') as { WebSocket: unknown }).WebSocket).toBe(FakeWebSocket);
@@ -494,11 +524,15 @@ describe('realpath harness', () => {
             const hook = new Copy('http://127.0.0.1:1/').getUrlFunc;
             Copy.registerGetUrl(() => Promise.reject(new Error('not the fake transport')));
             try {
-                expect(() => installSeams({ wsExports: ws }), build).toThrow(new RegExp(`did not reach the ${build} ethers FetchRequest`));
+                expect(() => {
+                    installSeams({ wsExports: ws });
+                }, build).toThrow(new RegExp(`did not reach the ${build} ethers FetchRequest`));
             } finally {
                 Copy.registerGetUrl(hook);
             }
-            expect(() => installSeams({ wsExports: ws }), build).not.toThrow();
+            expect(() => {
+                installSeams({ wsExports: ws });
+            }, build).not.toThrow();
         }
         expect(ws.WebSocket).toBe(FakeWebSocket);
     });
@@ -507,11 +541,19 @@ describe('realpath harness', () => {
         bareNode();
         await expectStillPending(new Promise(() => {}), 60_000, { what: 'a promise that never settles' });
 
-        const resolves = new Promise<string>((resolve) => setTimeout(() => resolve('done'), 1_500));
+        const resolves = new Promise<string>((resolve) =>
+            setTimeout(() => {
+                resolve('done');
+            }, 1_500),
+        );
         await expect(expectStillPending(resolves, 5_000, { what: 'a timer-resolved promise' })).rejects.toThrow(
             /expectStillPending: a timer-resolved promise settled \(resolved\) after 1500 of 5000 virtual ms: "done"/,
         );
-        const rejects = new Promise<never>((_, reject) => setTimeout(() => reject(new Error('boom')), 200));
+        const rejects = new Promise<never>((_, reject) =>
+            setTimeout(() => {
+                reject(new Error('boom'));
+            }, 200),
+        );
         await expect(expectStillPending(rejects, 1_000)).rejects.toThrow(/settled \(rejected\) after 200 of 1000 virtual ms: Error: boom/);
         await expect(expectStillPending(Promise.resolve(1), 1_000)).rejects.toThrow(/settled \(resolved\) after 0 of 1000/);
         // A promise that settles only after the window is still pending inside it.
@@ -586,7 +628,7 @@ describe('simulated node: the public route (23-28 Task 1, D-03, AC-48)', () => {
         expect(await counts(provider, wallet.address)).toEqual({ latest: 0, pending: 0 });
         // Real ethers populates (pending count, estimate, fee data, chain) and signs.
         const sent = await stepUntil(wallet.sendTransaction({ to: RECIPIENT, value: parseEther('0.1') }));
-        expect(sent.hash).toBe(ethers.keccak256(node.submitted[0].raw));
+        expect(sent.hash).toBe(ethers.keccak256(must(node.submitted[0], 'node.submitted[0]').raw));
         expect(node.submitted).toHaveLength(1);
         expect(node.submitted[0]).toMatchObject({ route: 'public', status: 'accepted', block: null });
 
@@ -611,7 +653,7 @@ describe('simulated node: the public route (23-28 Task 1, D-03, AC-48)', () => {
         expect(node.submitted[0]).toMatchObject({ status: 'mined', block });
         expect(node.history.filter((h) => h.hash === sent.hash).map((h) => h.event)).toEqual(['accepted', 'mined']);
         // The sender paid for the gas it used and the value it sent.
-        const spent = receipt!.gasUsed * receipt!.gasPrice + parseEther('0.1');
+        const spent = must(receipt, 'receipt').gasUsed * must(receipt, 'receipt').gasPrice + parseEther('0.1');
         expect(await stepUntil(provider.getBalance(wallet.address))).toBe(parseEther('1') - spent);
     });
 
@@ -660,14 +702,14 @@ describe('simulated node: the public route (23-28 Task 1, D-03, AC-48)', () => {
         // Exactly 10 percent on both: accepted, and the original leaves the pool.
         const replacement = await broadcast(provider, await signed({ nonce: 0, value: parseEther('0.02'), maxFeeGwei: 110n, tipGwei: 11n }));
         expect(replacement.hash).toBeDefined();
-        expect(node.statusOf(original.hash!)).toBe('replaced');
+        expect(node.statusOf(must(original.hash, 'original.hash'))).toBe('replaced');
         expect(node.history.find((h) => h.event === 'replaced')).toMatchObject({ hash: original.hash, by: replacement.hash });
-        expect(await stepUntil(provider.getTransaction(original.hash!))).toBeNull();
+        expect(await stepUntil(provider.getTransaction(must(original.hash, 'original.hash')))).toBeNull();
         expect(await counts(provider, SENDER.address)).toEqual({ latest: 0, pending: 1 });
 
         node.mine();
-        expect(node.isMined(replacement.hash!)).toBe(true);
-        expect(await stepUntil(provider.getTransactionReceipt(original.hash!))).toBeNull();
+        expect(node.isMined(must(replacement.hash, 'replacement.hash'))).toBe(true);
+        expect(await stepUntil(provider.getTransactionReceipt(must(original.hash, 'original.hash')))).toBeNull();
         expect(node.history.filter((h) => h.hash === original.hash).map((h) => h.event)).toEqual(['accepted', 'replaced']);
     });
 
@@ -709,29 +751,31 @@ describe('simulated node: the public route (23-28 Task 1, D-03, AC-48)', () => {
 
         expect(node.mine({ include: [first] })).toBe(target);
         expect(node.statusOf(first)).toBe('mined');
-        expect(node.statusOf(competitor.hash!)).toBe('dropped');
+        expect(node.statusOf(must(competitor.hash, 'competitor.hash'))).toBe('dropped');
         expect(node.history.find((h) => h.event === 'dropped')).toMatchObject({ hash: competitor.hash, by: first, block: target });
         expect((await stepUntil(provider.getTransactionReceipt(first)))?.status).toBe(1);
-        expect(await stepUntil(provider.getTransactionReceipt(competitor.hash!))).toBeNull();
-        expect(await stepUntil(provider.getTransaction(competitor.hash!))).toBeNull();
+        expect(await stepUntil(provider.getTransactionReceipt(must(competitor.hash, 'competitor.hash')))).toBeNull();
+        expect(await stepUntil(provider.getTransaction(must(competitor.hash, 'competitor.hash')))).toBeNull();
         expect(await counts(provider, SENDER.address)).toEqual({ latest: 1, pending: 1 });
-        expect(() => node.mine({ include: [competitor.hash!] })).toThrow(/it is dropped/);
+        expect(() => node.mine({ include: [must(competitor.hash, 'competitor.hash')] })).toThrow(/it is dropped/);
     });
 
     it('neverMine keeps a hash out of every block while later blocks mine; exclude leaves one out of one block only', async () => {
         const { node, provider } = bareNode();
         node.setBalance(SENDER.address, parseEther('1'));
         const stuck = await broadcast(provider, await signed({ nonce: 0 }));
-        node.neverMine(stuck.hash!);
+        node.neverMine(must(stuck.hash, 'stuck.hash'));
         const head = node.head;
         node.mine();
         node.mine();
         expect(node.head).toBe(head + 2);
-        expect(await stepUntil(provider.getTransactionReceipt(stuck.hash!))).toBeNull();
-        expect(node.statusOf(stuck.hash!)).toBe('accepted');
+        expect(await stepUntil(provider.getTransactionReceipt(must(stuck.hash, 'stuck.hash')))).toBeNull();
+        expect(node.statusOf(must(stuck.hash, 'stuck.hash'))).toBe('accepted');
         expect(await counts(provider, SENDER.address)).toEqual({ latest: 0, pending: 1 });
-        expect(() => node.mine({ include: [stuck.hash!] })).toThrow(/under neverMine/);
-        expect(() => node.neverMine('0x' + 'ab'.repeat(32))).toThrow(/never accepted/);
+        expect(() => node.mine({ include: [must(stuck.hash, 'stuck.hash')] })).toThrow(/under neverMine/);
+        expect(() => {
+            node.neverMine('0x' + 'ab'.repeat(32));
+        }).toThrow(/never accepted/);
 
         const other = new Wallet(ethers.id('realpath.23-28.other'), provider);
         node.setBalance(other.address, parseEther('1'));
@@ -740,25 +784,25 @@ describe('simulated node: the public route (23-28 Task 1, D-03, AC-48)', () => {
         expect(node.isMined(later.hash)).toBe(false);
         node.mine();
         expect(node.isMined(later.hash)).toBe(true);
-        expect(node.isMined(stuck.hash!)).toBe(false);
+        expect(node.isMined(must(stuck.hash, 'stuck.hash'))).toBe(false);
     });
 
     it("a future nonce stays queued until its gap fills; under setFutureNoncePolicy('reject') it is refused with nonce too high", async () => {
         const { node, provider } = bareNode();
         node.setBalance(SENDER.address, parseEther('1'));
         const ahead = await broadcast(provider, await signed({ nonce: 1 }));
-        expect(node.statusOf(ahead.hash!)).toBe('queued');
+        expect(node.statusOf(must(ahead.hash, 'ahead.hash'))).toBe('queued');
         expect(await counts(provider, SENDER.address)).toEqual({ latest: 0, pending: 0 });
         node.mine();
-        expect(node.isMined(ahead.hash!)).toBe(false);
-        expect(() => node.mine({ include: [ahead.hash!] })).toThrow(/it is queued/);
+        expect(node.isMined(must(ahead.hash, 'ahead.hash'))).toBe(false);
+        expect(() => node.mine({ include: [must(ahead.hash, 'ahead.hash')] })).toThrow(/it is queued/);
 
         const gap = await broadcast(provider, await signed({ nonce: 0 }));
-        expect(node.statusOf(ahead.hash!)).toBe('accepted');
+        expect(node.statusOf(must(ahead.hash, 'ahead.hash'))).toBe('accepted');
         expect(await counts(provider, SENDER.address)).toEqual({ latest: 0, pending: 2 });
         const block = node.mine();
-        expect((await stepUntil(provider.getTransactionReceipt(gap.hash!)))?.index).toBe(0);
-        const aheadReceipt = await stepUntil(provider.getTransactionReceipt(ahead.hash!));
+        expect((await stepUntil(provider.getTransactionReceipt(must(gap.hash, 'gap.hash'))))?.index).toBe(0);
+        const aheadReceipt = await stepUntil(provider.getTransactionReceipt(must(ahead.hash, 'ahead.hash')));
         expect(aheadReceipt?.index).toBe(1);
         expect(aheadReceipt?.blockNumber).toBe(block);
         expect(node.history.filter((h) => h.hash === ahead.hash).map((h) => h.event)).toEqual(['queued', 'promoted', 'mined']);
@@ -830,9 +874,11 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
         expect(errorText(eip1559.err)).toContain('transaction type not supported');
         const legacyTx = await broadcast(provider, await signed({ nonce: 0, gasPriceGwei: 7n }));
         node.mine();
-        expect((await stepUntil(provider.getTransactionReceipt(legacyTx.hash!)))?.gasPrice).toBe(7n * GWEI);
+        expect((await stepUntil(provider.getTransactionReceipt(must(legacyTx.hash, 'legacyTx.hash'))))?.gasPrice).toBe(7n * GWEI);
         expect(() => node.mine({ baseFeePerGas: 1n })).toThrow(/legacy chain .* has no base fee/);
-        expect(() => node.setFees({ gasPrice: -1n })).toThrow(/non-negative bigint/);
+        expect(() => {
+            node.setFees({ gasPrice: -1n });
+        }).toThrow(/non-negative bigint/);
     });
 
     it('a type-0 same-nonce replacement needs the 10 percent bump on gasPrice, on a legacy node and on an EIP-1559 node alike', async () => {
@@ -847,9 +893,9 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
             expect(errorText(under.err)).toContain('replacement transaction underpriced');
             const bumped = await broadcast(provider, await signed({ nonce, gasPriceGwei: 110n, value: 2n }));
             expect(bumped.hash).toBeDefined();
-            expect(node.statusOf(first.hash!)).toBe('replaced');
+            expect(node.statusOf(must(first.hash, 'first.hash'))).toBe('replaced');
             node.mine();
-            expect(node.isMined(bumped.hash!)).toBe(true);
+            expect(node.isMined(must(bumped.hash, 'bumped.hash'))).toBe(true);
         }
     });
 
@@ -867,22 +913,26 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
         expect(node.head).toBe(before + 2);
 
         const contract = new ethers.Contract(EMITTER_A, EVENTS, provider);
-        const inB1 = (await stepUntil(contract.queryFilter(contract.filters.Ping(), b1, b1))) as ethers.EventLog[];
+        const inB1 = (await stepUntil(contract.queryFilter(must(contract.filters.Ping, 'contract.filters.Ping')(), b1, b1))) as ethers.EventLog[];
         expect(inB1).toHaveLength(1);
-        expect(inB1[0].args.n).toBe(1n);
+        expect(must(inB1[0], 'inB1[0]').args.n).toBe(1n);
         expect(inB1[0]).toMatchObject({ blockNumber: b1, blockHash: node.blockHash(b1), transactionHash: tx1.hash, transactionIndex: 0, index: 0 });
-        const inB2 = (await stepUntil(contract.queryFilter(contract.filters.Ping(), b2, b2))) as ethers.EventLog[];
-        expect(inB2.map((e) => e.args.n)).toEqual([2n]);
+        const inB2 = (await stepUntil(contract.queryFilter(must(contract.filters.Ping, 'contract.filters.Ping')(), b2, b2))) as ethers.EventLog[];
+        expect(inB2.map((e): unknown => e.args.n)).toEqual([2n]);
         expect(inB2[0]).toMatchObject({ blockNumber: b2, transactionHash: tx2.hash });
         // Another block holds neither, a range above the head is empty, and a range covering both returns both in order.
-        expect(await stepUntil(contract.queryFilter(contract.filters.Ping(), before, before))).toEqual([]);
-        expect(await stepUntil(contract.queryFilter(contract.filters.Ping(), b2 + 1, b2 + 5))).toEqual([]);
-        expect(((await stepUntil(contract.queryFilter(contract.filters.Ping(), b1, b2))) as ethers.EventLog[]).map((e) => e.args.n)).toEqual([1n, 2n]);
+        expect(await stepUntil(contract.queryFilter(must(contract.filters.Ping, 'contract.filters.Ping')(), before, before))).toEqual([]);
+        expect(await stepUntil(contract.queryFilter(must(contract.filters.Ping, 'contract.filters.Ping')(), b2 + 1, b2 + 5))).toEqual([]);
+        expect(
+            ((await stepUntil(contract.queryFilter(must(contract.filters.Ping, 'contract.filters.Ping')(), b1, b2))) as ethers.EventLog[]).map(
+                (e): unknown => e.args.n,
+            ),
+        ).toEqual([1n, 2n]);
         // Address and topic filtering: another emitter or another event finds nothing.
         expect(await stepUntil(new ethers.Contract(EMITTER_B, EVENTS, provider).queryFilter('Ping', b1, b2))).toEqual([]);
-        expect(await stepUntil(contract.queryFilter(contract.filters.Pong(), b1, b2))).toEqual([]);
+        expect(await stepUntil(contract.queryFilter(must(contract.filters.Pong, 'contract.filters.Pong')(), b1, b2))).toEqual([]);
         // The log is in its transaction's receipt and the block's bloom is no longer empty.
-        expect((await stepUntil(provider.getTransactionReceipt(tx1.hash!)))?.logs).toHaveLength(1);
+        expect((await stepUntil(provider.getTransactionReceipt(must(tx1.hash, 'tx1.hash'))))?.logs).toHaveLength(1);
         const blockRaw = (await stepUntil(provider.send('eth_getBlockByNumber', [toQuantity(b1), false]))) as { logsBloom: string };
         expect(BigInt(blockRaw.logsBloom)).not.toBe(0n);
         // A real node's range rules.
@@ -900,7 +950,10 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
         node.setBalance(SENDER.address, parseEther('1'));
         const ws = bareWs();
         const got: ethers.Log[] = [];
-        const filter = { address: [EMITTER_A, EMITTER_B], topics: [[EVENTS.getEvent('Ping')!.topicHash, EVENTS.getEvent('Pong')!.topicHash]] };
+        const filter = {
+            address: [EMITTER_A, EMITTER_B],
+            topics: [[must(EVENTS.getEvent('Ping'), "EVENTS.getEvent('Ping')").topicHash, must(EVENTS.getEvent('Pong'), "EVENTS.getEvent('Pong')").topicHash]],
+        };
         await ws.on(filter, (log: ethers.Log) => got.push(log));
         await stepUntilTrue(() => node.subscriptions.some((s) => s.kind === 'logs'), { what: 'the logs subscription' });
 
@@ -924,7 +977,7 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
         await stepFor(1_000);
         expect(got).toHaveLength(2);
         expect(got.map((l) => getAddress(l.address))).toEqual([getAddress(EMITTER_A), getAddress(EMITTER_B)]);
-        expect(got.map((l) => EVENTS.parseLog(l)?.args.n)).toEqual([1n, 4n]);
+        expect(got.map((l): unknown => EVENTS.parseLog(l)?.args.n)).toEqual([1n, 4n]);
         expect(got.every((l) => l.blockNumber === block && l.transactionHash === hash)).toBe(true);
         // The node pushed the head first, then the matching logs in block order (logIndex 0 and 3).
         expect(pushed.map((m) => (m.params.result.number !== undefined ? 'head' : m.params.result.address))).toEqual([
@@ -956,13 +1009,15 @@ describe('simulated node: fees, logs and receipts (23-28 Task 2, AC-48)', () => 
         node.mine();
 
         const decoded = await stepUntil(decodeReceipt(sell.hash, provider, weth, wallet.address));
-        const receipt = (await stepUntil(provider.getTransactionReceipt(sell.hash)))!;
+        const receipt = must(await stepUntil(provider.getTransactionReceipt(sell.hash)), '(await stepUntil(provider.getTransactionReceipt(sell.hash)))');
         expect(decoded).toEqual({ amountOut: '42', gasCost: (receipt.gasUsed * receipt.gasPrice).toString(), blockNumber: receipt.blockNumber });
         expect(receipt.logs).toHaveLength(1);
-        expect(receipt.logs[0].transactionHash).toBe(sell.hash);
+        expect(must(receipt.logs[0], 'receipt.logs[0]').transactionHash).toBe(sell.hash);
         // A transaction the rule does not match carries no log.
         expect((await stepUntil(provider.getTransactionReceipt(plain.hash)))?.logs).toEqual([]);
-        expect(() => node.setReceiptLogs({ selector: 'nope' }, () => [])).toThrow(/not a 4-byte selector/);
+        expect(() => {
+            node.setReceiptLogs({ selector: 'nope' }, () => []);
+        }).toThrow(/not a 4-byte selector/);
     });
 });
 
@@ -999,15 +1054,15 @@ async function armed(sc: Scenario): Promise<TradeRow> {
             cursor() === node.head,
         { what: `the ${sc.chain} position being armed (exit monitor, anti-rug subscription, block cursor)` },
     );
-    return row()!;
+    return must(row(), 'row()');
 }
 
 /** The checker reads the safety path made (proves the honeypot gate actually ran on this chain). */
 function checkerReads(sc: Scenario, fn: 'checkV2' | 'checkV3'): Array<{ args: ethers.Result }> {
-    const selector = CHECKER.getFunction(fn)!.selector;
+    const selector = must(CHECKER.getFunction(fn), 'CHECKER.getFunction(fn)').selector;
     return sc.node.callLog
         .filter((c) => c.method === 'eth_call' && c.to === sc.checker.toLowerCase() && c.selector === selector)
-        .map((c) => ({ args: CHECKER.decodeFunctionData(fn, c.data!) }));
+        .map((c) => ({ args: CHECKER.decodeFunctionData(fn, must(c.data, 'c.data')) }));
 }
 
 describe('scenario builder: every chain and DEX type on its real route (23-28 Task 3)', () => {
@@ -1020,7 +1075,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
         expect(launch.mint.address).toBe(sc.pair.toLowerCase());
 
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its V3 buy bundle' });
-        const buy = node.submitted[0];
+        const buy = must(node.submitted[0], 'node.submitted[0]');
         expect(buy.route).toBe('bundle');
         // waitForLiquidity found the Mint in the PoolCreated block through a real eth_getLogs.
         const mintQuery = node.callLog.find((c) => c.method === 'eth_getLogs' && JSON.stringify(c.params).toLowerCase().includes(sc.pair.toLowerCase()));
@@ -1034,14 +1089,17 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
         const row = await armed(sc);
 
         const tx = Transaction.from(buy.raw);
-        expect(getAddress(tx.to!)).toBe(getAddress(dex.swapRouterAddress));
+        expect(getAddress(must(tx.to, 'tx.to'))).toBe(getAddress(dex.swapRouterAddress));
         expect(tx.chainId).toBe(1n);
         expect(tx.value).toBe(parseEther(ctx.chain.snipeAmount));
         const outer = V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
         expect(outer?.name).toBe('multicall');
-        const inner = V3_ROUTER.parseTransaction({ data: (outer!.args[1] as string[])[0], value: tx.value });
+        const inner = V3_ROUTER.parseTransaction({
+            data: must((must(outer, 'outer').args[1] as string[])[0], "(must(outer, 'outer').args[1] as string[])[0]"),
+            value: tx.value,
+        });
         expect(inner?.name).toBe('exactInputSingle');
-        const p = inner!.args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
+        const p = must(inner, 'inner').args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
         expect([getAddress(p.tokenIn), getAddress(p.tokenOut), Number(p.fee), getAddress(p.recipient), p.amountIn]).toEqual([
             getAddress(weth),
             getAddress(token),
@@ -1069,7 +1127,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
         const launch = await sc.fireNewPair();
 
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot relaying its buy to bloXroute' });
-        const buy = node.submitted[0];
+        const buy = must(node.submitted[0], 'node.submitted[0]');
         expect(buy.route).toBe('bloxroute');
         expect(node.minedCount(wallet.address)).toBe(0);
         const relayed = harnessState().httpLog.filter((h) => h.method === 'post' && h.url === ctx.chain.mevConfig.endpoint);
@@ -1095,11 +1153,11 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
         expect(tx.type).toBe(0);
         expect(tx.chainId).toBe(56n);
         expect(tx.gasPrice).toBeGreaterThan(0n);
-        expect(getAddress(tx.to!)).toBe(getAddress(dex.routerAddress));
+        expect(getAddress(must(tx.to, 'tx.to'))).toBe(getAddress(dex.routerAddress));
         expect(tx.value).toBe(parseEther(ctx.chain.snipeAmount));
         const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
         expect(call?.name).toBe('swapExactETHForTokens');
-        expect((call!.args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(weth), getAddress(token)]);
+        expect((must(call, 'call').args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(weth), getAddress(token)]);
         expect(row).toMatchObject({ status: 'pending', action: 'buy', chain: 'bsc', tx_hash: buy.hash, pool_type: 'v2', dex_name: 'pancakeswap-v2' });
     });
 
@@ -1115,7 +1173,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             await listen(sc);
             const launch = await sc.fireNewPool();
             await stepUntilTrue(() => node.submitted.length === 1, { what: `the bot sending its ${chain} V3 buy publicly` });
-            const buy = node.submitted[0];
+            const buy = must(node.submitted[0], 'node.submitted[0]');
             expect(buy.route).toBe('public');
             expect(node.statusOf(buy.hash)).toBe('accepted');
             const checks = checkerReads(sc, 'checkV3');
@@ -1138,12 +1196,15 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             const tx = Transaction.from(buy.raw);
             expect(tx.chainId).toBe(chainId);
             expect(tx.type).toBe(2);
-            expect(getAddress(tx.to!)).toBe(getAddress(dex.swapRouterAddress));
+            expect(getAddress(must(tx.to, 'tx.to'))).toBe(getAddress(dex.swapRouterAddress));
             expect(tx.value).toBe(parseEther(ctx.chain.snipeAmount));
             const outer = V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
-            const inner = V3_ROUTER.parseTransaction({ data: (outer!.args[1] as string[])[0], value: tx.value });
+            const inner = V3_ROUTER.parseTransaction({
+                data: must((must(outer, 'outer').args[1] as string[])[0], "(must(outer, 'outer').args[1] as string[])[0]"),
+                value: tx.value,
+            });
             expect(inner?.name).toBe('exactInputSingle');
-            const p = inner!.args[0] as unknown as { tokenIn: string; tokenOut: string; recipient: string };
+            const p = must(inner, 'inner').args[0] as unknown as { tokenIn: string; tokenOut: string; recipient: string };
             expect([getAddress(p.tokenIn), getAddress(p.tokenOut), getAddress(p.recipient)]).toEqual([
                 getAddress(weth),
                 getAddress(token),
@@ -1195,7 +1256,7 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             });
 
             await stepUntilTrue(() => node.submitted.length === 1, { what: `the bot sending its ${chain} V2 buy publicly` });
-            const buy = node.submitted[0];
+            const buy = must(node.submitted[0], 'node.submitted[0]');
             expect(buy.route).toBe('public');
             expect(node.statusOf(buy.hash)).toBe('accepted');
             // The safety path ran: the on-chain honeypot roundtrip was served for this token and router.
@@ -1222,12 +1283,12 @@ describe('scenario builder: every chain and DEX type on its real route (23-28 Ta
             const tx = Transaction.from(buy.raw);
             expect(tx.chainId).toBe(chainId);
             expect(tx.type).toBe(2);
-            expect(getAddress(tx.to!)).toBe(getAddress(dex.routerAddress));
+            expect(getAddress(must(tx.to, 'tx.to'))).toBe(getAddress(dex.routerAddress));
             expect(tx.value).toBe(parseEther(chainCtx.chain.snipeAmount));
             const call = V2_ROUTER.parseTransaction({ data: tx.data, value: tx.value });
             expect(call?.name).toBe('swapExactETHForTokens');
-            expect((call!.args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(weth), getAddress(token)]);
-            expect(getAddress(call!.args[2] as string)).toBe(getAddress(wallet.address));
+            expect((must(call, 'call').args[1] as string[]).map((a) => getAddress(a))).toEqual([getAddress(weth), getAddress(token)]);
+            expect(getAddress(must(call, 'call').args[2] as string)).toBe(getAddress(wallet.address));
             expect(row).toMatchObject({ status: 'pending', action: 'buy', chain, tx_hash: buy.hash, pool_type: 'v2' });
 
             // The same GoPlus fake reports the token's lock for this pair, held by the scenario's lock
@@ -1338,7 +1399,9 @@ describe('simulated relay: an answer with its own HTTP status and raw body (plan
         const unknown = await stepUntil(relayRequest({ jsonrpc: '2.0', id: 8, method: 'flashbots_frobnicate', params: [] }).send());
         expect(unknown.statusCode).toBe(200);
         expect((unknown.bodyJson as { error?: { code?: number } }).error?.code).toBe(-32601);
-        expect(() => assertNoStrays()).toThrow(/flashbots_frobnicate/);
+        expect(() => {
+            assertNoStrays();
+        }).toThrow(/flashbots_frobnicate/);
         node.strays.length = 0;
     });
 
@@ -1410,7 +1473,9 @@ describe('simulated relay: an answer with its own HTTP status and raw body (plan
 
 /** Resolve after the current process.nextTick queue (ws reports these on the next tick). */
 function nextTick(): Promise<void> {
-    return new Promise((resolve) => process.nextTick(resolve));
+    return new Promise((resolve) => {
+        process.nextTick(resolve);
+    });
 }
 
 describe('FakeWebSocket matches ws when the socket is not OPEN (Phase 23 review WR-03)', () => {
@@ -1426,17 +1491,23 @@ describe('FakeWebSocket matches ws when the socket is not OPEN (Phase 23 review 
         // A new socket is CONNECTING until its handshake completes (a microtask here).
         const ws = new FakeWebSocket(BARE_WS);
         expect(ws.readyState).toBe(FakeWebSocket.CONNECTING);
-        expect(() => ws.send('{}')).toThrow(new Error('WebSocket is not open: readyState 0 (CONNECTING)'));
-        expect(() => ws.ping()).toThrow(new Error('WebSocket is not open: readyState 0 (CONNECTING)'));
+        expect(() => {
+            ws.send('{}');
+        }).toThrow(new Error('WebSocket is not open: readyState 0 (CONNECTING)'));
+        expect(() => {
+            ws.ping();
+        }).toThrow(new Error('WebSocket is not open: readyState 0 (CONNECTING)'));
         for (let i = 0; i < 5; i++) await Promise.resolve();
         expect(ws.readyState).toBe(FakeWebSocket.OPEN);
 
         // OPEN: the ws signature (data, options, cb); the callback runs once the frame is written.
         const replies: string[] = [];
         ws.on('message', (m: Buffer) => replies.push(m.toString('utf8')));
-        const written = new Promise<Error | null>((resolve) =>
-            ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }), {}, (err?: Error) => resolve(err ?? null)),
-        );
+        const written = new Promise<Error | null>((resolve) => {
+            ws.send(JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_chainId', params: [] }), {}, (err?: Error) => {
+                resolve(err ?? null);
+            });
+        });
         expect(await written).toBeNull();
         for (let i = 0; i < 10 && replies.length === 0; i++) await Promise.resolve();
         expect(replies.map((r) => JSON.parse(r) as { result: string })).toEqual([{ jsonrpc: '2.0', id: 1, result: '0x1' }]);
@@ -1448,12 +1519,16 @@ describe('FakeWebSocket matches ws when the socket is not OPEN (Phase 23 review 
         expect(ws.readyState).toBe(FakeWebSocket.CLOSED);
         const callsBefore = node.callLog.length;
         // No callback: the frame is dropped silently.
-        expect(() => ws.send(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'eth_chainId', params: [] }))).not.toThrow();
-        expect(() => ws.ping()).not.toThrow();
+        expect(() => {
+            ws.send(JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'eth_chainId', params: [] }));
+        }).not.toThrow();
+        expect(() => {
+            ws.ping();
+        }).not.toThrow();
         // With a callback: the error arrives on the next tick, never inside the call.
         const errors: string[] = [];
-        ws.send('{}', (err?: Error) => errors.push(`send ${err?.message}`));
-        ws.ping((err?: Error) => errors.push(`ping ${err?.message}`));
+        ws.send('{}', (err?: Error) => errors.push(`send ${String(err?.message)}`));
+        ws.ping((err?: Error) => errors.push(`ping ${String(err?.message)}`));
         expect(errors).toEqual([]);
         await nextTick();
         expect(errors).toEqual(['send WebSocket is not open: readyState 3 (CLOSED)', 'ping WebSocket is not open: readyState 3 (CLOSED)']);
@@ -1506,6 +1581,23 @@ describe('FakeWebSocket matches ws when the socket is not OPEN (Phase 23 review 
         FakeWebSocket.instances.length = 0;
     });
 
+    it('AUD-TESTI-032: an eth_subscribe held across its socket closing is refused on release and records no subscription', async () => {
+        const { node } = bareNode();
+        const ws = new FakeWebSocket(BARE_WS);
+        for (let i = 0; i < 5; i++) await Promise.resolve();
+        const held = node.hold('eth_subscribe');
+        ws.send(JSON.stringify({ jsonrpc: '2.0', id: 8, method: 'eth_subscribe', params: ['newHeads'] }));
+        for (let i = 0; i < 10 && held.parkedNow === 0; i++) await Promise.resolve();
+        expect(held.parkedNow).toBe(1);
+        node.dropSocket();
+        for (let i = 0; i < 3; i++) await Promise.resolve();
+        expect(ws.readyState).toBe(FakeWebSocket.CLOSED);
+        held.release();
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        expect(node.subscriptions).toEqual([]);
+        FakeWebSocket.instances.length = 0;
+    });
+
     it('hangSocketOpens keeps new sockets CONNECTING (a stalled handshake) until turned off, then opens the ones still waiting', async () => {
         const { node } = bareNode();
         node.hangSocketOpens(true);
@@ -1532,7 +1624,7 @@ describe('FakeWebSocket matches ws when the socket is not OPEN (Phase 23 review 
         const refused = new FakeWebSocket(BARE_WS);
         const events: string[] = [];
         refused.on('open', () => events.push('open'));
-        refused.on('error', (e: Error & { code?: string }) => events.push(`error ${e.code} ${e.message}`));
+        refused.on('error', (e: Error & { code?: string }) => events.push(`error ${String(e.code)} ${e.message}`));
         refused.on('close', (code: number) => events.push(`close ${code}`));
         for (let i = 0; i < 5; i++) await Promise.resolve();
         expect(refused.readyState).toBe(FakeWebSocket.CLOSING);
@@ -1540,7 +1632,9 @@ describe('FakeWebSocket matches ws when the socket is not OPEN (Phase 23 review 
         await nextTick();
         expect(events).toEqual(['error ECONNREFUSED connect ECONNREFUSED realpath-bare.invalid:80', 'close 1006']);
         expect([refused.readyState, open.readyState]).toEqual([FakeWebSocket.CLOSED, FakeWebSocket.OPEN]);
-        expect(() => node.refuseSocketOpens('yes' as unknown as boolean)).toThrow('refuseSocketOpens: on must be a boolean');
+        expect(() => {
+            node.refuseSocketOpens('yes' as unknown as boolean);
+        }).toThrow('refuseSocketOpens: on must be a boolean');
         node.refuseSocketOpens(false);
         const later = new FakeWebSocket(BARE_WS);
         for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -1592,7 +1686,7 @@ async function rpc(sc: Scenario, method: string, params: unknown[]): Promise<{ r
 
 describe('simulated node: reverts on chain, in estimateGas and in bundle simulation (Phase 23 review WR-01)', () => {
     it('a buy mined after its deadline reverts: receipt status 0, gas paid, no value sent, nonce consumed, no tokens; one mined in time succeeds', async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node, wallet } = sc;
         const tokenBalance = async (): Promise<bigint> =>
             BigInt((await rpc(sc, 'eth_call', [{ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [wallet.address]) }, 'latest'])).result as string);
@@ -1623,7 +1717,7 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
     });
 
     it("eth_estimateGas reverts with the read's revert data where the scenario router would revert, and still answers the estimate where it would not", async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const call = (deadline: number) => ({
             from: sc.wallet.address,
             to: sc.dex.routerAddress,
@@ -1633,13 +1727,15 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
         const expired = await rpc(sc, 'eth_estimateGas', [call(Math.floor(Date.now() / 1000) - 1)]);
         expect(expired.error?.code).toBe(3);
         expect(expired.error?.message).toBe('execution reverted');
-        expect(new Interface(['function Error(string)']).decodeFunctionData('Error', expired.error!.data!)[0]).toBe('UniswapV2Router: EXPIRED');
+        expect(
+            new Interface(['function Error(string)']).decodeFunctionData('Error', must(must(expired.error, 'expired.error').data, 'expired.error.data'))[0],
+        ).toBe('UniswapV2Router: EXPIRED');
         const fine = await rpc(sc, 'eth_estimateGas', [call(Math.floor(Date.now() / 1000) + 60)]);
         expect(fine.result).toBe(toQuantity(150_000n));
     });
 
     it("the bot's Flashbots simulate gate is reachable: a price move between its quote and its simulation makes eth_callBundle report the revert, and the bot does not send that bundle", async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         await listen(sc);
         const held = sc.node.hold('eth_callBundle');
         await sc.fireNewPair();
@@ -1653,12 +1749,15 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
         const refusedAt = harnessState().logs.findIndex((l) => l.obj?.op === 'flashbots.simulate.revert');
         expect(refusedAt).toBeGreaterThanOrEqual(0);
         // Nothing from the refused attempt reached the relay as a bundle before the refusal.
-        expect(firstSend === -1 || sc.node.relay[firstSend].seq > harnessState().logs[refusedAt].seq).toBe(true);
+        expect(
+            firstSend === -1 ||
+                must(sc.node.relay[firstSend], 'sc.node.relay[firstSend]').seq > must(harnessState().logs[refusedAt], 'harnessState().logs[refusedAt]').seq,
+        ).toBe(true);
         sc.reserves.token = sc.reserves.token * 4n;
     });
 
     it('the default node is the realistic one: with nothing configured, a late buy mines with status 0, eth_estimateGas reverts it and eth_callBundle reports its revert; enforceReverts(false) gives the old always-succeeds node', async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const now = (): number => Math.floor(Date.now() / 1000);
         const late = await signedV2Buy(sc, { deadline: now() + 60, amountOutMin: 0n });
         const lateHash = (await rpc(sc, 'eth_sendRawTransaction', [late])).result as string;
@@ -1675,8 +1774,13 @@ describe('simulated node: reverts on chain, in estimateGas and in bundle simulat
             undefined,
             { endpoint: 'relay', url: relayUrl },
         )) as { result: { results: Array<{ error?: string; revert?: string }> } };
-        expect(sim.result.results[0].error).toBe('execution reverted');
-        expect(new Interface(['function Error(string)']).decodeFunctionData('Error', sim.result.results[0].revert!)[0]).toBe('UniswapV2Router: EXPIRED');
+        expect(must(sim.result.results[0], 'sim.result.results[0]').error).toBe('execution reverted');
+        expect(
+            new Interface(['function Error(string)']).decodeFunctionData(
+                'Error',
+                must(must(sim.result.results[0], 'sim.result.results[0]').revert, 'sim.result.results[0].revert'),
+            )[0],
+        ).toBe('UniswapV2Router: EXPIRED');
         const estimate = await rpc(sc, 'eth_estimateGas', [
             {
                 from: sc.wallet.address,
@@ -1729,11 +1833,19 @@ describe('SwapRouter02 fake: refundETH() inside multicall (plan 24-11, additive 
     ]);
 
     it('multicall(deadline, [exactInputSingle, refundETH]) answers the swap output and an empty refundETH result; the swap alone answers as before; any other call or a refundETH with arguments still reverts', async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
         await sc.fireNewPool();
         const amountIn = parseEther(sc.ctx.chain.snipeAmount);
         const swap = ROUTER02.encodeFunctionData('exactInputSingle', [
-            { tokenIn: sc.weth, tokenOut: sc.token, fee: sc.feeTier!, recipient: sc.wallet.address, amountIn, amountOutMinimum: 1n, sqrtPriceLimitX96: 0n },
+            {
+                tokenIn: sc.weth,
+                tokenOut: sc.token,
+                fee: must(sc.feeTier, 'sc.feeTier'),
+                recipient: sc.wallet.address,
+                amountIn,
+                amountOutMinimum: 1n,
+                sqrtPriceLimitX96: 0n,
+            },
         ]);
         const refund = ROUTER02.encodeFunctionData('refundETH', []);
         const deadline = BigInt(Math.floor(Date.now() / 1000) + 60);
@@ -1755,7 +1867,7 @@ describe('SwapRouter02 fake: refundETH() inside multicall (plan 24-11, additive 
         const [aloneResults] = ROUTER02.decodeFunctionResult('multicall', alone.result as string) as unknown as [string[]];
         expect(results).toHaveLength(2);
         expect(results[0]).toBe(aloneResults[0]);
-        expect(BigInt(results[0])).toBeGreaterThan(0n);
+        expect(BigInt(must(results[0], 'results[0]'))).toBeGreaterThan(0n);
         expect(results[1]).toBe('0x');
 
         // Not widened beyond refundETH(): another periphery call, or refundETH with trailing data, reverts.
@@ -1772,16 +1884,28 @@ describe('QuoterV2 fake: quoteExactOutputSingle (plan 24-11, additive capability
     ]);
 
     it('answers the input an exact output needs (the exact-input quote of that input delivers at least the output), and reverts when the pool cannot deliver it or the fee tier has no pool', async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
         await sc.fireNewPool();
         const q = (fn: 'quoteExactOutputSingle' | 'quoteExactInputSingle', p: Record<string, unknown>) =>
             rpc(sc, 'eth_call', [{ to: sc.dex.quoterAddress, data: QUOTER.encodeFunctionData(fn, [p]) }, 'latest']);
         const want = parseEther('0.5');
-        const exactOut = await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: want, fee: sc.feeTier!, sqrtPriceLimitX96: 0n });
+        const exactOut = await q('quoteExactOutputSingle', {
+            tokenIn: sc.token,
+            tokenOut: sc.weth,
+            amount: want,
+            fee: must(sc.feeTier, 'sc.feeTier'),
+            sqrtPriceLimitX96: 0n,
+        });
         expect(exactOut.error).toBeUndefined();
         const [amountIn] = QUOTER.decodeFunctionResult('quoteExactOutputSingle', exactOut.result as string) as unknown as [bigint];
         expect(amountIn).toBeGreaterThan(0n);
-        const back = await q('quoteExactInputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amountIn, fee: sc.feeTier!, sqrtPriceLimitX96: 0n });
+        const back = await q('quoteExactInputSingle', {
+            tokenIn: sc.token,
+            tokenOut: sc.weth,
+            amountIn,
+            fee: must(sc.feeTier, 'sc.feeTier'),
+            sqrtPriceLimitX96: 0n,
+        });
         const [delivered] = QUOTER.decodeFunctionResult('quoteExactInputSingle', back.result as string) as unknown as [bigint];
         expect(delivered >= want).toBe(true);
         // A little less in (one part per million plus 2 wei) delivers less than the output (the rounding is tight).
@@ -1789,14 +1913,21 @@ describe('QuoterV2 fake: quoteExactOutputSingle (plan 24-11, additive capability
             tokenIn: sc.token,
             tokenOut: sc.weth,
             amountIn: amountIn - (amountIn / 1_000_000n + 2n),
-            fee: sc.feeTier!,
+            fee: must(sc.feeTier, 'sc.feeTier'),
             sqrtPriceLimitX96: 0n,
         });
         expect((QUOTER.decodeFunctionResult('quoteExactInputSingle', short.result as string) as unknown as [bigint])[0] < want).toBe(true);
         // The pool holds sc.reserves.weth: asking for all of it (or more), or at another fee tier, reverts.
         expect(
-            (await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: sc.reserves.weth, fee: sc.feeTier!, sqrtPriceLimitX96: 0n }))
-                .error,
+            (
+                await q('quoteExactOutputSingle', {
+                    tokenIn: sc.token,
+                    tokenOut: sc.weth,
+                    amount: sc.reserves.weth,
+                    fee: must(sc.feeTier, 'sc.feeTier'),
+                    sqrtPriceLimitX96: 0n,
+                })
+            ).error,
         ).toBeDefined();
         expect(
             (await q('quoteExactOutputSingle', { tokenIn: sc.token, tokenOut: sc.weth, amount: want, fee: 500, sqrtPriceLimitX96: 0n })).error,
@@ -1824,7 +1955,7 @@ describe('V2 pair LP balances and the lock custodian (plan 24-11, additive capab
     const LP = new Interface(['function balanceOf(address) view returns (uint256)', 'function totalSupply() view returns (uint256)']);
     for (const chain of ['eth', 'bsc', 'base', 'arb'] as const) {
         it(`${chain}: the pair answers balanceOf with the whole LP supply for the lock custodian and 0 for anyone else (burn addresses included), and the GoPlus token answer names the custodian as the locked holder`, async () => {
-            const sc = (await createScenario({ chain, dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain, dexType: 'v2' });
             const read = async (data: string): Promise<bigint> => {
                 const r = await rpc(sc, 'eth_call', [{ to: sc.pair, data }, 'latest']);
                 expect(r.error).toBeUndefined();
@@ -1837,26 +1968,28 @@ describe('V2 pair LP balances and the lock custodian (plan 24-11, additive capab
                 expect(await read(LP.encodeFunctionData('balanceOf', [who]))).toBe(0n);
             }
             // The custodian is the chain's Unicrypt / UNCX UniLockerV2 from the registry allowlist.
-            const uncx = sc.graph.chainRegistry.HARDCODED_V2_ALLOWLIST[chain].find((e) => /^(Unicrypt|UNCX) /.test(e.lockerName));
+            const uncx = must(sc.graph.chainRegistry.HARDCODED_V2_ALLOWLIST[chain], 'sc.graph.chainRegistry.HARDCODED_V2_ALLOWLIST[chain]').find((e) =>
+                /^(Unicrypt|UNCX) /.test(e.lockerName),
+            );
             expect(uncx).toBeDefined();
-            expect(getAddress(sc.lpLockCustodian)).toBe(getAddress(uncx!.address));
+            expect(getAddress(sc.lpLockCustodian)).toBe(getAddress(must(uncx, 'uncx').address));
             // GoPlus asked about the token names the custodian, locked, with the whole supply in LP tokens.
-            const { data } = (await axios.get(`https://api.gopluslabs.io/api/v1/token_security/${sc.ctx.chain.chainId}`, {
-                params: { contract_addresses: sc.token },
-            })) as {
-                data: { result: Record<string, { lp_holders: Array<{ address: string; is_locked: number; locked_detail: Array<{ amount: string }> }> }> };
-            };
-            const holders = data.result[sc.token.toLowerCase()].lp_holders;
+            const { data } = await axios.get<{
+                result: Record<string, { lp_holders: Array<{ address: string; is_locked: number; locked_detail: Array<{ amount: string }> }> }>;
+            }>(`https://api.gopluslabs.io/api/v1/token_security/${sc.ctx.chain.chainId}`, { params: { contract_addresses: sc.token } });
+            const holders = must(data.result[sc.token.toLowerCase()], 'data.result[sc.token.toLowerCase()]').lp_holders;
             expect(holders.map((h) => h.address)).toEqual([sc.lpLockCustodian.toLowerCase()]);
-            expect(holders[0].is_locked).toBe(1);
-            expect(parseUnits(holders[0].locked_detail[0].amount, 18)).toBe(supply);
+            expect(must(holders[0], 'holders[0]').is_locked).toBe(1);
+            expect(parseUnits(must(must(holders[0], 'holders[0]').locked_detail[0], "must(holders[0], 'holders[0]').locked_detail[0]").amount, 18)).toBe(
+                supply,
+            );
         });
     }
 });
 
 describe("scenario balanceOf: frozen at each buy's mining, less mined sells (Phase 23 review WR-02)", () => {
     it('a later price move does not re-price tokens already bought, and a mined sell through the router subtracts its amountIn', async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node, wallet } = sc;
         const tokenBalance = async (): Promise<bigint> =>
             BigInt((await rpc(sc, 'eth_call', [{ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [wallet.address]) }, 'latest'])).result as string);

@@ -45,7 +45,7 @@ describe('Phase 21.2 — withTimeout per-RPC-call timeout wrapper', () => {
 
     it('Test 3 (real Error, not a bare string): the timeout rejection is instanceof Error', async () => {
         const promise = withTimeout(() => new Promise<never>(() => {}), 1000, 'never');
-        const captured = promise.catch((e) => e);
+        const captured = promise.catch((e: unknown) => e);
 
         await vi.advanceTimersByTimeAsync(1000);
 

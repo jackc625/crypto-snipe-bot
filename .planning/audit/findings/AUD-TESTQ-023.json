@@ -19,7 +19,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "re-audit",
-  "status": "confirmed",
+  "status": "wont-fix",
   "severity_rationale": "S4 informational: a loopback connection is allowed by design. It is listed because the plan asks for every triggering file.",
   "area": "test",
   "slice": "TESTQ",
@@ -35,5 +35,11 @@
     }
   ],
   "sibling_sites_checked": "Ledger entries for this run were aggregated by test file (stack frames); this file holds only net-allow to 127.0.0.1.",
-  "recommendation": "None."
+  "recommendation": "None.",
+  "triage": {
+    "outcome": "operator-wont-fix",
+    "phase": "28",
+    "note": "It only talks to a test server on the same machine, which is allowed. The test was rewritten and moved in this phase.",
+    "ruling": ".planning/phases/28-lint-zero-real-path-test-quality/28-CONTEXT.md D-25"
+  }
 }

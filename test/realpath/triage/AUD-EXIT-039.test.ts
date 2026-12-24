@@ -35,8 +35,9 @@ import { exitStatusOf } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { ERC20, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { TAKEOVER_WINDOW_MS, dispatchExit, driveWallet, heldT, heldU, senderOf } from './fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
-const APPROVE = ERC20.getFunction('approve')!.selector;
+const APPROVE = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 
 describe('AUD-EXIT-039: ensureApproval reads a reset-to-zero approval taken over by an anti-rug op as approved', () => {
     it(

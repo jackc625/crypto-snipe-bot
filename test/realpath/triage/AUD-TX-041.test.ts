@@ -55,7 +55,7 @@ async function sendAndSettle(sc: Scenario, signed: string[]): Promise<{ sent: Tr
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -85,7 +85,7 @@ describe('AUD-TX-041: a failed replacement broadcast is retried silently every p
             }
             const v = run.value() as { kind?: string } | undefined;
             const alerted = recordedAlerts()
-                .map((a) => String(a.message))
+                .map((a) => a.message)
                 .filter((m) => m.includes(NODE_ERROR));
 
             // closes-finding: AUD-TX-041

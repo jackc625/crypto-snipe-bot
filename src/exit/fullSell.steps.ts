@@ -1,6 +1,6 @@
-import { Contract } from 'ethers';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { delay } from '../infra/timers.ts';
 import { isExitAbort, type ExitBudget } from './exitBudget.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
@@ -287,8 +287,14 @@ export async function exitAfterError(ctx: ChainContext, run: FullSellRun, sellLo
     const errMsg = e instanceof Error ? e.message : String(e);
     let heldBalance: bigint;
     try {
-        const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
-        heldBalance = await token.balanceOf(ctx.wallet.address);
+        heldBalance = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
     } catch (balErr) {
         // The re-fetch ITSELF failed (RPC down mid-failure). FAIL SAFE toward
         // "still held" — NEVER tear down rug protection on a balance we could
@@ -339,7 +345,14 @@ export function sellFinalityHandler(ctx: ChainContext, run: FullSellRun): Finali
         if (outcome.kind === 'final') {
             if (!run.closePending) return;
             run.closePending = false;
-            const heldAtDepth: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+            const heldAtDepth = await readContract(ctx, {
+                address: tokenAddress,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.wallet,
+                role: 'held',
+            });
             if (heldAtDepth <= (await dustAtSell())) {
                 finishClose();
                 return;
@@ -366,7 +379,14 @@ export function sellFinalityHandler(ctx: ChainContext, run: FullSellRun): Finali
             );
             return;
         }
-        const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        const held = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
         if (held <= (await dustAtSell())) {
             ctx.log.warn(
                 { token: tokenAddress, ...positionLogFields(ref), hash: info.hash, held: held.toString(), op: 'exit.sell.reorged-closed' },

@@ -96,6 +96,8 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import * as os from 'os';
 import * as cp from 'child_process';
+import { must } from './lib/must.ts';
+import { asUnknown } from '../src/infra/guardReads.ts';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -452,13 +454,13 @@ function runTar(args: string[]): string {
         const v = cp.spawnSync('tar', ['--version'], { encoding: 'utf8', windowsHide: true });
         if (v.error || v.status !== 0 || !/GNU tar/.test(v.stdout)) {
             const seen = v.error ? v.error.message : v.stdout.split('\n')[0];
-            throw new BackupFailure([`GNU tar is required (run from Git Bash so its /usr/bin/tar is first on PATH); found: ${seen}`]);
+            throw new BackupFailure([`GNU tar is required (run from Git Bash so its /usr/bin/tar is first on PATH); found: ${String(seen)}`]);
         }
         gnuTarConfirmed = true;
     }
     const r = cp.spawnSync('tar', args, { encoding: 'utf8', windowsHide: true, maxBuffer: 64 << 20 });
     if (r.error) throw new BackupFailure([`tar ${args.join(' ')} could not run: ${r.error.message}`]);
-    if (r.status !== 0) throw new BackupFailure([`tar ${args.join(' ')} exited ${r.status}: ${r.stderr.trim()}`]);
+    if (r.status !== 0) throw new BackupFailure([`tar ${args.join(' ')} exited ${String(r.status)}: ${r.stderr.trim()}`]);
     return r.stdout;
 }
 
@@ -622,7 +624,7 @@ function sourceInventory(sourceCanon: string): SourceInventory {
                 errors.push(`${addrRel} is not a JSON object of future id -> address`);
                 continue;
             }
-            for (const futureId of Object.keys(parsed as Record<string, unknown>).sort()) {
+            for (const futureId of Object.keys(parsed).sort()) {
                 if (!safeName(futureId) || futureId.includes('/')) {
                     errors.push(`${addrRel} names an unsafe future id: ${JSON.stringify(futureId)}`);
                     continue;
@@ -704,21 +706,21 @@ function verifyFolder(dirIn: string): FolderVerify {
         errors.push(`${MANIFEST_NAME} is not valid JSON: ${e instanceof Error ? e.message : String(e)}`);
         return result;
     }
-    if (typeof manifest !== 'object' || manifest === null || typeof manifest.meta !== 'object' || !Array.isArray(manifest.entries)) {
+    if (typeof manifest !== 'object' || asUnknown(manifest) === null || typeof manifest.meta !== 'object' || !Array.isArray(manifest.entries)) {
         errors.push(`${MANIFEST_NAME} does not have the { meta, entries } shape`);
         return result;
     }
-    if (!GIT_SHA_RE.test(String(manifest.meta.phase_start_sha))) errors.push('meta.phase_start_sha is not a 40-hex git SHA');
+    if (!GIT_SHA_RE.test(manifest.meta.phase_start_sha)) errors.push('meta.phase_start_sha is not a 40-hex git SHA');
     const entries = manifest.entries;
     result.entryCount = entries.length;
     const present = new Set<string>();
     for (let i = 0; i < entries.length; i++) {
         const e = entries[i];
-        if (typeof e !== 'object' || e === null || typeof e.path !== 'string' || !safeRelPath(e.path)) {
+        if (typeof e !== 'object' || asUnknown(e) === null || typeof e.path !== 'string' || !safeRelPath(e.path)) {
             errors.push(`entry #${i} has an unsafe or missing path`);
             continue;
         }
-        if (i > 0 && !(entries[i - 1].path < e.path)) errors.push(`entries not strictly sorted at ${e.path}`);
+        if (i > 0 && !(must(entries[i - 1], `manifest entry #${i - 1}`).path < e.path)) errors.push(`entries not strictly sorted at ${e.path}`);
         if (e.status === 'PRESENT') {
             result.presentCount++;
             present.add(e.path);
@@ -741,7 +743,7 @@ function verifyFolder(dirIn: string): FolderVerify {
             if (fst.size !== e.size) errors.push(`size mismatch: ${e.path} (manifest ${e.size}, file ${fst.size})`);
             const h = hashFile(abs);
             if (h !== e.sha256) errors.push(`sha256 mismatch: ${e.path} (manifest ${e.sha256}, file ${h})`);
-        } else if (e.status === 'ABSENT') {
+        } else if (asUnknown(e.status) === 'ABSENT') {
             result.absentCount++;
             if (lexists(toAbs(dir, e.path))) errors.push(`ABSENT entry exists in the backup: ${e.path}`);
         } else {
@@ -786,14 +788,14 @@ function verifyArchive(archiveIn: string, expectedShaIn?: string): ArchiveVerify
         expectedFrom = side;
         let line: string;
         try {
-            line = fs.readFileSync(side, 'utf8').split(/\r?\n/)[0];
+            line = must(fs.readFileSync(side, 'utf8').split(/\r?\n/)[0], `the first line of ${side}`);
         } catch {
             return { errors: [`no --expected-sha given and no sibling ${side}`], archiveSha256: '' };
         }
         const m = /^([0-9a-f]{64}) [ *](.+)$/.exec(line);
         if (!m) return { errors: [`${side} is not in sha256sum format`], archiveSha256: '' };
-        if (m[2] !== path.basename(abs)) return { errors: [`${side} names ${m[2]}, not ${path.basename(abs)}`], archiveSha256: '' };
-        expected = m[1];
+        if (m[2] !== path.basename(abs)) return { errors: [`${side} names ${String(m[2])}, not ${path.basename(abs)}`], archiveSha256: '' };
+        expected = must(m[1], `the SHA-256 in ${side}`);
     }
     if (!SHA_RE.test(expected)) return { errors: [`expected SHA-256 is not 64 hex characters (from ${expectedFrom})`], archiveSha256: '' };
     const actual = hashFile(abs);
@@ -818,11 +820,11 @@ function verifyArchive(archiveIn: string, expectedShaIn?: string): ArchiveVerify
     for (const n of names) {
         const clean = n.replace(/\/$/, '');
         if (!safeRelPath(clean)) errors.push(`unsafe archive member name: ${JSON.stringify(n)}`);
-        tops.add(clean.split('/')[0]);
+        tops.add(must(clean.split('/')[0], `the top-level folder of archive member ${JSON.stringify(n)}`));
     }
     if (tops.size !== 1) errors.push(`archive must hold exactly one top-level folder (found ${tops.size})`);
     if (errors.length > 0) return { errors, archiveSha256: actual };
-    const top = [...tops][0];
+    const top = must([...tops][0], 'the archive top-level folder');
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'backup-state-verify-'));
     try {
         runTar(['--force-local', '-xzf', fwd(abs), '-C', fwd(tmp)]);
@@ -913,9 +915,9 @@ function buildBackup(opts: BuildOptions): BuildResult {
                 continue;
             }
             const after = hashFile(abs);
-            if (after !== before.get(p)) errors.push(`torn snapshot: ${p} changed during the copy (before ${before.get(p)}, after ${after})`);
+            if (after !== before.get(p)) errors.push(`torn snapshot: ${p} changed during the copy (before ${String(before.get(p))}, after ${after})`);
             const c = copied.get(p);
-            if (c && c.sha256 !== before.get(p)) errors.push(`copy mismatch: ${p} (source ${before.get(p)}, copied ${c.sha256})`);
+            if (c && c.sha256 !== before.get(p)) errors.push(`copy mismatch: ${p} (source ${String(before.get(p))}, copied ${c.sha256})`);
             const st = inv.files.get(p) as fs.Stats;
             if (c && c.size !== st.size) errors.push(`torn snapshot: ${p} size changed during the copy (${st.size} -> ${c.size})`);
         }
@@ -1088,7 +1090,7 @@ function flipByte(abs: string, offset: number): void {
     try {
         const b = Buffer.alloc(1);
         fs.readSync(fd, b, 0, 1, offset);
-        b[0] = b[0] ^ 0xff;
+        b[0] = must(b[0], `the byte read at offset ${offset}`) ^ 0xff;
         fs.writeSync(fd, b, 0, 1, offset);
     } finally {
         fs.closeSync(fd);
@@ -1147,13 +1149,13 @@ function selfCheck(): number {
             if (path.basename(r.datedFolder) !== FIXTURE_DATE) problems.push(`folder name ${path.basename(r.datedFolder)}`);
             const m = JSON.parse(fs.readFileSync(path.join(r.datedFolder, MANIFEST_NAME), 'utf8')) as Manifest;
             const ps = m.entries.map((e) => e.path);
-            if (!ps.every((p, i) => i === 0 || ps[i - 1] < p)) problems.push('MANIFEST entries not sorted');
+            if (!ps.every((p, i) => i === 0 || must(ps[i - 1], `MANIFEST path #${i - 1}`) < p)) problems.push('MANIFEST entries not sorted');
             const sumsPaths = fs
                 .readFileSync(path.join(r.datedFolder, SUMS_NAME), 'utf8')
                 .trim()
                 .split('\n')
                 .map((l) => l.slice(66));
-            if (!sumsPaths.every((p, i) => i === 0 || sumsPaths[i - 1] < p)) problems.push('SHA256SUMS not sorted');
+            if (!sumsPaths.every((p, i) => i === 0 || must(sumsPaths[i - 1], `SHA256SUMS path #${i - 1}`) < p)) problems.push('SHA256SUMS not sorted');
             if (sumsPaths.length !== 16 || m.entries.length !== 16)
                 problems.push(`expected 16 entries, got manifest ${m.entries.length} / sums ${sumsPaths.length}`);
             if (m.entries.some((e) => e.status !== 'PRESENT')) problems.push('an entry is not PRESENT');
@@ -1186,7 +1188,11 @@ function selfCheck(): number {
             const f = makeFixture(selfRoot, 'd');
             const wal = toAbs(f.source, 'data/bot.db-wal');
             return expectBuildFailure(
-                base(f, { betweenHashes: () => fs.appendFileSync(wal, Buffer.from('torn-write')) }),
+                base(f, {
+                    betweenHashes: () => {
+                        fs.appendFileSync(wal, Buffer.from('torn-write'));
+                    },
+                }),
                 (r) => r.startsWith('torn snapshot: data/bot.db-wal changed'),
                 'torn snapshot on data/bot.db-wal',
             );
@@ -1226,7 +1232,7 @@ function selfCheck(): number {
             flipByte(tampered, Math.floor(fs.statSync(tampered).size / 2));
             const av = verifyArchive(tampered, r.archiveSha256);
             if (!av.errors.some((e) => e.includes('does not match expected'))) problems.push(`archive verify did not flag the flip: ${av.errors.join('; ')}`);
-            return { pass: problems.length === 0, detail: problems.join('; ') || `${fv.errors[0]} | ${av.errors[0]}` };
+            return { pass: problems.length === 0, detail: problems.join('; ') || `${String(fv.errors[0])} | ${String(av.errors[0])}` };
         });
 
         run('g', 'a destination inside the source repo or inside C:\\Users\\jackc\\OneDrive is refused (D-09)', () => {
@@ -1374,7 +1380,7 @@ const USAGE = [
 function parseArgs(argv: string[]): Map<string, string | true> {
     const out = new Map<string, string | true>();
     for (let i = 0; i < argv.length; i++) {
-        const a = argv[i];
+        const a = must(argv[i], `argument #${i}`);
         const eq = a.indexOf('=');
         const flag = a.startsWith('--') && eq > 0 ? a.slice(0, eq) : a;
         if (!KNOWN_FLAGS.has(flag)) throw new BackupFailure([`unknown argument: ${a}`, USAGE]);
@@ -1382,7 +1388,7 @@ function parseArgs(argv: string[]): Map<string, string | true> {
         if (VALUE_FLAGS.has(flag)) {
             let value: string | undefined;
             if (flag !== a) value = a.slice(eq + 1);
-            else if (i + 1 < argv.length && !argv[i + 1].startsWith('--')) value = argv[++i];
+            else if (i + 1 < argv.length && !must(argv[i + 1], `argument #${i + 1}`).startsWith('--')) value = argv[++i];
             if (!value) throw new BackupFailure([`${flag} needs a value`, USAGE]);
             out.set(flag, value);
         } else {
@@ -1447,7 +1453,13 @@ function main(): number {
     const dest = get('--dest');
     if (args.has('--expected-sha')) throw new BackupFailure(['--expected-sha is only valid with --verify <archive>', USAGE]);
     if (!source || !dest) throw new BackupFailure(['--source and --dest are both required for a build', USAGE]);
-    const r = buildBackup({ source, dest, log: (l) => console.log(l) });
+    const r = buildBackup({
+        source,
+        dest,
+        log: (l) => {
+            console.log(l);
+        },
+    });
     console.log(`dated folder:     ${r.datedFolder}`);
     console.log(`archive:          ${r.archivePath}`);
     console.log(`archive sha256:   ${r.archiveSha256}`);

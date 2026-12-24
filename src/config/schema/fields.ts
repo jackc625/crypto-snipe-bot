@@ -202,7 +202,7 @@ function textProblem(key: string, raw: string, spec: EnvStringSpec): string | nu
  * (textProblem); a refusal is one continuable issue, like a numeric field's.
  */
 export function stringFields<K extends string>(specs: Record<K, EnvStringSpec>) {
-    const out = {} as Record<K, z.ZodType<string | undefined, unknown>>;
+    const out = {} as Record<K, z.ZodType<string | undefined>>;
     for (const key of Object.keys(specs) as K[]) {
         const spec = specs[key];
         const present = z.string({ error: () => envTextMessage(key) }).refine((raw) => textProblem(key, raw, spec) === null, {

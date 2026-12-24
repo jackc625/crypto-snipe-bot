@@ -22,6 +22,7 @@ import * as cp from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 const posix = (p: string) => p.split(path.sep).join('/');
@@ -48,7 +49,7 @@ function gitEnv(emptyGlobal: string): NodeJS.ProcessEnv {
 function run(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): RunResult {
     const r = cp.spawnSync(cmd, args, { cwd, env, encoding: 'utf8', windowsHide: true, timeout: RUN_TIMEOUT_MS });
     if (r.error) throw new Error(`${cmd} ${args.join(' ')} could not run: ${r.error.message}`);
-    return { status: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+    return { status: r.status, stdout: mayBeMissing(r.stdout) ?? '', stderr: mayBeMissing(r.stderr) ?? '' };
 }
 
 /**
@@ -59,7 +60,7 @@ function run(cmd: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): 
 function findBash(env: NodeJS.ProcessEnv): string {
     if (process.platform !== 'win32') return 'bash';
     const exec = run('git', ['--exec-path'], os.tmpdir(), env);
-    if (exec.status !== 0) throw new Error(`git --exec-path failed (exit ${exec.status}): ${exec.stderr.trim()}`);
+    if (exec.status !== 0) throw new Error(`git --exec-path failed (exit ${String(exec.status)}): ${exec.stderr.trim()}`);
     // <git root>/<mingw64|ucrt64|...>/libexec/git-core
     const gitRoot = path.resolve(exec.stdout.trim(), '..', '..', '..');
     for (const rel of [
@@ -91,7 +92,7 @@ class Repo {
 
     git(...args: string[]): string {
         const r = run('git', ['-C', this.dir, ...args], this.dir, this.env);
-        if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed (exit ${r.status}): ${r.stderr.trim()}`);
+        if (r.status !== 0) throw new Error(`git ${args.join(' ')} failed (exit ${String(r.status)}): ${r.stderr.trim()}`);
         return r.stdout;
     }
 
@@ -122,7 +123,7 @@ interface Case {
     check(repo: Repo, runCheck: (cwd: string) => RunResult): string | null;
 }
 
-const describeRun = (r: RunResult) => `exit ${r.status}; stderr: ${JSON.stringify(r.stderr.trim())}`;
+const describeRun = (r: RunResult) => `exit ${String(r.status)}; stderr: ${JSON.stringify(r.stderr.trim())}`;
 const names = (r: RunResult, file: string) => r.stderr.split(/\r?\n/).includes(`  - ${file}`);
 
 function expectReported(r: RunResult, file: string, where: string): string | null {

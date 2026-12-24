@@ -29,6 +29,7 @@ import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock.ts';
 import { driveChain, exitStatusOf, heldPosition, incomingHolder, type HeldPosition } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { approvalsSubmitted, installSellPath, sellsSubmitted } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 type Reason = 'stop-loss' | 'anti-rug' | 'operator-emergency';
 type Report = { sold: boolean | null; reason: string | null; why?: string; heldBy?: string | null; txHash?: string | null };
@@ -326,7 +327,7 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             expect(opEntries('exit.nonclosing.uncounted', fromLog).map((e) => e.why)).toEqual(['still-held-after-sell']);
             const left = alertsSince(fromAlert).filter((m) => m.includes('sell left tokens'));
             expect(left).toHaveLength(1);
-            expect(left[0].startsWith('*[ANTI-RUG EXIT] sell left tokens:*')).toBe(true);
+            expect(must(left[0], 'left[0]').startsWith('*[ANTI-RUG EXIT] sell left tokens:*')).toBe(true);
             expect(buyRow(sc)?.status).toBe('pending');
             expect(harnessState().alerts.length).toBeGreaterThan(fromAlert);
         },
@@ -445,11 +446,11 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
         expect(nonceRead.fired).toBe(1);
         const mined = sellsFrom(sc, fromSubmit).filter((s) => sc.node.isMined(s.hash));
         expect(mined.map((s) => s.route)).toEqual(['public']);
-        expect(opEntries('exit.full.close-nonce-read-failed', fromLog).map((e) => e.txHash)).toEqual([mined[0].hash]);
+        expect(opEntries('exit.full.close-nonce-read-failed', fromLog).map((e) => e.txHash)).toEqual([must(mined[0], 'mined[0]').hash]);
         expect(opEntries('exit.full.close-pending', fromLog).map((e) => e.watched)).toEqual([false]);
         expect(opLogged('exit.full.final-teardown', fromLog)).toBe(true);
         expect(exitStateKept(sc, pos.tradeId)).toBe(false);
-        expect(sellRows(sc).map((r) => [r.action, r.tx_hash])).toEqual([['sell', mined[0].hash]]);
+        expect(sellRows(sc).map((r) => [r.action, r.tx_hash])).toEqual([['sell', must(mined[0], 'mined[0]').hash]]);
     });
 
     it(
@@ -476,11 +477,11 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
 
             // The landed sale is reorged out before the confirmation depth; the wallet holds the position again.
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            const b = blockOf(sc, s.hash);
+            const b = blockOf(sc, must(s, 's').hash);
             expect(sc.node.head).toBe(b);
             const fromLog2 = recordedLogs().length;
             const fromAlert2 = recordedAlerts().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.reorged-restored', fromLog2), 'the reorged-out sale restoring the position');
             expect(buyRow(sc)?.status).toBe('pending');
             expect(exitStateKept(sc, pos.tradeId)).toBe(true);
@@ -512,18 +513,18 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             expect(report.reason).toMatch(/^the sell reported failure but the balance shows the position closed: .*characterization: sell row write fault/);
             const closedAlerts = alertsSince(fromAlert).filter((m) => m.includes('sell reported failure but position closed'));
             expect(closedAlerts).toHaveLength(1);
-            expect(closedAlerts[0].startsWith('*stop-loss* sell reported failure but position closed: ')).toBe(true);
+            expect(must(closedAlerts[0], 'closedAlerts[0]').startsWith('*stop-loss* sell reported failure but position closed: ')).toBe(true);
             expect(opLogged('exit.failed.but-closed', fromLog)).toBe(true);
             expect(buyRow(sc)?.status).toBe('sold');
 
             // Reorged out of block b and mined again in the next block before the confirmation depth.
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            const b = blockOf(sc, s.hash);
+            const b = blockOf(sc, must(s, 's').hash);
             expect(sc.node.head).toBe(b);
             const fromLog2 = recordedLogs().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             await stepFor(12_000, 50);
-            const relandedIn = sc.node.mine({ include: [s.hash] });
+            const relandedIn = sc.node.mine({ include: [must(s, 's').hash] });
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.relanded', fromLog2), 'the relanded sale reaching its handler');
             expect(opEntries('exit.sell.relanded', fromLog2).map((e) => [e.sellRowId, e.block])).toEqual([[null, relandedIn]]);
             // The relanded sale reaches the depth: final, with no close pending, nothing happens.
@@ -553,10 +554,10 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             expect(sell.result()).toBe(false);
 
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            const b = blockOf(sc, s.hash);
+            const b = blockOf(sc, must(s, 's').hash);
             expect(sc.node.head).toBe(b);
             const fromLog = recordedLogs().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             walletBalance(sc, () => 0n);
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.reorged-closed', fromLog), 'the reorged-out sale reaching its handler');
             expect(opLogged('exit.sell.reorged-restored', fromLog)).toBe(false);
@@ -581,17 +582,17 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             expect(exitStateKept(sc, pos.tradeId)).toBe(true);
 
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            const b = blockOf(sc, s.hash);
+            const b = blockOf(sc, must(s, 's').hash);
             expect(sc.node.head).toBe(b);
             const fromLog2 = recordedLogs().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             walletBalance(sc, () => 0n);
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.reorged-closed', fromLog2), 'the reorged-out sale reaching its handler');
             expect(opLogged('exit.full.final-teardown', fromLog2)).toBe(true);
             expect(opLogged('exit.sell.reorged-restored', fromLog2)).toBe(false);
             expect(exitStateKept(sc, pos.tradeId)).toBe(false);
             expect(buyRow(sc)?.status).toBe('sold');
-            expect(sellRows(sc).map((r) => r.tx_hash)).toEqual([s.hash]);
+            expect(sellRows(sc).map((r) => r.tx_hash)).toEqual([must(s, 's').hash]);
         },
     );
 
@@ -640,17 +641,17 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             expect(opEntries('exit.full.close-pending', fromLog).map((e) => e.watched)).toEqual([true]);
 
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            const b = blockOf(sc, s.hash);
+            const b = blockOf(sc, must(s, 's').hash);
             expect(sc.node.head).toBe(b);
             const [row] = sellRows(sc);
-            expect(row.block).toBe(b);
+            expect(must(row, 'row').block).toBe(b);
             const fromLog2 = recordedLogs().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             await stepFor(12_000, 50);
-            const relandedIn = sc.node.mine({ include: [s.hash] });
+            const relandedIn = sc.node.mine({ include: [must(s, 's').hash] });
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.relanded', fromLog2), 'the relanded sale reaching its handler');
-            expect(opEntries('exit.sell.relanded', fromLog2).map((e) => [e.sellRowId, e.block])).toEqual([[row.id, relandedIn]]);
-            expect(sellRows(sc).map((r) => [r.id, r.block])).toEqual([[row.id, relandedIn]]);
+            expect(opEntries('exit.sell.relanded', fromLog2).map((e) => [e.sellRowId, e.block])).toEqual([[must(row, 'row').id, relandedIn]]);
+            expect(sellRows(sc).map((r) => [r.id, r.block])).toEqual([[must(row, 'row').id, relandedIn]]);
 
             // Another holder sends the wallet tokens before the relanded sale is final at the depth.
             const holder = incomingHolder(sc, { bought: pos.bought, holding: pos.bought });
@@ -660,7 +661,7 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             expect(opLogged('exit.full.final-teardown', fromLog2)).toBe(false);
             expect(buyRow(sc)?.status).toBe('pending');
             expect(exitStateKept(sc, pos.tradeId)).toBe(true);
-            expect(sellRows(sc).map((r) => r.id)).toEqual([row.id]);
+            expect(sellRows(sc).map((r) => r.id)).toEqual([must(row, 'row').id]);
             await settleAntiRugArming(sc, antiRugRegistrations());
         },
     );
@@ -680,13 +681,13 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             expect(opLogged('exit.attempt.write-failed', fromLog)).toBe(true);
 
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            const b = blockOf(sc, s.hash);
+            const b = blockOf(sc, must(s, 's').hash);
             expect(sc.node.head).toBe(b);
             const [row] = sellRows(sc);
             const fromLog2 = recordedLogs().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.reorged-row-removed', fromLog2), 'the reorged-out sale row being removed');
-            expect(opEntries('exit.sell.reorged-row-removed', fromLog2).map((e) => e.rowId)).toEqual([row.id]);
+            expect(opEntries('exit.sell.reorged-row-removed', fromLog2).map((e) => e.rowId)).toEqual([must(row, 'row').id]);
             expect(sellRows(sc)).toEqual([]);
             expect(opLogged('exit.sell.reorged-restored', fromLog2)).toBe(true);
             expect(sc.graph.db.prepare('SELECT COUNT(*) AS n FROM exit_attempts').get()).toEqual({ n: 0 });
@@ -706,20 +707,20 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             await driveChain(sc, { mode: 'miss', until: sell.done, what: 'the stop-loss exit ending' });
             expect(sell.result()).toBe(true);
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            expect(s.route).toBe('public');
-            const b = blockOf(sc, s.hash);
+            expect(must(s, 's').route).toBe('public');
+            const b = blockOf(sc, must(s, 's').hash);
             const [row] = sellRows(sc);
             const fromLog = recordedLogs().length;
             const fromAlert = recordedAlerts().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.reorged-restored', fromLog), 'the reorged-out sale restoring the position');
             expect(alertsSince(fromAlert).some((m) => /could still land, so its trade row \d+ is kept/.test(m))).toBe(true);
             await stepFor(12_000, 50);
-            const landedIn = sc.node.mine({ include: [s.hash] });
+            const landedIn = sc.node.mine({ include: [must(s, 's').hash] });
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.relanded-after-reorg', fromLog), 'the sale landing again');
-            expect(opEntries('exit.sell.relanded-after-reorg', fromLog).map((e) => [e.sellRowId, e.block])).toEqual([[row.id, landedIn]]);
-            expect(sellRows(sc).map((r) => [r.id, r.block])).toEqual([[row.id, landedIn]]);
-            expect(alertsSince(fromAlert).filter((m) => m.includes(`sell ${s.hash} landed again after the reorg`))).toHaveLength(1);
+            expect(opEntries('exit.sell.relanded-after-reorg', fromLog).map((e) => [e.sellRowId, e.block])).toEqual([[must(row, 'row').id, landedIn]]);
+            expect(sellRows(sc).map((r) => [r.id, r.block])).toEqual([[must(row, 'row').id, landedIn]]);
+            expect(alertsSince(fromAlert).filter((m) => m.includes(`sell ${must(s, 's').hash} landed again after the reorg`))).toHaveLength(1);
             expect(buyRow(sc)?.status).toBe('pending');
             await settleAntiRugArming(sc, antiRugRegistrations());
         },
@@ -736,27 +737,30 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             await driveChain(sc, { mode: 'miss', until: sell.done, what: 'the stop-loss exit ending' });
             expect(sell.result()).toBe(true);
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            const b = blockOf(sc, s.hash);
+            const b = blockOf(sc, must(s, 's').hash);
             const [row] = sellRows(sc);
             const fromLog = recordedLogs().length;
             const fromAlert = recordedAlerts().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.reorged-restored', fromLog), 'the reorged-out sale restoring the position');
             // The sale lands again; the watch's next receipt read is parked past ethers' 250 ms read cache, answered
             // (landed), and the very next read of the receipt answers null (a node whose receipt index lags again).
             await stepFor(12_000, 50);
-            sc.node.mine({ include: [s.hash] });
-            const before = receiptReads(sc, s.hash);
+            sc.node.mine({ include: [must(s, 's').hash] });
+            const before = receiptReads(sc, must(s, 's').hash);
             const watchRead = sc.node.hold('eth_getTransactionReceipt');
-            await stepUntilTrue(() => receiptReads(sc, s.hash) > before && watchRead.parkedNow > 0, { what: "the watch's receipt read", maxSteps: 20_000 });
+            await stepUntilTrue(() => receiptReads(sc, must(s, 's').hash) > before && watchRead.parkedNow > 0, {
+                what: "the watch's receipt read",
+                maxSteps: 20_000,
+            });
             await stepFor(300, 10);
             watchRead.release();
             await stepFor(1, 1);
-            sc.node.hideReceipt(s.hash, 1);
+            sc.node.hideReceipt(must(s, 's').hash, 1);
             await stepUntilTrue(() => opLogged('exit.sell.relanded-after-reorg', fromLog), { what: 'the sale landing again', maxSteps: 20_000 });
-            expect(opEntries('exit.sell.relanded-after-reorg', fromLog).map((e) => [e.sellRowId, e.block])).toEqual([[row.id, null]]);
-            expect(sellRows(sc).map((r) => [r.id, r.block])).toEqual([[row.id, b]]);
-            expect(alertsSince(fromAlert).filter((m) => m.includes(`sell ${s.hash} landed again after the reorg`))).toHaveLength(1);
+            expect(opEntries('exit.sell.relanded-after-reorg', fromLog).map((e) => [e.sellRowId, e.block])).toEqual([[must(row, 'row').id, null]]);
+            expect(sellRows(sc).map((r) => [r.id, r.block])).toEqual([[must(row, 'row').id, b]]);
+            expect(alertsSince(fromAlert).filter((m) => m.includes(`sell ${must(s, 's').hash} landed again after the reorg`))).toHaveLength(1);
             await settleAntiRugArming(sc, antiRugRegistrations());
         },
     );
@@ -773,14 +777,14 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             await driveChain(sc, { mode: 'miss', until: sell.done, what: 'the stop-loss exit ending' });
             expect(sell.result()).toBe(true);
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            expect(s.route).toBe('public');
-            const b = blockOf(sc, s.hash);
+            expect(must(s, 's').route).toBe('public');
+            const b = blockOf(sc, must(s, 's').hash);
             const [row] = sellRows(sc);
             const fromLog = recordedLogs().length;
             const fromAlert = recordedAlerts().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.reorged-restored', fromLog), 'the reorged-out sale restoring the position');
-            expect(sellRows(sc).map((r) => r.id)).toEqual([row.id]);
+            expect(sellRows(sc).map((r) => r.id)).toEqual([must(row, 'row').id]);
             // Blocks every 12 s, none holding the sale, until its 600 s swap deadline passed and the row is removed.
             const end = Date.now() + 11 * 60_000;
             while (Date.now() < end && sellRows(sc).length > 0) {
@@ -788,8 +792,8 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
                 sc.node.mine({ include: [] });
             }
             expect(sellRows(sc)).toEqual([]);
-            expect(opEntries('exit.sell.reorged-row-removed', fromLog).map((e) => e.rowId)).toEqual([row.id]);
-            expect(alertsSince(fromAlert).some((m) => m.includes(`sell ${s.hash} was reorged out and can no longer land`))).toBe(true);
+            expect(opEntries('exit.sell.reorged-row-removed', fromLog).map((e) => e.rowId)).toEqual([must(row, 'row').id]);
+            expect(alertsSince(fromAlert).some((m) => m.includes(`sell ${must(s, 's').hash} was reorged out and can no longer land`))).toBe(true);
             expect(sc.graph.db.prepare('SELECT COUNT(*) AS n FROM exit_attempts').get()).toEqual({ n: 0 });
             expect(buyRow(sc)?.status).toBe('pending');
             await settleAntiRugArming(sc, antiRugRegistrations());
@@ -839,10 +843,12 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             expect(sell.result()).toBe(true);
             expect(opLogged('exit.attempt.write-failed', fromLog2)).toBe(true);
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            expect(opEntries('exit.sell.row-write-failed', fromLog2).map((e) => [e.txHash, e.position])).toEqual([[s.hash, `intent:${String(intentId)}`]]);
+            expect(opEntries('exit.sell.row-write-failed', fromLog2).map((e) => [e.txHash, e.position])).toEqual([
+                [must(s, 's').hash, `intent:${String(intentId)}`],
+            ]);
             expect(
                 alertsSince(fromAlert2).filter((m) =>
-                    m.includes(`the sell ${s.hash} landed, but its trades row could not be written (characterization: sell row write fault)`),
+                    m.includes(`the sell ${must(s, 's').hash} landed, but its trades row could not be written (characterization: sell row write fault)`),
                 ),
             ).toHaveLength(1);
             expect(sellRows(sc).map((r) => [r.action, r.tx_hash])).toEqual([['sell', null]]);
@@ -880,11 +886,11 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             await driveChain(sc, { mode: 'land', until: sell.done, what: 'the stop-loss exit ending' });
             expect(sell.result()).toBe(false);
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            expect(sellRows(sc).map((r) => [r.action, r.tx_hash])).toEqual([['partial_sell', s.hash]]);
+            expect(sellRows(sc).map((r) => [r.action, r.tx_hash])).toEqual([['partial_sell', must(s, 's').hash]]);
             expect(opEntries('exit.nonclosing.uncounted', fromLog).map((e) => e.why)).toEqual(['still-held-after-sell']);
             const left = alertsSince(fromAlert).filter((m) => m.includes('sell left tokens'));
             expect(left).toHaveLength(1);
-            expect(left[0].startsWith('*stop-loss sell left tokens:*')).toBe(true);
+            expect(must(left[0], 'left[0]').startsWith('*stop-loss sell left tokens:*')).toBe(true);
             expect(exitStatusOf(sc, pos.tradeId)).toMatchObject({ exit_failure_count: 0 });
             expect(buyRow(sc)?.status).toBe('pending');
         },
@@ -951,14 +957,14 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             await driveChain(sc, { mode: 'land', until: sell.done, what: 'the stop-loss exit ending' });
             expect(sell.result()).toBe(true);
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            const b = blockOf(sc, s.hash);
+            const b = blockOf(sc, must(s, 's').hash);
             expect(sc.node.head).toBe(b);
             const [row] = sellRows(sc);
             const fromLog = recordedLogs().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.reorged-row-removed', fromLog), 'the reorged-out sale row being removed');
             expect(sellRows(sc)).toEqual([]);
-            expect(opEntries('exit.sell.reorged-row-removed', fromLog).map((e) => e.rowId)).toEqual([row.id]);
+            expect(opEntries('exit.sell.reorged-row-removed', fromLog).map((e) => e.rowId)).toEqual([must(row, 'row').id]);
             expect(sc.graph.db.prepare('SELECT kind, state FROM exit_attempts WHERE trade_id = ?').all(pos.tradeId)).toContainEqual({
                 kind: 'full',
                 state: 'reorged-out',
@@ -979,10 +985,10 @@ describe('fullSellLocked characterization (27-24, AC-16)', () => {
             await driveChain(sc, { mode: 'miss', until: sell.done, what: 'the stop-loss exit ending' });
             expect(sell.result()).toBe(true);
             const [s] = sellsFrom(sc, fromSubmit).filter((x) => sc.node.isMined(x.hash));
-            expect(s.route).toBe('public');
-            const b = blockOf(sc, s.hash);
+            expect(must(s, 's').route).toBe('public');
+            const b = blockOf(sc, must(s, 's').hash);
             const fromLog = recordedLogs().length;
-            sc.node.reorg({ fromBlock: b, drop: [s.hash] });
+            sc.node.reorg({ fromBlock: b, drop: [must(s, 's').hash] });
             await emptyBlocksUntil(sc, () => opLogged('exit.sell.reorged-restored', fromLog), 'the reorged-out sale restoring the position');
             const end = Date.now() + 11 * 60_000;
             while (Date.now() < end && sellRows(sc).length > 0) {

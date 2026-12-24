@@ -44,6 +44,7 @@ import * as path from 'path';
 import { Contract, Wallet } from 'ethers';
 import { loadBotModules } from '../../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { must } from '../../../helpers/must.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
@@ -57,7 +58,10 @@ function fail(code: number, reason: string): never {
 const ERC20 = ['function balanceOf(address) view returns (uint256)'];
 
 function firstLine(e: unknown): string {
-    return (e instanceof Error ? `${e.name}: ${e.message}` : String(e)).split('\n')[0].slice(0, 300);
+    return must(
+        (e instanceof Error ? `${e.name}: ${e.message}` : String(e)).split('\n')[0],
+        "(e instanceof Error ? `${e.name}: ${e.message}` : String(e)).split('\\n')[0]",
+    ).slice(0, 300);
 }
 
 /** Resume, as the bot of `privateKey`, every position stored in the database at DB_PATH. */
@@ -94,7 +98,8 @@ export async function resumeAsWallet(privateKey: string): Promise<void> {
         await bot.resumeMultiChainMonitoring([ctx]);
         const tokens = (db.requireDb().prepare("SELECT DISTINCT token FROM trades WHERE action = 'buy'").all() as Array<{ token: string }>).map((r) => r.token);
         // The same question on the same provider, after the resume's own reads.
-        for (const t of tokens) await new Contract(t, ERC20, ctx.httpProvider).balanceOf(ctx.wallet.address);
+        for (const t of tokens)
+            await must(new Contract(t, ERC20, ctx.httpProvider).balanceOf, 'new Contract(t, ERC20, ctx.httpProvider).balanceOf')(ctx.wallet.address);
         for (let i = 0; i < 20; i++) await new Promise<void>((resolve) => setImmediate(resolve));
     } catch (e) {
         say(`RESUME_REFUSED ${firstLine(e)}`);

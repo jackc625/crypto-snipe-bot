@@ -1,8 +1,8 @@
-import { Contract } from 'ethers';
 import { resolveBuyIntent, selectUnresolvedIntents, getBuyIntent, parseIntentHashes, ownIntentHashes, UNRESOLVED_INTENT_STATES } from '../infra/db/index.ts';
 import type { BuyIntentRow, IntentSignedHash } from '../infra/db/index.ts';
 import { scanForWalletNonce } from '../submission/walletNonceScan.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { ChainContext } from '../chain/index.ts';
 import { log } from '../infra/botLog.ts';
 import { escalate } from '../infra/escalate.ts';
@@ -63,9 +63,16 @@ export async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: b
         const latest = await ctx.httpProvider.getTransactionCount(ctx.wallet.address, 'latest');
         const head = await ctx.httpProvider.getBlockNumber();
         if (latest > intentNonce) {
-            const balance: bigint = await new Contract(row.token, ERC20_ABI, ctx.httpProvider).balanceOf(ctx.wallet.address);
+            const balance = await readContract(ctx, {
+                address: row.token,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.httpProvider,
+                role: 'held',
+            });
             if (await aboveDust(ctx, row.token, balance)) {
-                const lastHash = hashes.length ? hashes[hashes.length - 1].hash : null;
+                const lastHash = hashes.at(-1)?.hash ?? null;
                 return await recordLandedIntent(ctx, row, { hash: lastHash ?? 'unconfirmed', block: null, held: true, received: null, balance }, live);
             }
             // Every hash the intent recorded (its own, a takeover, the cancel) is ours: only a transaction that is
@@ -86,7 +93,7 @@ export async function decideIntent(ctx: ChainContext, row: BuyIntentRow, live: b
                 );
                 return { kind: 'resolved', state: 'landed-not-ours' };
             }
-            const depth = ctx.chain.confirmDepth ?? 3;
+            const depth = ctx.chain.confirmDepth;
             const since = unresolvedSince.get(row.id) ?? head;
             unresolvedSince.set(row.id, since);
             if (head - since >= 2 * depth) {
@@ -147,7 +154,7 @@ export function watchIntent(ctx: ChainContext, id: number): void {
     const tick = (): void => {
         once(
             'buy.intent-watch',
-            ctx.chain.blockTimeMs ?? 12_000,
+            ctx.chain.blockTimeMs,
             () => {
                 void (async () => {
                     if (isShuttingDown()) return void watchedIntents.delete(id);

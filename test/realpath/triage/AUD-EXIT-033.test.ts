@@ -30,6 +30,7 @@ import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { dashboardOverrides, driveChain, heldPosition, openDashboard, postDriven } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 describe('AUD-EXIT-033: a force-sell refused by the sell lock leaves the exit monitor cleared', () => {
     it(
@@ -44,8 +45,8 @@ describe('AUD-EXIT-033: a force-sell refused by the sell lock leaves the exit mo
             const { node } = sc;
             const pos = await heldPosition(sc);
             const { dash, cookie } = await openDashboard(sc);
-            let sim: HoldHandle | undefined;
-            sim = node.hold('eth_callBundle', { after: () => opLogged('exit.partial.submitted') && (sim?.heldCount ?? 0) === 0 });
+            // node.hold never calls `after` while arming (test/realpath/harness/chain.ts hold), so sim is set by then.
+            const sim: HoldHandle = node.hold('eth_callBundle', { after: () => opLogged('exit.partial.submitted') && sim.heldCount === 0 });
             const fromSubmit = node.submitted.length;
             const fromLog = recordedLogs().length;
             await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
@@ -56,7 +57,7 @@ describe('AUD-EXIT-033: a force-sell refused by the sell lock leaves the exit mo
                         .filter((s) => s.route === 'public' && s.status === 'accepted')
                         .map((s) => s.hash);
                     if (approves.length > 0) node.mine({ include: approves });
-                    return sim!.parkedNow === 1;
+                    return must(sim, 'sim').parkedNow === 1;
                 },
                 { what: "the partial sell's tier-sell simulation being held", maxSteps: 20_000 },
             );
@@ -68,7 +69,7 @@ describe('AUD-EXIT-033: a force-sell refused by the sell lock leaves the exit mo
             expect(JSON.stringify(reply.body)).toContain('sell lock held by the partial-sell exit');
 
             // The partial's tier sell lands and the partial sell ends (it gives the sell lock back).
-            sim!.release();
+            must(sim, 'sim').release();
             await driveChain(sc, {
                 mode: 'land',
                 until: () => opLogged('exit.partial.executed', fromLog) && sc.graph.exitManager.sellLockHolder('eth', sc.token) === null,

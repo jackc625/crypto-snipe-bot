@@ -12,6 +12,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordedLogs } from '../harness/capture.ts';
+import { createScenario, type Scenario } from '../harness/world.ts';
 import { validateCrossEnvRules } from '../../../src/ops/preflight/index.ts';
 
 type NotifierModule = typeof import('../../../src/infra/notifier.ts');
@@ -31,11 +32,11 @@ function preflightReasons(): string[] {
 }
 
 /** What both senders log for one alert each. */
-async function senderLogs(): Promise<string[]> {
+async function senderLogs(ctx: Scenario['ctx']): Promise<string[]> {
     const notifier = await vi.importActual<NotifierModule>('../../../src/infra/notifier.ts');
     const from = recordedLogs().length;
     await notifier.sendTelegramAlert('AUD-DB-051 probe');
-    await notifier.sendCtxAlert({ chain: { displayName: '[ETH]', name: 'eth' } } as never, 'AUD-DB-051 probe');
+    await notifier.sendCtxAlert(ctx, 'AUD-DB-051 probe');
     return recordedLogs()
         .slice(from)
         .map((l) => String(l.msg));
@@ -51,23 +52,26 @@ describe('AUD-DB-051: a whitespace-only Telegram token or chat ID is unset (OD-9
     });
     afterEach(() => {
         for (const [k, v] of saved) {
-            if (v === undefined) delete process.env[k];
+            if (v === undefined) Reflect.deleteProperty(process.env, k);
             else process.env[k] = v;
         }
     });
 
     it.each(['TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID'])('%s set to spaces: the preflight reports it and the sender skips, as unset does', async (key) => {
-        delete process.env[key];
-        const unset = { preflight: preflightReasons(), sender: await senderLogs() };
+        // A real chain context for sendCtxAlert (it reads the chain's name and display name).
+        const { ctx } = await createScenario({ chain: 'eth', dexType: 'v2' });
+        Reflect.deleteProperty(process.env, key);
+        const unset = { preflight: preflightReasons(), sender: await senderLogs(ctx) };
         expect(unset.preflight).toEqual([`TELEGRAM_API_ID is set but the 5-tuple is incomplete: missing ${key}`]);
         expect(unset.sender).toEqual(Array(2).fill('Telegram alert skipped: missing chat ID or bot token'));
 
         process.env[key] = '   ';
-        expect({ preflight: preflightReasons(), sender: await senderLogs() }).toEqual(unset);
+        expect({ preflight: preflightReasons(), sender: await senderLogs(ctx) }).toEqual(unset);
     });
 
     it('both set: the preflight reports nothing and the sender does not skip', async () => {
+        const { ctx } = await createScenario({ chain: 'eth', dexType: 'v2' });
         expect(preflightReasons()).toEqual([]);
-        expect(await senderLogs()).not.toContain('Telegram alert skipped: missing chat ID or bot token');
+        expect(await senderLogs(ctx)).not.toContain('Telegram alert skipped: missing chat ID or bot token');
     });
 });

@@ -53,6 +53,8 @@ import { harnessState } from './harness/chain.ts';
 import { runRailedChildToEnd, serveLoopback, type ChildRun } from './harness/loopback.ts';
 import { createScenario, createTempDbFile, restartGraph, type Scenario } from './harness/world.ts';
 import { buyAndMine, listen, waitAntiRugArmed } from './triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../helpers/must.ts';
+import { readNow } from '../../src/infra/guardReads.ts';
 
 const FIXTURE = 'test/realpath/fixtures/globalRejectionChild.ts';
 const CHILD_TIMEOUT_MS = 110_000;
@@ -74,7 +76,9 @@ let caseCounter = 0;
 function newCaseId(label: string): string {
     caseCounter += 1;
     const runId = `case-realpath-global-rejection-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`;
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, runId), { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(path.join(LEDGER_ROOT, runId), { recursive: true, force: true });
+    });
     return runId;
 }
 
@@ -102,7 +106,7 @@ function expectLoopbackOnly(runId: string): void {
 }
 
 function describeRun(r: ChildRun): string {
-    return `status ${r.status} signal ${r.signal}\nstdout (tail):\n${r.stdout.slice(-4000)}\nstderr (tail):\n${r.stderr.slice(-3000)}`;
+    return `status ${String(r.status)} signal ${String(r.signal)}\nstdout (tail):\n${r.stdout.slice(-4000)}\nstderr (tail):\n${r.stderr.slice(-3000)}`;
 }
 
 function lines(r: ChildRun): string[] {
@@ -149,7 +153,7 @@ function unmonitoredAlerts(r: ChildRun): string[] {
     for (const l of lines(r)) {
         if (!l.startsWith('BROADCAST ')) continue;
         const ev = JSON.parse(l.slice('BROADCAST '.length)) as { type?: string; data?: { message?: string } };
-        if (ev.type === 'notification' && (ev.data?.message ?? '').includes('UNMONITORED')) out.push(ev.data!.message!);
+        if (ev.type === 'notification' && (ev.data?.message ?? '').includes('UNMONITORED')) out.push(must(must(ev.data, 'ev.data').message, 'ev.data.message'));
     }
     return out;
 }
@@ -157,7 +161,7 @@ function unmonitoredAlerts(r: ChildRun): string[] {
 function exitState(r: ChildRun): { code: number; dbOpen: boolean; wsDestroyed: boolean | null; exitTimer: boolean | null } {
     const raw = marker(r, 'EXIT_STATE');
     expect(raw, `EXIT_STATE line\n${describeRun(r)}`).toBeDefined();
-    return JSON.parse(raw!) as { code: number; dbOpen: boolean; wsDestroyed: boolean | null; exitTimer: boolean | null };
+    return JSON.parse(must(raw, 'raw')) as { code: number; dbOpen: boolean; wsDestroyed: boolean | null; exitTimer: boolean | null };
 }
 
 /** The checker and every non-dead anti-rug allowlist address carry contract code, as on mainnet. */
@@ -210,6 +214,7 @@ async function resumeHeldChild(mode: 'during-resume' | 'uncaught-during-resume')
 
     // The child's resume balanceOf read is held, so its boot sits inside the exit-monitor resume.
     let held: HoldHandle | undefined;
+    // eslint-disable-next-line prefer-const -- the hold's after() callback reads `held`; declared first so a call before the assignment reads undefined, not a TDZ error
     held = sc.node.hold('eth_call', { selector: BALANCE_OF, to: token, after: () => (held?.heldCount ?? 0) === 0 });
     const lb = await serveLoopback(sc.node);
     const runId = newCaseId(mode);
@@ -218,7 +223,7 @@ async function resumeHeldChild(mode: 'during-resume' | 'uncaught-during-resume')
         ended = true;
     });
     // Wait (real time) for the read to park, then mine one block: the child's signal.
-    for (let i = 0; i < 2_400 && held.parkedNow === 0 && !ended; i++) await realSleep(25);
+    for (let i = 0; i < 2_400 && held.parkedNow === 0 && !readNow(() => ended); i++) await realSleep(25);
     const parkedWhileRunning = held.parkedNow === 1;
     if (parkedWhileRunning) sc.node.mine({ include: [] });
     const run = await child;
@@ -237,7 +242,7 @@ function expectEveryStageOnce(run: ChildRun, exitCode: number): void {
     expect(byOp(run, 'shutdown.api')).toHaveLength(1);
     expect(byMsg(run, 'Dashboard API server stopped')).toHaveLength(1);
     expect(byOp(run, 'shutdown.stage.skipped-not-started')).toEqual([]);
-    expect(byOp(run, 'shutdown.complete')[0].exitCode).toBe(exitCode);
+    expect(must(byOp(run, 'shutdown.complete')[0], "byOp(run, 'shutdown.complete')[0]").exitCode).toBe(exitCode);
     const order = logs(run)
         .filter(
             (l) =>
@@ -257,8 +262,8 @@ describe('the process-level unhandledRejection backstop (D-01, AC-19, AC-20)', (
             const run = await bootedChild('one');
             const rejected = byOp(run, 'process.unhandled-rejection');
             expect(rejected, describeRun(run)).toHaveLength(1);
-            expect(rejected[0].level).toBe(50);
-            expect(errMessage(rejected[0])).toBe('global-rejection-probe first');
+            expect(must(rejected[0], 'rejected[0]').level).toBe(50);
+            expect(errMessage(must(rejected[0], 'rejected[0]'))).toBe('global-rejection-probe first');
             expect(byOp(run, 'process.unhandled-rejection.during-shutdown')).toEqual([]);
             const alerts = unmonitoredAlerts(run);
             expect(alerts, describeRun(run)).toHaveLength(1);
@@ -279,10 +284,10 @@ describe('the process-level unhandledRejection backstop (D-01, AC-19, AC-20)', (
             expect(lines(run).filter((l) => l.startsWith('REJECTION_FIRED '))).toEqual(['REJECTION_FIRED first', 'REJECTION_FIRED second']);
             const first = byOp(run, 'process.unhandled-rejection');
             expect(first, describeRun(run)).toHaveLength(1);
-            expect(errMessage(first[0])).toBe('global-rejection-probe first');
+            expect(errMessage(must(first[0], 'first[0]'))).toBe('global-rejection-probe first');
             const second = byOp(run, 'process.unhandled-rejection.during-shutdown');
             expect(second, describeRun(run)).toHaveLength(1);
-            expect(errMessage(second[0])).toBe('global-rejection-probe second');
+            expect(errMessage(must(second[0], 'second[0]'))).toBe('global-rejection-probe second');
             // The second arrived while the first shutdown was in its cleanup (after it started, before
             // the database closed), and nothing else repeated.
             const seqOf = (op: string): number => logs(run).findIndex((l) => l.op === op);
@@ -302,11 +307,11 @@ describe('the process-level unhandledRejection backstop (D-01, AC-19, AC-20)', (
             expect(lines(run)).toContain('SIGNAL_EMITTED SIGTERM');
             const begun = byMsg(run, 'Graceful shutdown begun (two-stage SIGINT) — send the signal again to force-exit now');
             expect(begun, describeRun(run)).toHaveLength(1);
-            expect(begun[0].signal).toBe('SIGTERM');
+            expect(must(begun[0], 'begun[0]').signal).toBe('SIGTERM');
             expect(byOp(run, 'shutdown.controlled.begun')).toEqual([]);
             const during = byOp(run, 'process.unhandled-rejection.during-shutdown');
             expect(during, describeRun(run)).toHaveLength(1);
-            expect(errMessage(during[0])).toBe('global-rejection-probe during-signal');
+            expect(errMessage(must(during[0], 'during[0]'))).toBe('global-rejection-probe during-signal');
             expect(byOp(run, 'process.unhandled-rejection')).toEqual([]);
             expect(unmonitoredAlerts(run)).toEqual([]);
             expect(byMsg(run, 'Second signal — forcing immediate exit')).toEqual([]);
@@ -364,9 +369,9 @@ describe('the process-level uncaughtException backstop (D-63, amends D-01; AC-19
             expect(lines(run).filter((l) => l.startsWith('UNCAUGHT_FIRED '))).toEqual(['UNCAUGHT_FIRED first']);
             const thrown = byOp(run, 'process.uncaught-exception');
             expect(thrown, describeRun(run)).toHaveLength(1);
-            expect(thrown[0].level).toBe(50);
-            expect(errMessage(thrown[0])).toBe('global-uncaught-probe first');
-            expect(thrown[0].origin).toBe('uncaughtException');
+            expect(must(thrown[0], 'thrown[0]').level).toBe(50);
+            expect(errMessage(must(thrown[0], 'thrown[0]'))).toBe('global-uncaught-probe first');
+            expect(must(thrown[0], 'thrown[0]').origin).toBe('uncaughtException');
             expect(byOp(run, 'process.uncaught-exception.during-shutdown')).toEqual([]);
             expect(byOp(run, 'process.unhandled-rejection')).toEqual([]);
             const alerts = unmonitoredAlerts(run);
@@ -389,10 +394,10 @@ describe('the process-level uncaughtException backstop (D-63, amends D-01; AC-19
             expect(lines(run).filter((l) => l.startsWith('UNCAUGHT_FIRED '))).toEqual(['UNCAUGHT_FIRED first', 'UNCAUGHT_FIRED second']);
             const first = byOp(run, 'process.uncaught-exception');
             expect(first, describeRun(run)).toHaveLength(1);
-            expect(errMessage(first[0])).toBe('global-uncaught-probe first');
+            expect(errMessage(must(first[0], 'first[0]'))).toBe('global-uncaught-probe first');
             const second = byOp(run, 'process.uncaught-exception.during-shutdown');
             expect(second, describeRun(run)).toHaveLength(1);
-            expect(errMessage(second[0])).toBe('global-uncaught-probe second');
+            expect(errMessage(must(second[0], 'second[0]'))).toBe('global-uncaught-probe second');
             // The second arrived while the first shutdown was in its cleanup (after it started, before
             // the database closed), and nothing else repeated.
             expect(seqOf(run, 'process.uncaught-exception.during-shutdown')).toBeGreaterThan(seqOf(run, 'shutdown.cleanup'));
@@ -412,7 +417,7 @@ describe('the process-level uncaughtException backstop (D-63, amends D-01; AC-19
             expect(byOp(run, 'process.unhandled-rejection'), describeRun(run)).toHaveLength(1);
             const during = byOp(run, 'process.uncaught-exception.during-shutdown');
             expect(during, describeRun(run)).toHaveLength(1);
-            expect(errMessage(during[0])).toBe('global-uncaught-probe second');
+            expect(errMessage(must(during[0], 'during[0]'))).toBe('global-uncaught-probe second');
             expect(byOp(run, 'process.uncaught-exception')).toEqual([]);
             expect(seqOf(run, 'process.uncaught-exception.during-shutdown')).toBeGreaterThan(seqOf(run, 'shutdown.cleanup'));
             expect(seqOf(run, 'process.uncaught-exception.during-shutdown')).toBeLessThan(seqOf(run, 'shutdown.db'));
@@ -435,7 +440,7 @@ describe('the process-level uncaughtException backstop (D-63, amends D-01; AC-19
             expect(byOp(run, 'exit.monitor.resumed')).toEqual([]);
             const thrown = byOp(run, 'process.uncaught-exception');
             expect(thrown, describeRun(run)).toHaveLength(1);
-            expect(errMessage(thrown[0])).toBe('global-uncaught-probe during-resume');
+            expect(errMessage(must(thrown[0], 'thrown[0]'))).toBe('global-uncaught-probe during-resume');
             const alerts = unmonitoredAlerts(run);
             expect(alerts).toHaveLength(1);
             expect(alerts[0]).toContain('Positions on eth are now UNMONITORED');

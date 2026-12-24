@@ -77,9 +77,11 @@ export function AntiRugExitDetailModal({
   const handleCopyTxHash = () => {
     if (!txHash) return;
     try {
-      navigator.clipboard.writeText(txHash);
+      void navigator.clipboard.writeText(txHash);
       setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      setTimeout(() => {
+        setCopied(false);
+      }, 2000);
     } catch {
       // clipboard unavailable -- best-effort
     }

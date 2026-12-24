@@ -32,6 +32,7 @@ import { createScenario } from '../harness/world.ts';
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { foreignTrade } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 interface AttemptRow {
     id: number;
@@ -112,7 +113,7 @@ describe('AUD-EXIT-048: a landed Flashbots partial sell whose receipt lags is cl
             end = Date.now() + 60_000;
             await driveChain(sc, { mode: 'land', what: 'one minute with the receipt visible', until: () => (chainTicks(), Date.now() >= end) });
             const rows = partialRows();
-            const landedSaleRecordedOnce = rows.length === 1 && rows[0].tx_hash?.toLowerCase() === landed!.hash.toLowerCase();
+            const landedSaleRecordedOnce = rows.length === 1 && must(rows[0], 'rows[0]').tx_hash?.toLowerCase() === must(landed, 'landed').hash.toLowerCase();
 
             // closes-finding: AUD-EXIT-048
             fixedBug(ctx, 'AUD-EXIT-048', {

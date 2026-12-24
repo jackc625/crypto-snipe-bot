@@ -25,6 +25,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 import { jsxText } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
 import { breakerHeadline } from '../../../dashboard/src/lib/antiRugSurfaces.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A persisted trip as cb_tripped carries it (src/anti-rug/circuitBreaker.ts): 3 triggers within a 6 h window, a day ago. */
 const TRIP = { chain: 'eth', triggers: [], windowHours: 6, triggerCount: 3, trippedAt: Date.now() - 24 * 3600 * 1000 };
@@ -35,7 +36,7 @@ function singleHeadline(): string {
     const h2 = nodesUnder(banner.file).find((n): n is ts.JsxElement => ts.isJsxElement(n) && n.openingElement.tagName.getText() === 'h2');
     expect(h2, 'the banner headline').toBeDefined();
     const trips = { eth: TRIP };
-    return jsxText(h2!, { trips, trippedChains: ['eth'], isSingle: true, single: TRIP, breakerHeadline }).trim();
+    return jsxText(must(h2, 'h2'), { trips, trippedChains: ['eth'], isSingle: true, single: TRIP, breakerHeadline }).trim();
 }
 
 describe('AUD-DASH-017: the breaker banner headline names a fixed one-hour window', () => {

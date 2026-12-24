@@ -39,7 +39,7 @@ describe('AUD-API-031: a second Emergency press re-writes the pause time', () =>
         'second-press-rewrites-pause-time: a press while already paused by Emergency Sell All moves paused_at to the latest press',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const d = await openEmergencyDash(sc);
 
             expect((await pressed(sc, d)).status).toBe(200);

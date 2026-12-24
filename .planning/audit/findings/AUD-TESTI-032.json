@@ -30,7 +30,7 @@
     }
   ],
   "sibling_sites_checked": "Every FakeNode path that adds to subscriptions (#subscribe only) and every path that removes from it (detachConnection on a socket close, eth_unsubscribe by id and connection): git grep -n 'subscriptions' test/realpath/harness/chain.ts at d7e304d. Only a parked-then-released eth_subscribe can be answered after its connection closed; an unparked one is answered on the microtask after its request, before any close the test can trigger. Tests that count sc.node.subscriptions after a hold on eth_subscribe spanning a socket close: only test/realpath/wsOwner.test.ts case (4) (git grep -n \"hold('eth_subscribe'\" test/realpath).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -53,6 +53,12 @@
   "affected_cases": [
     "test/realpath/wsOwner.test.ts \"(4) destroy (shutdown) while the new connection's attaches are held leaves no live provider and no subscription after release\" (counts only subscriptions on sockets that are not closed)"
   ],
-  "owner_phase": "29",
-  "found_phase": "24"
+  "owner_phase": "28",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "FakeNode refuses an eth_subscribe on a detached connection and records nothing; test/realpath/harness.test.ts case 'AUD-TESTI-032: ...' and wsOwner.test.ts case (4) assert sc.node.subscriptions is empty",
+    "fix_commit": "d84bf3e5dc3bd4ff6c247e3596fb58b7733686ae"
+  }
 }

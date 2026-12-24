@@ -43,6 +43,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as ts from 'typescript';
+import { must } from './lib/must.ts';
 import { REPO_ROOT, spawnRailedChild } from '../test/rails/spawnRailedChild.ts';
 
 // ---------------------------------------------------------------------------
@@ -79,7 +80,7 @@ function sortDeep(value: unknown): unknown {
     if (Array.isArray(value)) return value.map(sortDeep);
     if (value && typeof value === 'object') {
         const out: Record<string, unknown> = {};
-        for (const k of Object.keys(value as Record<string, unknown>).sort()) {
+        for (const k of Object.keys(value).sort()) {
             out[k] = sortDeep((value as Record<string, unknown>)[k]);
         }
         return out;
@@ -138,7 +139,7 @@ function scrubbedEnv(): NodeJS.ProcessEnv {
 function runGit(args: string[], cwd: string = REPO): string {
     const r = spawnSync('git', args, { cwd, env: scrubbedEnv(), encoding: 'utf8', windowsHide: true, maxBuffer: 256 << 20 });
     if (r.error) fail(`git ${args.join(' ')} could not run: ${r.error.message}`);
-    if (r.status !== 0) fail(`git ${args.join(' ')} exited ${r.status}: ${r.stderr.trim()}`);
+    if (r.status !== 0) fail(`git ${args.join(' ')} exited ${String(r.status)}: ${r.stderr.trim()}`);
     return r.stdout;
 }
 
@@ -270,7 +271,9 @@ function compareWithPhaseStart(facts: Record<string, DbFact>): { compared_with: 
             continue;
         }
         if (live.status !== entry.status || live.sha256 !== entry.sha256 || live.size !== entry.size) {
-            diffs.push(`${entry.path}: live ${live.status}/${live.sha256}/${live.size} vs phase start ${entry.status}/${entry.sha256}/${entry.size}`);
+            diffs.push(
+                `${entry.path}: live ${live.status}/${String(live.sha256)}/${String(live.size)} vs phase start ${entry.status}/${String(entry.sha256)}/${String(entry.size)}`,
+            );
         }
     }
     return { compared_with: '.planning/baselines/backup-record.json', matches: diffs.length === 0, differences: diffs.sort() };
@@ -327,11 +330,11 @@ function buildExport(phaseStartSha: string): string {
         maxBuffer: 1 << 30,
     });
     if (archive.error) fail(`git archive could not run: ${archive.error.message}`);
-    if (archive.status !== 0) fail(`git archive exited ${archive.status}: ${archive.stderr.toString('utf8').trim()}`);
+    if (archive.status !== 0) fail(`git archive exited ${String(archive.status)}: ${archive.stderr.toString('utf8').trim()}`);
     // Pipe the tar stream into `tar -x` with cwd set to the export, so no Windows path reaches tar.
     const extract = spawnSync('tar', ['-xf', '-'], { cwd: dir, env: scrubbedEnv(), input: archive.stdout, windowsHide: true });
     if (extract.error) fail(`tar could not run: ${extract.error.message}`);
-    if (extract.status !== 0) fail(`tar -x exited ${extract.status}: ${extract.stderr.toString('utf8').trim()}`);
+    if (extract.status !== 0) fail(`tar -x exited ${String(extract.status)}: ${extract.stderr.toString('utf8').trim()}`);
     fs.writeFileSync(path.join(dir, EXPORT_MARKER), `phase_start_sha=${phaseStartSha}\n`, 'utf8');
 
     const repoNodeModules = path.join(REPO, 'node_modules');
@@ -418,7 +421,7 @@ function vitestListIn(cwd: string, project: string, workDir: string, label: stri
         return {
             count: 0,
             identities: [],
-            errors: [{ file: `(project ${project}: no JSON produced, exit ${r.status})`, message: canonMessage(firstProblemLine(output), exportDir) }],
+            errors: [{ file: `(project ${project}: no JSON produced, exit ${String(r.status)})`, message: canonMessage(firstProblemLine(output), exportDir) }],
         };
     }
     const entries = JSON.parse(fs.readFileSync(jsonPath, 'utf8')) as ListEntry[];
@@ -494,7 +497,7 @@ function runEslint(cwd: string, workDir: string, label: string, exportDir: strin
     const eslint = path.join(cwd, 'node_modules', 'eslint', 'bin', 'eslint.js');
     const r = spawnRailedChild(process.execPath, [eslint, 'src', '--format', 'json', '--output-file', outFile], { cwd, timeoutMs: ESLINT_TIMEOUT_MS });
     // ESLint exits 1 when problems exist (expected here) and 2 on a fatal configuration error.
-    if (r.status !== 0 && r.status !== 1) fail(`ESLint on ${label} exited ${r.status}: ${firstProblemLine(`${r.stdout}\n${r.stderr}`)}`);
+    if (r.status !== 0 && r.status !== 1) fail(`ESLint on ${label} exited ${String(r.status)}: ${firstProblemLine(`${r.stdout}\n${r.stderr}`)}`);
     if (!fs.existsSync(outFile)) fail(`ESLint on ${label} wrote no output (exit ${r.status}): ${firstProblemLine(`${r.stdout}\n${r.stderr}`)}`);
     const results = JSON.parse(fs.readFileSync(outFile, 'utf8')) as EslintResultFile[];
     const realCwd = fs.realpathSync.native(cwd);
@@ -506,7 +509,7 @@ function runEslint(cwd: string, workDir: string, label: string, exportDir: strin
         let warnings = 0;
         for (const m of result.messages) {
             const rule = m.ruleId || '(parse-error)';
-            const bucket = (summary.rules[rule] ||= { errors: 0, warnings: 0 });
+            const bucket = (summary.rules[rule] ??= { errors: 0, warnings: 0 });
             if (m.severity === 2) {
                 bucket.errors += 1;
                 errors += 1;
@@ -580,7 +583,7 @@ function globToRegExp(glob: string): RegExp {
             out += '[^/]*';
             i += 1;
         } else {
-            out += escapeRe(glob[i]);
+            out += escapeRe(must(glob[i], `character ${i} of ${glob}`));
             i += 1;
         }
     }
@@ -665,7 +668,7 @@ function parseArgs(argv: string[]): Cli {
         const a = argv[i];
         if (a === '--phase') phase = argv[++i];
         else if (a === '--out') out = argv[++i];
-        else fail(`unknown argument ${a}. Usage: --phase before|after [--out <dir>]`);
+        else fail(`unknown argument ${String(a)}. Usage: --phase before|after [--out <dir>]`);
     }
     if (phase !== 'before' && phase !== 'after') fail('--phase must be before or after');
     if (out !== undefined && out.trim() === '') fail('--out needs a directory');
@@ -803,7 +806,7 @@ function main(): void {
         console.log('step 6: test counts');
         let preRailCounts: Record<string, number>;
         let preRailErrors: Record<string, CollectionError[]>;
-        let preIdentities: Record<string, string[]> = {};
+        const preIdentities: Record<string, string[]> = {};
         if (phase === 'before') {
             preRailCounts = {};
             preRailErrors = {};
@@ -814,8 +817,9 @@ function main(): void {
                 preIdentities[p] = c.identities;
             }
         } else {
-            preRailCounts = committedPreRail!.pre_rail as Record<string, number>;
-            preRailErrors = (committedPreRail!.pre_rail_collection_errors || {}) as Record<string, CollectionError[]>;
+            const committed = must(committedPreRail, `the committed ${BEFORE_TEST_COUNTS_PATH}`);
+            preRailCounts = committed.pre_rail as Record<string, number>;
+            preRailErrors = (committed.pre_rail_collection_errors || {}) as Record<string, CollectionError[]>;
         }
         if (viteCacheStamp() !== cacheStampBeforeExport) failures.push('D-13: the repo node_modules .vite cache changed during the export run');
         // Fails unless the export kept its own caches: post-rail listing below may legitimately refresh them.
@@ -832,14 +836,18 @@ function main(): void {
         if (phase === 'before') {
             for (const p of PROJECTS) {
                 const post = new Set(postIdentities[p]);
-                preRailNotInPost[p] = preIdentities[p].filter((id) => !post.has(id)).sort();
+                preRailNotInPost[p] = must(preIdentities[p], `the pre-rail identities of ${p}`)
+                    .filter((id) => !post.has(id))
+                    .sort();
             }
         }
         const nac04Checks: Record<string, { pre_rail: number; post_rail: number; ok: boolean }> = {};
         for (const p of PROJECTS) {
-            const ok = postCounts[p] >= preRailCounts[p];
-            nac04Checks[p] = { pre_rail: preRailCounts[p], post_rail: postCounts[p], ok };
-            if (!ok) failures.push(`NAC-04: ${p} post-rail ${postCounts[p]} is below pre-rail ${preRailCounts[p]}`);
+            const pre = must(preRailCounts[p], `the pre-rail count of ${p}`);
+            const post = must(postCounts[p], `the post-rail count of ${p}`);
+            const ok = post >= pre;
+            nac04Checks[p] = { pre_rail: pre, post_rail: post, ok };
+            if (!ok) failures.push(`NAC-04: ${p} post-rail ${post} is below pre-rail ${pre}`);
         }
         const forkStart = forkCountAt(phaseStartSha);
         const forkPost = forkCountAt('HEAD');
@@ -854,7 +862,7 @@ function main(): void {
                 pre_rail_method:
                     phase === 'before'
                         ? 'vitest list --project <p> --json in the isolated export, through spawnRailedChild'
-                        : `loaded from the committed ${BEFORE_TEST_COUNTS_PATH} (blob ${preRailSource}); never re-collected`,
+                        : `loaded from the committed ${BEFORE_TEST_COUNTS_PATH} (blob ${String(preRailSource)}); never re-collected`,
                 post_rail: postCounts,
                 post_rail_collection_errors: postErrors,
                 post_rail_tree: 'post_rails',

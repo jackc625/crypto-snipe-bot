@@ -86,6 +86,7 @@ interface Loaded {
     sweeps: RegFile[];
     contribs: RegFile[];
     thresholds: RegFile[];
+    reviews: RegFile[];
     unreadable: RegFile[];
     root: string;
 }
@@ -102,10 +103,23 @@ function load(root: string): Loaded {
     const contribs = allSweep.filter((f) => stem(f.rel).startsWith('contrib-'));
     const ledgers = listJson(root, 'ledger');
     const thresholds = listJson(root, 'thresholds');
-    const unreadable = [cfg.base, cfg.slicesFile, cfg.scopeFile, cfg.classesFile, ...findings, ...escalations, ...notes, ...cards, ...proposed, ...allSweep, ...ledgers, ...thresholds].filter(
-        (f) => f.error,
-    );
-    return { cfg, findings, escalations, notes, cards, proposed, ledgers, sweeps, contribs, thresholds, unreadable, root };
+    const reviews = listJson(root, 'reviews');
+    const unreadable = [
+        cfg.base,
+        cfg.slicesFile,
+        cfg.scopeFile,
+        cfg.classesFile,
+        ...findings,
+        ...escalations,
+        ...notes,
+        ...cards,
+        ...proposed,
+        ...allSweep,
+        ...ledgers,
+        ...thresholds,
+        ...reviews,
+    ].filter((f) => f.error);
+    return { cfg, findings, escalations, notes, cards, proposed, ledgers, sweeps, contribs, thresholds, reviews, unreadable, root };
 }
 
 function className(L: Loaded, id: string): string {
@@ -187,7 +201,69 @@ function renderFinding(L: Loaded, d: any, out: string[]): void {
     if (d.escaped_regression) out.push(`- **Escaped regression:** ${inline(d.escaped_regression)}`);
     out.push(`- **Recommendation:** ${inline(d.recommendation)}`);
     out.push(`- **Reported by / found / audited at:** ${inline(d.reported_by)} / ${inline(d.found_date)} / ${short(d.audited_sha)}`);
+    renderTriage(d.triage, out);
     out.push('');
+}
+
+/** A finding's triage record (Phase 23 onward, PROTOCOL.md sections 7, 9 and 11): outcome, phase, fix commit, test, proof and review links. */
+function renderTriage(t: any, out: string[]): void {
+    if (!t || typeof t !== 'object') {
+        out.push('- **Triage:** none recorded');
+        return;
+    }
+    out.push(`- **Triage outcome / phase / fix commit:** ${inline(t.outcome)} / ${inline(t.phase)} / ${short(t.fix_commit)}`);
+    out.push(`- **Triage note:** ${inline(t.note)}`);
+    if (t.test_id) out.push(`- **Triage test:** ${code(t.test_id)}`);
+    if (t.rail_test) out.push(`- **Rail test:** ${inline(t.rail_test)}`);
+    if (t.proof) out.push(`- **Proof:** ${code(t.proof)}`);
+    if (t.ruling_ref) out.push(`- **Ruling ref:** ${inline(t.ruling_ref)}`);
+    if (t.needs_fork || t.fork_ref) out.push(`- **Fork:** ${inline(t.fork_ref)}${t.fork_question ? ' - ' + inline(t.fork_question) : ''}`);
+    if (t.manual_evidence) out.push(`- **Manual evidence:** ${code(t.manual_evidence)}`);
+    if (t.proven_claims) out.push(`- **Proven claims:** ${inline(t.proven_claims)}`);
+    if (t.open_claims) out.push(`- **Open claims:** ${inline(t.open_claims)}`);
+    if (Array.isArray(t.evidence) && t.evidence.length) {
+        out.push('- **Triage evidence:**');
+        for (const e of t.evidence) out.push(`  - ${inline(e?.type)}: ${code(e?.ref)}${e?.note ? ' - ' + inline(e.note) : ''}`);
+    }
+    if (Array.isArray(t.assertion_edits) && t.assertion_edits.length) {
+        out.push('- **Assertion edits:**');
+        for (const a of t.assertion_edits) out.push(`  - ${inline(a?.claim)}: ${inline(a?.verdict)} (${inline(a?.reviewed_by)}; commits ${Array.isArray(a?.commits) ? a.commits.map(short).join(', ') : 'none'})`);
+    }
+}
+
+/** The triage outcome counts by phase, and the review records under reviews/ (the operator reviews the triage outcomes cite). */
+function renderTriageSummary(L: Loaded, findings: any[], out: string[]): void {
+    out.push('## Triage outcomes', '');
+    const counts = new Map<string, number>();
+    for (const d of findings) {
+        const key = d.triage && typeof d.triage === 'object' ? `${String(d.triage.outcome)}\u0000${String(d.triage.phase)}` : 'none\u0000-';
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    out.push('| Outcome | Phase | Findings |', '|---|---|---|');
+    for (const key of [...counts.keys()].sort(cmp)) {
+        const [outcome, phase] = key.split('\u0000');
+        out.push(`| ${c(outcome)} | ${c(phase)} | ${counts.get(key)} |`);
+    }
+    out.push('', '## Review records', '');
+    const reviews = L.reviews.filter((f) => f.data).map((f) => f.data).sort((a: any, b: any) => cmp(String(a.id), String(b.id)));
+    if (!reviews.length) {
+        out.push('_None._', '');
+        return;
+    }
+    for (const r of reviews) {
+        out.push(`### ${inline(r.id)} (${inline(r.date)})`, '');
+        out.push(`- **Summary:** ${inline(r.summary)}`);
+        out.push(`- **Presented at:** ${inline(r.presented_at)}`);
+        out.push(`- **Operator response:** ${r.operator_response === null || r.operator_response === undefined ? 'none recorded (null)' : inline(r.operator_response)}`);
+        if (Array.isArray(r.acknowledged)) out.push(`- **Acknowledged:** ${summarizeItems(r.acknowledged)}`);
+        if (r.rulings && typeof r.rulings === 'object') {
+            const ids = Object.keys(r.rulings).sort(cmp);
+            out.push(`- **Rulings:** ${ids.length ? ids.map((id) => `${id} (${inline(r.rulings[id]?.ruling)})`).join(', ') : 'none'}`);
+        }
+        if (Array.isArray(r.decisions) && r.decisions.length) out.push(`- **Decisions:** ${r.decisions.map((x: any) => inline(x?.id)).join(', ')}`);
+        out.push(`- **Phase continued:** ${inline(String(r.phase_continued))}`);
+        out.push('');
+    }
 }
 
 export function renderFindings(L: Loaded): string {
@@ -247,6 +323,8 @@ export function renderFindings(L: Loaded): string {
             out.push('');
         }
     }
+
+    renderTriageSummary(L, findings, out);
 
     out.push('## Findings', '');
     const areaOrder = [...AREAS, ...[...new Set(findings.map((d: any) => String(d.area)))].filter((a) => !(AREAS as readonly string[]).includes(a)).sort(cmp)];

@@ -24,6 +24,8 @@ import * as http from 'node:http';
 import * as net from 'node:net';
 import { vi } from 'vitest';
 import { harnessState } from '../../harness/chain.ts';
+import { must } from '../../../helpers/must.ts';
+import { asUnknown, readNow } from '../../../../src/infra/guardReads.ts';
 
 // The real setImmediate, captured when this module loads (before any scenario installs the fake
 // clock, which also patches the timers module). A request to the real server can need the fake
@@ -48,12 +50,12 @@ async function settleWithClock<T>(p: Promise<T>, what: string): Promise<T> {
             err = e;
         },
     );
-    for (let i = 0; i < 20_000 && !done; i++) {
+    for (let i = 0; i < 20_000 && !readNow(() => done); i++) {
         if (vi.isFakeTimers()) await vi.advanceTimersByTimeAsync(10);
         await new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
     }
-    if (!done) throw new Error(`${what}: no answer after 20000 turns`);
-    if (failed) throw err;
+    if (!readNow(() => done)) throw new Error(`${what}: no answer after 20000 turns`);
+    if (readNow(() => failed)) throw err;
     return value;
 }
 
@@ -82,10 +84,16 @@ export async function freeLoopbackPort(): Promise<number> {
     const srv = net.createServer();
     await new Promise<void>((resolve, reject) => {
         srv.once('error', reject);
-        srv.listen(0, '127.0.0.1', () => resolve());
+        srv.listen(0, '127.0.0.1', () => {
+            resolve();
+        });
     });
     const port = (srv.address() as net.AddressInfo).port;
-    await new Promise<void>((resolve) => srv.close(() => resolve()));
+    await new Promise<void>((resolve) =>
+        srv.close(() => {
+            resolve();
+        }),
+    );
     return port;
 }
 
@@ -106,7 +114,7 @@ function rawCall(port: number, method: string, urlPath: string, headers: Record<
                     /* keep the text */
                 }
                 const raw = res.headers['set-cookie'];
-                resolve({ status: res.statusCode ?? 0, body: parsed, setCookie: Array.isArray(raw) ? raw : raw ? [raw] : [] });
+                resolve({ status: res.statusCode ?? 0, body: parsed, setCookie: Array.isArray(raw) ? raw : asUnknown(raw) ? [String(raw)] : [] });
             });
         });
         req.on('error', reject);
@@ -152,17 +160,19 @@ export async function startDashboard(startApiServer: (contexts: never[]) => { cl
     } finally {
         dc.unsubscribe(LISTEN_START, onStart);
     }
-    harnessState().disposers.push(async () => handle.close());
+    harnessState().disposers.push(async () => {
+        handle.close();
+    });
     try {
         if (started.length !== 1) throw new Error(`startDashboard: expected startApiServer to start exactly one listen, saw ${started.length}`);
-        const { server, options } = started[0];
+        const { server, options } = must(started[0], 'the one listen');
         if (JSON.stringify(options) !== JSON.stringify({ port: envPort, host: '127.0.0.1' }))
             throw new Error(`startDashboard: the server listened with ${JSON.stringify(options)}, not 127.0.0.1:${envPort}`);
         // The bind is real I/O: turn the event loop (no timer) until it listens or fails.
         for (let i = 0; i < 2_000 && !server.listening && listenError === undefined; i++) await new Promise<void>((resolve) => REAL_SET_IMMEDIATE(resolve));
         if (listenError !== undefined)
             throw new Error(
-                `startDashboard: the API server could not listen on 127.0.0.1:${envPort}: ${String((listenError as Error)?.message ?? listenError)}`,
+                `startDashboard: the API server could not listen on 127.0.0.1:${envPort}: ${String((listenError as { message?: unknown } | null | undefined)?.message ?? asUnknown(listenError))}`,
             );
         if (!server.listening) throw new Error('startDashboard: the API server never started listening');
         const addr = server.address() as net.AddressInfo;
@@ -189,6 +199,7 @@ export async function connectDashboard(port: number): Promise<Dashboard> {
             lastErr = e;
         }
     }
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- the last connect error, of any type, printed as text
     if (lastErr !== undefined) throw new Error(`startDashboard: the API server never answered on 127.0.0.1:${port}: ${String(lastErr)}`);
     const request: Dashboard['request'] = (method, urlPath, opts = {}) => {
         const headers: Record<string, string> = {};
@@ -207,7 +218,7 @@ export async function connectDashboard(port: number): Promise<Dashboard> {
         async login(): Promise<string> {
             const r = await request('POST', '/api/auth/login', { json: { apiKey: process.env.DASHBOARD_API_KEY } });
             if (r.status !== 200) throw new Error(`login: HTTP ${r.status} ${JSON.stringify(r.body)}`);
-            const session = r.setCookie.map((c) => c.split(';')[0]).find((c) => c.startsWith('session='));
+            const session = r.setCookie.map((c) => must(c.split(';')[0], 'the cookie name=value pair')).find((c) => c.startsWith('session='));
             if (!session) throw new Error(`login: no session cookie in ${JSON.stringify(r.setCookie)}`);
             return session;
         },

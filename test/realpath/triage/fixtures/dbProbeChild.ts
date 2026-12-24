@@ -39,12 +39,17 @@ import fsModule from 'fs';
 import * as path from 'path';
 import Database from 'better-sqlite3';
 import { probeExistingDb } from '../../../../src/infra/db/dbPath.ts';
+import { must } from '../../../helpers/must.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
 }
 
-const [mode, db, tmp] = process.argv.slice(2);
+// .at() reads an argument as string | undefined, as it is (an index read would narrow it to string).
+const args = process.argv.slice(2);
+const mode = args.at(0);
+const db = args.at(1);
+const tmp = args.at(2);
 
 function useTemp(dir: string): void {
     for (const k of ['TEMP', 'TMP', 'TMPDIR']) process.env[k] = dir;
@@ -66,7 +71,7 @@ try {
         header.writeUInt16BE(7, 16); // page size 7: invalid, so every open of the copy fails
         header[18] = 2; // write version: WAL
         header[19] = 2; // read version: WAL
-        fs.writeFileSync(db, header);
+        fs.writeFileSync(must(db, 'the database path argument'), header);
         say('CREATED');
         process.exit(0);
     }
@@ -74,7 +79,8 @@ try {
         say(`ERROR ${JSON.stringify(`unknown mode ${String(mode)}`)}`);
         process.exit(2);
     }
-    useTemp(tmp);
+    useTemp(must(tmp, 'the temp folder argument'));
+    const dbFile = must(db, 'the database path argument');
     if (mode === 'hang') {
         // The default import is the fs module object itself (the one dbPath.ts's `import fs from 'fs'`
         // calls into); a namespace import would be a copy.
@@ -108,11 +114,12 @@ try {
             opened.add(this);
             return realPragma.apply(this, args);
         };
-        const liveOpens = (): number => [...opened].filter((c) => path.resolve(c.name).toLowerCase() === path.resolve(db).toLowerCase()).length;
+        const liveOpens = (): number => [...opened].filter((c) => path.resolve(c.name).toLowerCase() === path.resolve(dbFile).toLowerCase()).length;
         let probe;
         try {
-            probe = probeExistingDb(db);
+            probe = probeExistingDb(dbFile);
         } catch (err) {
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- an error code of any type: String() prints it on the child's protocol line
             say(`PROBE_THREW ${String((err as { code?: unknown }).code ?? 'no-code')} live-opens=${liveOpens()}`);
             process.exit(0);
         }
@@ -121,15 +128,16 @@ try {
     }
     if (mode === 'throw') {
         try {
-            probeExistingDb(db);
+            probeExistingDb(dbFile);
         } catch (err) {
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- an error code of any type: String() prints it on the child's protocol line
             say(`PROBE_THREW ${String((err as { code?: unknown }).code ?? 'no-code')}`);
             process.exit(0);
         }
         say('ERROR "the probe of the corrupt file did not throw"');
         process.exit(2);
     }
-    const probe = probeExistingDb(db);
+    const probe = probeExistingDb(dbFile);
     say(`PROBE_OK ${String(probe.userVersion)}`);
     process.exit(0);
 } catch (err) {

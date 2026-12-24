@@ -1,5 +1,6 @@
 // test/unit/realpathMockGate.test.ts
-// Phase 23 plan 23-02 — CHAR-01 / AC-02: the real-path mock-list gate (scripts/check-realpath-mocks.ts).
+// Phase 23 plan 23-02 — CHAR-01 / AC-02: the real-path mock-list gate (scripts/check-realpath-mocks.ts), which
+// plan 28-14 grew into the fake-ban gate over all four suites (TEST-06); these cases cover its real-path rules.
 //
 // Three layers, as for the vi.mock specifier gate (test/unit/viMockGate.test.ts):
 //   1. every self-test case, written to a temp folder outside the repo and checked in-process
@@ -9,6 +10,7 @@
 //      spawner, D-03).
 // Every snippet below is a string written to disk and read by the gate; none of it runs.
 
+import { must } from '../helpers/must.ts';
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -85,9 +87,10 @@ describe('AC-02 real-path mock-list gate', () => {
         const [v, ...rest] = checkSource(`import { vi } from 'vitest';\n\nvi.mock('${db}', () => ({ db: {} }));\n`);
         expect(rest).toEqual([]);
         expect(v).toMatchObject({ line: 3, kind: 'forbidden-mock' });
-        expect(v.code.startsWith(`vi.mock('${db}'`)).toBe(true);
-        expect(v.detail).toContain('src/infra/db/index.ts');
-        expect(v.detail).toContain('not on the AC-02 list');
+        const found = must(v, 'the violation');
+        expect(found.code.startsWith(`vi.mock('${db}'`)).toBe(true);
+        expect(found.detail).toContain('src/infra/db/index.ts');
+        expect(found.detail).toContain('not on the AC-02 list');
     });
 
     it('compares by resolved file, so a relative, an absolute and a bare specifier of an allowed module all pass, and a sibling file does not', () => {
@@ -196,15 +199,15 @@ describe('AC-02 real-path mock-list gate', () => {
         });
 
         // One scan of everything a real-path test reaches (scanRealpathTree, each file parsed once), the same scan the
-        // CLI makes with no arguments (run([]) is reportTreeScan(scanRealpathTree(REALPATH_ROOT, REALPATH_CONFIG))),
-        // so its time grows with test/realpath. Plan 24-28 slice 2 (AUD-TESTI-040): the case made two full scans
+        // CLI makes with --root test/realpath --config vitest.config.ts (plan 28-14: with no arguments the CLI scans the
+        // four suites, scanSuites, with the PENDING map), so its time grows with test/realpath. Plan 24-28 slice 2 (AUD-TESTI-040): the case made two full scans
         // (collectReachedFiles, then the CLI), 10.1 s alone at 331 files and 64.2 s under the full parallel
         // unit+integration run, over its old 60 s limit. Now one scan, each file parsed once and each folder's import
         // specifiers resolved once (the same 338 files reached): measured on Node 22 (2026-11-23, 338 files) 6.0 to
         // 6.4 s alone. 180 s keeps the recorded full-run time of one scan of the old case (32.1 s) under a fifth of
         // the limit while Phase 24 adds real-path tests.
         it('the real config passes with no alias, and the scan reaches the rails, the setup files and the shared helpers', { timeout: 180_000 }, () => {
-            // The CLI's defaults are this repository's test/realpath and vitest.config.ts.
+            // The real-path tree and the config the four-suite run also reads: this repository's test/realpath and vitest.config.ts.
             expect([posix(path.relative(REPO_ROOT, REALPATH_ROOT)), posix(path.relative(REPO_ROOT, REALPATH_CONFIG))]).toEqual([
                 'test/realpath',
                 'vitest.config.ts',

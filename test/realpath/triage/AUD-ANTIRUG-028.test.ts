@@ -37,6 +37,7 @@ import { pullSecondV2 } from './fixtures/AUD-ANTIRUG-004-retry.ts';
 import { buyAndMine, buyRow, listen, opEntries, opLogged, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import type { SecondV2Launch } from './fixtures/AUD-TX-002-two-tokens.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Contract code for the anti-rug allowlist entries, so the resume's allowlist check passes as on mainnet. */
@@ -84,7 +85,7 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
             await waitAntiRugArmed(sc);
 
             // P2: token B on sushiswap-v2, launched past the 30 s per-chain snipe cooldown, bought and armed.
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             await b.fire();
@@ -146,7 +147,7 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
 
             // First start: the HTTP DEX poller finds the snipe; it is bought and armed.
             let fromLog = recordedLogs().length;
-            await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
             await stepUntilTrue(
                 () =>
                     recordedLogs()
@@ -159,16 +160,16 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
             await stepUntilTrue(() => cursor() === sc.node.head, { what: 'the anti-rug poller moving the cursor to the head' });
             await sc.fireNewPair();
             await stepUntilTrue(() => sc.node.submitted.length === 1, { what: 'the bot submitting its buy', maxSteps: 20_000 });
-            const buy = sc.node.submitted[0];
+            const buy = must(sc.node.submitted[0], 'buy');
             await stepFor(12_000);
             sc.node.mine({ include: [buy.hash] });
             await stepUntilTrue(() => opLogged('exit.monitor.started') && opLogged('antirug.register'), { what: 'the position being armed', maxSteps: 20_000 });
             installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
-            const tradeId = buyRow(sc)!.id;
+            const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
             sc.node.mine();
             sc.node.mine();
             await stepUntilTrue(() => cursor() === sc.node.head, { what: 'the anti-rug poll following the head' });
-            const storedBeforeRestart = cursor()!;
+            const storedBeforeRestart = must(cursor(), 'cursor()');
 
             // The bot stops; while it is down 95 percent of the liquidity is pulled and the chain moves on.
             await restartGraph(sc);
@@ -186,7 +187,7 @@ describe('AUD-ANTIRUG-028: the restart backfill covers only the first resumed po
             await stepUntilTrue(() => opLogged('antirug.http-polling.started', fromLog), { what: 'the anti-rug HTTP poller starting' });
             await stepUntilTrue(() => cursor() === sc.node.head, { what: 'the position-less poller moving the cursor to the head' });
             // Setup fact: the downtime is behind the cursor and nothing has evaluated the pull.
-            expect(cursor()!).toBeGreaterThanOrEqual(pull.block);
+            expect(must(cursor(), 'cursor()')).toBeGreaterThanOrEqual(pull.block);
             expect(opEntries('antirug.confirm-gate.scheduled', fromLog)).toEqual([]);
             expect(sc.graph.registry.getRegisteredPositions('eth')).toEqual([]);
 

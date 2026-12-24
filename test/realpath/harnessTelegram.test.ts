@@ -18,6 +18,7 @@ import { harnessState, labelAddress, type CallLogEntry } from './harness/chain.t
 import { recordedLogs } from './harness/capture.ts';
 import { botAlphaDropHandlers, deliverTelegramMessage, telegramHandlerCount } from './harness/telegram.ts';
 import { createScenario, stepUntil } from './harness/world.ts';
+import { must } from '../helpers/must.ts';
 
 function getCodeCalls(calls: readonly CallLogEntry[], address: string): CallLogEntry[] {
     return calls.filter((c) => c.method === 'eth_getCode' && String((c.params as unknown[])[0]).toLowerCase() === address.toLowerCase());
@@ -41,11 +42,11 @@ describe('realpath harness: the Telegram client fake and the real inline handler
         // The constructor arguments the real listener passed, from the rails' sentinel env.
         const client = tg.clients[0] as { session: { value: unknown }; apiId: unknown; apiHash: unknown; options: unknown; connected: boolean };
         expect(client.session.value).toBe(process.env.TELEGRAM_SESSION);
-        expect(client.apiId).toBe(parseInt(process.env.TELEGRAM_API_ID!, 10));
+        expect(client.apiId).toBe(parseInt(must(process.env.TELEGRAM_API_ID, 'process.env.TELEGRAM_API_ID'), 10));
         expect(client.apiHash).toBe(process.env.TELEGRAM_API_HASH);
         expect(client.options).toEqual({ connectionRetries: 5 });
         expect(client.connected).toBe(true);
-        const entry = tg.handlers[0];
+        const entry = must(tg.handlers[0], 'tg.handlers[0]');
         expect(typeof entry.handler).toBe('function');
         expect((entry.builder as { constructor: { name: string }; params: unknown }).constructor.name).toBe('NewMessage');
         expect((entry.builder as { params: unknown }).params).toEqual({});
@@ -67,7 +68,7 @@ describe('realpath harness: the Telegram client fake and the real inline handler
 
         const calls = getCodeCalls(sc.node.callLog, address);
         expect(calls).toHaveLength(1);
-        expect(calls[0].endpoint).toBe('rpc');
+        expect(must(calls[0], 'calls[0]').endpoint).toBe('rpc');
         expect(logged('Found contract address, routing to matching chains')).toEqual([{ address: address.toLowerCase() }]);
         expect(logged('Contract not found on any chain')).toEqual([{ address: address.toLowerCase() }]);
         expect(logged('Rejected message from non-whitelisted source')).toHaveLength(0);

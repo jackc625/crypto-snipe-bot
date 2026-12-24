@@ -11,6 +11,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as ts from 'typescript';
+import { mayBeMissing } from '../../../../src/infra/guardReads.ts';
 
 const DASHBOARD_SRC = path.resolve(import.meta.dirname, '..', '..', '..', '..', 'dashboard', 'src');
 
@@ -50,7 +51,7 @@ export function callsOf(root: ts.Node, name: string): ts.CallExpression[] {
 /** The ancestors of `node`, nearest first, up to (not including) `stop` when given. */
 export function ancestorsOf(node: ts.Node, stop?: ts.Node): ts.Node[] {
     const out: ts.Node[] = [];
-    for (let n = node.parent; n !== undefined && n !== stop; n = n.parent) out.push(n);
+    for (let n = mayBeMissing(node.parent); n && n !== stop; n = mayBeMissing(n.parent)) out.push(n);
     return out;
 }
 

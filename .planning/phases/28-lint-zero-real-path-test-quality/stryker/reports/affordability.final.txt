@@ -1,0 +1,67 @@
+13:12:28 (11640) INFO ProjectReader Found 1 of 3682 file(s) to be mutated.
+13:12:28 (11640) INFO Instrumenter Instrumented 1 source file(s) with 66 mutant(s)
+13:12:29 (11640) INFO ConcurrencyTokenProvider Creating 6 test runner process(es).
+13:12:29 (11640) INFO Sandbox In place mode is enabled, Stryker will be overriding YOUR files. Find your backup at: .stryker-tmp\backup-sVXGpd
+13:12:30 (11640) INFO DryRunExecutor Starting initial test run (vitest test runner with "perTest" coverage analysis). This may take a while.
+13:12:41 (11640) INFO DryRunExecutor Initial test run succeeded. Ran 35 tests in 10 seconds (net 8221.251499999995 ms, overhead 1986.7485000000052 ms).
+
+All tests
+  modules
+    buy/deliberateBuyAffordability.test.ts
+      ~ deliberate-buy affordability on the real path (CR-01, HI-01) > CR-01: a 0.05 deliberate buy (above the 0.01 snipe amount) on a wallet 1 wei short of its own floor is refused at the entry gate: nothing signed, no intent [line 108] (covered 49)
+      ~ deliberate-buy affordability on the real path (CR-01, HI-01) > CR-01 counter-case: the same balance passes the gate for a buy of the snipe amount, which is signed and lands [line 132] (covered 48)
+      ~ deliberate-buy affordability on the real path (CR-01, HI-01) > CR-01: a 0.05 deliberate buy the wallet can afford passes the gate and is signed and lands for 0.05 (no false refusal) [line 146] (covered 48)
+      ~ deliberate-buy affordability on the real path (CR-01, HI-01) > HI-01: the base fee rises 50x between the entry gate and the public broadcast: the live re-check aborts the public buy fail-closed (nothing public sent, nothing bought, alerted) [line 164] (covered 49)
+    preflight/exitAffordability.test.ts
+      ✓ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 1 (refuse thin): balance below the floor REFUSES the snipe (passed:false) + structured payload [line 89] (killed 28)
+      ✓ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 2 (pass affordable): balance at/above the floor PASSES (snipe proceeds) [line 105] (killed 2)
+      ✓ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 3 (fail closed on RPC error): a balance fetch that throws REFUSES (does not proceed) [line 114] (killed 7)
+      ✓ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 3b (fail closed on RPC error): a fee read that throws REFUSES [line 125] (killed 8)
+      ~ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 4 (public-exit math): worstCasePublicSellGas = maxGasLimit × (baseFee × EXIT_GATE_SELL_GAS_BUFFER) + approvalGas (normal-priced, NOT a high private priority fee) [line 139] (covered 4)
+      ✓ checkEntryExitAffordability (buy-time entry gate) on the real path > refuses to load when EXIT_GATE_SELL_GAS_BUFFER has no numeric default (never a made-up multiplier) [line 150] (killed 3)
+      ✓ checkEntryExitAffordability (buy-time entry gate) on the real path > Test 4b (buffer is env-tunable): EXIT_GATE_SELL_GAS_BUFFER override flows into the gate floor [line 161] (killed 1)
+      ~ checkEntryExitAffordability (buy-time entry gate) on the real path > uses bigint precision (no float drift) — the floor is an exact wei BigInt [line 171] (covered 47)
+      ✓ checkEntryExitAffordability (buy-time entry gate) on the real path > mode-aware public-BUY reserve (deliberate reserves, snipe exempt) > Test 5 (deliberate reserves / snipe exempt): SAME balance/fee PASSES snipe but FAILS deliberate (the extra reserve is real) [line 183] (killed 5)
+      ~ checkEntryExitAffordability (buy-time entry gate) on the real path > mode-aware public-BUY reserve (deliberate reserves, snipe exempt) > Test 6 (term surfaced): deliberate details.worstCasePublicBuyGas > 0, snipe term is 0 [line 198] (covered 48)
+      ✓ checkEntryExitAffordability (buy-time entry gate) on the real path > mode-aware public-BUY reserve (deliberate reserves, snipe exempt) > Test 7 (buffer controls the reserve): a larger DELIBERATE_BUY_GAS_BUFFER raises the deliberate floor [line 213] (killed 1)
+      ~ checkEntryExitAffordability (buy-time entry gate) on the real path > mode-aware public-BUY reserve (deliberate reserves, snipe exempt) > Test 8 (no snipe regression): the snipe-mode floor is BYTE-FOR-BYTE the pre-21.3 floor (snipe + buyGas + publicSell + cushion) [line 231] (covered 46)
+      ~ checkEntryExitAffordability (buy-time entry gate) on the real path > mode-aware public-BUY reserve (deliberate reserves, snipe exempt) > Test 9 (fail-closed preserved in deliberate): a balance fetch that throws REFUSES in deliberate mode too [line 246] (covered 27)
+      ~ checkEntryExitAffordability (buy-time entry gate) on the real path > CR-01 — the gate prices the REAL buyValueWei (deliberate), not snipeAmount > Test 10 (CR-01 core): a deliberate buyValueWei > snipeAmount that the wallet covers at the SNIPE floor but NOT at the DELIBERATE floor is REFUSED [line 268] (covered 49)
+      ~ checkEntryExitAffordability (buy-time entry gate) on the real path > CR-01 — the gate prices the REAL buyValueWei (deliberate), not snipeAmount > Test 11 (CR-01 same wallet passes at the smaller snipe amount): the SAME wallet/fee PASSES when priced at the snipe amount [line 283] (covered 48)
+      ~ checkEntryExitAffordability (buy-time entry gate) on the real path > CR-01 — the gate prices the REAL buyValueWei (deliberate), not snipeAmount > Test 12 (CR-01 default unchanged): buyValueWei omitted defaults to parseEther(snipeAmount) — snipe floor byte-for-byte unchanged [line 294] (covered 45)
+  scenarios/riskAndFees.test.ts
+    ✓ golden master: the risk gate and the fee and gas computation (CHAR-02) > risk-gate-refused: with MAX_OPEN_POSITIONS open buys already recorded, a new ETH V2 pair is refused by the risk gate and nothing is sent [line 435] (killed 4)
+    ✓ golden master: the risk gate and the fee and gas computation (CHAR-02) > fee-gas-eth-v2: an ETH V2 Flashbots buy at a 30 gwei base fee and a 2 gwei priority fee is sent with the fee and gas fields the strategy computes [line 502] (killed 3)
+    ~ golden master: the risk gate and the fee and gas computation (CHAR-02) > fee-gas-eth-v2-reserve-below: one wei below what the affordability clamp needs, the Flashbots strategy refuses the buy before submitting [line 560] (covered 45)
+    ~ golden master: the risk gate and the fee and gas computation (CHAR-02) > fee-gas-eth-v2-reserve-at: exactly at what the affordability clamp needs (zero headroom), the Flashbots strategy refuses the buy before submitting [line 564] (covered 45)
+    ~ golden master: the risk gate and the fee and gas computation (CHAR-02) > fee-gas-eth-v2-reserve-above: one wei above what the affordability clamp needs, the buy is sent with the priority fee the clamp leaves (zero) [line 568] (covered 45)
+    ✓ golden master: the risk gate and the fee and gas computation (CHAR-02) > fee-gas-eth-v2-legacy: on a legacy-fee node the ETH V2 Flashbots buy is a type-0 transaction priced by gasPrice, with no EIP-1559 fee field [line 572] (killed 3)
+  triage
+    AUD-TX-007.test.ts
+      ~ AUD-TX-007: the base fee is doubled in the affordability and reserve math (RC-22) > entry-gate-uses-doubled-base-fee: a buy the wallet can afford at the real base fee is refused by the entry gate, which priced the exit at twice the base fee [line 94] (covered 45)
+      ~ AUD-TX-007: the base fee is doubled in the affordability and reserve math (RC-22) > strategy-reserve-uses-doubled-base-fee: the Flashbots strategy refuses as unaffordable a buy whose headroom is positive at the real base fee, because its reserve and gas terms use twice the base fee [line 142] (covered 45)
+      ~ AUD-TX-007 fix: the fee market follows the chain configuration (latestFeeMarket) > eth: a failed latest-block read refuses the buy fail closed; nothing is sent, mev.fee.basefee-unavailable is logged and the refusal alerted [line 244] (covered 24)
+      ~ AUD-TX-007 fix: the fee market follows the chain configuration (latestFeeMarket) > bsc: a legacy chain whose blocks carry no baseFeePerGas prices its buy from eth_gasPrice and sends it (no fee-read refusal) [line 270] (covered 42)
+      ~ AUD-TX-007 fix: the fee market follows the chain configuration (latestFeeMarket) > eth: a block with no baseFeePerGas on a chain configured eip1559 refuses the buy fail closed, logged and alerted; nothing is sent [line 300] (covered 24)
+    AUD-TX-027.test.ts
+      ~ AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18) > sell-reserve-at-buy-estimate: the Flashbots strategy reserves sell gas at the buy estimate (200 000), not the chain maxGasLimit (300 000) [line 71] (covered 8)
+      ~ AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18) > buy-gas-limit-uncapped: a V2 snipe whose node estimate (1 000 000 gas) exceeds the ETH maxGasLimit is sent with that gas limit, not skipped [line 134] (covered 45)
+      ~ AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18) > deliberate-buy-gas-limit-uncapped: a deliberate buy whose estimate (1 000 000 gas) exceeds the ETH maxGasLimit sends its private bundle with that gas limit [line 172] (covered 48)
+      ~ AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18) > the deliberate public leg is capped too: a public leg whose estimate exceeds the ETH maxGasLimit is skipped with an alert and nothing public is sent (plain case) [line 214] (covered 48)
+
+[Survived] OptionalChaining
+src/risk/affordability.ts:27:15
+-       const d = ENV_NUMBER_SPECS[key]?.default;
++       const d = ENV_NUMBER_SPECS[key].default;
+
+Ran 3.53 tests per mutant on average.
+------------------|------------------|----------|-----------|------------|----------|----------|
+                  | % Mutation score |          |           |            |          |          |
+File              |  total | covered | # killed | # timeout | # survived | # no cov | # errors |
+------------------|--------|---------|----------|-----------|------------|----------|----------|
+All files         |  98.48 |   98.48 |       65 |         0 |          1 |        0 |        0 |
+ affordability.ts |  98.48 |   98.48 |       65 |         0 |          1 |        0 |        0 |
+------------------|--------|---------|----------|-----------|------------|----------|----------|
+13:13:25 (11640) INFO JsonReporter Your report can be found at: file:///C:/Users/jackc/AppData/Local/Temp/csb-28-stryker/stryker/affordability.report.json
+13:13:25 (11640) INFO MutationTestExecutor Done in 57 seconds.
+13:13:25 (11640) INFO Sandbox Resetting your original files from .stryker-tmp\backup-sVXGpd.

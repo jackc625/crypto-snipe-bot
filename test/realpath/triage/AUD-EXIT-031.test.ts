@@ -38,6 +38,7 @@ import { createScenario, v2AmountOut, type Scenario } from '../harness/world.ts'
 import { driveChain, heldPosition, sellsSince, type HeldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 const SELL_TAX_BPS = 700n;
@@ -119,7 +120,7 @@ describe('AUD-EXIT-031: the V2 public fallback floor uses the gross reserve quot
         const router = sellRouterOf(sc);
         const publicSells = sellsSince(sc, fromSubmit).filter((s) => s.route === 'public');
         const executed = publicSells.filter((s) => sc.node.succeeded(s.hash));
-        const fallback = executed.length === 1 ? decodeSellRaw(executed[0].raw, router, sc.token) : null;
+        const fallback = executed.length === 1 ? decodeSellRaw(must(executed[0], 'executed[0]').raw, router, sc.token) : null;
 
         // closes-finding: AUD-EXIT-031
         fixedBug(ctx, 'AUD-EXIT-031', {
@@ -136,8 +137,8 @@ describe('AUD-EXIT-031: the V2 public fallback floor uses the gross reserve quot
         const row = sc.graph.db
             .prepare("SELECT tx_hash FROM trades WHERE token = ? AND chain = ? AND action = 'sell' ORDER BY id DESC LIMIT 1")
             .get(sc.token.toLowerCase(), sc.chain) as { tx_hash: string | null } | undefined;
-        expect(row?.tx_hash).toBe(executed[0].hash);
-        expect(opEntries('exit.fallback.public.mined', fromLog).map((o) => o.txHash)).toEqual([executed[0].hash]);
+        expect(row?.tx_hash).toBe(must(executed[0], 'executed[0]').hash);
+        expect(opEntries('exit.fallback.public.mined', fromLog).map((o) => o.txHash)).toEqual([must(executed[0], 'executed[0]').hash]);
         expect(netFloor <= netQuote && netQuote <= v2AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth)).toBe(true);
         expect(opEntries('exit.failed.held', fromLog)).toEqual([]);
         expect(opEntries('exit.sell.no-floor', fromLog)).toEqual([]);

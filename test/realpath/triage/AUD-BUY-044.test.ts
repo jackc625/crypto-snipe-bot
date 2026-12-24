@@ -63,7 +63,7 @@ async function deliberateWith(sc: Scenario<'v2'>, during: () => void): Promise<{
 
 describe("AUD-BUY-044: the deliberate buy's public leg signs without re-checking pause or the circuit breaker", () => {
     it('pause-during-private-leg: the global pause set while the private leg runs does not stop the public buy', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: OVERRIDES })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: OVERRIDES });
         const r = await deliberateWith(sc, () => {
             sc.graph.dbModule.setPauseState.run(Math.floor(Date.now() / 1000), 'manual', 'aud-buy-044 pause during the private leg');
         });
@@ -79,11 +79,11 @@ describe("AUD-BUY-044: the deliberate buy's public leg signs without re-checking
         'breaker-during-private-leg: the anti-rug circuit breaker tripping while the private leg runs does not stop the public buy',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({
+            const sc = await createScenario({
                 chain: 'eth',
                 dexType: 'v2',
                 overrides: { ...OVERRIDES, ETH_ANTIRUG_CIRCUIT_BREAKER_TRIGGERS: '1' },
-            })) as Scenario<'v2'>;
+            });
             const cb = await import('../../../src/anti-rug/circuitBreaker.ts');
             const r = await deliberateWith(sc, () => {
                 cb.incrementCircuitBreaker(sc.ctx, {

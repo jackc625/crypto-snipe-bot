@@ -44,7 +44,7 @@
     }
   ],
   "sibling_sites_checked": "Other tests of deliberate-buy protection: bot/deliberateBuyAffordability (gate only), bot/noDoubleBuyReconcile (no-double-buy guard only). No unit or integration-scope test in the TESTU slice runs scripts/deliberate-buy.ts.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -71,5 +71,11 @@
     "(c) late-land included buy (no-double-buy guard reconciles included) ARMS the same monitoring trio",
     "(e) anti-rug baseline failure (snapshotLpBaseline throws) STILL arms the exit monitor + logs antirug.baseline-snapshot-failed"
   ],
-  "escaped_regression": "Today's code already escapes (AUD-BUY-001): scripts/deliberate-buy.ts:150 calls process.exit(0) right after the buy, so the monitor dies with the process, and every case stays green. A concrete code change that also stays green: make startExitMonitor return before registerExitMonitor for any reason (as it does at src/exitEngine.ts:1870-1872 on a failed quote); the spy still records one call."
+  "escaped_regression": "Today's code already escapes (AUD-BUY-001): scripts/deliberate-buy.ts:150 calls process.exit(0) right after the buy, so the monitor dies with the process, and every case stays green. A concrete code change that also stays green: make startExitMonitor return before registerExitMonitor for any reason (as it does at src/exitEngine.ts:1870-1872 on a failed quote); the spy still records one call.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "Rewritten as test/realpath/modules/buy/deliberateBuyArmMonitoring.test.ts: the deliberate buy runs through the bot's startup step runDeliberateBuy and each landing is read as armed and monitored by the running bot (live exit-monitor timer and its poll, LP baseline, anti-rug registration on the pair, restart scan); no spied arming calls",
+    "fix_commit": "c5e572b6474f67f51e1ce175ec53da5aa094f0ef"
+  }
 }

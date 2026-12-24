@@ -28,6 +28,7 @@ import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, stepFor, stepUntilTrue, v3AmountOut } from '../harness/world.ts';
 import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { foreignTrade, installSellPath, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { must } from '../../helpers/must.ts';
 
 const SWAP_ROUTER_02 = new Interface([
     'function multicall(uint256 deadline, bytes[] data) payable returns (bytes[] results)',
@@ -45,12 +46,12 @@ describe('AUD-EXIT-027: a V3 exit leaves its proceeds as WETH that the bot never
         const { buy } = await buyAndMine(sc);
         await waitAntiRugArmed(sc);
         expect(opLogged('exit.monitor.started')).toBe(true);
-        const bought = v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+        const bought = v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier'));
         installSellPath(sc, { bought });
         const fromSubmit = node.submitted.length;
         await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
         const { sell } = await landNextSell(sc, { fromSubmit });
-        await stepUntilTrue(() => buyRow(sc)!.status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
+        await stepUntilTrue(() => must(buyRow(sc), 'buyRow(sc)').status === 'sold', { what: 'the position closing', maxSteps: 20_000 });
         // One minute more: any follow-up the bot sends to turn WETH into ETH would be in it.
         await stepFor(60_000, 50);
 
@@ -63,9 +64,17 @@ describe('AUD-EXIT-027: a V3 exit leaves its proceeds as WETH that the bot never
                 tokenOut: getAddress(sc.weth),
             }),
         );
-        const raw = node.submitted.find((s) => s.hash === sell.hash)!.raw;
-        const outer = SWAP_ROUTER_02.parseTransaction({ data: Transaction.from(raw).data })!;
-        const inner = (outer.args[1] as string[]).map((d) => SWAP_ROUTER_02.parseTransaction({ data: d })!);
+        const raw = must(
+            node.submitted.find((s) => s.hash === sell.hash),
+            'node.submitted.find((s) => s.hash === sell.hash)',
+        ).raw;
+        const outer = must(
+            SWAP_ROUTER_02.parseTransaction({ data: Transaction.from(raw).data }),
+            'SWAP_ROUTER_02.parseTransaction({ data: Transaction.from(raw).data })',
+        );
+        const inner = (outer.args[1] as string[]).map((d) =>
+            must(SWAP_ROUTER_02.parseTransaction({ data: d }), 'SWAP_ROUTER_02.parseTransaction({ data: d })'),
+        );
         const unwrapInBatch = inner.some((c) => c.name === 'unwrapWETH9');
         const sellIndex = node.submitted.findIndex((s) => s.hash === sell.hash);
         const withdrawAfter = node.submitted
@@ -75,7 +84,7 @@ describe('AUD-EXIT-027: a V3 exit leaves its proceeds as WETH that the bot never
                     s.tx.from?.toLowerCase() === sc.wallet.address.toLowerCase() &&
                     s.tx.to &&
                     getAddress(s.tx.to) === getAddress(sc.weth) &&
-                    s.tx.data.slice(0, 10) === WETH9.getFunction('withdraw')!.selector,
+                    s.tx.data.slice(0, 10) === must(WETH9.getFunction('withdraw'), "WETH9.getFunction('withdraw')").selector,
             );
 
         knownBug(ctx, 'AUD-EXIT-027', {
@@ -90,7 +99,7 @@ describe('AUD-EXIT-027: a V3 exit leaves its proceeds as WETH that the bot never
         });
         // Bug details: one inner call, exactInputSingle paying WETH straight to the wallet.
         expect(inner.map((c) => c.name)).toEqual(['exactInputSingle']);
-        const p = inner[0].args[0] as unknown as { recipient: string; tokenOut: string };
+        const p = must(inner[0], 'inner[0]').args[0] as unknown as { recipient: string; tokenOut: string };
         expect(getAddress(p.recipient)).toBe(getAddress(sc.wallet.address));
         expect(getAddress(p.tokenOut)).toBe(getAddress(sc.weth));
         expect(node.submitted.slice(sellIndex + 1).filter((s) => s.tx.from?.toLowerCase() === sc.wallet.address.toLowerCase())).toEqual([]);

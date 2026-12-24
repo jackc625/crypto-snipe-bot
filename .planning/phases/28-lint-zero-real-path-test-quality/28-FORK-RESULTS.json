@@ -1,0 +1,82 @@
+{
+  "plan": "28-56",
+  "status": "recorded",
+  "final_code_commit": "dafff142375935eb20780aa30fdb3c2277a43be1",
+  "final_code_commit_subject": "test(28-findings): each fork rug case has its own token and no buy cooldown (AUD-TESTI-022)",
+  "final_code_commit_method": "git log -1 --format=%H -- src test scripts at HEAD a5be4c45",
+  "static_fork_case_count": 51,
+  "static_fork_files": 18,
+  "static_count_method": "28-CASE-COUNTS.json end.fork, copied unchanged. The method counts an it() inside a for loop once, however many rows the loop runs.",
+  "expected_run": {
+    "cases": 54,
+    "loops_beyond_static_count": [
+      {
+        "file": "test/fork/realLaunchReplay.fork.test.ts",
+        "line": 257,
+        "static_cases": 1,
+        "run_cases": 3,
+        "why": "one it() in a loop over FIXTURE_FILES (3 names)"
+      },
+      {
+        "file": "test/fork/phase24/ufv09-price-probe.fork.test.ts",
+        "line": 255,
+        "static_cases": 2,
+        "run_cases": 3,
+        "why": "one it() in a loop over 2 fixtures, plus one plain it()"
+      }
+    ],
+    "explanation": "51 static + 2 (realLaunchReplay) + 1 (ufv09-price-probe) = 54. The static count is right by its own method; 28-CASE-COUNTS.json is not changed.",
+    "node_free_cases": 11,
+    "expected_executed_node_talking": 43
+  },
+  "preparation_checks": {
+    "typecheck": "pass at dafff142 (npm run typecheck; run by the orchestrator, not repeated)",
+    "check_vi_mock": "pass at dafff142 (npm run check:vi-mock; same)",
+    "check_realpath_mocks": "pass at dafff142 (npm run check:realpath-mocks; same)",
+    "zero_tests_guard": "scripts/run-fork-suite.ts: git diff a745c2bf..HEAD changes two type annotations in judgeForkReport (| null | undefined); the zero-tests guard lines are unchanged"
+  },
+  "gate_on_this_code": "gate/W4R-REVIEW-GATE-RESULT.json: gate_fail 0 at 315c060f, 3364/3364, 23 of 23 steps. The one code change after it is dafff142, one file under test/fork, a suite the gate does not run.",
+  "run_date": "2026-12-23",
+  "passed": 54,
+  "skipped": 0,
+  "failed": 0,
+  "verdict": "passed",
+  "data_untouched": true,
+  "data_untouched_basis": "file times only, checked by the orchestrator after the run: nothing in data/ modified since 2026-12-10, bot.db not since 2026-12-08. npm run test:fork prints no data/ verdict line, and the run was not wrapped in verify-prod-untouched. Proven afterwards (2026-12-23, 28-SECURITY.md T-28-77): verify-prod-untouched --manifest against the 2026-12-09 backup says untouched, manifest equal (SHA-256, size and modified time of all five files), which spans both fork runs.",
+  "run": {
+    "run_by": "the operator, in Git Bash",
+    "run_id": "run-20261223T171653-14500-102d9f",
+    "started_local": "12:16:52",
+    "duration_s": 745.97,
+    "test_files_passed": 18,
+    "test_files_total": 18,
+    "tests_total": 54,
+    "executed_node_talking": 43,
+    "command": "npm run test:fork, after test/fork/antiRugDetector.fork.test.ts alone (6 of 6 passed)",
+    "rail_counts": {
+      "data-access-blocked": 1,
+      "db-tripwire": 1,
+      "fork-shell-key": 36,
+      "net-allow": 130,
+      "notifier-refused": 35,
+      "worker-start": 18
+    },
+    "blocked_accesses": "the rail tests' own temp-folder probes (test/fork/rails/forkRails.fork.test.ts:104 and :110)"
+  },
+  "matches_expected": "54 passed = expected_run.cases; 43 executed node-talking = expected_run.expected_executed_node_talking; 0 failed, 0 skipped",
+  "final_code_commit_rechecked": "at recording, HEAD eaadaa70: still dafff142 (AC-43)",
+  "ufv_05": "passed: test/fork/honeypotDeploy.eth.fork.test.ts, \"has bytecode at deployedAddress (not 0x)\" (WINDOWS.md entry 1)",
+  "superseded_runs": [
+    {
+      "run_date": "2026-12-23",
+      "started_local": "11:06",
+      "final_code_commit": "bfa128b0f67a5249d861ee1d948161e2bb42be5f",
+      "cases": 54,
+      "passed": 51,
+      "failed": 3,
+      "failed_file": "test/fork/antiRugDetector.fork.test.ts (all 3)",
+      "cause": "test defects only, proven from that run's test database and rail ledger: the same token address in every case after each pin, and the bot's 30 s buy cooldown refusing the second and third case's buy at refuseDeliberateAtSign",
+      "fixed_in": "dafff142 (test/fork only)"
+    }
+  ]
+}

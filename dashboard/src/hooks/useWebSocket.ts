@@ -15,6 +15,7 @@ import type {
 import { pauseStateFromRest } from '../lib/pauseState';
 import { mergeTrips, newHydrationClock, pushReceived, snapshotIsCurrent, snapshotRequested, tripKey } from '../lib/restHydration';
 import { startSocketLoop, type LoopSocket } from '../lib/socketLoop';
+import { withoutKey } from '../lib/withoutKey';
 
 interface UseWebSocketResult {
   connected: boolean;
@@ -100,14 +101,14 @@ export function useWebSocket(): UseWebSocketResult {
       // A push may have been missed while disconnected: anti-rug record readers refetch.
       setAntiRugActivity((n) => n + 1);
       if (posRes.ok) {
-        const posData = await posRes.json();
+        const posData = (await posRes.json()) as { positions?: Position[] };
         if (snapshotIsCurrent(clock, 'positions', requestedAt)) {
           setPositions(posData.positions || []);
           setPositionsLoaded(true);
         }
       }
       if (chainRes.ok) {
-        const chainData = await chainRes.json();
+        const chainData = (await chainRes.json()) as { chains?: ChainStatus[] };
         if (snapshotIsCurrent(clock, 'chains', requestedAt)) setChainStatuses(chainData.chains || []);
       }
       // Plan 24-28 Task 5 (AUD-DASH-014, 24-REVIEW.md WR-45): the route's fail-closed 503 (paused true, pausedBy
@@ -128,7 +129,7 @@ export function useWebSocket(): UseWebSocketResult {
 
       switch (msg.type) {
         case 'positions_update': {
-          const data = msg.data as { positions: Position[] };
+          const data = msg.data as { positions?: Position[] };
           pushReceived(hydrationClock.current, 'positions');
           setPositions(data.positions || []);
           setPositionsLoaded(true);
@@ -144,7 +145,7 @@ export function useWebSocket(): UseWebSocketResult {
           break;
         }
         case 'chain_status_change': {
-          const data = msg.data as { chains: ChainStatus[] };
+          const data = msg.data as { chains?: ChainStatus[] };
           pushReceived(hydrationClock.current, 'chains');
           setChainStatuses(data.chains || []);
           break;
@@ -155,7 +156,7 @@ export function useWebSocket(): UseWebSocketResult {
         case 'antirug_state_update': {
           // Defensive narrowing per threat T-19-06-06: never throw on parse failure.
           try {
-            const update = msg.data as AntiRugStateUpdate;
+            const update = msg.data as AntiRugStateUpdate | null | undefined;
             if (!update || typeof update.tradeId !== 'number') break;
             setAntiRugActivity((n) => n + 1);
             // CR-06: normalise `lastSignals: null` (from the
@@ -197,7 +198,7 @@ export function useWebSocket(): UseWebSocketResult {
         }
         case 'antirug_event': {
           try {
-            const evt = msg.data as AntiRugEvent;
+            const evt = msg.data as AntiRugEvent | null | undefined;
             if (!evt || typeof evt.chain !== 'string') break;
             setAntiRugActivity((n) => n + 1);
             setAntiRugEvents((prev) => {
@@ -215,7 +216,7 @@ export function useWebSocket(): UseWebSocketResult {
         }
         case 'chain_ws_health_change': {
           try {
-            const health = msg.data as ChainWsHealthChange;
+            const health = msg.data as ChainWsHealthChange | null | undefined;
             if (!health || typeof health.chain !== 'string') break;
             setChainWsHealth((prev) => ({ ...prev, [health.chain]: health }));
           } catch (err) {
@@ -225,7 +226,7 @@ export function useWebSocket(): UseWebSocketResult {
         }
         case 'cb_tripped': {
           try {
-            const trip = msg.data as CbTrippedPayload;
+            const trip = msg.data as CbTrippedPayload | null | undefined;
             if (!trip || typeof trip.chain !== 'string') break;
             pushReceived(hydrationClock.current, tripKey(trip.chain));
             setCircuitBreakerTrips((prev) => ({ ...prev, [trip.chain]: trip }));
@@ -236,15 +237,13 @@ export function useWebSocket(): UseWebSocketResult {
         }
         case 'cb_reset': {
           try {
-            const reset = msg.data as CbResetPayload;
+            const reset = msg.data as CbResetPayload | null | undefined;
             if (!reset || typeof reset.chain !== 'string') break;
             pushReceived(hydrationClock.current, tripKey(reset.chain));
             setCircuitBreakerTrips((prev) => {
               // Remove the chain key; per UI-SPEC §CB-banner: if no chains
               // remain tripped, the banner hides automatically.
-              const { [reset.chain]: _removed, ...rest } = prev;
-              void _removed;
-              return rest;
+              return withoutKey(prev, reset.chain);
             });
           } catch (err) {
             console.warn('[WS] cb_reset: malformed payload', err);
@@ -261,7 +260,7 @@ export function useWebSocket(): UseWebSocketResult {
         // ─────────────────────────────────────────────────────────────────
         case 'pause_state_change': {
           try {
-            const payload = msg.data as PauseStateChangePayload;
+            const payload = msg.data as PauseStateChangePayload | null | undefined;
             if (!payload || typeof payload.paused !== 'boolean') break;
             pushReceived(hydrationClock.current, 'pause');
             setPauseState({
@@ -304,12 +303,18 @@ export function useWebSocket(): UseWebSocketResult {
         void refreshFromRest();
       },
       onMessage: handleMessage,
-      onClose: () => setConnected(false),
+      onClose: () => {
+        setConnected(false);
+      },
       reconnectMs: 3000,
       setTimer: (fn, ms) => setTimeout(fn, ms),
-      clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+      clearTimer: (handle) => {
+        clearTimeout(handle as ReturnType<typeof setTimeout>);
+      },
     });
-    return () => loop.stop();
+    return () => {
+      loop.stop();
+    };
   }, [refreshFromRest, handleMessage]);
 
   return {

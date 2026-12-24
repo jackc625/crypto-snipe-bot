@@ -21,7 +21,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, type Scenario } from '../harness/world.ts';
+import { createScenario } from '../harness/world.ts';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { openEmergencyDash, positionOf } from './fixtures/AUD-API-004-emergency.ts';
 import { driveFor, jobOf, markBlocked, pressed, secondPendingRow } from './fixtures/AUD-API-019-job.ts';
@@ -32,7 +32,7 @@ describe('AUD-API-020: a press while a blocked job runs never selects positions 
         'reused-press-skips-new-positions: a second press during a blocked job leaves a position opened since out of every job',
         { timeout: 240_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const a = await heldPosition(sc);
             await markBlocked(sc);
             const d = await openEmergencyDash(sc);

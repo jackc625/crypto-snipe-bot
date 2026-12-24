@@ -58,7 +58,13 @@
     }
   ],
   "sibling_sites_checked": "Every script in package.json (:8-17) and every project in vitest.config.ts. The fork-harness side (non-hermetic env, ALCHEMY_URL fallback) is AUD-TESTI-017; the dotenv config() in vitest.config.ts:2-4 is AUD-RAIL-002. Plan 22-05 re-scoped npm test and test:coverage to unit and integration (22-29 re-audits the package.json diff).",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S3: a developer typing npm test at the base started Hardhat with the real .env (AUD-TESTI-017 mechanism) and a fork of mainnet; no signing, but the ordinary command reaches the network and real keys. Mitigated by 22-05.",
-  "recommendation": "Mitigated by plan 22-05 (npm test and test:coverage limited to unit + integration; test:all is the only all-project command); 22-29 re-audits it. Phase 28 sets real coverage floors (OD-23) and fixes the exclude path; Phase 31 makes coverage a CI gate."
+  "recommendation": "Mitigated by plan 22-05 (npm test and test:coverage limited to unit + integration; test:all is the only all-project command); 22-29 re-audits it. Phase 28 sets real coverage floors (OD-23) and fixes the exclude path; Phase 31 makes coverage a CI gate.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "The coverage exclude names no missing folder; the per-area coverage floors block CI (3be9bae6). npm test and test:coverage were already limited to the hermetic projects by plan 22-05.",
+    "fix_commit": "0675230e7285bb16f2941ff7a430e24cbfa1a1d4"
+  }
 }

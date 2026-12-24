@@ -40,6 +40,7 @@ import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { must } from './lib/must.ts';
 import { defaultLockDir } from '../src/infra/processLock.ts';
 import { computeSmokeEntries, RESULT_PREFIX, type ProbeResult } from '../test/rails/probes/importProbe.ts';
 import { REPO_ROOT, spawnRailedChild } from '../test/rails/spawnRailedChild.ts';
@@ -100,7 +101,7 @@ function judge(
         problems.push(`${lines.length} result lines, expected 1`);
     } else {
         try {
-            result = JSON.parse(lines[0].slice(RESULT_PREFIX.length)) as ProbeResult;
+            result = JSON.parse(must(lines[0], 'the one result line').slice(RESULT_PREFIX.length)) as ProbeResult;
         } catch (e) {
             problems.push(`unreadable result line: ${e instanceof Error ? e.message : String(e)}`);
         }
@@ -169,7 +170,7 @@ function runSmoke(): number {
             ledgerRunId: runId,
         });
         if (init.status !== 0 || !fs.existsSync(seed)) {
-            say(`FAIL the seed database was not created (db-init exit ${init.status}): ${lastLines(`${init.stdout}\n${init.stderr}`, 6)}`);
+            say(`FAIL the seed database was not created (db-init exit ${String(init.status)}): ${lastLines(`${init.stdout}\n${init.stderr}`, 6)}`);
             return 1;
         }
         say(`${entries.length} entries; seed database ${seed}; ledger run ${runId}`);
@@ -197,7 +198,7 @@ function runSmoke(): number {
                 passed++;
                 const dbs = result.databases.map((d) => (d === ':memory:' || d === '' ? d : path.relative(dir, path.resolve(dir, d)).replace(/\\/g, '/')));
                 say(
-                    `PASS ${entry} ${ms} ms listen=0 connect=0 databases=${dbs.length}${dbs.length ? ` (${dbs.join(', ')} in its temp folder)` : ''} rails=${result.rails}`,
+                    `PASS ${entry} ${ms} ms listen=0 connect=0 databases=${dbs.length}${dbs.length ? ` (${dbs.join(', ')} in its temp folder)` : ''} rails=${String(result.rails)}`,
                 );
             } else {
                 failed++;

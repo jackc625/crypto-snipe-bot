@@ -1,9 +1,13 @@
 // test/unit/chainRegistry.test.ts
 // Unit tests for chain registry building and validation.
 // Tests ChainConfig construction from env vars and DexConfig discriminated union.
+//
+// Phase 28 plan 28-29 Task 1 (D-07, AUD-TESTU-015): the provider fake is removed (the registry builds no
+// provider), and the env goes through vi.stubEnv, restored after each case.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { initForTest } from '../rails/initSetup.ts';
+import { must } from '../helpers/must.ts';
 
 // ---- Mock dependencies ----
 
@@ -22,19 +26,13 @@ vi.mock('../../src/infra/logger.ts', () => ({
     },
 }));
 
-vi.mock('../../src/infra/providers/index.ts', () => ({
-    getProvider: vi.fn(() => ({})),
-    getWsProvider: vi.fn(() => null),
-}));
-
 let buildChainRegistry: (typeof import('../../src/chain/index.ts'))['buildChainRegistry'];
 let getEnabledChains: (typeof import('../../src/chain/index.ts'))['getEnabledChains'];
 let isDexV2: (typeof import('../../src/chain/index.ts'))['isDexV2'];
 let isDexV3: (typeof import('../../src/chain/index.ts'))['isDexV3'];
 
-// Plan 18-06 Task 1: env keys this suite mutates per-test for honeypotChecker
-// overlay coverage. Listed here so the afterEach can restore the baseline
-// without leaking across tests.
+// Plan 18-06 Task 1: env keys this suite sets per-test for honeypotChecker
+// overlay coverage. Each case starts with them unset (vi.stubEnv; restored after each case).
 const HONEYPOT_ENV_KEYS = [
     'ETH_HONEYPOT_CHECKER_ADDRESS',
     'BSC_HONEYPOT_CHECKER_ADDRESS',
@@ -52,14 +50,14 @@ const HONEYPOT_ENV_KEYS = [
 
 beforeEach(async () => {
     // Set required env vars for enabled chains
-    process.env.ENABLED_CHAINS = 'eth';
-    process.env.ETH_RPC_URL = 'https://eth-rpc.example.com';
-    process.env.FLASHBOTS_AUTH_KEY = 'test-flashbots-key';
-    process.env.PRIVATE_KEY = '0x' + '1'.repeat(64);
+    vi.stubEnv('ENABLED_CHAINS', 'eth');
+    vi.stubEnv('ETH_RPC_URL', 'https://eth-rpc.example.com');
+    vi.stubEnv('FLASHBOTS_AUTH_KEY', 'test-flashbots-key');
+    vi.stubEnv('PRIVATE_KEY', '0x' + '1'.repeat(64));
 
-    // Clear plan 18-06 honeypot overlay env vars so per-test setup is explicit.
+    // Unset plan 18-06 honeypot overlay env vars so per-test setup is explicit.
     for (const key of HONEYPOT_ENV_KEYS) {
-        delete process.env[key];
+        vi.stubEnv(key, undefined);
     }
 
     // Reset module cache so each test re-reads process.env fresh.
@@ -74,9 +72,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
-    for (const key of HONEYPOT_ENV_KEYS) {
-        delete process.env[key];
-    }
+    vi.unstubAllEnvs();
 });
 
 describe('buildChainRegistry', () => {
@@ -85,14 +81,14 @@ describe('buildChainRegistry', () => {
         expect(registry.size).toBeGreaterThan(0);
         const ethConfig = registry.get('eth');
         expect(ethConfig).toBeDefined();
-        expect(ethConfig!.chainId).toBe(1);
-        expect(ethConfig!.name).toBe('eth');
-        expect(ethConfig!.enabled).toBe(true);
+        expect(must(ethConfig, 'eth config').chainId).toBe(1);
+        expect(must(ethConfig, 'eth config').name).toBe('eth');
+        expect(must(ethConfig, 'eth config').enabled).toBe(true);
     });
 
     it('ChainConfig has required fields: chainId, name, dexes, mevStrategy', () => {
         const registry = buildChainRegistry();
-        const ethConfig = registry.get('eth')!;
+        const ethConfig = must(registry.get('eth'), 'eth config');
         expect(ethConfig.chainId).toBe(1);
         expect(ethConfig.name).toBe('eth');
         expect(ethConfig.dexes.length).toBeGreaterThan(0);
@@ -115,18 +111,20 @@ describe('buildChainRegistry', () => {
         const enabled = getEnabledChains(registry);
         expect(enabled.every((c) => c.enabled)).toBe(true);
         expect(enabled.length).toBe(1); // Only 'eth' enabled
-        expect(enabled[0].name).toBe('eth');
+        expect(must(enabled[0], 'first enabled chain').name).toBe('eth');
     });
 });
 
 describe('DexConfig discriminated union', () => {
     it('v2 configs have dexType="v2" and routerAddress', () => {
         const registry = buildChainRegistry();
-        const ethConfig = registry.get('eth')!;
-        const v2Dex = ethConfig.dexes.find((d) => d.dexType === 'v2');
-        expect(v2Dex).toBeDefined();
-        expect(isDexV2(v2Dex!)).toBe(true);
-        if (isDexV2(v2Dex!)) {
+        const ethConfig = must(registry.get('eth'), 'eth config');
+        const v2Dex = must(
+            ethConfig.dexes.find((d) => d.dexType === 'v2'),
+            'eth v2 dex',
+        );
+        expect(isDexV2(v2Dex)).toBe(true);
+        if (isDexV2(v2Dex)) {
             expect(v2Dex.routerAddress).toBeDefined();
             expect(typeof v2Dex.routerAddress).toBe('string');
         }
@@ -134,11 +132,13 @@ describe('DexConfig discriminated union', () => {
 
     it('v3 configs have dexType="v3" and swapRouterAddress', () => {
         const registry = buildChainRegistry();
-        const ethConfig = registry.get('eth')!;
-        const v3Dex = ethConfig.dexes.find((d) => d.dexType === 'v3');
-        expect(v3Dex).toBeDefined();
-        expect(isDexV3(v3Dex!)).toBe(true);
-        if (isDexV3(v3Dex!)) {
+        const ethConfig = must(registry.get('eth'), 'eth config');
+        const v3Dex = must(
+            ethConfig.dexes.find((d) => d.dexType === 'v3'),
+            'eth v3 dex',
+        );
+        expect(isDexV3(v3Dex)).toBe(true);
+        if (isDexV3(v3Dex)) {
             expect(v3Dex.swapRouterAddress).toBeDefined();
             expect(v3Dex.quoterAddress).toBeDefined();
         }
@@ -146,7 +146,7 @@ describe('DexConfig discriminated union', () => {
 
     it('isDexV2 and isDexV3 type guards work correctly', () => {
         const registry = buildChainRegistry();
-        const ethConfig = registry.get('eth')!;
+        const ethConfig = must(registry.get('eth'), 'eth config');
         for (const dex of ethConfig.dexes) {
             if (dex.dexType === 'v2') {
                 expect(isDexV2(dex)).toBe(true);
@@ -173,55 +173,55 @@ describe('ChainConfig.honeypotChecker (plan 18-06)', () => {
         // rather than the iter-1 "null for every chain" invariant.
         const ETH_LITERAL = '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD';
         const registry = buildChainRegistry();
-        expect(registry.get('eth')!.honeypotChecker).toBeDefined();
-        expect(registry.get('eth')!.honeypotChecker.deployedAddress).toBe(ETH_LITERAL);
+        expect(must(registry.get('eth'), 'eth config').honeypotChecker).toBeDefined();
+        expect(must(registry.get('eth'), 'eth config').honeypotChecker.deployedAddress).toBe(ETH_LITERAL);
         for (const chainName of ['bsc', 'base', 'arb']) {
-            const cfg = registry.get(chainName)!;
+            const cfg = must(registry.get(chainName), `${chainName} config`);
             expect(cfg.honeypotChecker).toBeDefined();
             expect(cfg.honeypotChecker.deployedAddress).toBeNull();
         }
     });
 
     it('Test 2: ETH_HONEYPOT_CHECKER_ADDRESS overrides ETH chain deployedAddress', async () => {
-        process.env.ETH_HONEYPOT_CHECKER_ADDRESS = '0x1234567890123456789012345678901234567890';
+        vi.stubEnv('ETH_HONEYPOT_CHECKER_ADDRESS', '0x1234567890123456789012345678901234567890');
         vi.resetModules();
         const mod = await import('../../src/chain/index.ts');
         await initForTest();
         const registry = mod.buildChainRegistry();
-        expect(registry.get('eth')!.honeypotChecker.deployedAddress).toBe('0x1234567890123456789012345678901234567890');
+        expect(must(registry.get('eth'), 'eth config').honeypotChecker.deployedAddress).toBe('0x1234567890123456789012345678901234567890');
         // Other chains remain null (per-prefix isolation).
-        expect(registry.get('bsc')!.honeypotChecker.deployedAddress).toBeNull();
-        expect(registry.get('base')!.honeypotChecker.deployedAddress).toBeNull();
-        expect(registry.get('arb')!.honeypotChecker.deployedAddress).toBeNull();
+        expect(must(registry.get('bsc'), 'bsc config').honeypotChecker.deployedAddress).toBeNull();
+        expect(must(registry.get('base'), 'base config').honeypotChecker.deployedAddress).toBeNull();
+        expect(must(registry.get('arb'), 'arb config').honeypotChecker.deployedAddress).toBeNull();
     });
 
     it('Test 3: maxBuyTaxBps defaults to 1000 (per D-TAX-THRESHOLDS) when env unset', () => {
         const registry = buildChainRegistry();
         for (const chainName of ['eth', 'bsc', 'base', 'arb']) {
-            const cfg = registry.get(chainName)!;
+            const cfg = must(registry.get(chainName), `${chainName} config`);
             expect(cfg.honeypotChecker.maxBuyTaxBps).toBe(1000);
             expect(cfg.honeypotChecker.maxSellTaxBps).toBe(1000);
         }
     });
 
     it('Test 4: ETH_MAX_BUY_TAX_BPS=500 overrides ETH maxBuyTaxBps', async () => {
-        process.env.ETH_MAX_BUY_TAX_BPS = '500';
-        process.env.ETH_MAX_SELL_TAX_BPS = '750';
+        vi.stubEnv('ETH_MAX_BUY_TAX_BPS', '500');
+        vi.stubEnv('ETH_MAX_SELL_TAX_BPS', '750');
         vi.resetModules();
         const mod = await import('../../src/chain/index.ts');
         await initForTest();
         const registry = mod.buildChainRegistry();
-        expect(registry.get('eth')!.honeypotChecker.maxBuyTaxBps).toBe(500);
-        expect(registry.get('eth')!.honeypotChecker.maxSellTaxBps).toBe(750);
+        expect(must(registry.get('eth'), 'eth config').honeypotChecker.maxBuyTaxBps).toBe(500);
+        expect(must(registry.get('eth'), 'eth config').honeypotChecker.maxSellTaxBps).toBe(750);
         // BSC remains default — independent per-prefix overlay.
-        expect(registry.get('bsc')!.honeypotChecker.maxBuyTaxBps).toBe(1000);
-        expect(registry.get('bsc')!.honeypotChecker.maxSellTaxBps).toBe(1000);
+        expect(must(registry.get('bsc'), 'bsc config').honeypotChecker.maxBuyTaxBps).toBe(1000);
+        expect(must(registry.get('bsc'), 'bsc config').honeypotChecker.maxSellTaxBps).toBe(1000);
     });
 
     it('Test 5: method defaults to "on-chain-contract" for every chain', () => {
         const registry = buildChainRegistry();
         for (const chainName of ['eth', 'bsc', 'base', 'arb']) {
-            const cfg = registry.get(chainName)!;
+            const cfg = must(registry.get(chainName), `${chainName} config`);
             expect(cfg.honeypotChecker.method).toBe('on-chain-contract');
         }
     });
@@ -232,13 +232,13 @@ describe('ChainConfig.honeypotChecker (plan 18-06)', () => {
     // Each old pin (process.exit called with 1) maps to: the build throws EnvNumberError naming the
     // key and "expected integer from 0 to 10000", and process.exit is never called.
     async function refusesTax(key: string, value: string): Promise<void> {
-        process.env[key] = value;
+        vi.stubEnv(key, value);
         vi.resetModules();
         const mod = await import('../../src/chain/index.ts');
         await initForTest();
-        const exitSpy = vi.spyOn(process, 'exit').mockImplementation(((_code?: number) => {
+        const exitSpy = vi.spyOn(process, 'exit').mockImplementation((): never => {
             throw new Error('process.exit-called');
-        }) as never);
+        });
         try {
             expect(() => mod.buildChainRegistry()).toThrow(`${key} (set to ${value}) is not valid: expected integer from 0 to 10000 (bps)`);
             expect(exitSpy).not.toHaveBeenCalled();

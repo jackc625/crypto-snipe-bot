@@ -83,6 +83,7 @@ verification items closed with real-mainnet artifacts. Multi-chain deploy
 - ✓ CLEAN-01..05, HYG-01..02, HH-01, DEPS-01..04, DEPS-06 — LF line endings and one Prettier `fmt:` commit; audited dead code and both import cycles removed; env loaded once as the first import; contracts in their own `contracts/` package on Hardhat 2 (byte-identical bytecode and Ignition record); runtime dependencies at latest with 0 prod vulns, one ethers, no `--legacy-peer-deps`; better-sqlite3 13 proven on a DB copy; Node 26.15.0. Behavior changes: the planned honeypot-alert fix plus 7 operator-approved review fixes (OD-77, OD-78), no decision-trace recording changed — Phase 25 (Linux `npm ci` is confirmed at the ship-time CI run)
 - ✓ TOOL-01..07, CI-04 — the bot, scripts, tests and audit tools are ES modules Node 26 runs directly through its built-in type stripping (ts-node removed, no wrapper process); Vitest 5 with every test file kept (2,709 tests, 158 recordings equal); one `nodenext` root tsconfig type-checks `src/`, `test/` and `scripts/` with TypeScript 7 as the blocking gate and a TypeScript 6 alias for lint and compiler-API tools; ESLint 10 `strictTypeChecked` configured and report-only; CI on Node 26 only, every action pinned to a commit SHA, a read-only token, and blocking `check:pins`, `typecheck` and `check:smoke` steps; one Ctrl+C proven to stop the bot cleanly under direct Node in Git Bash and PowerShell. Behavior change: one operator-ruled review fix (OD-79: the bot's alerts and refusals name the node.exe start command), no trading decision or recording changed — Phase 26 (the first GitHub Linux CI run is confirmed at ship)
 - ✓ STRUCT-01..06, QUAL-04..05 — `src/` is 13 domains with `src/utils/` and `src/bot.ts` gone (entry point `src/app/main.ts`); no file over 400 code lines and no function over 120, both blocking in CI; 39 dependency-cruiser rules at severity error; explicit `init()` with no import side effects; one zod 4.6.7 config module is the only reader of `process.env`; poll loops cannot overlap and a registry owns every timer; helpers that use a wallet or sell lock take a lock token, so an unlocked call does not compile (the three MEV strategies' signing helpers rest on the signing census instead, D-42). Money-path functions were broken up under real-path pins (OD-12). Behavior changes, each operator-ruled: OD-63 (a malformed setting refuses the boot), OD-80, AUD-API-012 and the findings cards of D-44 to D-62, among them two buy-gate refusals (a proxy that can rewrite its implementation slot, an EIP-7702 delegated account). Final gate 3,332/3,332, 152 recordings equal, operator fork run 65 passed and 1 skipped — Phase 27 (the Linux CI run is confirmed at ship time)
+- ✓ QUAL-01..03, QUAL-06..07, TOOL-08, TEST-06..10 — ESLint `strictTypeChecked` at 0 errors and 0 warnings over `src/`, `test/`, `scripts/` and `dashboard/src` (1,110 files), with no inline disable in `src/`; all 75 floating or misused promise sites fixed; every contract read is typed and its raw answer checked, so a malformed answer counts as a failed read (a buy is refused, a sell keeps its retries; the one behavior change, OD-20); `noUncheckedIndexedAccess` on; type coverage at least 99% per folder; a lefthook pre-commit check. The tests that faked the mechanism they claimed to prove run on the real path, and a gate bans such fakes in all four suites; six property-test rules, a mutation baseline for six money-math modules, and branch-coverage floors (buy 99, exit 99, anti-rug 98, nonce 100, submission 99) block in CI. Final gate 3,364/3,364, 152 recordings equal, operator fork run 54/54. The operator accepted two criteria as they are: one lint exception for abitype's deprecated `ParseAbi`, and the commit check not tried from WebStorm — Phase 28 (the Linux CI run is confirmed at ship time)
 
 ### Validated (v6.17)
 
@@ -114,11 +115,9 @@ All 48 v1 requirements shipped and archived in [milestones/v6.16-REQUIREMENTS.md
 
 _Scoped requirements with REQ-IDs live in [REQUIREMENTS.md](REQUIREMENTS.md)._
 
-- [ ] Zero ESLint errors under type-checked rules; no floating/misused promises
 - [ ] All confirmed bugs fixed; capital-safety findings RED-proven on the real path
 - [ ] All dependencies + tooling at latest majors; zero prod `npm audit` vulns; no `--legacy-peer-deps` (runtime deps, 0 prod vulns and no `--legacy-peer-deps` done in Phase 25; Vitest 5, TypeScript 7, ESLint 10 and native ESM done in Phase 26; Hardhat 3 and the Flashbots replacement still ahead)
-- [ ] Mock-the-mechanism tests rewritten as real-path tests; dead tests pruned
-- [ ] Strict CI gates (lint, format, audit, types, money-path coverage floor)
+- [ ] Strict CI gates (types done in Phase 26; lint, format, type coverage, the fake ban and the money-path coverage floors done in Phase 28; the dependency audit gate still ahead)
 - [ ] Dashboard, scripts, contracts tooling, and repo hygiene cleaned
 - [ ] Hardened ETH `HoneypotChecker` redeployed (Sepolia rehearsal → mainnet → verify → re-audit → read-only validation → config switch)
 - [ ] Architecture doc + README current
@@ -241,6 +240,8 @@ _v6.16 reference: shipped 2026-04-14 after 26 days; 379 files, +87,015 / −71 a
 | Every CI action is pinned to a commit SHA with its tag in a comment, and the token is read-only; the pin gate refuses any other `uses` form | A moved tag cannot run new code in CI; the gate was hardened after review to refuse flow-mapping and quoted-key forms too | ✓ Good (Phase 26, CI-04, AC-52, 26-REVIEW WR-01) |
 | Break up money-path functions only under real-path pins, an await count per commit, and lock tokens held by the type system where the lock is used | OD-12: a changed await or a signing call outside the lock is how this code breaks | ⚠️ Mostly good (Phase 27; one break-up, 598e07af, still lost a line that the pins, the judge and the gate all missed and only the code review found) |
 | Undo the timed-out-send fixes and give them to Phase 29 with the lender/takeover findings | Three reviews of that work each found more; the code goes back to known behavior and gets its own plan and fork run | — Pending (Phase 27, D-62; AUD-TX-070 to 073, 075, 076, fix before any live start) |
+| Read contracts through one typed helper that also checks the raw answer; a bad answer is a failed read | A cast only claims a type; a hostile token or a wrong node answer could put any value into the money math | ✓ Good (Phase 28, OD-20; the code review found one wrong width, PancakeSwap V3 `slot0`, fixed before the fork run) |
+| Ban fakes of bot modules, ethers and Flashbots in every suite, and set branch floors per money-path area from the rewritten tests | Suites that faked the mechanism had passed capital-safety bugs before | ✓ Good (Phase 28, OD-23, D-18, D-25; 389 operator-approved unreachable branches; the rewrite itself uncovered new bugs, now with Phase 29) |
 
 ## Evolution
 
@@ -260,4 +261,4 @@ This document evolves at phase transitions and milestone boundaries.
 4. Update Context with current state
 
 ---
-*Last updated: 2026-12-21 after Phase 27*
+*Last updated: 2026-12-23 after Phase 28*

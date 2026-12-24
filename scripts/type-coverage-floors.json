@@ -1,0 +1,9 @@
+{
+    "note": "QUAL-06 / AC-15 (D-18): type-coverage floors per folder, read by scripts/check-type-coverage.ts (npm run check:type-coverage, --strict, compared unrounded). Each floor is the folder's measured percent rounded down to a tenth and never below 99. A floor may be raised in any commit; it is lowered only by an operator decision named in the commit that lowers it.",
+    "floors": {
+        "src": 99.3,
+        "test": 99.5,
+        "scripts": 99.5,
+        "dashboard/src": 99.6
+    }
+}

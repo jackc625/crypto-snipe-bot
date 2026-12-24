@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "mockspec.js resolved all 349 vi.mock / vi.doMock / vi.unmock / vi.doUnmock specifiers in the 84 files (308 relative) against the base-SHA tree: this is the only one that resolves to no file. The SAFE-06 specifier gate (22-11) is the rail for this class. Merged from AUD-TESTQ-002: The vi.mock specifier gate (scripts/check-vi-mock-paths.ts) checks every call: 583 resolved, this one did not.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -62,5 +62,11 @@
   "affected_cases": [
     "custom STOP_LOSS_PCT flows through to exitConfig.stopLossPct"
   ],
-  "escaped_regression": "Any import-time write added to src/utils/db.ts runs during this case while it stays green, because the mock it relies on never applies."
+  "escaped_regression": "Any import-time write added to src/utils/db.ts runs during this case while it stays green, because the mock it relies on never applies.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "configEnvVar.test.ts no longer fakes the database or exit manager: the exit engine case loads the real modules, so every statement it imports is the real one",
+    "fix_commit": "f081748e061e93e44ea179dedc6dc71b5db94cf6"
+  }
 }

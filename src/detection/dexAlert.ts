@@ -24,5 +24,7 @@ export function dexWsSubscriberName(dex: DexConfig): string {
 export function dexAlertQuietly(ctx: ChainContext, message: string): void {
     void Promise.resolve()
         .then(() => sendCtxAlert(ctx, message))
-        .catch((err: unknown) => ctx.log.error({ err, op: 'dex.ws.alert-failed' }, 'DEX WebSocket alert could not be sent'));
+        .catch((err: unknown) => {
+            ctx.log.error({ err, op: 'dex.ws.alert-failed' }, 'DEX WebSocket alert could not be sent');
+        });
 }

@@ -32,6 +32,14 @@ const MARKDOWN_SPECIALS = /[`*_\[\]()\\~|<>{}#+=!]/g;
 const MAX_REASON_LEN = 120;
 
 /**
+ * Plan 28-11 (QUAL-01, NAC-2): the reason as text. The String() conversion stays: a caller's decoded
+ * revert data reaches this sanitizer at run time, so a value that is not a string still becomes text.
+ */
+function textOf(value: unknown): string {
+    return String(value);
+}
+
+/**
  * Sanitize a reason / revert string from any untrusted source before
  * interpolating into Telegram markdown or logging at warn+ levels.
  *
@@ -49,11 +57,10 @@ export function sanitizeReason(reason: string | null | undefined): string {
         return 'unknown';
     }
     return (
-        String(reason)
+        textOf(reason)
             .replace(MARKDOWN_SPECIALS, '')
             // Strip ASCII control characters and DEL. ES2018 \cA-\cZ is brittle
             // across engines; the explicit char-class is exhaustive.
-            // eslint-disable-next-line no-control-regex
             .replace(/[\x00-\x1F\x7F]/g, '')
             .slice(0, MAX_REASON_LEN)
     );

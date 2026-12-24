@@ -102,7 +102,9 @@ export function PauseBanner() {
           )}
           <button
             type="button"
-            onClick={handleResume}
+            onClick={() => {
+              void handleResume();
+            }}
             disabled={button.disabled}
             className={`mt-3 inline-flex items-center gap-2 rounded bg-accent px-4 py-2 text-sm text-white transition-colors hover:opacity-90 ${
               button.disabled ? 'cursor-not-allowed opacity-50' : ''

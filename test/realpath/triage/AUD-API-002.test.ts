@@ -54,6 +54,7 @@ import { BOOT_OVERRIDES, chainRoute, deployBootContracts, withRealBoot } from '.
 import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, exitQuotes, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 // Each test pays a real boot and, first in the file, the cold import of the bot graph, so each has
 // an explicit limit like test/realpath/ordering/boot.test.ts (a realpath test that times out keeps
@@ -78,7 +79,7 @@ function healthShown(chain: string, from: number): string | null {
         .broadcasts.slice(from)
         .filter((b) => b.type === 'chain_ws_health_change' && (b.data as { chain?: string }).chain === chain)
         .map((b) => String((b.data as { state?: string }).state));
-    return shown.length > 0 ? shown[shown.length - 1] : null;
+    return shown.length > 0 ? must(shown[shown.length - 1], 'shown[shown.length - 1]') : null;
 }
 
 /** A bought, armed ETH V2 position, bought through the listeners the real boot started. */
@@ -89,7 +90,7 @@ async function armedPosition(sc: Scenario<'v2'>): Promise<number> {
     installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
     const row = buyRow(sc);
     expect(row?.status).toBe('pending');
-    return row!.id;
+    return must(row, 'row').id;
 }
 
 /** Control: an LP-token transfer of the pair to an allowlisted locker reaches the evaluator. */
@@ -107,10 +108,10 @@ async function controlTransferEvaluated(sc: Scenario<'v2'>, tradeId: number): Pr
         type: 2,
         maxFeePerGas: 60_000_000_000n,
         maxPriorityFeePerGas: 1_000_000_000n,
-        data: V2_PAIR.encodeFunctionData('transfer', [locker!, 1_000n]),
+        data: V2_PAIR.encodeFunctionData('transfer', [must(locker, 'locker'), 1_000n]),
     });
     const hash = sc.node.addForeignTransaction(raw);
-    const log = V2_PAIR.encodeEventLog('Transfer', [holder.address, locker!, 1_000n]);
+    const log = V2_PAIR.encodeEventLog('Transfer', [holder.address, must(locker, 'locker'), 1_000n]);
     const from = recordedLogs().length;
     sc.node.mine({ include: [hash], logs: [{ address: sc.pair, topics: log.topics, data: log.data, transactionHash: hash }] });
     await stepUntilTrue(() => opEntries('antirug.allowlist-hit', from).some((o) => o.tradeId === tradeId), {
@@ -178,7 +179,7 @@ describe('AUD-API-002: dashboard Stop removes the anti-rug subscription and Star
                     expect(unsubscribes).toHaveLength(sc.ctx.chain.dexes.length);
                     for (const dex of sc.ctx.chain.dexes) expect(subscriptionsCovering(sc, dex.factoryAddress)).toBe(0);
                     expect(sc.node.subscriptions.filter((s) => s.kind === 'logs')).toHaveLength(1);
-                    const owner = sc.ctx.wsOwner!;
+                    const owner = must(sc.ctx.wsOwner, 'sc.ctx.wsOwner');
                     expect(
                         owner
                             .subscribers()
@@ -248,10 +249,11 @@ describe('AUD-API-002: dashboard Stop removes the anti-rug subscription and Star
                     ).toHaveLength(sc.ctx.chain.dexes.length);
                     expect(opLogged('antirug.listener.subscribed', fromLogStart)).toBe(false);
                     // Plan 24-25 Task 3 (AUD-BUY-050): the boot registers anti-rug with the owner before the DEX listeners.
-                    expect(sc.ctx.wsOwner!.subscribers().map((s) => [s.kind, s.state, s.attached])).toEqual([
-                        ['antirug', 'active', true],
-                        ...sc.ctx.chain.dexes.map(() => ['dex', 'active', true]),
-                    ]);
+                    expect(
+                        must(sc.ctx.wsOwner, 'sc.ctx.wsOwner')
+                            .subscribers()
+                            .map((s) => [s.kind, s.state, s.attached]),
+                    ).toEqual([['antirug', 'active', true], ...sc.ctx.chain.dexes.map(() => ['dex', 'active', true])]);
                     expect(sc.graph.registry.getRegisteredPositions('eth').map((p) => p.tradeId)).toEqual([tradeId]);
                     expect(sc.node.subscriptions.filter((s) => s.kind === 'logs').length).toBe(sc.ctx.chain.dexes.length + 1);
                 },

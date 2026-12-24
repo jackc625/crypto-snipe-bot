@@ -31,6 +31,7 @@ import * as path from 'path';
 import * as ts from 'typescript';
 import { ethers } from 'ethers';
 import { requireRealMainnetGate } from '../fork/helpers/realMainnetGate.ts';
+import { mayBeMissing, readNow } from '../../src/infra/guardReads.ts';
 
 const REPO = path.resolve(import.meta.dirname, '..', '..');
 const FORK_DIR = path.join(REPO, 'test', 'fork');
@@ -75,7 +76,9 @@ function lineOf(sf: ts.SourceFile, node: ts.Node): number {
 
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
     visit(node);
-    node.forEachChild((c) => walk(c, visit));
+    node.forEachChild((c) => {
+        walk(c, visit);
+    });
 }
 
 /** The leftmost identifier of a callee chain: `it`, `it.each([..])`, `describe.each(..)` → `it` / `describe`. */
@@ -108,7 +111,7 @@ function importsOf(sf: ts.SourceFile): Map<string, { from: string; name: string 
 
 /** True when the node sits in the try block of a try that has a catch (a try/finally lets the throw out). */
 function isInsideTryBlock(node: ts.Node): boolean {
-    for (let n: ts.Node = node; n.parent; n = n.parent) {
+    for (let n: ts.Node = node; mayBeMissing(n.parent); n = n.parent) {
         if (ts.isTryStatement(n.parent) && n.parent.tryBlock === n && n.parent.catchClause) return true;
         if (ts.isFunctionLike(n.parent)) return false;
     }
@@ -180,7 +183,7 @@ function warnAndReturnGuards(sf: ts.SourceFile): string[] {
                 walk(then, (x) => {
                     if (ts.isCallExpression(x) && ['expect', 'assert'].includes(baseName(x.expression) ?? '')) asserts = true;
                 });
-                if (last && ts.isReturnStatement(last) && !last.expression && !asserts) {
+                if (last && ts.isReturnStatement(last) && !last.expression && !readNow(() => asserts)) {
                     out.push(`${rel(sf.fileName)}:${lineOf(sf, st)} early return at the top of a ${base} body (the test reports a pass without running)`);
                 }
             }
@@ -280,7 +283,7 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
     describe('static', () => {
         it('AC-28 static: the scan sees the fork test files', () => {
             expect(forkFiles.length).toBeGreaterThan(10);
-            expect(forkFiles.map(rel)).toContain('test/fork/snipeLifecycle.test.ts');
+            expect(forkFiles.map(rel)).toContain('test/fork/antiRugDetector.fork.test.ts');
         });
 
         it('AC-28 static: no fork test file holds a console.warn guard or an early return in a test or hook body', () => {
@@ -306,7 +309,7 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
         it('AC-29 static: forkKit prepareFork reaches the shared gate, awaited and outside any try-catch', () => {
             const kit = parse(path.join(REPO, FORK_KIT));
             const calls = importedCalls(kit, GATE_HELPER, 'requireRealMainnetGate').filter((c) => {
-                for (let p: ts.Node = c; p.parent; p = p.parent) {
+                for (let p: ts.Node = c; mayBeMissing(p.parent); p = p.parent) {
                     if (ts.isFunctionDeclaration(p) && p.name?.text === 'prepareFork') return true;
                 }
                 return false;
@@ -402,7 +405,7 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
         it('AC-28 zero-executed: NODE_FREE_FORK_FILES equals the static NODE_FREE list, each with a reason', async () => {
             const { NODE_FREE_FORK_FILES } = await import('../../scripts/run-fork-suite.ts');
             expect(Object.keys(NODE_FREE_FORK_FILES).sort()).toEqual([...NODE_FREE.keys()].sort());
-            for (const reason of Object.values(NODE_FREE_FORK_FILES)) expect(String(reason).trim()).not.toBe('');
+            for (const reason of Object.values(NODE_FREE_FORK_FILES)) expect(reason.trim()).not.toBe('');
         });
     });
 
@@ -417,7 +420,9 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
         async function withChainIdNode(chainIdHex: string, fn: (url: string) => Promise<void>): Promise<void> {
             const server = http.createServer((req, res) => {
                 let body = '';
-                req.on('data', (d) => (body += d));
+                req.on('data', (d: Buffer) => {
+                    body += d.toString();
+                });
                 req.on('end', () => {
                     type Req = { id: number; method: string };
                     const parsed = JSON.parse(body) as Req | Req[];
@@ -429,11 +434,19 @@ describe('R10 fork harness guards (AUD-TESTI-021, AUD-TESTI-024)', () => {
                     res.end(JSON.stringify(Array.isArray(parsed) ? parsed.map(one) : one(parsed)));
                 });
             });
-            await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+            await new Promise<void>((resolve) => {
+                server.listen(0, '127.0.0.1', () => {
+                    resolve();
+                });
+            });
             try {
                 await fn(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
             } finally {
-                await new Promise<void>((resolve) => server.close(() => resolve()));
+                await new Promise<void>((resolve) => {
+                    server.close(() => {
+                        resolve();
+                    });
+                });
             }
         }
 

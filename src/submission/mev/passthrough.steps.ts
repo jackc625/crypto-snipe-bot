@@ -1,6 +1,6 @@
 import { type JsonRpcProvider, type Wallet, type TransactionRequest, Transaction, keccak256, isError } from 'ethers';
 import { type BroadcastHandle, type StrategyChainConfig, type TakeoverInput } from './types.ts';
-import { capFeeToCeiling, attemptBid, attemptRequest, type AttemptContext, type FeeBid, type FeeMarket, type SubmitResult } from './reconciliation.ts';
+import { capFeeToCeiling, attemptBid, attemptRequest, textOr, type AttemptContext, type FeeBid, type FeeMarket, type SubmitResult } from './reconciliation.ts';
 import { logger } from '../../infra/logger.ts';
 import { takeoverBidOrThrow } from './takeoverBid.ts';
 import { settleUnderLock, type SentTransaction, type SettleOutcome } from '../txSettle.ts';
@@ -28,10 +28,9 @@ export const log = logger.child({ module: 'mev-passthrough' });
  */
 function broadcastMayHaveLanded(err: unknown): boolean {
     if (isError(err, 'TIMEOUT') || isError(err, 'NETWORK_ERROR') || isError(err, 'SERVER_ERROR')) return true;
-    const text = String(
-        (err as { info?: { error?: { message?: unknown } } } | null)?.info?.error?.message ?? (err as { message?: unknown } | null)?.message ?? '',
-    );
-    return /already known/i.test(text);
+    const message: unknown =
+        (err as { info?: { error?: { message?: unknown } } } | null)?.info?.error?.message ?? (err as { message?: unknown } | null)?.message;
+    return /already known/i.test(textOr(message, ''));
 }
 
 /** D-57: the takeover bid over the settling transaction (replacementBid in takeover mode), or not sent. */
@@ -206,14 +205,17 @@ export async function settleSent(
     // under the hash that mined (its depth re-check follows, AUD-TX-012), reverted as reverted, and a
     // nonce consumed by another transaction as unconfirmed, decided by the reconcile.
     const leg = broadcast?.leg ?? 'buy';
+    const onSigned = broadcast?.onSigned;
     const settled = await settleUnderLock(
         tx,
         wallet,
         { chain: { ...run.chain, blockTimeMs: broadcast?.finality?.blockTimeMs }, httpProvider: run.provider, log },
         leg,
         {
-            onSigned: broadcast?.onSigned
-                ? (hash, nonce, validity) => broadcast.onSigned!(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce })
+            onSigned: onSigned
+                ? (hash, nonce, validity) => {
+                      onSigned(validity.takeover ? { hash, nonce, takeover: validity.takeover } : { hash, nonce });
+                  }
                 : undefined,
             alert: broadcast?.finality?.alert,
             what: leg === 'buy' ? 'buy' : 'sell',

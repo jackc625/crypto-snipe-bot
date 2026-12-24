@@ -3,7 +3,7 @@ import type { ChainContext } from '../../chain/index.ts';
 import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } from '../events.ts';
 import { positionLogFields } from '../../chain/positionRef.ts';
 import type { RugEvaluation, RugSignals } from '../types.ts';
-import { isRegistered, type RegisteredPosition } from '../registry.ts';
+import { isRegistered, offBlockListener, type RegisteredPosition } from '../registry.ts';
 import { log } from '../detectorLog.ts';
 import { V3_BURN_GRACE_BLOCKS, V3_BURN_GRACE_BOUND_BLOCKS, pendingV3Burn, v3PositionKey, type RugEventHandle, rugEventStates } from '../eventState.ts';
 import { markInFlight } from '../checkpoints.ts';
@@ -24,12 +24,7 @@ const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
  * through its two LP Transfers. Without a rug event (a direct evaluation) or with
  * `ownDestination`, the log's own destination is used.
  */
-function resolveV2Destination(
-    position: RegisteredPosition,
-    logEvent: Log,
-    event: RugEventHandle | undefined,
-    ownDestination: boolean,
-): string | null | 'awaiting-burn' {
+function resolveV2Destination(position: RegisteredPosition, logEvent: Log, event: RugEventHandle | undefined, ownDestination: boolean): string | null {
     const own = decodeDestination(logEvent);
     if (!own || !event || ownDestination) return own;
     const burn = event.logs.find((l) => l.topics[0] === PAIR_BURN_TOPIC && l.address.toLowerCase() === position.pairOrPoolAddress);
@@ -268,11 +263,12 @@ async function handleV3BurnArrival(ctx: ChainContext, position: RegisteredPositi
     // in the LAST-WINS replacement case).
     const priorPending = pendingV3Burn.get(burnKey);
     if (priorPending) {
-        ctx.httpProvider.off('block', priorPending.blockHandler);
+        offBlockListener(ctx.httpProvider, priorPending.blockHandler, ctx.chain.name, 'antirug.v3-grace.off-failed');
     }
 
-    // Schedule block-watcher for grace timeout.
-    const blockHandler = async (currentBlock: number) => {
+    // Schedule block-watcher for grace timeout. Plan 28-09 (QUAL-02): this is the work; the listener given
+    // to on('block') and off('block') is blockHandler below.
+    const runTimeout = async (currentBlock: number): Promise<void> => {
         if (currentBlock < timeoutBlockNumber) return;
 
         // Check pending entry still here AND matches THIS burn (LAST-WINS
@@ -282,12 +278,12 @@ async function handleV3BurnArrival(ctx: ChainContext, position: RegisteredPositi
         if (!pending || pending.burnBlockNumber !== burnBlockNumber) {
             // Collect consumed the entry, OR a later Burn replaced it. Either
             // way, this handler has nothing to do.
-            ctx.httpProvider.off('block', blockHandler);
+            offBlockListener(ctx.httpProvider, blockHandler, ctx.chain.name, 'antirug.v3-grace.off-failed');
             return;
         }
 
         // Grace timeout fired — re-evaluate against current pool state.
-        ctx.httpProvider.off('block', blockHandler);
+        offBlockListener(ctx.httpProvider, blockHandler, ctx.chain.name, 'antirug.v3-grace.off-failed');
         pendingV3Burn.delete(burnKey);
         // Plan 24-19 Task 1 (AUD-ANTIRUG-003 sub-claim 3): nothing for a position that closed meanwhile.
         if (!isRegistered(position)) return;
@@ -303,6 +299,18 @@ async function handleV3BurnArrival(ctx: ChainContext, position: RegisteredPositi
             markInFlight(ctx.chain.name, burnBlockNumber, false);
         }
     };
+    // Plan 28-09 (QUAL-02, AC-6): the one listener given to on('block') and off('block'). A rejection of
+    // the work is logged with its op and then rethrown, so it reaches the process-level handler exactly
+    // as the async listener's rejection did before (ethers ignores a listener's return value).
+    const blockHandler = (currentBlock: number): void => {
+        runTimeout(currentBlock).catch((err: unknown) => {
+            log.error(
+                { ...positionLogFields(position.ref), chain: ctx.chain.name, pool: poolKey, err, op: 'antirug.v3-grace.handler-failed' },
+                'V3 grace watcher failed; passed on to the process-level handler',
+            );
+            throw err;
+        });
+    };
 
     // LAST-WINS: latest burn replaces any prior pending entry. Store the
     // blockHandler so handleV3CollectArrival (and future replacements)
@@ -315,6 +323,7 @@ async function handleV3BurnArrival(ctx: ChainContext, position: RegisteredPositi
         firstBurnBlockNumber,
         timeoutBlockNumber,
         blockHandler,
+        runTimeout,
         event,
     });
 
@@ -365,7 +374,7 @@ async function handleV3CollectArrival(ctx: ChainContext, position: RegisteredPos
         // for ETH-style block timing, but on slower block chains it can
         // still tick once or twice before realising. Explicit off is the
         // safer pattern.
-        ctx.httpProvider.off('block', pending.blockHandler);
+        offBlockListener(ctx.httpProvider, pending.blockHandler, ctx.chain.name, 'antirug.v3-grace.off-failed');
         pendingV3Burn.delete(collectKey);
         log.info(
             {

@@ -31,8 +31,13 @@ import { stepFor, v2AmountOut, v3AmountOut, type Scenario } from '../../harness/
 import { freeLoopbackPort, startDashboard, type Dashboard } from './AUD-BUY-011-dashboard.ts';
 import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './AUD-EXIT-002-position.ts';
 import { decodeSellRaw, installSellPath, sellRouterOf } from './AUD-EXIT-001-sell-path.ts';
+import { must } from '../../../helpers/must.ts';
+import { readNow } from '../../../../src/infra/guardReads.ts';
 
-const APPROVE_SELECTOR = new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve')!.selector;
+const APPROVE_SELECTOR = must(
+    new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve'),
+    "new Interface(['function approve(address spender, uint256 amount) returns (bool)']).getFunction('approve')",
+).selector;
 
 // The real setImmediate, captured when this module loads (before any scenario installs the fake
 // clock, which also patches the timers module).
@@ -47,7 +52,7 @@ export async function dashboardOverrides(): Promise<Record<string, string>> {
 /** The real dashboard API for this scenario's graph, logged in through the real login route. */
 export async function openDashboard(sc: Scenario): Promise<{ dash: Dashboard; cookie: string }> {
     const { startApiServer } = await import('../../../../src/api/server.ts');
-    const dash = await startDashboard(startApiServer as never, [sc.ctx]);
+    const dash = await startDashboard(startApiServer, [sc.ctx]);
     const cookie = await dash.login();
     return { dash, cookie };
 }
@@ -131,7 +136,7 @@ export async function driveChain(
         if (publicTxs.length > 0) node.mine({ include: publicTxs });
         const bundled = waiting.filter((s) => s.route === 'bundle');
         for (const s of bundled) if (!slotStart.has(s.hash)) slotStart.set(s.hash, Date.now());
-        const due = bundled.filter((s) => Date.now() - slotStart.get(s.hash)! >= 12_000);
+        const due = bundled.filter((s) => Date.now() - must(slotStart.get(s.hash), 'slotStart.get(s.hash)') >= 12_000);
         if (due.length === 0) continue;
         if (opts.mode === 'miss') {
             // The slot passes and the builder's block does not hold the bundle. Plan 24-16 Task 4
@@ -181,7 +186,7 @@ export async function postDriven(
         },
     );
     await driveChain(sc, { mode, until: () => done, what: `the answer to POST ${urlPath}`, maxVirtualMs });
-    if (failed) throw err;
+    if (readNow(() => failed)) throw err;
     return reply;
 }
 
@@ -209,7 +214,7 @@ export async function heldPosition(sc: Scenario): Promise<HeldPosition> {
     const bought =
         sc.dex.dexType === 'v2'
             ? v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token)
-            : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+            : v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier'));
     installSellPath(sc, { bought });
     const row = buyRow(sc);
     if (!row || row.status !== 'pending') throw new Error(`heldPosition: no pending buy row (${JSON.stringify(row)})`);

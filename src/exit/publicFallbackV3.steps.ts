@@ -9,6 +9,8 @@ import { sendCtxAlert } from '../infra/notifier.ts';
 import { publicFeeOverrides } from '../submission/mev/reconciliation.ts';
 import { directApprovalEstimate } from '../submission/privateApproval.ts';
 import { positionLogFields, type PositionRef } from '../chain/positionRef.ts';
+import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { alertNoWait } from './log.ts';
 import { type FullSellReason, fallbackSlippagePct, PUBLIC_SELL_DEADLINE_SEC } from './sellPolicy.ts';
 import { type AttemptSigned, fallbackSellSignedHook, type ExitAttemptRecorder } from './attemptRecorder.ts';
@@ -111,7 +113,7 @@ export async function approveFallbackV3(
     const { dex, tokenAddress, heldBalance, reason, lockOpts, sent } = run;
     const takeover = currentTakeover(ctx.chain.name, ctx.wallet.address);
     const buildApprove = async (): Promise<TransactionRequest> => ({
-        ...(await token.approve.populateTransaction(dex.swapRouterAddress, heldBalance)),
+        ...(await token.getFunction('approve').populateTransaction(dex.swapRouterAddress, heldBalance)),
         from: undefined,
     });
     if (takeover !== null && (await sendAsTakeover(ctx, takeover, buildApprove, tokenAddress, 'approval')) !== null) {
@@ -135,10 +137,10 @@ export async function approveFallbackV3(
                 'V3 fallback approval over a short non-zero allowance: reset to 0 first',
             );
             const zeroFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-            const zeroTx = await token.approve(dex.swapRouterAddress, 0n, zeroFees);
+            const zeroTx = await token.getFunction('approve').send(dex.swapRouterAddress, 0n, zeroFees);
             sent();
             const buildZero = async (): Promise<TransactionRequest> => ({
-                ...(await token.approve.populateTransaction(dex.swapRouterAddress, 0n)),
+                ...(await token.getFunction('approve').populateTransaction(dex.swapRouterAddress, 0n)),
                 from: undefined,
             });
             await settleExitSend(ctx, zeroTx, {
@@ -152,7 +154,7 @@ export async function approveFallbackV3(
         }
     }
     const approveFees = await publicFeeOverrides(ctx, approveLeg, { alert: (m) => sendCtxAlert(ctx, m), logSink: ctx.log });
-    const approveTx = await token.approve(dex.swapRouterAddress, heldBalance, approveFees);
+    const approveTx = await token.getFunction('approve').send(dex.swapRouterAddress, heldBalance, approveFees);
     sent();
     await settleExitSend(ctx, approveTx, {
         reason,
@@ -191,7 +193,7 @@ export async function swapFallbackV3(
         const taken = await sendAsTakeover(
             ctx,
             takeover,
-            async () => ({ ...(await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)])), from: undefined }),
+            async () => ({ ...(await swapRouter.getFunction('multicall').populateTransaction(deadline, [swapData(heldBalance, minOut)])), from: undefined }),
             tokenAddress,
             'sell',
             sellSigned,
@@ -212,7 +214,7 @@ export async function swapFallbackV3(
     });
     // Plan 24-17 Task 10 (AUD-EXIT-017, D-36): signed, recorded in the exit attempt, then broadcast (the wallet's
     // own sendTransaction steps, as the V2 fallback).
-    const swapReq = await swapRouter.multicall.populateTransaction(deadline, [swapData(heldBalance, minOut)], feeOverrides);
+    const swapReq = await swapRouter.getFunction('multicall').populateTransaction(deadline, [swapData(heldBalance, minOut)], feeOverrides);
     const swapPop = await ctx.wallet.populateTransaction(swapReq);
     delete swapPop.from;
     const swapRaw = await ctx.wallet.signTransaction(ethers.Transaction.from(swapPop));
@@ -224,12 +226,19 @@ export async function swapFallbackV3(
     // settings: the balance still held, a fresh quote, the anti-rug slippage floor (never 0: no
     // usable quote means no rebuild).
     const rebuildAntiRug = async (): Promise<TransactionRequest> => {
-        const held: bigint = await token.balanceOf(ctx.wallet.address);
+        const held = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
         const quote = await sellQuoteForFloor(ctx, position, held);
         if (quote === null) throw new Error('the V3 fallback rebuild has no usable quote for its floor');
         const antiRugFloor = floorFromQuote(quote, pctToBps(Math.min(fallbackSlippagePct('anti-rug'), 99)));
         const antiRugDeadline = Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC;
-        return { ...(await swapRouter.multicall.populateTransaction(antiRugDeadline, [swapData(held, antiRugFloor)])), from: undefined };
+        return { ...(await swapRouter.getFunction('multicall').populateTransaction(antiRugDeadline, [swapData(held, antiRugFloor)])), from: undefined };
     };
     const minedHash = await settleExitSend(ctx, stx, {
         reason,

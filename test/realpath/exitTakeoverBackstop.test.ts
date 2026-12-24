@@ -25,7 +25,6 @@
 import { describe, expect, it } from 'vitest';
 import { createScenario, stepFor } from './harness/world.ts';
 
-type ExitBudgetModule = typeof import('../../src/exit/exitBudget.ts');
 type AttemptSigned = import('../../src/exit/exitEngine.ts').AttemptSigned;
 
 const TAKEOVER: AttemptSigned = { hash: '0x' + '11'.repeat(32), nonce: 7, takeover: { by: 'antirug.sell' } };
@@ -35,7 +34,7 @@ const CANCEL: AttemptSigned = { hash: '0x' + '33'.repeat(32), nonce: 7, cancel: 
 /** A graph on the fixed clock, the exit engine's builders and a budget whose time has passed. */
 async function expiredBudgetWorld() {
     const sc = await createScenario({ chain: 'bsc', dexType: 'v3' });
-    const { createExitBudget } = (await import('../../src/exit/exitBudget.ts')) as ExitBudgetModule;
+    const { createExitBudget } = await import('../../src/exit/exitBudget.ts');
     const budget = createExitBudget(1_000);
     budget.begin('sell-acquisition');
     await stepFor(1_500, 50);
@@ -63,13 +62,21 @@ describe('T-24-11213 backstop (D-635): an expired budget never refuses a takeove
             const hook = engine.privateSellSignedHook({ onSigned: (a) => recorded.push(a), markSigned: () => (marked += 1), budget });
 
             // (a)
-            expect(whyOf(() => hook(TAKEOVER))).toBeNull();
+            expect(
+                whyOf(() => {
+                    hook(TAKEOVER);
+                }),
+            ).toBeNull();
             expect(recorded).toEqual([TAKEOVER]);
             expect(marked).toBe(0);
             expect(budget.sellSigned).toBe(false);
 
             // (b)
-            expect(whyOf(() => hook(PLAIN))).toBe('budget-expired');
+            expect(
+                whyOf(() => {
+                    hook(PLAIN);
+                }),
+            ).toBe('budget-expired');
             expect(recorded).toEqual([TAKEOVER]);
             expect(marked).toBe(0);
             expect(budget.sellSigned).toBe(false);
@@ -92,15 +99,27 @@ describe('T-24-11213 backstop (D-635): an expired budget never refuses a takeove
             const hook = engine.fallbackSellSignedHook(beforeSend, (a) => recorded.push(a));
 
             // (c)
-            expect(whyOf(() => hook(TAKEOVER))).toBeNull();
+            expect(
+                whyOf(() => {
+                    hook(TAKEOVER);
+                }),
+            ).toBeNull();
             expect(recorded).toEqual([TAKEOVER]);
             expect(beforeSendCalls).toBe(0);
 
             // (d)
-            expect(whyOf(() => hook(PLAIN))).toBe('budget-expired');
+            expect(
+                whyOf(() => {
+                    hook(PLAIN);
+                }),
+            ).toBe('budget-expired');
             expect(beforeSendCalls).toBe(1);
             expect(recorded).toEqual([TAKEOVER]);
-            expect(whyOf(() => hook(CANCEL))).toBeNull();
+            expect(
+                whyOf(() => {
+                    hook(CANCEL);
+                }),
+            ).toBeNull();
             expect(beforeSendCalls).toBe(1);
             expect(recorded).toEqual([TAKEOVER, CANCEL]);
             expect(budget.sellSigned).toBe(false);

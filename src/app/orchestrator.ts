@@ -18,7 +18,7 @@ export { initApi } from '../api/init.ts';
 // Phase 20 / OPS-LIVE-01 + OPS-LIVE-02 — preflight is called before chain-context
 // creation; the mid-run wallet check (src/app/periodicChecks.ts) reuses its checkWalletBalance so the
 // floor formula lives in one place (D-BALANCE-FLOOR / W4 fix per Plan 20-02).
-import { preflight } from '../ops/preflight/index.ts';
+import { preflight, type PreflightRegistry } from '../ops/preflight/index.ts';
 import { logger } from '../infra/logger.ts';
 import { getProvider, getWallet } from '../infra/providers/index.ts';
 import '../infra/abis.ts';
@@ -143,7 +143,7 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // alongside each chain config. We attach them here (using the same per-chain
     // provider/wallet helpers the chain-context loop uses below) so preflight
     // can run BEFORE chain-context creation per OPS-LIVE-01.
-    const preflightRegistry = new Map<string, unknown>();
+    const preflightRegistry: PreflightRegistry = new Map();
     const walletAddresses = new Set<string>();
     for (const [name, chain] of registry) {
         const httpProvider = getProvider(chain.name, chain.httpRpcUrl, chain.chainId);
@@ -157,12 +157,12 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
     // the schema 8 migration) is claimed for this bot's wallet, and a database another wallet owns
     // refuses the start (DB_REFUSED_OTHER_WALLET), so a second wallet can never resume, mark or sell
     // the owner's positions. Every chain signs with the same key, so there is exactly one wallet.
-    if (walletAddresses.size !== 1) {
+    const bootWallet = [...walletAddresses][0];
+    if (walletAddresses.size !== 1 || bootWallet === undefined) {
         throw new Error(
             `Boot refused: expected exactly one wallet across the chain registry, found ${walletAddresses.size}; the database owner cannot be checked`,
         );
     }
-    const [bootWallet] = [...walletAddresses];
     try {
         const owner = claimOrCheckDbOwner(bootWallet);
         if (owner.claimed)
@@ -174,8 +174,7 @@ export async function startMultiChainBot(opts: StartMultiChainBotOptions = {}): 
         );
         throw err;
     }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    await preflight(preflightRegistry as any);
+    await preflight(preflightRegistry);
     if (stopped('chain contexts')) return;
 
     // 1.5. Exit-worker watchdog (Finding B layer 1, D-WATCHDOG-ABORT) — bound each
@@ -259,7 +258,9 @@ function failBootAfterResumeBegan(contexts: ChainContext[], err: unknown): void 
     );
     const alert = sendTelegramAlert(
         `*BOT STOPPED* during its start (${alertErrorText(err)}). Positions on ${chainList} are now UNMONITORED: no exit monitor and no anti-rug until you restart the bot with Node 26's node.exe on src/app/main.ts (going-live.md section 8; not npm start).`,
-    ).catch((e: unknown) => log.warn({ err: e, op: 'boot.failed-after-resume-began.alert-failed' }, 'The shutdown alert could not be sent'));
+    ).catch((e: unknown) => {
+        log.warn({ err: e, op: 'boot.failed-after-resume-began.alert-failed' }, 'The shutdown alert could not be sent');
+    });
     beginControlledShutdown('boot-failed', [alert]);
 }
 

@@ -23,9 +23,13 @@ export function withinRpcTimeout<T>(p: Promise<T>, what: string): Promise<T> {
     const ms = rpcTimeoutMs();
     let timer: TimerHandle | undefined;
     const timeout = new Promise<never>((_, reject) => {
-        timer = once('rpc.answer-timeout', ms, () => reject(new Error(`${what} not answered within ${ms} ms (RPC_TIMEOUT_MS)`)));
+        timer = once('rpc.answer-timeout', ms, () => {
+            reject(new Error(`${what} not answered within ${ms} ms (RPC_TIMEOUT_MS)`));
+        });
     });
-    return Promise.race([p, timeout]).finally(() => clear(timer));
+    return Promise.race([p, timeout]).finally(() => {
+        clear(timer);
+    });
 }
 
 /**
@@ -44,12 +48,18 @@ export function boundedGetUrl(timeoutMs: number): FetchGetUrlFunc {
                 'rpc.transport-timeout',
                 timeoutMs,
                 () => {
-                    reject(makeError(`request timeout after ${timeoutMs} ms (RPC_TIMEOUT_MS)`, 'TIMEOUT', { operation: 'request', reason: 'timeout' }));
+                    const timedOut: Error = makeError(`request timeout after ${timeoutMs} ms (RPC_TIMEOUT_MS)`, 'TIMEOUT', {
+                        operation: 'request',
+                        reason: 'timeout',
+                    });
+                    reject(timedOut);
                 },
                 { unref: true },
             );
         });
-        return Promise.race([transport(req, signal), timeout]).finally(() => clear(timer));
+        return Promise.race([transport(req, signal), timeout]).finally(() => {
+            clear(timer);
+        });
     };
 }
 

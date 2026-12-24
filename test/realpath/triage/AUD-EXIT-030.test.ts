@@ -43,6 +43,7 @@ import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, exitStateRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 type Reason = 'stop-loss' | 'operator-sell' | 'operator-emergency' | 'anti-rug';
 /** The WETH output the fallback's fresh quote answers: 0 (a drained pool) or 1 wei (a floor that rounds to 0). */
@@ -69,7 +70,7 @@ function fallbackQuoteAfterPrivate(sc: Scenario, tradeId: number, out: bigint, f
     const probe = storedProbe(sc, tradeId);
     sc.node.setRead(v2Dex(sc.dex).routerAddress, 'getAmountsOut(uint256,address[])', ({ args }) => {
         const amountIn = args[0] as bigint;
-        const p = (args[1] as string[]).map((a) => String(a).toLowerCase());
+        const p = (args[1] as string[]).map((a) => a.toLowerCase());
         if (p.length !== 2) return revertReason('UniswapV2Library: INVALID_PATH');
         let q: bigint;
         if (p[0] === token && p[1] === weth) {
@@ -134,9 +135,9 @@ async function exitWithFallbackQuote(reason: Reason, quote: bigint): Promise<Run
         // D-250: the refused fallback ends the exit unsold.
         expect(await exit).toBe(false);
     } else if (reason === 'operator-sell') {
-        await postDriven(sc, dashboard!.dash, `/api/controls/force-sell/${pos.tradeId}`, dashboard!.cookie, 'miss');
+        await postDriven(sc, must(dashboard, 'dashboard').dash, `/api/controls/force-sell/${pos.tradeId}`, must(dashboard, 'dashboard').cookie, 'miss');
     } else if (reason === 'operator-emergency') {
-        await emergencyJobDriven(sc, dashboard!.dash, dashboard!.cookie, 'miss');
+        await emergencyJobDriven(sc, must(dashboard, 'dashboard').dash, must(dashboard, 'dashboard').cookie, 'miss');
     } else {
         const fromBroadcast = harnessState().broadcasts.length;
         await afterExitPoll(sc);
@@ -181,14 +182,14 @@ function refusalPins(run: Run): void {
     const { sc, pos, reason, quote, fromLog, fromAlert } = run;
     const refusals = opEntries('exit.sell.no-floor', fromLog).filter((o) => o.stage === 'v2-public-fallback');
     expect(refusals.map((o) => o.reason)).toEqual([reason]);
-    if (quote === ZERO_QUOTE) expect(refusals[0].cause).toBe('the V2 quote of the held amount failed or was 0');
-    else expect(String(refusals[0].cause)).toMatch(/^no floor: quote 1 less \d+ bps rounds down to 0$/);
+    if (quote === ZERO_QUOTE) expect(must(refusals[0], 'refusals[0]').cause).toBe('the V2 quote of the held amount failed or was 0');
+    else expect(String(must(refusals[0], 'refusals[0]').cause)).toMatch(/^no floor: quote 1 less \d+ bps rounds down to 0$/);
     expect(opEntries('exit.fallback.public.submit', fromLog)).toEqual([]);
     expect(opEntries('exit.failed.held', fromLog).map((o) => o.why)).toEqual(['v2-fallback-no-floor']);
     expect(exitStatusOf(sc, pos.tradeId)).toEqual({ exit_status: 'exit_failed_held', exit_failure_count: 1 });
     const alerts = recordedAlerts()
         .slice(fromAlert)
-        .map((a) => String(a.message));
+        .map((a) => a.message);
     expect(alerts.filter((m) => m.includes('V2 public fallback has no usable floor') && m.toLowerCase().includes(sc.token.toLowerCase()))).toHaveLength(1);
     expect(sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)).toBe(true);
 }

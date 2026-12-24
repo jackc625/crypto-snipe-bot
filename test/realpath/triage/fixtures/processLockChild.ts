@@ -24,7 +24,10 @@ function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
 }
 
-const [mode, address] = process.argv.slice(2);
+// .at() reads an argument as string | undefined, as it is (an index read would narrow it to string).
+const args = process.argv.slice(2);
+const mode = args.at(0);
+const address = args.at(1);
 
 try {
     if (mode === 'dir') {

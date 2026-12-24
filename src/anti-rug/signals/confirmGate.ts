@@ -84,7 +84,9 @@ export async function scheduleConfirmBlocksGate(
         offBlockQuietly(ctx, blockHandler);
     };
 
-    const blockHandler = async (currentBlock: number): Promise<void> => {
+    // Plan 28-09 (QUAL-02): the gate's work on a block; the listener given to on('block') and off('block')
+    // is blockHandler below.
+    const onConfirmBlock = async (currentBlock: number): Promise<void> => {
         if (gate.done || gate.running || currentBlock < confirmBlock) return;
         if (gate.lastBlock !== null && currentBlock <= gate.lastBlock) return;
         gate.lastBlock = currentBlock;
@@ -115,12 +117,14 @@ export async function scheduleConfirmBlocksGate(
                     reTripped = reEval.signal1Tripped && reEval.signal2Tripped && reEval.signal3Tripped;
                 }
             } catch (err) {
-                return reReadFailed(gate, finish, err);
+                reReadFailed(gate, finish, err);
+                return;
             }
 
             finish();
             if (!reTripped) {
-                return logDetripped(gate, reSignals);
+                logDetripped(gate, reSignals);
+                return;
             }
 
             // Still unsafe at confirm block → fire the exit (plan 24-19 Task 2: through the position's
@@ -129,6 +133,18 @@ export async function scheduleConfirmBlocksGate(
         } finally {
             gate.running = false;
         }
+    };
+    // Plan 28-09 (QUAL-02, AC-6): the one listener given to on('block') and off('block') (finish). A
+    // rejection of the work is logged with its op and then rethrown, so it reaches the process-level
+    // handler exactly as the async listener's rejection did before (ethers ignores a listener's return value).
+    const blockHandler = (currentBlock: number): void => {
+        onConfirmBlock(currentBlock).catch((err: unknown) => {
+            log.error(
+                { ...positionLogFields(position.ref), chain: ctx.chain.name, rugEventId, err, op: 'antirug.confirm-gate.handler-failed' },
+                'Confirm-blocks gate failed; passed on to the process-level handler',
+            );
+            throw err;
+        });
     };
 
     const installFailed = (err: unknown): void => {

@@ -12,7 +12,7 @@
 // The child then runs the real src/utils/safetyProviders/mudra.ts mudraLocks, the Mudra member of
 // the V2 lock gate's Promise.all (src/utils/tokenSafety.ts isLiquidityLockedForChain, itself a member
 // of the V2 safety bank's Promise.all), so the bank cannot finish before it settles. The context is
-// the two fields mudraLocks reads: log (the real logger).
+// the real BSC chain context (fixtures/childChainContext.ts): mudraLocks reads its log.
 //
 // It waits at most 2 x RPC_TIMEOUT_MS of wall-clock time for mudraLocks to settle, then prints
 // MUDRA_DONE {"boundMs":n,"settled":bool,"elapsedMs":n|null,"records":[...]|null,"requests":n} and exits 0
@@ -24,6 +24,8 @@ import * as http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import axios from 'axios';
 import { initChildLogger } from '../../../rails/initChild.ts';
+import { childChainContext } from './childChainContext.ts';
+import { readNow } from '../../../../src/infra/guardReads.ts';
 
 function setupError(why: string): never {
     fs.writeSync(1, `FIXTURE_SETUP_ERROR ${why}\n`);
@@ -31,7 +33,6 @@ function setupError(why: string): never {
 }
 
 const MUDRA_ORIGIN = 'https://api.mudra.website/';
-const TOKEN = '0x00000000000000000000000000000000000a0051';
 const PAIR = '0x00000000000000000000000000000000000b0051';
 
 async function main(): Promise<void> {
@@ -55,16 +56,14 @@ async function main(): Promise<void> {
     });
 
     let mudra: typeof import('../../../../src/safety/providers/mudra.ts');
-    let logger: typeof import('../../../../src/infra/logger.ts').logger;
     try {
         mudra = await import('../../../../src/safety/providers/mudra.ts');
-        ({ logger } = await import('../../../../src/infra/logger.ts'));
         await initChildLogger();
     } catch (err) {
-        setupError(`import failed: ${String((err as Error)?.message ?? err)}`);
+        setupError(`import failed: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`);
     }
 
-    const ctx = { chain: { chainId: 56 }, log: logger.child({ chain: 'eth' }) } as never;
+    const ctx = await childChainContext('bsc');
     const started = Date.now();
     let elapsedMs: number | null = null;
     let records: unknown = null;
@@ -76,8 +75,8 @@ async function main(): Promise<void> {
     await Promise.race([run, new Promise<void>((resolve) => (timer = setTimeout(resolve, boundMs)))]);
     clearTimeout(timer);
     if (requests === 0) setupError('the Mudra request never reached the stand-in server');
-    process.stdout.write(`MUDRA_DONE ${JSON.stringify({ boundMs, settled: elapsedMs !== null, elapsedMs, records, requests })}\n`);
+    process.stdout.write(`MUDRA_DONE ${JSON.stringify({ boundMs, settled: readNow(() => elapsedMs) !== null, elapsedMs, records, requests })}\n`);
     process.exit(0);
 }
 
-main().catch((err) => setupError(`unexpected: ${String((err as Error)?.message ?? err)}`));
+main().catch((err: unknown) => setupError(`unexpected: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`));

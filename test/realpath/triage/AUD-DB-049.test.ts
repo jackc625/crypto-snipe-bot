@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { settingField } from '../../../src/config/schema.ts';
 import { buildChainRegistry } from '../../../src/chain/registry.ts';
 import { CHAIN_TEMPLATES } from '../../../src/chain/templates.ts';
+import { must } from '../../helpers/must.ts';
 
 const PREFIXES = Object.values(CHAIN_TEMPLATES).map((t) => t.envPrefix);
 const KEYS = PREFIXES.flatMap((p) => [`${p}_WS_URL`, `${p}_HONEYPOT_CHECKER_ADDRESS`]);
@@ -33,21 +34,21 @@ describe('AUD-DB-049: a whitespace-only WebSocket URL or checker address is unse
     const saved = new Map<string, string | undefined>();
     beforeEach(() => {
         for (const k of [...KEYS, ...Object.keys(BASE)]) saved.set(k, process.env[k]);
-        for (const k of KEYS) delete process.env[k];
+        for (const k of KEYS) Reflect.deleteProperty(process.env, k);
         Object.assign(process.env, BASE);
     });
     afterEach(() => {
         for (const [k, v] of saved) {
-            if (v === undefined) delete process.env[k];
+            if (v === undefined) Reflect.deleteProperty(process.env, k);
             else process.env[k] = v;
         }
     });
 
     it('both keys of every chain set to spaces give what unset keys give, as the schema reads them', () => {
         const unset = taken();
-        expect(unset.eth).toEqual({ ws: null, checker: CHAIN_TEMPLATES.eth.defaultHoneypotCheckerAddress });
+        expect(unset.eth).toEqual({ ws: null, checker: must(CHAIN_TEMPLATES.eth, 'CHAIN_TEMPLATES.eth').defaultHoneypotCheckerAddress });
         for (const k of KEYS) {
-            expect(settingField(k)!.safeParse('   '), k).toEqual({ success: true, data: undefined });
+            expect(must(settingField(k), 'settingField(k)').safeParse('   '), k).toEqual({ success: true, data: undefined });
             process.env[k] = '   ';
         }
         expect(taken()).toEqual(unset);

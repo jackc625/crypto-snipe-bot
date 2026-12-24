@@ -59,8 +59,11 @@ const stateStyles: Record<AntiRugMonitorState, { bg: string; label: string }> = 
   unmonitored: { bg: 'bg-surface-lighter text-text-disabled', label: 'Unmonitored' },
 };
 
+/** Plan 28-12 (D-11): the styles by any state text, as the server may send a state this dashboard does not know. */
+const STYLE_BY_STATE: Readonly<Record<string, { bg: string; label: string }>> = stateStyles;
+
 export function AntiRugStateBadge({ state, onClick, title, success }: AntiRugStateBadgeProps) {
-  const style = stateStyles[state] ?? stateStyles['unmonitored'];
+  const style = STYLE_BY_STATE[state] ?? stateStyles.unmonitored;
   // CR-06-FOLLOWUP: success/failure suffix on exit-fired only. We append a
   // glyph rather than swapping the badge color away from `bg-loss` so the
   // existing UI-SPEC color contract (bg-loss on exit-fired) is preserved

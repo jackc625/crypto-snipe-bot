@@ -59,8 +59,7 @@ export async function getLogsChunked(
     if (chunks.length === 0) return [];
     const timeoutMs = readEnvNumber('RPC_TIMEOUT_MS');
     const all: Log[] = [];
-    for (let i = 0; i < chunks.length; i++) {
-        const [from, to] = chunks[i];
+    for (const [i, [from, to]] of chunks.entries()) {
         let logs: Log[];
         try {
             logs = await withTimeout(() => provider.getLogs({ ...filter, fromBlock: from, toBlock: to }), timeoutMs, `eth_getLogs ${from}-${to}`);

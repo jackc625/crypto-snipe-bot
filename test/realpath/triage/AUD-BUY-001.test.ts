@@ -56,6 +56,7 @@ import { createScenario, stepUntil, stepUntilTrue, type Scenario } from '../harn
 import { readSentinels } from '../../rails/spawnRailedChild.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 import { LANDED_MARKER, buyPhrase, childLines, launcherWorld, withLauncher, type ChildLine, type LedgerEntry } from './fixtures/deliberateLauncher.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The longest the bot may take to boot and land the buy (real time). */
 const BOOT_AND_BUY_MS = 180_000;
@@ -164,13 +165,13 @@ async function launcherRun(label: string): Promise<LauncherRun> {
 }
 
 function describeRun(r: LauncherRun): string {
-    return `setupError ${r.setupError} exit ${r.exitStatus}\noutput:\n${r.out.slice(-6000)}`;
+    return `setupError ${String(r.setupError)} exit ${String(r.exitStatus)}\noutput:\n${r.out.slice(-6000)}`;
 }
 
 /** The details every launcher run must show once its claim holds (after the claim). */
 function expectLauncherDetails(r: LauncherRun): void {
     const { sc } = r;
-    const sentinelAddress = new Wallet(readSentinels().PRIVATE_KEY).address;
+    const sentinelAddress = new Wallet(must(readSentinels().PRIVATE_KEY, 'readSentinels().PRIVATE_KEY')).address;
     expect(sc.wallet.address).toBe(sentinelAddress);
     // The bot that bought printed the wallet it signed with: the sentinel key's, so no real key reached it.
     const printed = r.out.match(/^\s*Wallet:\s+(0x[0-9a-fA-F]{40})\s*$/m);
@@ -184,15 +185,15 @@ function expectLauncherDetails(r: LauncherRun): void {
     );
     expect(landed, describeRun(r)).toHaveLength(1);
     // It went to the Flashbots relay (forwarded by the bot process to this process's stand-in), as an eth buy does.
-    expect(landed[0].route, describeRun(r)).toBe('bundle');
+    expect(must(landed[0], 'landed[0]').route, describeRun(r)).toBe('bundle');
     expect(
         sc.node.relay.some((e) => e.method === 'eth_sendBundle'),
         describeRun(r),
     ).toBe(true);
-    expect(r.row).toMatchObject({ status: 'pending', tx_hash: landed[0].hash });
+    expect(r.row).toMatchObject({ status: 'pending', tx_hash: must(landed[0], 'landed[0]').hash });
     // Its D-12 intent row is linked to that trades row.
     const intent = sc.graph.db.prepare('SELECT state, trade_id AS tradeId, source FROM buy_intents WHERE token = ?').all(sc.token.toLowerCase());
-    expect(intent).toEqual([{ state: 'landed', tradeId: r.row!.id, source: 'deliberate' }]);
+    expect(intent).toEqual([{ state: 'landed', tradeId: must(r.row, 'r.row').id, source: 'deliberate' }]);
     // The child ran railed: the sentinel env, loopback-only network (Telegram and every other
     // non-loopback destination refused), the repo .env refused.
     expect(r.ledger.some((e) => e.kind === 'worker-start')).toBe(true);
@@ -266,10 +267,10 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
         firstSend.release();
         const landedHash = await stepUntil(buy, { maxSteps: 20_000 });
         expect(node.submitted.length).toBeGreaterThan(0);
-        const first = node.submitted[0];
+        const first = must(node.submitted[0], 'first');
         expect(atSend).toHaveLength(1);
         expect(atSend[0]).toMatchObject({ state: 'signed', nonce: startNonce, source: 'deliberate' });
-        expect((JSON.parse(atSend[0].h) as Array<{ hash: string }>).map((x) => x.hash)).toEqual([first.hash]);
+        expect((JSON.parse(must(atSend[0], 'atSend[0]').h) as Array<{ hash: string }>).map((x) => x.hash)).toEqual([first.hash]);
         expect(first.tx.nonce).toBe(startNonce);
         expect(landedHash).toBe(first.hash);
         const tradeRow = sc.graph.db.prepare("SELECT id FROM trades WHERE token = ? AND action = 'buy'").get(token.toLowerCase()) as { id: number };
@@ -291,7 +292,7 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
         // a landed, recorded buy).
         const fault = node.failNext('eth_call', { to: token, selector: 'balanceOf(address)', after: () => tradeRows() > 0 });
         const buy = graph.bot.executeDeliberateBuy(sc.ctx, token, parseEther('0.01'), dex);
-        let result: string | null | 'threw' | undefined;
+        let result: string | null | undefined;
         buy.then(
             (v) => (result = v),
             () => (result = 'threw'),
@@ -309,19 +310,19 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
         );
         const landed = node.submitted.filter((s) => node.statusOf(s.hash) === 'mined');
         expect(landed).toHaveLength(1);
-        expect(result).toBe(landed[0].hash);
+        expect(result).toBe(must(landed[0], 'landed[0]').hash);
         const rows = graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy'").all(token.toLowerCase()) as Array<{
             id: number;
             status: string;
             tx_hash: string;
         }>;
         expect(rows).toHaveLength(1);
-        expect(rows[0]).toMatchObject({ status: 'pending', tx_hash: landed[0].hash });
+        expect(rows[0]).toMatchObject({ status: 'pending', tx_hash: must(landed[0], 'landed[0]').hash });
         expect(graph.db.prepare('SELECT state, trade_id AS tradeId FROM buy_intents WHERE token = ?').all(token.toLowerCase())).toEqual([
-            { state: 'landed', tradeId: rows[0].id },
+            { state: 'landed', tradeId: must(rows[0], 'rows[0]').id },
         ]);
         expect(opLogged('buy.outcome.bookkeeping-error')).toBe(true);
-        expect(recordedAlerts().some((a) => String(a.message).startsWith('*[DELIBERATE BUY LANDED — BOOKKEEPING ERROR]*'))).toBe(true);
+        expect(recordedAlerts().some((a) => a.message.startsWith('*[DELIBERATE BUY LANDED — BOOKKEEPING ERROR]*'))).toBe(true);
         await settleAntiRugArming(sc, 1);
     });
 
@@ -347,12 +348,12 @@ describe('AUD-BUY-001: a landed deliberate buy is monitored by the running bot t
     it('control: a normal base V3 snipe in the running bot arms both protections, read through the same registries', async () => {
         const sc = await createScenario({ chain: 'base', dexType: 'v3' });
         const { node, graph, dex, token, pair } = sc;
-        await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+        await graph.bot.startDexListener(sc.ctx, dex);
         await stepUntilTrue(() => subscribedTo(node, dex.factoryAddress), { what: 'the listener subscribing to PoolCreated on the factory' });
         await sc.fireNewPool();
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot sending its base V3 buy publicly', maxSteps: 20_000 });
-        expect(node.submitted[0].route).toBe('public');
-        node.mine({ include: [node.submitted[0].hash] });
+        expect(must(node.submitted[0], 'node.submitted[0]').route).toBe('public');
+        node.mine({ include: [must(node.submitted[0], 'node.submitted[0]').hash] });
         node.mine();
         node.mine();
         await stepUntilTrue(() => opLogged('exit.monitor.started') && opLogged('antirug.register') && subscribedTo(node, pair), {

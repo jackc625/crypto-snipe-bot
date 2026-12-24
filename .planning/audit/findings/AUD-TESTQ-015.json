@@ -19,7 +19,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "rails-discovery",
-  "status": "confirmed",
+  "status": "wont-fix",
   "severity_rationale": "As above.",
   "area": "test",
   "slice": "TESTQ",
@@ -38,5 +38,11 @@
     }
   ],
   "sibling_sites_checked": "Every entry of rails-test-edits.json is registered individually or merged with its discovery. The diff of test/fork/honeypotChecker.fork.test.ts was re-read against audit_base_sha.",
-  "recommendation": "None beyond the fork obligation (AUD-TESTQ-035, owner Phase 25)."
+  "recommendation": "None beyond the fork obligation (AUD-TESTQ-035, owner Phase 25).",
+  "triage": {
+    "outcome": "operator-wont-fix",
+    "phase": "28",
+    "note": "Already corrected. The full mainnet-copy run it was waiting for is closed (AUD-TESTQ-035).",
+    "ruling": ".planning/phases/28-lint-zero-real-path-test-quality/28-CONTEXT.md D-25"
+  }
 }

@@ -30,6 +30,7 @@ import { fileURLToPath } from 'node:url';
 import { Interface, Wallet, ethers, getAddress, getCreate2Address, parseEther, solidityPackedKeccak256 } from 'ethers';
 import { REVERT_EMPTY, encodeResult, harnessState, labelAddress, revertReason, revertWith, type FakeLog, type HttpHandler } from '../../harness/chain.ts';
 import { v2AmountOut, type Scenario } from '../../harness/world.ts';
+import { must } from '../../../helpers/must.ts';
 
 const V2_ROUTER = new Interface([
     'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',
@@ -135,13 +136,13 @@ export function secondLaunch(sc: Scenario<'v2'>): SecondLaunch {
     node.setRead(router, 'getAmountsOut(uint256,address[])', ({ args }) => {
         const p = (args[1] as string[]).map(String);
         if (p.length !== 2) return revertReason('UniswapV2Library: INVALID_PATH');
-        const out = quote(args[0] as bigint, p[0], p[1]);
+        const out = quote(args[0] as bigint, must(p[0], 'p[0]'), must(p[1], 'p[1]'));
         return out === undefined ? REVERT_EMPTY : encodeResult(['uint256[]'], [[args[0] as bigint, out]]);
     });
     node.setRead(router, 'swapExactETHForTokens(uint256,address[],address,uint256)', ({ args, value }) => {
         const p = (args[1] as string[]).map(String);
-        if (p[0].toLowerCase() !== weth.toLowerCase()) return revertReason('UniswapV2Router: INVALID_PATH');
-        const out = quote(value, p[0], p[1]);
+        if (must(p[0], 'p[0]').toLowerCase() !== weth.toLowerCase()) return revertReason('UniswapV2Router: INVALID_PATH');
+        const out = quote(value, must(p[0], 'p[0]'), must(p[1], 'p[1]'));
         if (out === undefined) return REVERT_EMPTY;
         if ((args[3] as bigint) < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
         if (out < (args[0] as bigint)) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
@@ -196,7 +197,10 @@ export function secondLaunch(sc: Scenario<'v2'>): SecondLaunch {
             const hash = node.addForeignTransaction(raw);
             const e = V2_FACTORY.encodeEventLog('PairCreated', [token0, token1, pair, 2n]);
             const block = node.mine({ include: [hash], logs: [{ address: dex.factoryAddress, topics: e.topics, data: e.data, transactionHash: hash }] });
-            const log = node.logs.find((l) => l.transactionHash === hash && l.address === dex.factoryAddress.toLowerCase())!;
+            const log = must(
+                node.logs.find((l) => l.transactionHash === hash && l.address === dex.factoryAddress.toLowerCase()),
+                'node.logs.find((l) => l.transactionHash === hash && l.address === dex.factoryAddress.toLowerCase())',
+            );
             return { block, log };
         },
     };

@@ -7,13 +7,18 @@
 //   9.  V2 sellTaxBps=1001 with maxSellTaxBps=1000 → unsafe with reason 'sell-tax-exceeded'.
 //   10. V3 sellTaxBps=1500 with maxSellTaxBps=1000 → unsafe (V3 enforces same thresholds).
 //
-// Strategy: provider.call is mocked to throw with revert-data encoding RoundtripResult /
+// Strategy (plan 28-40, D-10): the real eth ChainContext, its HTTP provider a real JsonRpcProvider on a loopback node
+// whose every eth_call reverts with revert data encoding RoundtripResult /
 // RoundtripResultV3 with chosen buy/sell tax bps. Aggregation rule is exercised end-to-end
 // (3 probes return identical tax payloads; 50%/100% gating logic determines the verdict).
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { afterEach, beforeAll, describe, it, expect, vi, beforeEach } from 'vitest';
 import { Interface } from 'ethers';
+import type { ChainContext } from '../../src/chain/index.ts';
 import { HONEYPOT_CHECKER_ABI } from '../../src/safety/honeypot/abi.ts';
+import { must } from '../helpers/must.ts';
+import { startLoopbackRpc, type LoopbackRpc } from '../helpers/loopbackRpc.ts';
+import { initForTest } from '../rails/initSetup.ts';
 
 const iface = new Interface(HONEYPOT_CHECKER_ABI);
 
@@ -25,25 +30,44 @@ function makeRoundtripRevert(errorName: 'RoundtripResult' | 'RoundtripResultV3',
     return iface.encodeErrorResult(errorName, [buyTaxBps, sellTaxBps, status]);
 }
 
-function makeMockProvider(revertData: string) {
+const CHECKER = '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD';
+let base: ChainContext;
+const nodes: LoopbackRpc[] = [];
+
+beforeAll(async () => {
+    const reg = await import('../../src/chain/index.ts');
+    await initForTest();
+    base = reg.createChainContext({ ...must(reg.buildChainRegistry().get('eth'), 'the eth chain config'), wsRpcUrl: null });
+});
+
+afterEach(async () => {
+    for (const n of nodes.splice(0)) await n.close();
+});
+
+/** The real eth context with the case's checker settings; every eth_call its provider sends reverts with `revertData`. */
+async function revertingCtx(revertData: string, overrides?: Partial<{ maxBuyTaxBps: number; maxSellTaxBps: number }>): Promise<ChainContext> {
+    const node = await startLoopbackRpc((call) =>
+        call.method === 'eth_call'
+            ? { error: { code: 3, message: 'execution reverted', data: revertData } }
+            : { error: { code: -32601, message: `unexpected method ${call.method}` } },
+    );
+    nodes.push(node);
     return {
-        call: vi.fn().mockRejectedValue({ data: revertData, message: 'simulated revert' }),
+        ...base,
+        httpProvider: node.provider(1),
+        chain: {
+            ...base.chain,
+            snipeAmount: '0.003',
+            honeypotChecker: {
+                ...base.chain.honeypotChecker,
+                method: 'on-chain-contract',
+                deployedAddress: CHECKER,
+                maxBuyTaxBps: overrides?.maxBuyTaxBps ?? 1000,
+                maxSellTaxBps: overrides?.maxSellTaxBps ?? 1000,
+            },
+        },
     };
 }
-
-const baseCtx = (overrides?: Partial<{ maxBuyTaxBps: number; maxSellTaxBps: number }>) => ({
-    chain: {
-        snipeAmount: '0.003',
-        honeypotChecker: {
-            method: 'on-chain-contract',
-            deployedAddress: '0x8243dBeA5caD296B9e72a6ed557D7E0fEBee13eD',
-            maxBuyTaxBps: overrides?.maxBuyTaxBps ?? 1000,
-            maxSellTaxBps: overrides?.maxSellTaxBps ?? 1000,
-        },
-    },
-    wallet: { address: '0x000000000000000000000000000000000000beef' },
-    log: { warn: vi.fn(), info: vi.fn(), debug: vi.fn(), error: vi.fn() },
-});
 
 const v2Dex = {
     dexType: 'v2' as const,
@@ -73,11 +97,9 @@ describe('Phase 18 plan 18-09 Task 1 — tax-threshold enforcement (V2 + V3)', (
 
     it('Test 8 (V2): buyTaxBps=999 + maxBuyTaxBps=1000 → safe', async () => {
         const { simulateViaContractV2 } = await import('../../src/safety/honeypot/checkerContract.ts');
-        const provider = makeMockProvider(makeRoundtripRevert('RoundtripResult', 999, 100));
-        const ctx = { ...baseCtx(), httpProvider: provider } as unknown;
+        const ctx = await revertingCtx(makeRoundtripRevert('RoundtripResult', 999, 100));
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const result = await simulateViaContractV2(ctx as any, v2Dex, TOKEN_ADDR, baseCtx().chain.honeypotChecker.deployedAddress!);
+        const result = await simulateViaContractV2(ctx, v2Dex, TOKEN_ADDR, CHECKER);
 
         expect(result.verdict).toBe('safe');
         if (result.verdict === 'safe') {
@@ -88,11 +110,9 @@ describe('Phase 18 plan 18-09 Task 1 — tax-threshold enforcement (V2 + V3)', (
 
     it('Test 8b (V2): buyTaxBps=1001 + maxBuyTaxBps=1000 → unsafe with reason buy-tax-exceeded', async () => {
         const { simulateViaContractV2 } = await import('../../src/safety/honeypot/checkerContract.ts');
-        const provider = makeMockProvider(makeRoundtripRevert('RoundtripResult', 1001, 100));
-        const ctx = { ...baseCtx(), httpProvider: provider } as unknown;
+        const ctx = await revertingCtx(makeRoundtripRevert('RoundtripResult', 1001, 100));
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const result = await simulateViaContractV2(ctx as any, v2Dex, TOKEN_ADDR, baseCtx().chain.honeypotChecker.deployedAddress!);
+        const result = await simulateViaContractV2(ctx, v2Dex, TOKEN_ADDR, CHECKER);
 
         expect(result.verdict).toBe('unsafe');
         if (result.verdict === 'unsafe') {
@@ -102,11 +122,9 @@ describe('Phase 18 plan 18-09 Task 1 — tax-threshold enforcement (V2 + V3)', (
 
     it('Test 9 (V2): sellTaxBps=1001 + maxSellTaxBps=1000 → unsafe with reason sell-tax-exceeded', async () => {
         const { simulateViaContractV2 } = await import('../../src/safety/honeypot/checkerContract.ts');
-        const provider = makeMockProvider(makeRoundtripRevert('RoundtripResult', 50, 1001));
-        const ctx = { ...baseCtx(), httpProvider: provider } as unknown;
+        const ctx = await revertingCtx(makeRoundtripRevert('RoundtripResult', 50, 1001));
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const result = await simulateViaContractV2(ctx as any, v2Dex, TOKEN_ADDR, baseCtx().chain.honeypotChecker.deployedAddress!);
+        const result = await simulateViaContractV2(ctx, v2Dex, TOKEN_ADDR, CHECKER);
 
         expect(result.verdict).toBe('unsafe');
         if (result.verdict === 'unsafe') {
@@ -116,11 +134,9 @@ describe('Phase 18 plan 18-09 Task 1 — tax-threshold enforcement (V2 + V3)', (
 
     it('Test 10 (V3): sellTaxBps=1500 with maxSellTaxBps=1000 → unsafe (V3 enforces same thresholds)', async () => {
         const { simulateViaContractV3 } = await import('../../src/safety/honeypot/checkerContract.ts');
-        const provider = makeMockProvider(makeRoundtripRevert('RoundtripResultV3', 100, 1500));
-        const ctx = { ...baseCtx(), httpProvider: provider } as unknown;
+        const ctx = await revertingCtx(makeRoundtripRevert('RoundtripResultV3', 100, 1500));
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const result = await simulateViaContractV3(ctx as any, v3Dex, TOKEN_ADDR, baseCtx().chain.honeypotChecker.deployedAddress!, 3000);
+        const result = await simulateViaContractV3(ctx, v3Dex, TOKEN_ADDR, CHECKER, 3000);
 
         expect(result.verdict).toBe('unsafe');
         if (result.verdict === 'unsafe') {

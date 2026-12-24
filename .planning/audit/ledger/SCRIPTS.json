@@ -186,19 +186,6 @@
     ]
   },
   {
-    "path": "scripts/nac01-exact-value-check.ts",
-    "audited_sha": "80e76cdc565070bb325992d01b026fe415379223",
-    "findings": "none",
-    "re_audit": [
-      {
-        "from_sha": "23a64617dca167976adc4645fed0e2c69e384820",
-        "to_sha": "80e76cdc565070bb325992d01b026fe415379223",
-        "findings": "none",
-        "note": "Reviewed for its safety invariants. Parses the env file with dotenv's pure parse only; output is key names and yes/no/unset. D-22: only the operator runs it against the real file, and no agent did. ABI-127 assert (AUD-REAUDIT-002)."
-      }
-    ]
-  },
-  {
     "path": "scripts/verify-prod-untouched.ts",
     "audited_sha": "d3555d9f8555021169b349b7f574f2b6fdf59b44",
     "findings": [

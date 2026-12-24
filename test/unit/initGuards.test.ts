@@ -17,11 +17,12 @@
 // sweep): loading the module reads no setting and starts nothing, a read before the init throws
 // NotInitializedError naming the module, the init reads today's values, and a second init refuses by name.
 
+import { must } from '../helpers/must.ts';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
+import { spawnRailedChildAsync, type CliResult } from '../rails/spawnRailedChild.ts';
 
 const CHILD = path.join(import.meta.dirname, 'fixtures', 'initLoggerChild.ts');
 const CHILD_TIMEOUT_MS = 60_000;
@@ -57,6 +58,30 @@ async function freshLogger(): Promise<typeof import('../../src/infra/logger.ts')
     return import('../../src/infra/logger.ts');
 }
 
+/** Runs the logger child in `mode`, and lets it go on once its first line has arrived (see the fixture). */
+function runLoggerChild(mode: string, level: string): Promise<CliResult> {
+    return new Promise((resolve, reject) => {
+        const child = spawnRailedChildAsync(process.execPath, [CHILD, mode], {
+            withVitestEnv: false,
+            envOverrides: { LOG_LEVEL: level },
+            timeoutMs: CHILD_TIMEOUT_MS,
+        });
+        const stdin = must(child.stdin, 'the child stdin');
+        const out = must(child.stdout, 'the child stdout').setEncoding('utf8');
+        let stdout = '';
+        let stderr = '';
+        out.once('data', () => stdin.end('\n'));
+        out.on('data', (s: string) => (stdout += s));
+        must(child.stderr, 'the child stderr')
+            .setEncoding('utf8')
+            .on('data', (s: string) => (stderr += s));
+        child.once('error', reject);
+        child.once('close', (status) => {
+            resolve({ status, stdout, stderr });
+        });
+    });
+}
+
 /** stdout lines with the time field masked (each run has its own clock). */
 function lines(stdout: string): string[] {
     return stdout
@@ -67,7 +92,7 @@ function lines(stdout: string): string[] {
 
 function lastJson(text: string): Record<string, number> {
     const all = text.split(/\r?\n/).filter((l) => l.trim().startsWith('{'));
-    return JSON.parse(all[all.length - 1]) as Record<string, number>;
+    return JSON.parse(must(all[all.length - 1], 'the last JSON line')) as Record<string, number>;
 }
 
 async function freshDb(): Promise<typeof import('../../src/infra/db/index.ts')> {
@@ -90,12 +115,12 @@ async function withEnvLoadMarkCleared(fn: (g: Record<symbol, unknown>) => Promis
     const g = globalThis as Record<symbol, unknown>;
     const had = Object.prototype.hasOwnProperty.call(g, ENV_LOADED);
     const saved = g[ENV_LOADED];
-    delete g[ENV_LOADED];
+    Reflect.deleteProperty(g, ENV_LOADED);
     try {
         await fn(g);
     } finally {
         if (had) g[ENV_LOADED] = saved;
-        else delete g[ENV_LOADED];
+        else Reflect.deleteProperty(g, ENV_LOADED);
     }
 }
 
@@ -120,7 +145,14 @@ describe('config (D-08, AC-30)', () => {
             expect(config.isConfigInitialized()).toBe(true);
             expect(g[ENV_LOADED]).toBe(true);
             expect(config.loadedEnv()).toBe(process.env);
-            expectInitError(() => config.initConfig(), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'config');
+            expectInitError(
+                () => {
+                    config.initConfig();
+                },
+                'AlreadyInitializedError',
+                'ALREADY_INITIALIZED',
+                'config',
+            );
             expect(config.isConfigInitialized()).toBe(true);
         });
     });
@@ -147,7 +179,14 @@ describe('database (D-08, D-16)', () => {
         const db = await freshDb();
         db.initDb({ path: file, vitest: true });
         const first = db.requireDb();
-        expectInitError(() => db.initDb({ path: tempDbPath(), vitest: true }), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'database');
+        expectInitError(
+            () => {
+                db.initDb({ path: tempDbPath(), vitest: true });
+            },
+            'AlreadyInitializedError',
+            'ALREADY_INITIALIZED',
+            'database',
+        );
         expect(db.requireDb()).toBe(first);
         expect(db.getDbFilePath()).toBe(file);
         db.closeDb();
@@ -220,8 +259,22 @@ describe('logger (D-15)', () => {
     it('a log write before initLogger throws NotInitializedError naming the logger (AC-23)', async () => {
         const mod = await freshLogger();
         const child = mod.logger.child({ module: 'probe' });
-        expectInitError(() => child.info('too early'), 'NotInitializedError', 'NOT_INITIALIZED', 'logger');
-        expectInitError(() => mod.logger.error('too early'), 'NotInitializedError', 'NOT_INITIALIZED', 'logger');
+        expectInitError(
+            () => {
+                child.info('too early');
+            },
+            'NotInitializedError',
+            'NOT_INITIALIZED',
+            'logger',
+        );
+        expectInitError(
+            () => {
+                mod.logger.error('too early');
+            },
+            'NotInitializedError',
+            'NOT_INITIALIZED',
+            'logger',
+        );
         expect(mod.isLoggerInitialized()).toBe(false);
     });
 
@@ -229,22 +282,29 @@ describe('logger (D-15)', () => {
         const mod = await freshLogger();
         mod.initLogger({ level: 'silent' });
         expect(mod.isLoggerInitialized()).toBe(true);
-        expectInitError(() => mod.initLogger({ level: 'silent' }), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'logger');
+        expectInitError(
+            () => {
+                mod.initLogger({ level: 'silent' });
+            },
+            'AlreadyInitializedError',
+            'ALREADY_INITIALIZED',
+            'logger',
+        );
     });
 
     it('an unknown level refuses as today (pino) and leaves the logger uninitialized', async () => {
         const mod = await freshLogger();
-        expect(() => mod.initLogger({ level: 'loud' })).toThrow('unknown level loud');
+        expect(() => {
+            mod.initLogger({ level: 'loud' });
+        }).toThrow('unknown level loud');
         expect(mod.isLoggerInitialized()).toBe(false);
     });
 
     it.each([['info'], ['debug'], ['warn']])(
         'LOG_LEVEL=%s: after initLogger, a child made at load writes the same lines as today, the exit flush included',
-        (level) => {
-            const run = (mode: string) =>
-                spawnRailedChild(process.execPath, [CHILD, mode], { withVitestEnv: false, envOverrides: { LOG_LEVEL: level }, timeoutMs: CHILD_TIMEOUT_MS });
-            const seam = run('seam');
-            const reference = run('reference');
+        async (level) => {
+            const seam = await runLoggerChild('seam', level);
+            const reference = await runLoggerChild('reference', level);
             expect(seam.status, seam.stderr.slice(-2000)).toBe(0);
             expect(reference.status, reference.stderr.slice(-2000)).toBe(0);
             const got = lines(seam.stdout);
@@ -256,7 +316,9 @@ describe('logger (D-15)', () => {
             const s = lastJson(seam.stderr);
             const r = lastJson(reference.stderr);
             expect(s.atLoad).toBe(s.before);
-            expect(s.afterInit - s.before).toBe(r.atLoad - r.before);
+            expect(must(s.afterInit, 'the seam afterInit count') - must(s.before, 'the seam before count')).toBe(
+                must(r.atLoad, 'the reference atLoad count') - must(r.before, 'the reference before count'),
+            );
         },
         3 * CHILD_TIMEOUT_MS,
     );
@@ -266,14 +328,14 @@ describe('logger (D-15)', () => {
 async function withEnv(vars: Record<string, string | undefined>, fn: () => Promise<void>): Promise<void> {
     const saved = new Map(Object.keys(vars).map((k) => [k, process.env[k]]));
     for (const [k, v] of Object.entries(vars)) {
-        if (v === undefined) delete process.env[k];
+        if (v === undefined) Reflect.deleteProperty(process.env, k);
         else process.env[k] = v;
     }
     try {
         await fn();
     } finally {
         for (const [k, v] of saved) {
-            if (v === undefined) delete process.env[k];
+            if (v === undefined) Reflect.deleteProperty(process.env, k);
             else process.env[k] = v;
         }
     }
@@ -307,7 +369,9 @@ describe('risk config (D-08)', () => {
     it('initRiskConfig reads the five limits with the strict parser: a malformed value refuses naming the key, and valid ones read as today', async () => {
         await withEnv({ MAX_OPEN_POSITIONS: 'abc' }, async () => {
             const risk = await freshWithLogger(() => import('../../src/risk/riskConfig.ts'));
-            expect(() => risk.initRiskConfig()).toThrow('MAX_OPEN_POSITIONS (set to abc) is not valid');
+            expect(() => {
+                risk.initRiskConfig();
+            }).toThrow('MAX_OPEN_POSITIONS (set to abc) is not valid');
             expect(risk.isRiskConfigInitialized()).toBe(false);
         });
         await withEnv(
@@ -333,7 +397,14 @@ describe('risk config (D-08)', () => {
             const risk = await freshWithLogger(() => import('../../src/risk/riskConfig.ts'));
             risk.initRiskConfig();
             process.env.MAX_OPEN_POSITIONS = '9';
-            expectInitError(() => risk.initRiskConfig(), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'risk config');
+            expectInitError(
+                () => {
+                    risk.initRiskConfig();
+                },
+                'AlreadyInitializedError',
+                'ALREADY_INITIALIZED',
+                'risk config',
+            );
             expect(risk.riskConfig.maxOpenPositions).toBe(4);
         });
     });
@@ -347,7 +418,9 @@ describe('exit config (D-08, D-16)', () => {
             expect(exit.isExitConfigInitialized()).toBe(false);
             expectInitError(() => exit.exitConfig.pollIntervalMs, 'NotInitializedError', 'NOT_INITIALIZED', 'exit config');
             expectInitError(() => exit.exitConfig.partialSellTiers, 'NotInitializedError', 'NOT_INITIALIZED', 'exit config');
-            expect(() => exit.initExitConfig()).toThrow('STOP_LOSS_PCT (set to 0) is not valid');
+            expect(() => {
+                exit.initExitConfig();
+            }).toThrow('STOP_LOSS_PCT (set to 0) is not valid');
             expect(exit.isExitConfigInitialized()).toBe(false);
         });
     });
@@ -374,7 +447,14 @@ describe('exit config (D-08, D-16)', () => {
     it('a second initExitConfig throws AlreadyInitializedError (AC-24)', async () => {
         const exit = await freshWithLogger(() => import('../../src/exit/config.ts'));
         exit.initExitConfig();
-        expectInitError(() => exit.initExitConfig(), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'exit config');
+        expectInitError(
+            () => {
+                exit.initExitConfig();
+            },
+            'AlreadyInitializedError',
+            'ALREADY_INITIALIZED',
+            'exit config',
+        );
     });
 });
 
@@ -406,8 +486,8 @@ describe('api (D-08, AUD-API-011)', () => {
         expect(api.isApiInitialized()).toBe(true);
         expect(api.packageVersion()).toBe(PACKAGE_VERSION);
         expect(setIntervalSpy).toHaveBeenCalledTimes(1);
-        expect(setIntervalSpy.mock.calls[0][1]).toBe(60 * 60 * 1000);
-        const handle = setIntervalSpy.mock.results[0].value as { hasRef(): boolean };
+        expect(must(setIntervalSpy.mock.calls[0], 'the setInterval call')[1]).toBe(60 * 60 * 1000);
+        const handle = must(setIntervalSpy.mock.results[0], 'the setInterval result').value as { hasRef(): boolean };
         expect(handle.hasRef()).toBe(false);
         // The sweep removes a session older than the TTL and keeps a fresh one.
         auth.sessions.set('old', { createdAt: Date.now() - auth.SESSION_TTL_MS - 1 });
@@ -422,7 +502,14 @@ describe('api (D-08, AUD-API-011)', () => {
         vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
         const api = await freshWithLogger(() => import('../../src/api/init.ts'));
         api.initApi();
-        expectInitError(() => api.initApi(), 'AlreadyInitializedError', 'ALREADY_INITIALIZED', 'api');
+        expectInitError(
+            () => {
+                api.initApi();
+            },
+            'AlreadyInitializedError',
+            'ALREADY_INITIALIZED',
+            'api',
+        );
         vi.clearAllTimers();
     });
 });

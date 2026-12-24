@@ -32,6 +32,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { probeWalletLock } from './fixtures/AUD-TX-002-lock.ts';
 import { ROUTER_ABI } from '../../../src/infra/abis.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The snipe's V2 buy transaction builder for this scenario (60 s deadline). */
 function buyBuilder(sc: Scenario<'v2'>): () => Promise<ethers.TransactionRequest> {
@@ -63,7 +64,7 @@ async function lockedBuySend(sc: Scenario<'v2'>): Promise<{ done(): boolean; val
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -76,7 +77,7 @@ describe('AUD-TX-039: the lock is released while the last transaction can still 
         'passthrough-timeout-releases-lock-unsettled: a Base buy whose broadcast times out (then accepted) keeps the lock until it mined',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'base', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'base', dexType: 'v2' });
             const { node } = sc;
             const send = node.hold('eth_sendRawTransaction');
             const buy = await lockedBuySend(sc);
@@ -86,7 +87,7 @@ describe('AUD-TX-039: the lock is released while the last transaction can still 
             await stepFor(16_000, 50);
             send.release();
             await stepUntilTrue(() => node.submitted.length === 1, { what: 'the node accepting the buy', maxSteps: 2_000 });
-            const sent = node.submitted[0];
+            const sent = must(node.submitted[0], 'sent');
             await stepFor(20_000, 50);
             const probeBeforeMined = probe.started();
             const minedAtProbe = probe.minedAtStart();
@@ -114,11 +115,11 @@ describe('AUD-TX-039: the lock is released while the last transaction can still 
         'bloxroute-final-attempt-releases-lock-unsettled: a BSC buy whose relayed attempts are accepted and never mined keeps the lock after its last attempt while the nonce is open',
         { timeout: 300_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
             const { node } = sc;
-            const buy = await lockedBuySend(sc);
+            await lockedBuySend(sc);
             await stepUntilTrue(() => node.submitted.length > 0, { what: 'the relay accepting the first attempt', maxSteps: 20_000 });
-            const nonce = node.submitted[0].tx.nonce;
+            const nonce = must(node.submitted[0], 'node.submitted[0]').tx.nonce;
             const probe = await probeWalletLock(sc);
             const end = Date.now() + 6 * 60_000;
             let next = Date.now() + 3_000;

@@ -23,7 +23,7 @@ function readFile(relPath: string): string {
 }
 
 function readJson(relPath: string): Record<string, unknown> {
-    return JSON.parse(readFile(relPath));
+    return JSON.parse(readFile(relPath)) as Record<string, unknown>;
 }
 
 describe('ETH6-04: Hardhat v6 toolbox configuration is valid', () => {

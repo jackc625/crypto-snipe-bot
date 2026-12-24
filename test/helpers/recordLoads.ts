@@ -19,6 +19,7 @@ import { Session } from 'node:inspector';
 import { registerHooks } from 'node:module';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { must } from './must.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
@@ -72,8 +73,8 @@ export function recordEvaluations(loads: LoadRecord): () => string[] {
                 const file = fileURLToPath(script.url);
                 const rel = repoRelative(file);
                 if (rel === null || !loads.has(file)) continue;
-                const topLevel = script.functions.find((f) => f.functionName === '' && f.ranges[0].startOffset === 0);
-                if (topLevel !== undefined && topLevel.ranges[0].count >= 2) ran.push(rel);
+                const topLevel = script.functions.find((f) => f.functionName === '' && must(f.ranges[0], 'a function coverage range').startOffset === 0);
+                if (topLevel !== undefined && must(topLevel.ranges[0], 'the module body coverage range').count >= 2) ran.push(rel);
             }
         });
         return ran;

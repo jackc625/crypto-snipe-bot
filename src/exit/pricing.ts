@@ -1,8 +1,8 @@
-import { Contract } from 'ethers';
 import { readEnvNumber } from '../config/envNumber.ts';
 import { withTimeout } from '../infra/withTimeout.ts';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ROUTER_ABI, V3_QUOTER_V2_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { positionLogFields, type PositionRef } from '../chain/positionRef.ts';
 import { log } from './log.ts';
 
@@ -25,7 +25,6 @@ export async function queryPrice(
 ): Promise<bigint | null> {
     try {
         if (dex.dexType === 'v3' && feeTier != null) {
-            const quoter = new Contract(dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
             const quoteParams = {
                 tokenIn: tokenAddress,
                 tokenOut: ctx.chain.wethAddress,
@@ -33,19 +32,42 @@ export async function queryPrice(
                 fee: feeTier,
                 sqrtPriceLimitX96: 0n,
             };
-            const [amountOut] = await quoter.quoteExactInputSingle.staticCall(quoteParams);
-            return BigInt(amountOut);
+            const [amountOut] = await readContract(ctx, {
+                address: dex.quoterAddress,
+                abi: V3_QUOTER_V2_ABI,
+                fn: 'quoteExactInputSingle',
+                args: [quoteParams],
+                runner: ctx.httpProvider,
+                role: 'shared',
+            });
+            return amountOut;
         } else if (dex.dexType === 'v2') {
-            const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.httpProvider);
             const path = [tokenAddress, ctx.chain.wethAddress];
-            const amounts = await router.getAmountsOut(buyAmountWei, path);
-            return BigInt(amounts[1]);
+            const amounts = await readContract(ctx, {
+                address: dex.routerAddress,
+                abi: ROUTER_ABI,
+                fn: 'getAmountsOut',
+                args: [buyAmountWei, path],
+                runner: ctx.httpProvider,
+                role: 'shared',
+            });
+            return amountOutOf(amounts);
         }
         return null;
     } catch (e) {
         log.debug({ err: e, token: tokenAddress }, 'Price query failed');
         return null;
     }
+}
+
+/**
+ * The amount out of a two-element getAmountsOut answer (its second element). A shorter answer throws, as converting
+ * the missing element did, so the caller's catch takes its failed-quote path (null).
+ */
+export function amountOutOf(amounts: readonly bigint[]): bigint {
+    const out = amounts[1];
+    if (out === undefined) throw new TypeError('getAmountsOut answered without an amount out');
+    return out;
 }
 
 /**
@@ -76,19 +98,25 @@ export async function probePricePerToken(
     try {
         let amountOut: bigint;
         if (dex.dexType === 'v3' && feeTier != null) {
-            const quoter = new Contract(dex.quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
-            const [out] = await quoter.quoteExactInputSingle.staticCall({
-                tokenIn: tokenAddress,
-                tokenOut: ctx.chain.wethAddress,
-                amountIn: probeAmountRaw,
-                fee: feeTier,
-                sqrtPriceLimitX96: 0n,
+            const [out] = await readContract(ctx, {
+                address: dex.quoterAddress,
+                abi: V3_QUOTER_V2_ABI,
+                fn: 'quoteExactInputSingle',
+                args: [{ tokenIn: tokenAddress, tokenOut: ctx.chain.wethAddress, amountIn: probeAmountRaw, fee: feeTier, sqrtPriceLimitX96: 0n }],
+                runner: ctx.httpProvider,
+                role: 'shared',
             });
-            amountOut = BigInt(out);
+            amountOut = out;
         } else if (dex.dexType === 'v2') {
-            const router = new Contract(dex.routerAddress, ROUTER_ABI, ctx.httpProvider);
-            const amounts = await router.getAmountsOut(probeAmountRaw, [tokenAddress, ctx.chain.wethAddress]);
-            amountOut = BigInt(amounts[1]);
+            const amounts = await readContract(ctx, {
+                address: dex.routerAddress,
+                abi: ROUTER_ABI,
+                fn: 'getAmountsOut',
+                args: [probeAmountRaw, [tokenAddress, ctx.chain.wethAddress]],
+                runner: ctx.httpProvider,
+                role: 'shared',
+            });
+            amountOut = amountOutOf(amounts);
         } else {
             return null;
         }

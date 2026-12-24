@@ -32,6 +32,7 @@ import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { REALPATH_CONFIG, REALPATH_ROOT, scanRealpathTree } from '../../../scripts/check-realpath-mocks.ts';
+import { must } from '../../helpers/must.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..', '..');
 const GATE_TEST = path.join(REPO_ROOT, 'test', 'unit', 'realpathMockGate.test.ts');
@@ -51,7 +52,7 @@ function caseFacts(): CaseFacts {
     let found: ts.CallExpression | null = null;
     const visit = (n: ts.Node): void => {
         if (ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === 'it' && n.arguments.length >= 2) {
-            const title = n.arguments[0];
+            const title = must(n.arguments[0], 'title');
             if (ts.isStringLiteralLike(title) && title.text.startsWith(CASE_TITLE)) {
                 expect(found, 'one case with that title').toBeNull();
                 found = n;
@@ -64,7 +65,7 @@ function caseFacts(): CaseFacts {
     expect(call, `the case "${CASE_TITLE}..." in ${GATE_TEST}`).not.toBeNull();
     let limitMs: number | null = null;
     let body: ts.Node | null = null;
-    for (const a of call!.arguments.slice(1)) {
+    for (const a of must(call, 'call').arguments.slice(1)) {
         if (ts.isObjectLiteralExpression(a)) {
             for (const p of a.properties) {
                 if (ts.isPropertyAssignment(p) && ts.isIdentifier(p.name) && p.name.text === 'timeout' && ts.isNumericLiteral(p.initializer))
@@ -78,12 +79,13 @@ function caseFacts(): CaseFacts {
     const count = (n: ts.Node): void => {
         if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
             const name = n.expression.text;
-            const noArgs = n.arguments.length >= 1 && ts.isArrayLiteralExpression(n.arguments[0]) && n.arguments[0].elements.length === 0;
+            const first = n.arguments.length >= 1 ? must(n.arguments[0], 'the first argument') : undefined;
+            const noArgs = first !== undefined && ts.isArrayLiteralExpression(first) && first.elements.length === 0;
             if (name === 'collectReachedFiles' || name === 'scanRealpathTree' || ((name === 'run' || name === 'quietRun') && noArgs)) fullTreeScans += 1;
         }
         ts.forEachChild(n, count);
     };
-    count(body!);
+    count(must(body, 'body'));
     return { limitMs, fullTreeScans };
 }
 
@@ -101,7 +103,7 @@ describe('AUD-TESTI-040: the real-path mock gate case scans the whole tree twice
             const oneScanMs = Date.now() - started;
             expect(scan.violations).toEqual([]);
             console.log(
-                `AUD-TESTI-040: one full-tree scan here took ${oneScanMs} ms over ${scan.files.length} files; the case declares ${facts.limitMs} ms and makes ${facts.fullTreeScans} scans`,
+                `AUD-TESTI-040: one full-tree scan here took ${oneScanMs} ms over ${scan.files.length} files; the case declares ${String(facts.limitMs)} ms and makes ${facts.fullTreeScans} scans`,
             );
 
             // closes-finding: AUD-TESTI-040
@@ -110,6 +112,7 @@ describe('AUD-TESTI-040: the real-path mock gate case scans the whole tree twice
                 correct: { fullTreeScans: 1, recordedFullRunWithinHalfLimit: true },
                 actual: {
                     fullTreeScans: facts.fullTreeScans,
+                    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     recordedFullRunWithinHalfLimit: facts.fullTreeScans * RECORDED_FULL_RUN_PER_SCAN_MS <= facts.limitMs! / 2,
                 },
             });

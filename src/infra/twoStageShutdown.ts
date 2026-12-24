@@ -116,7 +116,7 @@ export function createTwoStageShutdown(opts: TwoStageShutdownOptions): TwoStageS
         };
         try {
             const done = cleanup(b);
-            if (done && typeof (done as Promise<void>).then === 'function') (done as Promise<void>).then(undefined, failed);
+            if (done && typeof done.then === 'function') done.then(undefined, failed);
         } catch (e) {
             failed(e);
         }
@@ -143,8 +143,12 @@ export function createTwoStageShutdown(opts: TwoStageShutdownOptions): TwoStageS
     }
 
     function install(): void {
-        process.on('SIGINT', () => stage('SIGINT'));
-        process.on('SIGTERM', () => stage('SIGTERM'));
+        process.on('SIGINT', () => {
+            stage('SIGINT');
+        });
+        process.on('SIGTERM', () => {
+            stage('SIGTERM');
+        });
     }
 
     return { stage, install, isShuttingDown: () => shuttingDown, beginControlledShutdown };

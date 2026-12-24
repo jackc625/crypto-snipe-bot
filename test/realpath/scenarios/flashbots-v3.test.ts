@@ -54,6 +54,7 @@ import { foreignTrade, installSellPath, sellsSubmitted, type DecodedSell } from 
 import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock.ts';
 import { afterExitPoll, liveGates, liveOverrides } from '../triage/fixtures/AUD-ANTIRUG-003-live.ts';
 import { SLOT_MS, driveSlots, runScenario } from './driver.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A breaker threshold the one rug's dispatches cannot reach (AUD-ANTIRUG-003 counts each one). */
 const ANTIRUG_BREAKER_TRIGGERS = 10;
@@ -142,7 +143,9 @@ async function burnV3Liquidity(sc: Scenario<'v3'>, opts: { removeBps: bigint }):
     const { node, reserves, pair, token, weth } = sc;
     const deployer = new Wallet(ethers.id(`realpath.deployer.${sc.chain}`));
     if (node.minedCount(deployer.address) < 1) throw new Error('burnV3Liquidity: the deployer never launched the pool (fire the launch first)');
-    const tickBound = Math.floor(887272 / TICK_SPACING[sc.feeTier!]) * TICK_SPACING[sc.feeTier!];
+    const tickBound =
+        Math.floor(887272 / must(TICK_SPACING[must(sc.feeTier, 'sc.feeTier')], "TICK_SPACING[must(sc.feeTier, 'sc.feeTier')]")) *
+        must(TICK_SPACING[must(sc.feeTier, 'sc.feeTier')], "TICK_SPACING[must(sc.feeTier, 'sc.feeTier')]");
     const liquidityBefore = await poolLiquidity(sc);
     const burned = (liquidityBefore * opts.removeBps) / 10_000n;
     const outWeth = (reserves.weth * burned) / liquidityBefore;
@@ -207,13 +210,13 @@ async function buyAndArm(sc: Scenario<'v3'>): Promise<Held> {
     await waitAntiRugArmed(sc);
     expect(opLogged('exit.monitor.started')).toBe(true);
     const tx = Transaction.from(buy.raw);
-    expect(getAddress(tx.to!)).toBe(getAddress(sc.dex.swapRouterAddress));
-    const outer = V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value })!;
+    expect(getAddress(must(tx.to, 'tx.to'))).toBe(getAddress(sc.dex.swapRouterAddress));
+    const outer = must(V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value }), 'V3_ROUTER.parseTransaction({ data: tx.data, value: tx.value })');
     expect(outer.name).toBe('multicall');
-    const inner = (outer.args[1] as string[]).map((d) => V3_ROUTER.parseTransaction({ data: d })!);
+    const inner = (outer.args[1] as string[]).map((d) => must(V3_ROUTER.parseTransaction({ data: d }), 'V3_ROUTER.parseTransaction({ data: d })'));
     // Plan 24-11 Task 5 (AUD-BUY-033): old ['exactInputSingle'] -> the swap, then refundETH() last.
     expect(inner.map((c) => c.name)).toEqual(['exactInputSingle', 'refundETH']);
-    const p = inner[0].args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
+    const p = must(inner[0], 'inner[0]').args[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint; recipient: string; amountIn: bigint };
     expect([getAddress(p.tokenIn), getAddress(p.tokenOut), Number(p.fee), getAddress(p.recipient), p.amountIn]).toEqual([
         getAddress(sc.weth),
         getAddress(sc.token),
@@ -224,16 +227,17 @@ async function buyAndArm(sc: Scenario<'v3'>): Promise<Held> {
     const buyQuotes = sc.node.callLog.filter((c) => {
         if (c.method !== 'eth_call' || !c.data || !c.to || getAddress(c.to) !== getAddress(sc.dex.quoterAddress)) return false;
         // Plan 24-11 Task 6 (AUD-BUY-015): the V3 depth gate also asks the quoter quoteExactOutputSingle; only the exact-input quotes are decoded here.
-        if (c.data.slice(0, 10) !== V3_QUOTER.getFunction('quoteExactInputSingle')!.selector) return false;
+        if (c.data.slice(0, 10) !== must(V3_QUOTER.getFunction('quoteExactInputSingle'), "V3_QUOTER.getFunction('quoteExactInputSingle')").selector)
+            return false;
         const q = V3_QUOTER.decodeFunctionData('quoteExactInputSingle', c.data)[0] as unknown as { tokenIn: string; tokenOut: string; fee: bigint };
         return getAddress(q.tokenIn) === getAddress(sc.weth) && getAddress(q.tokenOut) === getAddress(sc.token) && Number(q.fee) === sc.feeTier;
     });
     expect(buyQuotes.length).toBeGreaterThanOrEqual(1);
-    const bought = v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!);
+    const bought = v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier'));
     installSellPath(sc, { bought });
     const row = buyRow(sc);
     expect(row).toEqual(expect.objectContaining({ status: 'pending', pool_type: 'v3', fee_tier: sc.feeTier, dex_name: sc.dex.name }));
-    return { tradeId: row!.id, bought };
+    return { tradeId: must(row, 'row').id, bought };
 }
 
 interface TradeRowFull {
@@ -264,7 +268,7 @@ function closed(sc: Scenario<'v3'>, held: Held): boolean {
 function onlySell(sc: Scenario<'v3'>, fromSubmit: number): DecodedSell {
     const sells = sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit);
     expect(sells).toHaveLength(1);
-    return sells[0];
+    return must(sells[0], 'sells[0]');
 }
 
 /**
@@ -277,9 +281,9 @@ async function receiptWethOut(sc: Scenario<'v3'>, hash: string): Promise<bigint>
     };
     const receipt = reply.result;
     expect(receipt, `the node has a receipt for ${hash}`).toBeTruthy();
-    expect(receipt!.status).toBe('0x1');
-    const outs = receipt!.logs
-        .filter((l) => getAddress(l.address) === getAddress(sc.weth))
+    expect(must(receipt, 'receipt').status).toBe('0x1');
+    const outs = must(receipt, 'receipt')
+        .logs.filter((l) => getAddress(l.address) === getAddress(sc.weth))
         .map((l) => WETH_EVENTS.parseLog(l))
         .filter(
             (p) =>
@@ -287,9 +291,9 @@ async function receiptWethOut(sc: Scenario<'v3'>, hash: string): Promise<bigint>
                 getAddress(p.args.from as string) === getAddress(sc.pair) &&
                 getAddress(p.args.to as string) === getAddress(sc.wallet.address),
         )
-        .map((p) => p!.args.value as bigint);
+        .map((p) => must(p, 'p').args.value as bigint);
     expect(outs).toHaveLength(1);
-    return outs[0];
+    return must(outs[0], 'outs[0]');
 }
 
 /** The private V3 sell, mined: route, node status, its history event and its decoded call. */
@@ -326,7 +330,7 @@ async function assertFullExitComplete(sc: Scenario<'v3'>, held: Held, sell: Deco
             fee_tier: sc.feeTier,
         }),
     ]);
-    expect(rowsOf(sc, 'buy')[0].status).toBe('sold');
+    expect(must(rowsOf(sc, 'buy')[0], "rowsOf(sc, 'buy')[0]").status).toBe('sold');
     expect(exitStateRow(sc, held.tradeId)).toBeUndefined();
 }
 
@@ -402,7 +406,7 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
                     }),
                 ]);
                 // The position stays open with its tier recorded; no full exit fired.
-                expect(rowsOf(sc, 'buy')[0].status).toBe('pending');
+                expect(must(rowsOf(sc, 'buy')[0], "rowsOf(sc, 'buy')[0]").status).toBe('pending');
                 // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): the completed tier is stored by target value (was the index '[0]').
                 const st = sc.graph.db
                     .prepare('SELECT partial_tiers_completed, partial_tiers_completed_targets FROM exit_state WHERE trade_id = ?')
@@ -501,10 +505,10 @@ describe('golden master: Flashbots V3 buys with each exit type (CHAR-02)', () =>
                 // trips only through AUD-ANTIRUG-006's unit mix-up, which would make this recording
                 // depend on that bug).
                 await afterExitPoll(sc);
-                quoteBefore = v3AmountOut(held.bought, sc.reserves.token, sc.reserves.weth, sc.feeTier!);
+                quoteBefore = v3AmountOut(held.bought, sc.reserves.token, sc.reserves.weth, must(sc.feeTier, 'sc.feeTier'));
                 const fromSubmit = sc.node.submitted.length;
                 pull = await burnV3Liquidity(sc, { removeBps: 9_990n });
-                quoteAfter = v3AmountOut(held.bought, sc.reserves.token, sc.reserves.weth, sc.feeTier!);
+                quoteAfter = v3AmountOut(held.bought, sc.reserves.token, sc.reserves.weth, must(sc.feeTier, 'sc.feeTier'));
                 await stepUntilTrue(() => opLogged('antirug.v3-burn-grace-window'), { what: 'the V3 Burn being held in its grace window', maxSteps: 2_000 });
                 // One slot later, inside the grace window, the deployer collects to itself: the
                 // Collect's owner (the position manager) is not in the ETH V3 allowlist, active

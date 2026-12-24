@@ -33,6 +33,7 @@ import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntilTrue,
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyAndMine, listen, opEntries, subscribedTo, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 function cursor(sc: Scenario): number | undefined {
     return (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
@@ -51,15 +52,15 @@ describe('AUD-ANTIRUG-034: a heartbeat before the first backfill moves the check
 
             // The bot stops; three blocks are mined while it is down.
             await restartGraph(sc);
-            const preRestart = cursor(sc)!;
+            const preRestart = must(cursor(sc), 'cursor(sc)');
             for (let i = 0; i < 3; i++) sc.node.mine();
             const downEnd = sc.node.head;
             expect(downEnd).toBeGreaterThan(preRestart + 1);
 
-            const owner = sc.ctx.wsOwner!;
+            const owner = must(sc.ctx.wsOwner, 'sc.ctx.wsOwner');
             const fromLog = recordedLogs().length;
             // A real snipe of token B on the restarted bot (past the per-chain 30 s snipe cooldown).
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to its factory' });
             await stepFor(31_000, 100);
             // The first queued change holds the owner's queue until anti-rug's registration is queued behind it.

@@ -46,6 +46,8 @@ function secretsOf(url: string): string[] {
     const m = /^([a-zA-Z][a-zA-Z0-9+.-]*):\/\/(?:([^@/?#]*)@)?([^/?#]*)([^?#]*)(?:\?([^#]*))?(?:#(.*))?$/.exec(url);
     if (m) {
         const [, , userinfo, host, pathPart, query, hash] = m;
+        // Both groups always take part in a match (each may be empty); a missing one is a broken pattern, refused.
+        if (host === undefined || pathPart === undefined) throw new Error('redactForkUrl: the URL pattern matched without its host or path group');
         add(host + pathPart + (query !== undefined ? `?${query}` : ''), 1);
         add(host + pathPart, pathPart.length > 1 ? 1 : Number.MAX_SAFE_INTEGER);
         for (const seg of pathPart.split('/')) add(seg, 8);
@@ -80,6 +82,8 @@ function isLoopbackHost(rest: string): boolean {
     // rest is what follows "://": [userinfo@]host[:port][/...]
     const afterUser = rest.replace(/^[^@/?#]*@/, '');
     const host = afterUser.startsWith('[') ? afterUser.slice(0, afterUser.indexOf(']') + 1) : afterUser.split(/[:/?#]/)[0];
+    // split() always returns at least one element; a missing one is refused, never read as a host.
+    if (host === undefined) throw new Error('redactForkUrl: no host part in the URL');
     const h = host.toLowerCase();
     return h === '127.0.0.1' || h === 'localhost' || h === '[::1]';
 }
@@ -111,15 +115,20 @@ export function forkUrlSecrets(url?: string): string[] {
     return typeof url === 'string' && url !== '' ? secretsOf(url) : [];
 }
 
+/** A caller's text as a string: an error path can hand over a value that is not one at run time. */
+function textOf(value: unknown): string {
+    return String(value);
+}
+
 /** True when `text` holds the fork URL or one of its derived parts (never says which). */
 export function containsForkSecret(text: string, url?: string): boolean {
-    const s = String(text);
+    const s = textOf(text);
     return forkUrlSecrets(url).some((secret) => s.includes(secret));
 }
 
 /** `text` with the fork URL (when given), its parts and any other non-loopback URL removed. */
 export function redactForkSecret(text: string, url?: string): string {
-    let out = String(text);
+    let out = textOf(text);
     if (typeof url === 'string' && url !== '') {
         for (const s of secretsOf(url)) out = out.split(s).join(MARK);
     }

@@ -33,6 +33,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario, type ScenarioChain } from '../harness/world.ts';
 import { driveChain } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { msgLogged, opEntries, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const CHECKER = new Interface(['error RoundtripResultV3(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)', 'error BuyFailed(string reason)']);
 const CHECK_V3 = 'checkV3(address,address,address,uint256,uint24)';
@@ -47,14 +48,14 @@ interface Launch {
 }
 
 async function world(chain: ScenarioChain = 'eth', overrides?: Record<string, string>): Promise<Scenario<'v3'>> {
-    return (await createScenario({ chain, dexType: 'v3', overrides })) as Scenario<'v3'>;
+    return await createScenario({ chain, dexType: 'v3', overrides });
 }
 
 /** Mine the V3 launch and return its PoolCreated token0, token1, fee and block. */
 async function launch(sc: Scenario<'v3'>): Promise<Launch> {
     const l = await sc.fireNewPool();
-    const [t0, t1] = [l.poolCreated.topics[1], l.poolCreated.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
-    return { t0, t1, fee: Number(BigInt(l.poolCreated.topics[3])), block: l.block };
+    const [t0, t1] = [l.poolCreated.topics[1], l.poolCreated.topics[2]].map((t) => getAddress('0x' + must(t, 't').slice(26)));
+    return { t0: must(t0, 't0'), t1: must(t1, 't1'), fee: Number(BigInt(must(l.poolCreated.topics[3], 'l.poolCreated.topics[3]'))), block: l.block };
 }
 
 /** The bot's V3 handler on the launch, as the listener calls it. */
@@ -88,13 +89,16 @@ function intentStates(sc: Scenario): string[] {
 function alerts(from: number): string[] {
     return recordedAlerts()
         .slice(from)
-        .map((a) => String(a.message));
+        .map((a) => a.message);
 }
 
 /** Let the handler's bundle land one slot after it reached the relay, and return the handler's outcome. */
 async function landBuy(sc: Scenario<'v3'>, p: Promise<string>): Promise<string> {
     await stepUntilTrue(() => bundles(sc) === 1, { what: 'the buy bundle reaching the relay', maxSteps: 20_000 });
-    const buy = sc.node.submitted.find((s) => s.route === 'bundle')!;
+    const buy = must(
+        sc.node.submitted.find((s) => s.route === 'bundle'),
+        "sc.node.submitted.find((s) => s.route === 'bundle')",
+    );
     await stepFor(12_000);
     sc.node.mine({ include: [buy.hash] });
     return stepUntil(p, { maxSteps: 20_000 });
@@ -112,7 +116,12 @@ describe('snipeNewV3Pool characterization (src/execution/snipeV3.ts 79-508)', ()
             expect(await landBuy(sc, handle(sc, l))).toBe('evaluated');
             await waitAntiRugArmed(sc);
             expect(buyRows(sc)).toEqual([
-                expect.objectContaining({ token: sc.token.toLowerCase(), tx_hash: sc.node.submitted[0].hash, status: 'pending', fee_tier: l.fee }),
+                expect.objectContaining({
+                    token: sc.token.toLowerCase(),
+                    tx_hash: must(sc.node.submitted[0], 'sc.node.submitted[0]').hash,
+                    status: 'pending',
+                    fee_tier: l.fee,
+                }),
             ]);
             expect(intentStates(sc)).toEqual(['landed']);
             expect(alerts(fromAlert).some((m) => m.startsWith(`*V3 Buy TX sent via flashbots*`))).toBe(true);
@@ -173,7 +182,10 @@ describe('snipeNewV3Pool characterization (src/execution/snipeV3.ts 79-508)', ()
         async () => {
             const sc = await world();
             const fromAlert = recordedAlerts().length;
-            const out = await stepUntil(handle(sc, { t0: sc.token, t1: sc.weth, fee: sc.feeTier!, block: sc.node.head }), { stepMs: 100, maxSteps: 400 });
+            const out = await stepUntil(handle(sc, { t0: sc.token, t1: sc.weth, fee: must(sc.feeTier, 'sc.feeTier'), block: sc.node.head }), {
+                stepMs: 100,
+                maxSteps: 400,
+            });
             expect(out).toBe('evaluated');
             expect(msgLogged('No Mint event within timeout, dropping V3 opportunity')).toBe(true);
             expect(alerts(fromAlert)).toEqual([`*V3 pool no liquidity (30s timeout)* \`${sc.token}\``]);
@@ -249,7 +261,9 @@ describe('snipeNewV3Pool characterization (src/execution/snipeV3.ts 79-508)', ()
         const fromAlert = recordedAlerts().length;
         expect(await stepUntil(handle(sc, l), { maxSteps: 2_000 })).toBe('evaluated');
         expect(
-            recordedLogs().some((x) => x.msg === 'Safety checks failed, skipping V3 snipe' && (x.obj?.checks as { hasLimits?: boolean })?.hasLimits === true),
+            recordedLogs().some(
+                (x) => x.msg === 'Safety checks failed, skipping V3 snipe' && (x.obj?.checks as { hasLimits?: boolean } | undefined)?.hasLimits === true,
+            ),
         ).toBe(true);
         expect(alerts(fromAlert).some((m) => m.includes('New V3 Token'))).toBe(false);
         expect(sc.node.submitted).toHaveLength(0);
@@ -336,7 +350,7 @@ describe('snipeNewV3Pool characterization (src/execution/snipeV3.ts 79-508)', ()
             expect(opEntries('killswitch.cp3', fromLog)).toEqual([
                 expect.objectContaining({ token: l.t0, feeTier: l.fee, reason: 'global-pause-after-submit' }),
             ]);
-            expect(buyRows(sc)).toEqual([expect.objectContaining({ tx_hash: sc.node.submitted[0].hash, status: 'pending' })]);
+            expect(buyRows(sc)).toEqual([expect.objectContaining({ tx_hash: must(sc.node.submitted[0], 'sc.node.submitted[0]').hash, status: 'pending' })]);
             expect(intentStates(sc)).toEqual(['landed']);
             await waitAntiRugArmed(sc);
         },
@@ -369,8 +383,10 @@ describe('snipeNewV3Pool characterization (src/execution/snipeV3.ts 79-508)', ()
             const fromLog = recordedLogs().length;
             expect(await landBuy(sc, handle(sc, l))).toBe('evaluated');
             const rows = buyRows(sc);
-            expect(rows).toEqual([expect.objectContaining({ tx_hash: sc.node.submitted[0].hash, status: 'pending' })]);
-            expect(opEntries('buy.outcome.bookkeeping-error', fromLog)).toEqual([expect.objectContaining({ tradeId: rows[0].id, token: l.t0 })]);
+            expect(rows).toEqual([expect.objectContaining({ tx_hash: must(sc.node.submitted[0], 'sc.node.submitted[0]').hash, status: 'pending' })]);
+            expect(opEntries('buy.outcome.bookkeeping-error', fromLog)).toEqual([
+                expect.objectContaining({ tradeId: must(rows[0], 'rows[0]').id, token: l.t0 }),
+            ]);
             await waitAntiRugArmed(sc);
         },
     );

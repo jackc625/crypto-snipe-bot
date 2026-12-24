@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "All three dashboard unit files are grep-only by design; dashboard behaviour is not covered by any test in the TESTU slice (DASH slice findings AUD-DASH-001..-003 are the runtime defects).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -65,5 +65,11 @@
     "Test 21/23: RESET-text gate via ConfirmDialog requireConfirmText machinery",
     "Test 15: renders 6 distinct badge state variants"
   ],
-  "escaped_regression": "Keep the text if (!pauseState || !pauseState.paused) return null in PauseBanner.tsx but render the banner before it (or wipe antiRugState on every positions_update, AUD-DASH-001): the greps stay green."
+  "escaped_regression": "Keep the text if (!pauseState || !pauseState.paused) return null in PauseBanner.tsx but render the banner before it (or wipe antiRugState on every positions_update, AUD-DASH-001): the greps stay green.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "The three dashboard source-text tests render the components with jsdom and Testing Library (D-20), the RESET box typed with user-event; the source-text allow-list is empty",
+    "fix_commit": "d24b83ef5a1a3c0493acc66b6c4b7fc94e7df9ef"
+  }
 }

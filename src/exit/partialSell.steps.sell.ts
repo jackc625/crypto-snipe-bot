@@ -1,4 +1,5 @@
 import type { Contract, TransactionRequest } from 'ethers';
+import { readNow } from '../infra/guardReads.ts';
 import type { ChainContext } from '../chain/index.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import { withNonceLock } from '../infra/concurrency/nonceAuthority.ts';
@@ -128,10 +129,10 @@ export async function floorAndApprove(
         return false;
     }
 
-    if (run.yielded || ticket.promoted) return yieldToAntiRug('approve');
+    if (readNow(() => run.yielded || ticket.promoted)) return yieldToAntiRug('approve');
     // Plan 24-16 Task 6 (AUD-EXIT-011, OD-43, D-32): after an exit-time approval the floor is taken
     // again from a fresh sell quote, right before the sell; with none usable nothing is sent.
-    if (partialApproved) {
+    if (readNow(() => partialApproved)) {
         const g = await routineSellFloor(ctx, { dex, tokenAddress, feeTier, ref, sellTaxBps: state.sellTaxBps }, actualSellAmount);
         if (!g.ok) {
             await routineSellNotSent(ctx, tokenAddress, ref, 'partial-sell', actualSellAmount, g.cause);

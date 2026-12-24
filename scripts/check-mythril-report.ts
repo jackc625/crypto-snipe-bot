@@ -68,7 +68,7 @@ function main(): void {
         process.exit(1);
     }
 
-    const issues = (report.issues ?? []) as MythrilIssue[];
+    const issues = report.issues ?? [];
     const blocking = issues.filter((i) => i.severity === 'Medium' || i.severity === 'High');
 
     if (blocking.length > 0) {

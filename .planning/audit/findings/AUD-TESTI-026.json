@@ -42,7 +42,7 @@
     }
   ],
   "sibling_sites_checked": "Other resume drivers: botWiring (anti-rug resume with mocked SQL, AUD-TESTI-006), the unit restart-resume test (AUD-TESTU-005). Test 1 and Test 2 of this file resume with \"0.05\", the same as the buy amount.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -69,5 +69,11 @@
   "affected_cases": [
     "a restart resumes an exit_failed_held row into monitoring + re-registers anti-rug"
   ],
-  "escaped_regression": "Today: a failed-held position bought on sushiswap-v2 is resumed and re-registered on uniswap-v2 after a restart (AUD-EXIT-013 / AUD-ANTIRUG-011) and this case stays green because it performs the same lookup itself on a uniswap-v2 position."
+  "escaped_regression": "Today: a failed-held position bought on sushiswap-v2 is resumed and re-registered on uniswap-v2 after a restart (AUD-EXIT-013 / AUD-ANTIRUG-011) and this case stays green because it performs the same lookup itself on a uniswap-v2 position.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/fork/exitStatePersistence.fork.test.ts Test 3: the real resumeMultiChainMonitoring and resumeAntiRugMonitoring on a sushiswap-v2 position bought for 0.2 ETH; the registration's dex and the monitor's quote of the stored probe asserted; run proof: the 28-56 operator fork run; a failure there reopens it",
+    "fix_commit": "abd17570274d7841b904e075baffe4f191977204"
+  }
 }

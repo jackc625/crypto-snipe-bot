@@ -44,7 +44,7 @@ describe('AUD-BUY-054: the V3 Mint watch is an un-awaited promise outside contai
             const rejections: unknown[] = [];
             process.on('unhandledRejection', (reason: unknown) => rejections.push(reason));
             // The context as a V3 handler that read the provider before the reconnect sees it.
-            const stale = { ...sc.ctx, wsProvider: before } as ChainContext;
+            const stale: ChainContext = { ...sc.ctx, wsProvider: before };
             let verdict: boolean | 'pending' = 'pending';
             const waited = sc.graph.bot.waitForLiquidity(stale, sc.pair, sc.node.head).then((v) => (verdict = v));
             await stepFor(1_000);

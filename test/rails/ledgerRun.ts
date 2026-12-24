@@ -94,9 +94,9 @@ function writeJsonAtomic(file: string, value: unknown): void {
     fs.renameSync(tmp, file);
 }
 
-function readJson<T>(file: string): T | null {
+function readJson(file: string): unknown {
     try {
-        return JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+        return JSON.parse(fs.readFileSync(file, 'utf8'));
     } catch {
         return null;
     }
@@ -105,6 +105,7 @@ function readJson<T>(file: string): T | null {
 // Independent of core.cjs classifyHost on purpose: a second opinion on the ledger's own
 // `class` field, so a mis-classification in core.cjs cannot hide a non-loopback allowance.
 function isLoopbackHost(host: unknown): boolean {
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a ledger host field is read as String() prints it, whatever its type (the verdict stays as it was)
     let s = String(host === undefined || host === null ? '' : host)
         .trim()
         .toLowerCase();
@@ -116,6 +117,7 @@ function isLoopbackHost(host: unknown): boolean {
 }
 
 function isTelegramHost(host: unknown): boolean {
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a ledger host field is read as String() prints it, whatever its type (the verdict stays as it was)
     const s = String(host === undefined || host === null ? '' : host)
         .trim()
         .toLowerCase()
@@ -131,7 +133,9 @@ function frameFile(frame: string): string | null {
     // "at fn (<file>:L:C)" or "at <file>:L:C"; <file> may be a file:// URL.
     const m = frame.match(/\(([^()]+?)(?::\d+){1,2}\)\s*$/) || frame.match(/^\s*(?:at\s+)?([^()\s][^()]*?)(?::\d+){1,2}\s*$/);
     if (!m) return null;
-    let f = m[1].trim();
+    const file = m[1];
+    if (file === undefined) throw new Error(`ledgerRun: the stack frame ${JSON.stringify(frame)} matched with no file group`);
+    let f = file.trim();
     if (/^file:\/\//i.test(f)) {
         try {
             f = decodeURIComponent(new URL(f).pathname);
@@ -195,7 +199,7 @@ function readProjects(projectsDir: string): ProjectRecord[] {
     }
     const out: ProjectRecord[] = [];
     for (const name of names.filter((n) => n.endsWith('.json')).sort()) {
-        const rec = readJson<ProjectRecord>(path.join(projectsDir, name));
+        const rec = readJson(path.join(projectsDir, name)) as ProjectRecord | null;
         if (rec) out.push(rec);
     }
     return out;
@@ -223,7 +227,7 @@ function writeSummary(runId: string, runDir: string, projectsDir: string): { fil
         countsByKind[kind] = (countsByKind[kind] || 0) + 1;
         if (kind === 'worker-start' && typeof e.pid === 'number') {
             const label = typeof e.project === 'string' ? e.project : 'none';
-            (workers[label] ||= new Set<number>()).add(e.pid);
+            (workers[label] ??= new Set<number>()).add(e.pid);
         }
         if (kind === 'net-allow') {
             const host = targetHost(e.target);
@@ -273,7 +277,7 @@ function printCounts(counts: Record<string, number>): void {
     }
     const w = Math.max(...kinds.map((k) => k.length), 4);
     console.log(`[SAFE-02 rails]   ${'kind'.padEnd(w)}  count`);
-    for (const k of kinds) console.log(`[SAFE-02 rails]   ${k.padEnd(w)}  ${counts[k]}`);
+    for (const k of kinds) console.log(`[SAFE-02 rails]   ${k.padEnd(w)}  ${String(counts[k])}`);
 }
 
 export function setup(project?: ProjectLike): () => void {
@@ -288,7 +292,7 @@ export function setup(project?: ProjectLike): () => void {
     console.log(`[SAFE-02 rails] run ${runId} — project ${name} — ledger ${runDir}`);
 
     return function teardown(): void {
-        const current = readJson<ProjectRecord>(projectFile) || rec;
+        const current = (readJson(projectFile) as ProjectRecord | null) || rec;
         writeJsonAtomic(projectFile, { ...current, finishedAt: new Date().toISOString() });
         const { file, counts } = writeSummary(runId, runDir, projectsDir);
         console.log(`[SAFE-02 rails] run ${runId} — project ${name} finished — summary ${file}`);

@@ -32,6 +32,7 @@ import { holdWalletLock } from '../triage/fixtures/AUD-API-004-emergency.ts';
 import { driveChain, heldPosition } from '../triage/fixtures/AUD-API-001-dashboard-sell.ts';
 import { installSellPath } from '../triage/fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 type ExitTriggerModule = typeof import('../../../src/anti-rug/exitTrigger.ts');
 type CircuitBreakerModule = typeof import('../../../src/anti-rug/circuitBreaker.ts');
@@ -88,7 +89,7 @@ function dryRunRows(sc: Scenario): DryRunRow[] {
  * sells. As fullSellLocked.test.ts intentArmed.
  */
 async function intentArmed(overrides: Record<string, string>): Promise<{ sc: Scenario<'v2'>; intentId: number }> {
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides })) as Scenario<'v2'>;
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides });
     await listen(sc);
     sc.graph.db.exec(
         "CREATE TRIGGER csb_char_buy_row_fault BEFORE INSERT ON trades WHEN NEW.action = 'buy' BEGIN SELECT RAISE(ABORT, 'characterization: buy row write fault'); END;",
@@ -134,11 +135,11 @@ describe('dispatchAntiRugExit characterization (27-24, AC-16)', () => {
             const wouldHave = opEntries('antirug.dry-run.would-have-sold', fromLog);
             expect(wouldHave).toHaveLength(1);
             expect(wouldHave[0]).toMatchObject({ tradeId: pos.tradeId, verdict: 'unknown' });
-            expect(wouldHave[0].signals).toBeUndefined();
+            expect(must(wouldHave[0], 'wouldHave[0]').signals).toBeUndefined();
             expect(opEntries('antirug.dry-run.alert-failed', fromLog).map((o) => (o.err as Error).message)).toEqual(['characterization: the alert send threw']);
             const firstUpdates = antiRugUpdates(fromBroadcast);
             expect(firstUpdates).toEqual([expect.objectContaining({ tradeId: pos.tradeId, state: 'would-have-sold' })]);
-            expect(firstUpdates[0].lastSignals).toBeUndefined();
+            expect(must(firstUpdates[0], 'firstUpdates[0]').lastSignals).toBeUndefined();
             expect(dryRunRows(sc)).toEqual([{ pool: null, block: null, verdict: 'unknown', trade_id: pos.tradeId, rug_event_id: null }]);
 
             // The escape-shaped call: signals and all four options; the alert sends.
@@ -156,7 +157,7 @@ describe('dispatchAntiRugExit characterization (27-24, AC-16)', () => {
             expect(
                 recordedAlerts()
                     .slice(fromAlert)
-                    .map((a) => String(a.message)),
+                    .map((a) => a.message),
             ).toEqual([expect.stringContaining('*[DRY-RUN] Anti-rug would-have-sold:*')]);
             expect(antiRugUpdates(fromBroadcast2)).toEqual([expect.objectContaining({ state: 'would-have-sold', lastSignals: unsafe(sc).signals })]);
             expect(dryRunRows(sc)[1]).toEqual({
@@ -210,14 +211,14 @@ describe('dispatchAntiRugExit characterization (27-24, AC-16)', () => {
             ]);
             const abort = opEntries('antirug.exit.bounded-abort', fromLog);
             expect(abort).toHaveLength(1);
-            expect(String(abort[0].err)).toContain('anti-rug executeFullSell');
+            expect(String(must(abort[0], 'abort[0]').err)).toContain('anti-rug executeFullSell');
             expect(opEntries('antirug.exit.bounded-abort.alert-failed', fromLog).map((o) => (o.err as Error).message)).toEqual([
                 'characterization: the alert send threw',
             ]);
             expect(fails.unobserved).toBe(0);
             const abortUpdates = antiRugUpdates(fromBroadcast);
             expect(abortUpdates).toEqual([expect.objectContaining({ state: 'exit-fired', success: false })]);
-            expect(abortUpdates[0].lastSignals).toBeUndefined();
+            expect(must(abortUpdates[0], 'abortUpdates[0]').lastSignals).toBeUndefined();
             expect(cb.getRecentTriggers('eth').map((t) => t.outcome)).toEqual(['exit-fired-failure']);
             expect(cb.isCircuitBreakerTripped('eth')).toBe(false);
             // The abandoned sell's queued acquire is removed at the abort, so it ends without signing anything.

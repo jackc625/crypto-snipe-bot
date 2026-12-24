@@ -6,7 +6,7 @@ import type { IncomingMessage } from 'http';
 import type { Duplex } from 'stream';
 import type { WebSocketServer } from 'ws';
 import { addClient } from '../../infra/broadcast.ts';
-import { validateSession, SESSION_TTL_MS } from '../middleware/auth.ts';
+import { validateSession } from '../middleware/auth.ts';
 import { logger } from '../../infra/logger.ts';
 
 const log = logger.child({ module: 'api:ws' });
@@ -40,10 +40,7 @@ function parseCookies(header: string | undefined): Record<string, string> {
  * other throw destroys only that socket and is logged (op api.ws.upgrade-rejected): it never escapes
  * the http server's 'upgrade' emit, which would end the process.
  */
-export function handleUpgrade(
-    wss: WebSocketServer,
-    sessions: Map<string, { createdAt: number }>,
-): (req: IncomingMessage, socket: Duplex, head: Buffer) => void {
+export function handleUpgrade(wss: WebSocketServer): (req: IncomingMessage, socket: Duplex, head: Buffer) => void {
     return (req, socket, head) => {
         // Plan 24-28 Task 2 (AUD-API-023, 24-REVIEW.md WR-46): Node's http server removes its own socket error
         // listener before it emits 'upgrade', so a rejection written to a peer that already reset the connection

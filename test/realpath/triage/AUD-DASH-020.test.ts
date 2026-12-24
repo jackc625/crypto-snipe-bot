@@ -30,11 +30,12 @@ import * as ts from 'typescript';
 import { describe, expect, it, vi } from 'vitest';
 import { WebSocket as WsClient } from 'ws';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, type Scenario } from '../harness/world.ts';
+import { createScenario } from '../harness/world.ts';
 import { startSocketLoop, type LoopSocket } from '../../../dashboard/src/lib/socketLoop.ts';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { must } from '../../helpers/must.ts';
 
 // The real setImmediate, captured when this module loads (before a scenario installs the fake clock).
 const REAL_SET_IMMEDIATE: (cb: () => void) => unknown = globalThis.setImmediate;
@@ -71,13 +72,13 @@ describe('AUD-DASH-020: Chain Controls opens its own socket, and the socket reco
             importsOf(hook, 'startSocketLoop').includes('../lib/socketLoop') &&
             loops.length === 1 &&
             sockets.length === 1 &&
-            sockets[0].pos >= loops[0].pos &&
-            sockets[0].end <= loops[0].end &&
+            must(sockets[0], 'sockets[0]').pos >= must(loops[0], 'loops[0]').pos &&
+            must(sockets[0], 'sockets[0]').end <= must(loops[0], 'loops[0]').end &&
             effects.length === 1 &&
-            callsOf(effects[0], 'stop').length === 1;
+            callsOf(must(effects[0], 'effects[0]'), 'stop').length === 1;
 
         // The loop on the real dashboard server's /ws, logged in.
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const { dash, cookie } = await openDashboard(sc);
         const url = `${dash.baseUrl.replace(/^http:/, 'ws:')}/ws`;
         const opened: WsClient[] = [];
@@ -94,19 +95,21 @@ describe('AUD-DASH-020: Chain Controls opens its own socket, and the socket reco
             onClose: () => void (closes += 1),
             reconnectMs: 3000,
             setTimer: (fn, ms) => setTimeout(fn, ms),
-            clearTimer: (h) => clearTimeout(h as ReturnType<typeof setTimeout>),
+            clearTimer: (h) => {
+                clearTimeout(h as ReturnType<typeof setTimeout>);
+            },
         });
         try {
             await turnFor(10_000, () => opens === 1);
             expect(opens, 'the first socket opened on the real /ws').toBe(1);
             // A drop: the socket is cut under the loop, as the network would.
-            opened[0].terminate();
+            must(opened[0], 'opened[0]').terminate();
             await turnFor(10_000, () => opens === 2);
             const reconnectsAfterDrop = closes === 1 && opens === 2 && opened.length === 2;
             // The unmount, then three reconnect delays.
             loop.stop();
             await turnFor(10_000);
-            expect(opened[1].readyState, 'the socket open at the unmount is closed').toBe(WsClient.CLOSED);
+            expect(must(opened[1], 'opened[1]').readyState, 'the socket open at the unmount is closed').toBe(WsClient.CLOSED);
 
             // closes-finding: AUD-DASH-020
             fixedBug(ctx, 'AUD-DASH-020', {

@@ -31,12 +31,13 @@ import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harnes
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyRow, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { missBundlesUntil, probeWalletLock } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 const PAST_RPC_TIMEOUT_MS = 16_000;
 const REFUSED = { code: -32000, message: 'insufficient funds for gas * price + value' };
 
 interface Op {
-    done(): boolean;
+    done: () => boolean;
     value(): unknown;
 }
 
@@ -64,11 +65,11 @@ async function heldWorld(dexType: 'v2' | 'v3'): Promise<{ sc: Scenario; tradeId:
 
 /** A deliberate buy whose one private attempt misses, so its public leg follows. */
 async function deliberateWorld(): Promise<{ sc: Scenario<'v2'>; buy: () => Op }> {
-    const sc = (await createScenario({
+    const sc = await createScenario({
         chain: 'eth',
         dexType: 'v2',
         overrides: { MEV_CONFIRM_WINDOW_MS: '5000', DELIBERATE_BUY_PRIVATE_ATTEMPTS: '1' },
-    })) as Scenario<'v2'>;
+    });
     sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
     return { sc, buy: () => background(sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther('0.01'), sc.dex)) };
 }
@@ -94,7 +95,7 @@ async function timedOutThenMined(sc: Scenario, start: () => Op, miss: boolean): 
     await stepFor(PAST_RPC_TIMEOUT_MS, 50);
     send.release();
     await stepUntilTrue(() => walletPublic(sc, from).length >= 1, { what: 'the node accepting the transaction', maxSteps: 2_000 });
-    const sent = walletPublic(sc, from)[0];
+    const sent = must(walletPublic(sc, from)[0], 'sent');
     await stepFor(20_000, 50);
     const lockReleasedWhileNonceOpen = probe.started() && probe.minedAtStart() === sent.tx.nonce;
     node.mine({ include: [sent.hash] });
@@ -147,7 +148,7 @@ describe('AUD-TX-070: a public send whose broadcast got no answer settles with t
         expect(walletPublic(sc, from)).toEqual([]);
         expect(buyRow(sc)?.status).toBe('pending');
         const probe = await probeWalletLock(sc);
-        await stepUntilTrue(probe.started, { what: 'the next op getting the lock', maxSteps: 100 });
+        await stepUntilTrue(() => probe.started(), { what: 'the next op getting the lock', maxSteps: 100 });
     });
 
     it('deliberate public buy: the node refuses it; the buy throws the refusal and the lock is free', { timeout: 120_000 }, async () => {
@@ -157,7 +158,7 @@ describe('AUD-TX-070: a public send whose broadcast got no answer settles with t
         const op = buy();
         await missBundlesUntil(sc, { until: () => refusal.fired === 1, what: 'the refused public broadcast', maxVirtualMs: 300_000 });
         const probe = await probeWalletLock(sc);
-        await stepUntilTrue(probe.started, { what: 'the next op getting the lock', maxSteps: 100 });
+        await stepUntilTrue(() => probe.started(), { what: 'the next op getting the lock', maxSteps: 100 });
         await missBundlesUntil(sc, { until: op.done, what: 'the deliberate buy ending', maxVirtualMs: 300_000 });
         expect(String(op.value())).toContain('insufficient funds');
         expect(opEntries('buy.fallback.public.unconfirmed', fromLog)).toEqual([]);

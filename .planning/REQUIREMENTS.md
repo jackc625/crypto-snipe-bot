@@ -85,7 +85,7 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 - [x] **TOOL-05**: The bot is ES modules (`"type": "module"`), ts-node is removed, and the bot and scripts run with Node built-in type stripping (`node src/….ts`); a real-Node import smoke passes for every entry point.
 - [x] **TOOL-06**: A single Ctrl+C triggers only stage-1 graceful shutdown under the new start command in both Git Bash and PowerShell.
 - [x] **TOOL-07**: The runbook, `package.json` scripts, and STATE.md operating notes are updated for the new start command in the same plan that changes it.
-- [ ] **TOOL-08**: A lefthook pre-commit hook runs format check and lint on staged files.
+- [x] **TOOL-08**: A lefthook pre-commit hook runs format check and lint on staged files.
 
 ### Restructure (STRUCT)
 
@@ -98,21 +98,21 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 
 ### Code Quality (QUAL)
 
-- [ ] **QUAL-01**: ESLint reports zero errors and zero warnings under `strictTypeChecked` across `src/`, `test/`, `scripts/`, and `dashboard/`, with zero inline disables in `src/` (baseline: 350 errors / 22 warnings).
-- [ ] **QUAL-02**: No floating or misused promises remain; every former site is classified in the register and fixed per the agreed policy (no `await` added inside event handlers or poll loops in lint commits; listener identity preserved for `.off()`).
-- [ ] **QUAL-03**: Contract calls use typed bindings with runtime asserts at money-math boundaries; no `as number` / `as bigint` casts on contract results (OD-20).
+- [x] **QUAL-01**: ESLint reports zero errors and zero warnings under `strictTypeChecked` across `src/`, `test/`, `scripts/`, and `dashboard/`, with zero inline disables in `src/` (baseline: 350 errors / 22 warnings).
+- [x] **QUAL-02**: No floating or misused promises remain; every former site is classified in the register and fixed per the agreed policy (no `await` added inside event handlers or poll loops in lint commits; listener identity preserved for `.off()`).
+- [x] **QUAL-03**: Contract calls use typed bindings with runtime asserts at money-math boundaries; no `as number` / `as bigint` casts on contract results (OD-20).
 - [x] **QUAL-04**: A single validated config module with read-through accessors is the only reader of `process.env`; no `process.env.X!` assertions outside it.
 - [x] **QUAL-05**: Poll loops cannot overlap (no concurrent `setInterval(async …)` cycles), and a disposables registry owns every timer.
-- [ ] **QUAL-06**: type-coverage is ≥ 99% and enforced in CI as a ratchet.
-- [ ] **QUAL-07**: `noUncheckedIndexedAccess` is enabled (in its own commit).
+- [x] **QUAL-06**: type-coverage is ≥ 99% and enforced in CI as a ratchet.
+- [x] **QUAL-07**: `noUncheckedIndexedAccess` is enabled (in its own commit).
 
 ### Tests (TEST)
 
-- [ ] **TEST-06**: Tests that mock the mechanism under test (the 30 `vi.mock('ethers')` files and nonce/tx/MEV/exit mechanism mocks) are rewritten as real-path tests, and a CI guard bans `vi.mock` of mechanism-set modules.
-- [ ] **TEST-07**: Dead, duplicate, and source-text tests are pruned.
-- [ ] **TEST-08**: fast-check property tests cover minOut bounds, fee-ceiling clamp, env parsers, `priceMultiple`, `withNonceLock` interleavings, and at most one buy/sell per `chain:token`.
-- [ ] **TEST-09**: A Stryker mutation-score baseline is measured and recorded for the money-math modules (no CI break threshold this milestone).
-- [ ] **TEST-10**: Per-glob coverage floors on money paths (buy, exit, anti-rug, nonce, submission) are set from post-rewrite measurement, ratchet-only, and enforced in CI.
+- [x] **TEST-06**: Tests that mock the mechanism under test (the 30 `vi.mock('ethers')` files and nonce/tx/MEV/exit mechanism mocks) are rewritten as real-path tests, and a CI guard bans `vi.mock` of mechanism-set modules.
+- [x] **TEST-07**: Dead, duplicate, and source-text tests are pruned.
+- [x] **TEST-08**: fast-check property tests cover minOut bounds, fee-ceiling clamp, env parsers, `priceMultiple`, `withNonceLock` interleavings, and at most one buy/sell per `chain:token`.
+- [x] **TEST-09**: A Stryker mutation-score baseline is measured and recorded for the money-math modules (no CI break threshold this milestone).
+- [x] **TEST-10**: Per-glob coverage floors on money paths (buy, exit, anti-rug, nonce, submission) are set from post-rewrite measurement, ratchet-only, and enforced in CI.
 - [ ] **TEST-11**: The mainnet-fork suite passes on the new toolchain and Hardhat 3.
 
 ### Contracts Tooling (HH)
@@ -144,7 +144,9 @@ Each requirement is satisfied by one of: (a) confirmed with a failing real-path 
 ### CI
 
 - [ ] **CI-01**: CI blocks on static gates — format check, lint (`--max-warnings 0`), TS 7 typecheck, knip, dependency-cruiser, type-coverage — each turned blocking only once its baseline is zero, with no allowlists.
+  - (Phase 28 delivers the blocking CI steps for lint, the format check and type coverage, each from the commit where it is clean (28-SPEC.md R13); the rest of CI-01 stays with Phase 31.)
 - [ ] **CI-02**: CI blocks on test gates — unit, integration, money-path coverage floors, mock-path and mechanism-mock guards, and the real-Node import smoke.
+  - (Phase 28 delivers the blocking CI steps for the fake ban and the money-path coverage floors (28-SPEC.md R13); the rest of CI-02 stays with Phase 31.)
 - [ ] **CI-03**: CI covers supply chain — `npm audit --omit=dev` plus `npm audit signatures`, a weekly scheduled prod audit, a one-time full-history gitleaks scan plus a CI secret scan, and Dependabot (grouped, with cooldown).
 - [x] **CI-04**: GitHub Actions are at current versions pinned by commit SHA, workflows use `permissions: contents: read`, and tests run on Node 26 (OD-13, ruled in Phase 25).
 
@@ -251,25 +253,25 @@ Which phases cover which requirements. Populated during roadmap creation (2026-1
 | TOOL-05 | Phase 26 | Complete |
 | TOOL-06 | Phase 26 | Complete |
 | TOOL-07 | Phase 26 | Complete |
-| TOOL-08 | Phase 28 | Pending |
+| TOOL-08 | Phase 28 | Complete |
 | STRUCT-01 | Phase 27 | Complete |
 | STRUCT-02 | Phase 27 | Complete |
 | STRUCT-03 | Phase 27 | Complete |
 | STRUCT-04 | Phase 27 | Complete |
 | STRUCT-05 | Phase 27 | Complete |
 | STRUCT-06 | Phase 27 | Complete |
-| QUAL-01 | Phase 28 | Pending |
-| QUAL-02 | Phase 28 | Pending |
-| QUAL-03 | Phase 28 | Pending |
+| QUAL-01 | Phase 28 | Complete |
+| QUAL-02 | Phase 28 | Complete |
+| QUAL-03 | Phase 28 | Complete |
 | QUAL-04 | Phase 27 | Complete |
 | QUAL-05 | Phase 27 | Complete |
-| QUAL-06 | Phase 28 | Pending |
-| QUAL-07 | Phase 28 | Pending |
-| TEST-06 | Phase 28 | Pending |
-| TEST-07 | Phase 28 | Pending |
-| TEST-08 | Phase 28 | Pending |
-| TEST-09 | Phase 28 | Pending |
-| TEST-10 | Phase 28 | Pending |
+| QUAL-06 | Phase 28 | Complete |
+| QUAL-07 | Phase 28 | Complete |
+| TEST-06 | Phase 28 | Complete |
+| TEST-07 | Phase 28 | Complete |
+| TEST-08 | Phase 28 | Complete |
+| TEST-09 | Phase 28 | Complete |
+| TEST-10 | Phase 28 | Complete |
 | TEST-11 | Phase 30 | Pending |
 | HH-01 | Phase 25 | Complete |
 | HH-02 | Phase 30 | Pending |

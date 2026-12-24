@@ -49,7 +49,7 @@
     }
   ],
   "sibling_sites_checked": "All unit tests that reach the buy or sell submit: bot/snipeFailClean (mocks sendTxWithRetry; a direct call would still be \"attempted\"), bot/noDoubleBuyReconcile, bot/deliberateBuy* (deliberate path, not the snipe sites), exitEngine/exitInclusionLadder and antiRugReason (lock mocked, AUD-TESTU-003), exitWorkerRealPath and noDoubleSellReconcile (real lock, but a bypass does not deadlock or change their observables).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -75,5 +75,11 @@
     "sellNonceLock.test.ts: a private sell submit and a same-wallet buy submit do NOT interleave their bodies (serialized by the per-wallet lock)",
     "inclusionReconciliation.test.ts: D-RECORD-REAL-HASH: src/bot.ts wires realHash into BOTH the V2 and V3 buy inserts (source/behavior coupling)"
   ],
-  "escaped_regression": "Replace submitBuyTx( with sendTxWithRetry( at src/bot.ts:1100 (the WR-01 bug): buyNonceLock stays green (the seam still exists) and the inclusionReconciliation source regex accepts the direct call. Replace submitPrivateSell( with escalatePrivateSell( at src/exitEngine.ts:909: sellNonceLock stays green."
+  "escaped_regression": "Replace submitBuyTx( with sendTxWithRetry( at src/bot.ts:1100 (the WR-01 bug): buyNonceLock stays green (the seam still exists) and the inclusionReconciliation source regex accepts the direct call. Replace submitPrivateSell( with escalatePrivateSell( at src/exitEngine.ts:909: sellNonceLock stays green.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "28-20: the real V3 snipe waits on the held wallet lock (test/realpath/modules/submission/inclusionReconciliation.test.ts); the V2 snipe and executeFullSell lock cases are test/realpath/modules/buy/buyNonceLock.test.ts and modules/exit/sellNonceLock.test.ts (28-18)",
+    "fix_commit": "8b17a20f1eae41ed55a01692040228d185805d5a"
+  }
 }

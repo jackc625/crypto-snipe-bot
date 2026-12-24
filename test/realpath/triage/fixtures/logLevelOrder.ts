@@ -39,7 +39,7 @@ async function main(): Promise<void> {
     try {
         (await import('../../../../src/config/loadEnv.ts')).initConfig({ holdBack: ['LOG_LEVEL'] });
     } catch (err) {
-        setupError(`import of the env loader failed: ${String((err as Error)?.message ?? err)}`);
+        setupError(`import of the env loader failed: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`);
     }
     let loggerLevel: string;
     try {
@@ -47,13 +47,13 @@ async function main(): Promise<void> {
         await initChildLogger();
         loggerLevel = logger.level;
     } catch (err) {
-        setupError(`import of src/utils/logger failed: ${String((err as Error)?.message ?? err)}`);
+        setupError(`import of src/utils/logger failed: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`);
     }
     try {
         // Plan 27-17 (OD-63): the settings validation, the config module the boot loads (the legacy CONFIG module is gone).
         await import('../../../../src/config/requiredEnv.ts');
     } catch (err) {
-        setupError(`import of src/config failed: ${String((err as Error)?.message ?? err)}`);
+        setupError(`import of src/config failed: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`);
     }
     const envFileLoaded = process.env[PROBE_KEY] === PROBE_VALUE;
     const levelInProcessEnv = process.env.LOG_LEVEL ?? null;
@@ -61,7 +61,7 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err: unknown) => setupError(String((err as Error)?.message ?? err)));
+main().catch((err: unknown) => setupError(String((err as { message?: string } | null | undefined)?.message ?? err)));
 
 // Makes this file a module, so its names stay out of the global scope (it has no static import).
 export {};

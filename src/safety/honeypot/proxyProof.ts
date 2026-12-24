@@ -96,6 +96,20 @@ function jumpDestinations(hex: string): Set<number> {
     return out;
 }
 
+/** Plan 28-11 (QUAL-01): the top stack word; every caller checked the depth first, so an empty stack is a bug. */
+function popWord(stack: AbstractWord[]): AbstractWord {
+    const word = stack.pop();
+    if (word === undefined) throw new Error('proxy proof: a pop from an empty stack');
+    return word;
+}
+
+/** Plan 28-12 (QUAL-07): the stack word at `index`; every caller checked the depth first, so a missing word is a bug. */
+function wordAt(stack: AbstractWord[], index: number): AbstractWord {
+    const word = stack[index];
+    if (word === undefined) throw new Error(`proxy proof: no stack word at ${index}`);
+    return word;
+}
+
 /**
  * Whether every DELEGATECALL `code` can execute targets the address stored in its own EIP-1967
  * implementation slot, and no CALLCODE can execute (plan 24-31, AUD-BUY-059; 24-REVIEW.md CR-19). This
@@ -127,8 +141,8 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
     const key = (pc: number, stack: AbstractWord[]): string =>
         `${pc}:${stack.map((w) => (w.k === 'const' ? w.v.toString(16) : w.k === 'impl' ? 'i' : 'u')).join(',')}`;
     let steps = 0;
-    while (work.length > 0) {
-        const state = work.pop()!;
+    let state: { pc: number; stack: AbstractWord[] } | undefined;
+    while ((state = work.pop()) !== undefined) {
         let { pc } = state;
         const stack = state.stack;
         for (;;) {
@@ -156,7 +170,7 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
             if (op >= 0x80 && op <= 0x8f) {
                 const d = op - 0x7f;
                 if (stack.length < d || stack.length >= 1024) break;
-                stack.push(stack[stack.length - d]);
+                stack.push(wordAt(stack, stack.length - d));
                 pc += 1;
                 continue;
             }
@@ -164,7 +178,7 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
                 const d = op - 0x8f;
                 if (stack.length < d + 1) break;
                 const top = stack.length - 1;
-                [stack[top], stack[top - d]] = [stack[top - d], stack[top]];
+                [stack[top], stack[top - d]] = [wordAt(stack, top - d), wordAt(stack, top)];
                 pc += 1;
                 continue;
             }
@@ -172,7 +186,7 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
             if (op === 0xf4) {
                 if (stack.length < 6) break;
                 const args = stack.splice(stack.length - 6, 6).reverse(); // gas, address, argsOffset, argsSize, retOffset, retSize
-                if (!isImpl(args[1])) return false;
+                if (!isImpl(wordAt(args, 1))) return false;
                 stack.push(UNKNOWN);
                 pc += 1;
                 continue;
@@ -180,7 +194,7 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
             if (op === 0x56 || op === 0x57) {
                 const need = op === 0x56 ? 1 : 2;
                 if (stack.length < need) break;
-                const target = stack.pop()!;
+                const target = popWord(stack);
                 if (op === 0x57) stack.pop();
                 if (target.k !== 'const') return false; // a computed jump the proof cannot follow
                 const to = target.v;
@@ -196,14 +210,14 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
             }
             if (op === 0x54) {
                 if (stack.length < 1) break;
-                const slot = stack.pop()!;
+                const slot = popWord(stack);
                 stack.push(slot.k === 'const' && slot.v === IMPLEMENTATION_SLOT_WORD ? { k: 'impl' } : UNKNOWN);
                 pc += 1;
                 continue;
             }
             if (op === 0x15 || op === 0x19) {
                 if (stack.length < 1) break;
-                const a = stack.pop()!;
+                const a = popWord(stack);
                 if (a.k === 'const') stack.push({ k: 'const', v: op === 0x15 ? (a.v === 0n ? 1n : 0n) : (WORD_MOD - 1n) ^ a.v });
                 else stack.push(UNKNOWN);
                 pc += 1;
@@ -211,14 +225,14 @@ export function delegatesOnlyToImplementationSlot(code: string, opts: { refuseSl
             }
             if (isFoldedBinaryOp(op)) {
                 if (stack.length < 2) break;
-                const a = stack.pop()!;
-                const b = stack.pop()!;
+                const a = popWord(stack);
+                const b = popWord(stack);
                 stack.push(binaryWord(op, a, b));
                 pc += 1;
                 continue;
             }
             if (op === 0x55 && opts.refuseSlotWrites && stack.length >= 2) {
-                const key = stack[stack.length - 1];
+                const key = wordAt(stack, stack.length - 1);
                 if (!(key.k === 'const' && key.v !== IMPLEMENTATION_SLOT_WORD)) return false; // may rewrite the slot (OD-85)
             }
             const effect = PLAIN_EFFECTS.get(op);

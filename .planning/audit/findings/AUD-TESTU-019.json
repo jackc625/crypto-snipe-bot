@@ -53,7 +53,7 @@
     }
   ],
   "sibling_sites_checked": "All three db/*Migration.test.ts files follow the same replica + \"production module integration\" pattern; anti-rug/dryRunTimestamp.test.ts copies one statement (AUD-TESTU-010); db.test.ts copies the risk SQL (AUD-TESTU-017). No unit test opens a fresh temp DB through the real module and checks the upgrade path from an older version.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -82,5 +82,11 @@
     "lpBaselineMigration: Tests 1-10 (replica migration)",
     "pauseStateMigration: Tests 1-10 (replica migration and own statements)"
   ],
-  "escaped_regression": "Delete the ALTER TABLE exit_state ADD COLUMN exit_status guard from the version < 7 step at src/utils/db.ts:194: a fresh or v6 DB never gets the column (markExitFailedHeld then throws on every still-held failed exit), while the replica tests stay green and the production cases stay green on any DB that already had the column (the live DB before the rails)."
+  "escaped_regression": "Delete the ALTER TABLE exit_state ADD COLUMN exit_status guard from the version < 7 step at src/utils/db.ts:194: a fresh or v6 DB never gets the column (markExitFailedHeld then throws on every still-held failed exit), while the replica tests stay green and the production cases stay green on any DB that already had the column (the live DB before the rails).",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "The three migration tests seed v3/v4, v5 and v6 databases built by the real steps, run the real upgrade (runUpgradeTransaction) and the bot's own statements on the upgraded file; the replicas are deleted",
+    "fix_commit": "2e71ea3c40e4544a2c8c3597228d60d5bde379d0"
+  }
 }

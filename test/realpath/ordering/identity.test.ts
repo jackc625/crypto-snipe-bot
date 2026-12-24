@@ -33,6 +33,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createScenario, createTempDbFile, restartGraph } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 interface GuardedModule {
     name: string;
@@ -112,13 +113,15 @@ async function graphEpoch(): Promise<object> {
 
 function expectDuplicate(err: DuplicateError | null, mod: GuardedModule): void {
     expect(err, `a second copy of ${mod.name} in one epoch must be refused`).not.toBeNull();
-    expect(err!.code).toBe('SINGLETON_DUPLICATE');
-    expect(err!.message).toMatch(new RegExp(`^SINGLETON_DUPLICATE: module '${mod.name}' was loaded a second time in this process and the load was refused\\.`));
+    expect(must(err, 'err').code).toBe('SINGLETON_DUPLICATE');
+    expect(must(err, 'err').message).toMatch(
+        new RegExp(`^SINGLETON_DUPLICATE: module '${mod.name}' was loaded a second time in this process and the load was refused\\.`),
+    );
     // The same raw identity both times (the same file, not an alias), and the canonical path is
     // the on-disk real path of that file.
-    expect(err!.secondIdentity).toBe(err!.firstIdentity);
-    expect(path.basename(String(err!.firstIdentity))).toBe(mod.fileName);
-    expect(err!.canonicalPath).toBe(fs.realpathSync.native(String(err!.secondIdentity)));
+    expect(must(err, 'err').secondIdentity).toBe(must(err, 'err').firstIdentity);
+    expect(path.basename(String(must(err, 'err').firstIdentity))).toBe(mod.fileName);
+    expect(must(err, 'err').canonicalPath).toBe(fs.realpathSync.native(String(must(err, 'err').secondIdentity)));
 }
 
 // Each test loads a whole scenario graph inside its body; the file's first one pays the cold import

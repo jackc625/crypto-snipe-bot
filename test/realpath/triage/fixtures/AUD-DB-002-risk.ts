@@ -16,6 +16,7 @@
 
 import { formatEther } from 'ethers';
 import type { Scenario } from '../../harness/world.ts';
+import { must } from '../../../helpers/must.ts';
 
 // Phase 24 plan 24-09 Task 8 (AUD-DB-002, OD-58, D-21): src/utils/db.ts reads the stored amounts in
 // wei (dailyRealizedLossWei, totalExposureWei) instead of the SQL statements getDailyRealizedLoss and
@@ -57,7 +58,7 @@ export async function realizedLoss24h(sc: Scenario): Promise<number> {
     if (typeof r.dailyRealizedLossWei === 'function') return Number(formatEther(r.dailyRealizedLossWei(sc.ctx.chain.name, oneDayAgo)));
     const m = sc.graph.dbModule as unknown as WeiRiskReaders;
     if (typeof m.dailyRealizedLossWei === 'function') return Number(formatEther(m.dailyRealizedLossWei(sc.ctx.chain.name, oneDayAgo)));
-    return (m.getDailyRealizedLoss!.get(sc.ctx.chain.name, oneDayAgo) as { total_loss: number }).total_loss;
+    return (must(m.getDailyRealizedLoss, 'm.getDailyRealizedLoss').get(sc.ctx.chain.name, oneDayAgo) as { total_loss: number }).total_loss;
 }
 
 /** getTotalExposure, as canSnipe's exposure-cap check reads it (from Task 9: the scenario chain's currency). */
@@ -66,7 +67,7 @@ export async function totalExposure(sc: Scenario): Promise<number> {
     if (typeof r.exposureWeiCountedFor === 'function') return Number(formatEther(r.exposureWeiCountedFor(sc.ctx.chain.name)));
     const m = sc.graph.dbModule as unknown as WeiRiskReaders;
     if (typeof m.totalExposureWei === 'function') return Number(formatEther(m.totalExposureWei()));
-    return (m.getTotalExposure!.get() as { total: number }).total;
+    return (must(m.getTotalExposure, 'm.getTotalExposure').get() as { total: number }).total;
 }
 
 /** getOpenPositionCount, as canSnipe's open-position check reads it. */

@@ -49,6 +49,7 @@ import { Transaction, parseEther } from 'ethers';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 1_000_000_000n;
 /** The block base fee set on the node for both tests: 20 gwei. */
@@ -61,7 +62,7 @@ function opEntry(op: string): Record<string, unknown> | undefined {
 }
 
 async function listen(sc: Scenario): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             sc.node.subscriptions.some(
@@ -79,7 +80,7 @@ async function setBaseFee(sc: Scenario): Promise<{ maxFeePerGas: bigint; priorit
     // ethers' EIP-1559 heuristic on the node's real block: maxFee = 2 x base + priority.
     expect(fee.maxPriorityFeePerGas).toBe(priorityFee);
     expect(fee.maxFeePerGas).toBe(2n * BASE_FEE + priorityFee);
-    return { maxFeePerGas: fee.maxFeePerGas!, priorityFee };
+    return { maxFeePerGas: must(fee.maxFeePerGas, 'fee.maxFeePerGas'), priorityFee };
 }
 
 /** EXIT_GATE_SELL_GAS_BUFFER as src/preflight.ts parses it (default 2.0). */
@@ -135,7 +136,7 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         // belonged to the refusal line, which no longer exists.)
         expect(balance).toBeGreaterThanOrEqual(floorReal);
         expect(node.submitted.map((s) => s.route)).toEqual(['bundle']);
-        expect(recordedAlerts().some((a) => String(a.message).startsWith('*Entry REFUSED*'))).toBe(false);
+        expect(recordedAlerts().some((a) => a.message.startsWith('*Entry REFUSED*'))).toBe(false);
     });
 
     it('strategy-reserve-uses-doubled-base-fee: the Flashbots strategy refuses as unaffordable a buy whose headroom is positive at the real base fee, because its reserve and gas terms use twice the base fee', async (ctx) => {
@@ -227,7 +228,7 @@ describe('AUD-TX-007: the base fee is doubled in the affordability and reserve m
         // carries the node's estimate as its gas limit; node.relay length 0 -> the relay received the
         // bundle; the "MEV submit unaffordable" fail-clean line -> no fail-clean line at all.
         expect(node.submitted).toHaveLength(1);
-        expect(Transaction.from(node.submitted[0].raw).gasLimit).toBe(ESTIMATE);
+        expect(Transaction.from(must(node.submitted[0], 'node.submitted[0]').raw).gasLimit).toBe(ESTIMATE);
         expect(node.relay.some((r) => r.method === 'eth_sendBundle')).toBe(true);
         expect(opEntry('buy.snipe.fail-clean')).toBeUndefined();
     });
@@ -263,9 +264,7 @@ describe('AUD-TX-007 fix: the fee market follows the chain configuration (latest
         expect((refusal?.details as Record<string, unknown> | undefined)?.op).toBe('mev.fee.basefee-unavailable');
         expect(node.submitted).toHaveLength(0);
         expect(node.relay).toHaveLength(0);
-        expect(recordedAlerts().some((a) => String(a.message).startsWith('*Entry REFUSED*') && String(a.message).includes('Fee read refused on eth'))).toBe(
-            true,
-        );
+        expect(recordedAlerts().some((a) => a.message.startsWith('*Entry REFUSED*') && a.message.includes('Fee read refused on eth'))).toBe(true);
     });
 
     it('bsc: a legacy chain whose blocks carry no baseFeePerGas prices its buy from eth_gasPrice and sends it (no fee-read refusal)', async () => {
@@ -289,12 +288,12 @@ describe('AUD-TX-007 fix: the fee market follows the chain configuration (latest
         expect(opEntry('mev.fee.gasprice-unavailable')).toBeUndefined();
         expect(opEntry('entry.exit-affordability.refused')).toBeUndefined();
         expect(node.submitted.map((s) => s.route)).toEqual(['bloxroute']);
-        const tx = Transaction.from(node.submitted[0].raw);
+        const tx = Transaction.from(must(node.submitted[0], 'node.submitted[0]').raw);
         // A legacy transaction priced from eth_gasPrice: the gas price plus the clamped escalation
         // step (a buy has no gas multiplier, so the competitive floor above the gas price is 0).
         expect(tx.type).toBe(0);
         expect(tx.maxFeePerGas).toBeNull();
-        expect(tx.gasPrice! >= BSC_GAS_PRICE).toBe(true);
+        expect(must(tx.gasPrice, 'tx.gasPrice') >= BSC_GAS_PRICE).toBe(true);
         expect(node.callLog.some((c) => c.method === 'eth_gasPrice')).toBe(true);
     });
 
@@ -316,8 +315,6 @@ describe('AUD-TX-007 fix: the fee market follows the chain configuration (latest
         expect(String(unavailable?.why)).toMatch(/carries no baseFeePerGas on a chain configured eip1559/);
         expect(node.submitted.filter((s) => s.route === 'bundle')).toHaveLength(0);
         expect(node.relay).toHaveLength(0);
-        expect(recordedAlerts().some((a) => String(a.message).startsWith('*Entry REFUSED*') && String(a.message).includes('carries no baseFeePerGas'))).toBe(
-            true,
-        );
+        expect(recordedAlerts().some((a) => a.message.startsWith('*Entry REFUSED*') && a.message.includes('carries no baseFeePerGas'))).toBe(true);
     });
 });

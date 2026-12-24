@@ -29,19 +29,19 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { harnessState, type HttpReply, type HttpRequestInfo } from '../harness/chain.ts';
+import { harnessState, type HttpReply } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, routeHttp, stepUntil, type Scenario } from '../harness/world.ts';
+import { createScenario, routeHttp, stepUntil } from '../harness/world.ts';
 
 type Adapter = (...args: unknown[]) => Promise<unknown>;
 
 describe('AUD-BUY-032: the unused honeypot adapters read a partial API response as safe', () => {
     it('partial-honeypot-response-read-as-safe: the GoPlus and honeypot.is honeypot adapters still exist and answer "not a honeypot" on a body with no verdict', async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         // GoPlus: the token's entry with no is_honeypot field.
         const goplusRoute = harnessState().httpRoutes.find((r) => r.prefix.startsWith('https://api.gopluslabs.io/api/v1/token_security/'));
         if (!goplusRoute) throw new Error('the scenario has no GoPlus route');
-        goplusRoute.handler = (_req: HttpRequestInfo): HttpReply => ({
+        goplusRoute.handler = (): HttpReply => ({
             data: { code: 1, message: 'OK', result: { [sc.token.toLowerCase()]: { token_name: 'Realpath Launch Token' } } },
         });
         // honeypot.is (v2 IsHoneypot and the legacy v1 TokenInfo): a body with no verdict.

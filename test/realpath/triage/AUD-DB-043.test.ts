@@ -38,6 +38,7 @@ import { makeTempRepo } from '../../integration/fixtures/tempRepo.ts';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../harness/sentinelWalletMutex.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { describeRun, expectRailedLoopbackOnly, newCaseId, outputLines, tempFolder } from './fixtures/childCase.ts';
+import { must } from '../../helpers/must.ts';
 
 // The script (one node child) plus backup-state.ts twice (build and verify, each a node child
 // running git and tar): the times dbUpgrade.test.ts measured, with headroom.
@@ -85,7 +86,7 @@ describe('AUD-DB-043: db:upgrade and a database another wallet owns', () => {
                     fs.rmSync(path.join(defaultLockDir(), f), { force: true });
             }
         });
-        const r = run!;
+        const r = must(run, 'run');
         onTestFailed(() => {
             console.error(`[AUD-DB-043] ${describeRun(r)}`);
         });
@@ -164,7 +165,7 @@ async function upgradeSummaryLine(tag: string, initialOwner: string | null): Pro
                 fs.rmSync(path.join(defaultLockDir(), f), { force: true });
         }
     });
-    const r = run!;
+    const r = must(run, 'run');
     expect(`${r.stdout}
 ${r.stderr}`).not.toContain('FIXTURE_SETUP_ERROR');
     expectRailedLoopbackOnly(ledgerRunId);
@@ -185,10 +186,12 @@ describe('AUD-DB-043 plain cases: the upgrade summary names the owner', () => {
         async () => {
             const wallet = sentinelWalletAddress().toLowerCase();
             const { summary, r, owner } = await upgradeSummaryLine('db-043-claimed', null);
-            onTestFailed(() => console.error(`[AUD-DB-043 claimed] ${describeRun(r)}`));
+            onTestFailed(() => {
+                console.error(`[AUD-DB-043 claimed] ${describeRun(r)}`);
+            });
             expect(r.status).toBe(0);
             expect(summary).toBeDefined();
-            expect(summary!.endsWith(`; owner: ${wallet} (claimed)`)).toBe(true);
+            expect(must(summary, 'summary').endsWith(`; owner: ${wallet} (claimed)`)).toBe(true);
             expect(owner).toBe(wallet);
         },
     );
@@ -196,10 +199,12 @@ describe('AUD-DB-043 plain cases: the upgrade summary names the owner', () => {
     it('summary-owner-already: upgrading a database this wallet already owns prints owner: <this wallet> (already)', { timeout: TEST_TIMEOUT_MS }, async () => {
         const wallet = sentinelWalletAddress().toLowerCase();
         const { summary, r, owner } = await upgradeSummaryLine('db-043-already', wallet);
-        onTestFailed(() => console.error(`[AUD-DB-043 already] ${describeRun(r)}`));
+        onTestFailed(() => {
+            console.error(`[AUD-DB-043 already] ${describeRun(r)}`);
+        });
         expect(r.status).toBe(0);
         expect(summary).toBeDefined();
-        expect(summary!.endsWith(`; owner: ${wallet} (already)`)).toBe(true);
+        expect(must(summary, 'summary').endsWith(`; owner: ${wallet} (already)`)).toBe(true);
         expect(owner).toBe(wallet);
     });
 });

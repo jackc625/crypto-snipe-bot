@@ -84,6 +84,7 @@ import { REPO_ROOT, loadRepoModules, moduleGroupExporting } from '../../helpers/
 import { SCHEMA_ENTRIES } from '../../../src/config/schema.ts';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
 import { initForTest } from '../../rails/initSetup.ts';
+import { must } from '../../helpers/must.ts';
 
 const ENV_TEST_FILE = path.join(REPO_ROOT, 'test', '.env.test');
 const BASELINE_REL = 'env/_baseline.json';
@@ -217,7 +218,7 @@ function readerOf(trap: (...args: never[]) => unknown, byPath: Map<string, Modul
     for (const frame of (holder.stack ?? '').split('\n').slice(1)) {
         const m = frame.match(FRAME_FILE);
         if (!m) return null;
-        const file = comparable(m[1]);
+        const file = comparable(must(m[1], 'm[1]'));
         if (parserPaths.has(file)) continue;
         return byPath.get(file) ?? null;
     }
@@ -241,21 +242,24 @@ function installRecorder(byPath: Map<string, ModuleLabel>, parserPaths: Readonly
         set.add(label);
         reads.set(key, set);
     };
+    // The get and has traps are named functions so each can pass itself to note() (readerOf cuts the stack at the trap).
+    function get(target: NodeJS.ProcessEnv, key: string | symbol): unknown {
+        note(key, get);
+        return Reflect.get(target, key);
+    }
+    function has(target: NodeJS.ProcessEnv, key: string | symbol): boolean {
+        note(key, has);
+        return Reflect.has(target, key);
+    }
     const handler: ProxyHandler<NodeJS.ProcessEnv> = {
-        get(target, key) {
-            note(key, handler.get as never);
-            return Reflect.get(target, key);
-        },
-        has(target, key) {
-            note(key, handler.has as never);
-            return Reflect.has(target, key);
-        },
+        get,
+        has,
         set(target, key, value) {
             if (typeof key === 'string') target[key] = value as string;
             return true;
         },
         deleteProperty(target, key) {
-            if (typeof key === 'string') delete target[key];
+            if (typeof key === 'string') Reflect.deleteProperty(target, key);
             return true;
         },
     };
@@ -434,12 +438,12 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         // db.ts's own path variable (not one of the three modules'): the case's database is :memory:.
         process.env.DB_PATH = ':memory:';
         if (change !== null) {
-            if (change.value === undefined) delete process.env[change.name];
+            if (change.value === undefined) Reflect.deleteProperty(process.env, change.name);
             else process.env[change.name] = change.value;
         }
-        exitSpy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => {
+        exitSpy = vi.spyOn(process, 'exit').mockImplementation((code?: unknown) => {
             throw new ExitCalled(code);
-        }) as never);
+        });
         recorder = installRecorder(found.byPath, found.parserPaths);
         const raised = new Map<unknown, ModuleLabel>();
         let configFailure: { error: unknown } | null = null;
@@ -457,7 +461,7 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         });
         const registry = await evaluateModule('registry', raised, async () => {
             // Plan 27-19: the boot validates before it builds the registry, so a config refusal ends this load (see the header).
-            if (configFailure !== null) throw (configFailure as { error: unknown }).error;
+            if (configFailure !== null) throw configFailure.error;
             const m = await import('../../../src/chain/index.ts');
             return Object.fromEntries(m.buildChainRegistry());
         });
@@ -481,7 +485,7 @@ async function evaluateCase(list: readonly string[], change: EnvCase, found: Dis
         } finally {
             exitSpy?.mockRestore();
             for (const [k, v] of saved) {
-                if (v === undefined) delete process.env[k];
+                if (v === undefined) Reflect.deleteProperty(process.env, k);
                 else process.env[k] = v;
             }
         }
@@ -509,7 +513,7 @@ const fileText = (v: unknown): string => `${JSON.stringify(doc(v), null, 2)}\n`;
 const ABSENT = { $absent: true };
 const isPlain = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v);
 /** A serializer marker such as {"$nonFinite":"NaN"}: compared whole, never descended into. */
-const isMarker = (v: unknown): boolean => isPlain(v) && Object.keys(v).length === 1 && Object.keys(v)[0].startsWith('$');
+const isMarker = (v: unknown): boolean => isPlain(v) && Object.keys(v).length === 1 && must(Object.keys(v)[0], 'Object.keys(v)[0]').startsWith('$');
 
 /** The fields of `now` that differ from `base`, at the same path; undefined when equal (D-16). */
 function diff(base: unknown, now: unknown): unknown {
@@ -596,7 +600,7 @@ const lastLine = (s: string): string => s.trim().split(/\r?\n/).pop() ?? '';
 /** The line before the last (the child's loaded-keys line; fixtures/vitestFlagChild.ts). */
 const lineBeforeLast = (s: string): string => {
     const lines = s.trimEnd().split(/\r?\n/);
-    return lines.length >= 2 ? lines[lines.length - 2] : '';
+    return lines.length >= 2 ? must(lines[lines.length - 2], 'lines[lines.length - 2]') : '';
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -684,7 +688,7 @@ describe('env matrix (CHAR-03: AC-27, AC-28, AC-29, Amendment A-1)', () => {
                 const value = c.value(name);
                 const { outcome, reads } = await evaluateCase(b.list, { name, value }, b.found);
                 const extra = [...reads.keys()].filter((k) => !allowed.has(k));
-                expect(extra, `case ${name}=${c.key} read ${extra[0]}, which is not a key of ${BASELINE_REL} env`).toEqual([]);
+                expect(extra, `case ${name}=${c.key} read ${String(extra[0])}, which is not a key of ${BASELINE_REL} env`).toEqual([]);
                 cases[c.key] = { env: { [name]: value === undefined ? { $unset: true } : value }, changes: diff(b.outcome, doc(outcome)) ?? {} };
             }
             compareRecording(`env/${name}.json`, fileText({ variable: name, cases }));

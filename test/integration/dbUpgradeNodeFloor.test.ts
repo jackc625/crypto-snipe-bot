@@ -26,6 +26,7 @@ import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild.ts';
 import { isAtNodeFloor, nodeFloorRefusal } from '../../scripts/lib/nodeFloor.ts';
 import { makeTempRepo } from './fixtures/tempRepo.ts';
+import { must } from '../helpers/must.ts';
 
 const CASE_TIMEOUT_MS = 240_000;
 const CHILD_TIMEOUT_MS = 200_000;
@@ -66,7 +67,7 @@ describe('db-upgrade Node floor (AC-41)', () => {
         expect(out).not.toContain('DB_UPGRADE_BAD_RUNTIME');
         const line = r.stdout.split(/\r?\n/).find((l) => l.startsWith('LOADED '));
         expect(line, `the child printed its loaded modules:\n${out}`).toBeDefined();
-        const loaded = JSON.parse(line!.slice('LOADED '.length)) as string[];
+        const loaded = JSON.parse(must(line, 'the LOADED line').slice('LOADED '.length)) as string[];
         expect(loaded).toContain('scripts/db-upgrade.ts');
         expect(loaded).toContain('scripts/lib/nodeFloor.ts');
     });
@@ -93,7 +94,7 @@ describe('db-upgrade Node floor (AC-41)', () => {
         expect(out).not.toContain('DB_UPGRADE_NO_BACKUP_ROOT');
         const line = r.stdout.split(/\r?\n/).find((l) => l.startsWith('LOADED '));
         expect(line, `the child printed its loaded modules:\n${out}`).toBeDefined();
-        const loaded = JSON.parse(line!.slice('LOADED '.length)) as string[];
+        const loaded = JSON.parse(must(line, 'the LOADED line').slice('LOADED '.length)) as string[];
         expect(loaded).toContain('scripts/db-upgrade.ts');
         expect(loaded).toContain('scripts/lib/nodeFloor.ts');
         expect(loaded).toContain('src/config/loadEnv.ts');
@@ -101,7 +102,7 @@ describe('db-upgrade Node floor (AC-41)', () => {
         // importing it loads nothing) ran before the refusal, not even the script's own body.
         const evaluatedLine = r.stdout.split(/\r?\n/).find((l) => l.startsWith('EVALUATED '));
         expect(evaluatedLine, `the child printed the modules that ran:\n${out}`).toBeDefined();
-        const evaluated = JSON.parse(evaluatedLine!.slice('EVALUATED '.length)) as string[];
+        const evaluated = JSON.parse(must(evaluatedLine, 'the EVALUATED line').slice('EVALUATED '.length)) as string[];
         const floor = ['scripts/lib/nodeFloor.ts', 'scripts/lib/requireNodeFloor.ts'];
         expect(evaluated).toEqual(expect.arrayContaining(floor));
         const envLoader = ['src/config/loadEnv.ts', 'src/config/initErrors.ts'];

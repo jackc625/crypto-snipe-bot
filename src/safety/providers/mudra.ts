@@ -13,6 +13,7 @@
 // token-security provider) on every check, which replaces the old Mudra-error fallback to GoPlus.
 
 import axios from 'axios';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { withTimeout } from '../../infra/withTimeout.ts';
 import type { ChainContext } from '../../chain/index.ts';
@@ -31,7 +32,7 @@ export async function mudraLocks(ctx: ChainContext, pairAddress: string): Promis
         const timeoutMs = rpcTimeoutMs();
         ({ data } = await withTimeout(
             () =>
-                axios.get(`https://api.mudra.website/api/v1/locker/pair/${pairAddress}`, {
+                axios.get<{ data?: { locks?: unknown } }>(`https://api.mudra.website/api/v1/locker/pair/${pairAddress}`, {
                     timeout: timeoutMs,
                 }),
             timeoutMs,
@@ -41,7 +42,8 @@ export async function mudraLocks(ctx: ChainContext, pairAddress: string): Promis
         ctx.log.warn({ err: e, pair: pairAddress, check: 'mudra' }, 'Mudra API failed; no Mudra lock is counted');
         return [];
     }
-    const locks = Array.isArray(data?.data?.locks) ? (data.data.locks as Array<Record<string, unknown>>) : [];
+    const rawLocks = mayBeMissing(data)?.data?.locks;
+    const locks = Array.isArray(rawLocks) ? (rawLocks as Array<Record<string, unknown>>) : [];
     if (locks.length === 0) {
         ctx.log.warn({ pair: pairAddress, check: 'mudra' }, 'No Mudra lock found');
         return [];

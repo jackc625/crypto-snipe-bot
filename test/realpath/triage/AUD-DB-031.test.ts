@@ -41,7 +41,9 @@ describe('AUD-DB-031: a re-run after a failed migration', () => {
             ).run();
             db.pragma('foreign_keys = ON');
 
-            expect(() => migrateSchema(db)).toThrow();
+            expect(() => {
+                migrateSchema(db);
+            }).toThrow();
             db.prepare('DELETE FROM exit_state WHERE trade_id = 99').run();
             migrateSchema(db);
 

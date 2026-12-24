@@ -30,10 +30,11 @@ import type { Submitted } from '../../harness/chain.ts';
 import { encodeResult } from '../../harness/chain.ts';
 import { stepFor, stepUntilTrue, v2AmountOut, v3AmountOut, type Scenario } from '../../harness/world.ts';
 import { ERC20, V2_ROUTER, V3_ROUTER } from './AUD-EXIT-002-position.ts';
+import { must } from '../../../helpers/must.ts';
 
 const WETH9 = new Interface(['event Withdrawal(address indexed src, uint256 wad)', 'event Transfer(address indexed from, address indexed to, uint256 value)']);
 const V2_SELLS = ['swapExactTokensForETH', 'swapExactTokensForETHSupportingFeeOnTransferTokens'] as const;
-const APPROVE = ERC20.getFunction('approve')!.selector;
+const APPROVE = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 
 export interface DecodedSell {
     hash: string;
@@ -81,7 +82,7 @@ function decodeSwapRaw(raw: string, router: string): Omit<DecodedSell, 'hash' | 
     const tx = Transaction.from(raw);
     if (!tx.to || getAddress(tx.to) !== getAddress(router)) return null;
     for (const name of V2_SELLS) {
-        if (tx.data.slice(0, 10) !== V2_ROUTER.getFunction(name)!.selector) continue;
+        if (tx.data.slice(0, 10) !== must(V2_ROUTER.getFunction(name), 'V2_ROUTER.getFunction(name)').selector) continue;
         const a = V2_ROUTER.decodeFunctionData(name, tx.data);
         const path = (a[2] as string[]).map((p) => getAddress(p));
         return {
@@ -90,8 +91,8 @@ function decodeSwapRaw(raw: string, router: string): Omit<DecodedSell, 'hash' | 
             call: name,
             amountIn: a[0] as bigint,
             minOut: a[1] as bigint,
-            tokenIn: path[0],
-            tokenOut: path[path.length - 1],
+            tokenIn: must(path[0], 'the path input token'),
+            tokenOut: must(path[path.length - 1], 'the path output token'),
             recipient: getAddress(a[3] as string),
         };
     }
@@ -103,7 +104,7 @@ function decodeSwapRaw(raw: string, router: string): Omit<DecodedSell, 'hash' | 
         }
     })();
     if (outer?.name === 'multicall') {
-        const inner = V3_ROUTER.parseTransaction({ data: (outer.args[1] as string[])[0] });
+        const inner = V3_ROUTER.parseTransaction({ data: must((outer.args[1] as string[])[0], 'the multicall inner call') });
         if (inner?.name === 'exactInputSingle') {
             const p = inner.args[0] as unknown as Result & { tokenIn: string; tokenOut: string; recipient: string; amountIn: bigint; amountOutMinimum: bigint };
             return {
@@ -172,7 +173,7 @@ export function installSellPath(sc: Scenario, opts: { bought: bigint }): void {
         minedFromWallet(sc)
             .map((s) => decodeSellRaw(s.raw, router, token))
             .filter((d) => d !== null && (spender === undefined || getAddress(spender) === router))
-            .reduce((a, d) => a + d!.amountIn, 0n);
+            .reduce((a, d) => a + must(d, 'd').amountIn, 0n);
 
     node.setRead(token, 'balanceOf(address)', ({ args }) => {
         const who = String(args[0]).toLowerCase();
@@ -201,7 +202,7 @@ export function installSellPath(sc: Scenario, opts: { bought: bigint }): void {
 
     if (sc.dex.dexType === 'v2') {
         for (const name of V2_SELLS) {
-            node.setReceiptLogs({ to: router, selector: V2_ROUTER.getFunction(name)!.selector }, (tx) => {
+            node.setReceiptLogs({ to: router, selector: must(V2_ROUTER.getFunction(name), 'V2_ROUTER.getFunction(name)').selector }, (tx) => {
                 const d = decodeSellRaw(tx.serialized, router, token);
                 if (!d) return [];
                 const e = WETH9.encodeEventLog('Withdrawal', [router, v2AmountOut(d.amountIn, reserves.token, reserves.weth)]);
@@ -209,8 +210,8 @@ export function installSellPath(sc: Scenario, opts: { bought: bigint }): void {
             });
         }
     } else {
-        const fee = sc.feeTier!;
-        node.setReceiptLogs({ to: router, selector: V3_ROUTER.getFunction('multicall')!.selector }, (tx) => {
+        const fee = must(sc.feeTier, 'sc.feeTier');
+        node.setReceiptLogs({ to: router, selector: must(V3_ROUTER.getFunction('multicall'), "V3_ROUTER.getFunction('multicall')").selector }, (tx) => {
             // The bot's own V3 buy is a multicall to this router too: it is not a sell.
             const d = decodeSellRaw(tx.serialized, router, token);
             if (!d) return [];
@@ -241,7 +242,9 @@ function landPrivateApprovals(sc: Scenario, firstSeen: Map<string, number>): voi
     );
     for (const s of waiting) if (!firstSeen.has(s.hash)) firstSeen.set(s.hash, Date.now());
     const next = node.head + 1;
-    const due = waiting.filter((s) => Date.now() - firstSeen.get(s.hash)! >= 12_000 && (s.route !== 'bundle' || s.targetBlocks.includes(next)));
+    const due = waiting.filter(
+        (s) => Date.now() - must(firstSeen.get(s.hash), 'firstSeen.get(s.hash)') >= 12_000 && (s.route !== 'bundle' || s.targetBlocks.includes(next)),
+    );
     if (due.length > 0) node.mine({ include: due.sort((a, b) => a.tx.nonce - b.tx.nonce).map((s) => s.hash) });
 }
 
@@ -275,7 +278,7 @@ export async function landNextSell(sc: Scenario, opts: { fromSubmit: number; max
             .map((s) => s.hash);
         node.mine({ include: pending });
     }
-    const sell = sellOf()!;
+    const sell = must(sellOf(), 'sellOf()');
     if (sell.route === 'public') {
         node.mine({ include: [sell.hash] });
     } else {
@@ -286,7 +289,7 @@ export async function landNextSell(sc: Scenario, opts: { fromSubmit: number; max
             .map((s) => s.hash);
         node.mine({ include: sameBundle });
     }
-    const d = decodeSellRaw(sell.raw, router, sc.token)!;
+    const d = must(decodeSellRaw(sell.raw, router, sc.token), 'decodeSellRaw(sell.raw, router, sc.token)');
     return {
         sell: { hash: sell.hash, route: sell.route, ...d },
         approvals: approvalsSubmitted(sc).filter((a) => node.submitted.findIndex((s) => s.hash === a.hash) >= from),
@@ -302,7 +305,6 @@ export async function landNextSell(sc: Scenario, opts: { fromSubmit: number; max
  */
 export async function driveExits(sc: Scenario, opts: { fromSubmit: number; forMs: number }): Promise<DecodedSell[]> {
     const { node } = sc;
-    const router = sellRouterOf(sc);
     const wallet = sc.wallet.address.toLowerCase();
     const firstSeen = new Map<string, number>();
     const approvalSeen = new Map<string, number>();
@@ -315,7 +317,7 @@ export async function driveExits(sc: Scenario, opts: { fromSubmit: number; forMs
         if (publicTxs.length > 0) node.mine({ include: publicTxs });
         const bundled = waiting.filter((s) => s.route !== 'public');
         for (const s of bundled) if (!firstSeen.has(s.hash)) firstSeen.set(s.hash, Date.now());
-        if (bundled.some((s) => Date.now() - firstSeen.get(s.hash)! >= 12_000)) {
+        if (bundled.some((s) => Date.now() - must(firstSeen.get(s.hash), 'firstSeen.get(s.hash)') >= 12_000)) {
             node.mine({ include: bundled.sort((a, b) => a.tx.nonce - b.tx.nonce).map((s) => s.hash) });
         }
     }
@@ -343,7 +345,7 @@ export async function foreignTrade(sc: Scenario, trade: { buyEth: bigint } | { s
     const { reserves, weth, token } = sc;
     const fee = sc.feeTier;
     const quote = (amountIn: bigint, rin: bigint, rout: bigint): bigint =>
-        sc.dex.dexType === 'v2' ? v2AmountOut(amountIn, rin, rout) : v3AmountOut(amountIn, rin, rout, fee!);
+        sc.dex.dexType === 'v2' ? v2AmountOut(amountIn, rin, rout) : v3AmountOut(amountIn, rin, rout, must(fee, 'fee'));
     const buying = 'buyEth' in trade;
     const amountIn = buying ? trade.buyEth : trade.sellTokens;
     const out = buying ? quote(amountIn, reserves.weth, reserves.token) : quote(amountIn, reserves.token, reserves.weth);
@@ -357,7 +359,9 @@ export async function foreignTrade(sc: Scenario, trade: { buyEth: bigint } | { s
             : V2_ROUTER.encodeFunctionData('swapExactTokensForETH', [amountIn, 0n, [token, weth], trader.address, deadline]);
     } else {
         to = sc.dex.swapRouterAddress;
-        data = V3_ROUTER.encodeFunctionData('exactInputSingle', [[buying ? weth : token, buying ? token : weth, fee!, trader.address, amountIn, 0n, 0n]]);
+        data = V3_ROUTER.encodeFunctionData('exactInputSingle', [
+            [buying ? weth : token, buying ? token : weth, must(fee, 'fee'), trader.address, amountIn, 0n, 0n],
+        ]);
     }
     const raw = await trader.signTransaction({
         chainId: sc.node.chainId,

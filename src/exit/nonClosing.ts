@@ -1,6 +1,6 @@
-import { Contract } from 'ethers';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { hasExitMonitorTimer } from '../infra/concurrency/exitManager.ts';
 import { getExitState, markExitFailedHeld } from '../infra/db/index.ts';
 import { positionKey, positionLabel, positionLogFields, type PositionRef } from '../chain/positionRef.ts';
@@ -132,7 +132,14 @@ export async function handleNonClosingExit(
         held = opts.heldBalance;
     } else {
         try {
-            held = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+            held = await readContract(ctx, {
+                address: tokenAddress,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.wallet,
+                role: 'held',
+            });
         } catch (balErr) {
             ctx.log.error(
                 { err: balErr, token: tokenAddress, reason: exitReason, why, ...positionLogFields(ref), op: 'exit.failed.balance-refetch-failed' },
@@ -256,7 +263,14 @@ export async function routinePausedSkip(ctx: ChainContext, p: NonClosingPosition
     const { dex, tokenAddress, feeTier, ref } = p;
     let held = -1n;
     try {
-        held = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        held = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
     } catch (err) {
         ctx.log.warn(
             { err, token: tokenAddress, reason, ...positionLogFields(ref), op: 'exit.routine.paused-balance-failed' },
@@ -284,7 +298,14 @@ export async function routinePausedSkip(ctx: ChainContext, p: NonClosingPosition
 export async function rearmPollIfHeld(ctx: ChainContext, dex: DexConfig, tokenAddress: string, feeTier: number | null, ref: PositionRef): Promise<void> {
     if (hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(ref))) return;
     try {
-        const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        const held = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
         if (held <= (await dustThresholdFor(ctx, tokenAddress, ref))) return;
     } catch (err) {
         ctx.log.warn(

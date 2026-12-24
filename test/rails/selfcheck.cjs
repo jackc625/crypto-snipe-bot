@@ -13,6 +13,7 @@
 // predicates (isProtectedDbPath / railsStatus). No Vitest, no Hardhat (D-13 / NAC-03).
 // Prints one PASS/FAIL line per check (12 checks) and exits 1 on any FAIL.
 
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS rail file loads its modules with require() */
 const fs = require('fs');
 const path = require('path');
 const os = require('os');

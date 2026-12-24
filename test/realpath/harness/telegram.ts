@@ -21,6 +21,7 @@
 import { createRequire } from 'node:module';
 import type { AlphaDropHandlers } from '../../../src/detection/alphaDrop.ts';
 import { harnessState, type TelegramHandlerEntry } from './chain.ts';
+import { mayBeMissing } from '../../../src/infra/guardReads.ts';
 
 // Every createRequire call uses a literal specifier (test/unit/rails/spawnSites.test.ts).
 const req = createRequire(import.meta.url);
@@ -47,6 +48,7 @@ function checkBuilder(entry: TelegramHandlerEntry, index: number): void {
     const b = entry.builder as { constructor?: { name?: string }; params?: unknown } | undefined;
     if (!b || b.constructor?.name !== 'NewMessage') {
         throw new Error(
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- prints whatever was registered; an object with no constructor name prints as [object Object]
             `deliverTelegramMessage: handler ${index} was registered with ${b?.constructor?.name ?? String(b)}, not a NewMessage builder; this fake delivers only NewMessage events`,
         );
     }
@@ -81,7 +83,7 @@ export function telegramHandlerCount(): number {
  * the fixed clock the handler's chain calls wait on fake timers, so wrap it in stepUntil().
  */
 export async function deliverTelegramMessage(input: TelegramMessageInput): Promise<void> {
-    if (typeof input?.text !== 'string') throw new Error('deliverTelegramMessage: text must be a string');
+    if (typeof mayBeMissing(input)?.text !== 'string') throw new Error('deliverTelegramMessage: text must be a string');
     const handlers = [...harnessState().telegram.handlers];
     if (handlers.length === 0)
         throw new Error(

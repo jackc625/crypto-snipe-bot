@@ -50,7 +50,7 @@
     }
   ],
   "sibling_sites_checked": "git grep -n \"process.env\\.[A-Z_]* =\" and \"delete process.env\" over test/integration at the base SHA: the six files above; risk.test.ts replaces and restores the whole process.env object (sound); mevStrategies.test.ts and txManager.test.ts restore BLOXROUTE_AUTH_HEADER / FLASHBOTS_AUTH_KEY from a saved copy (sound). Unit sibling: AUD-TESTU-015.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -70,5 +70,11 @@
     "claude (22-24 executor)"
   ],
   "found_date": "2026-11-07",
-  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820"
+  "audited_sha": "23a64617dca167976adc4645fed0e2c69e384820",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "Every env change in the named files goes through vi.stubEnv with vi.unstubAllEnvs or the real-path scenario overrides: auth (28-23), wsPush (28-24), txManager (28-20), pauseCli, midRunWalletCheck and pauseFlow (28-25, test/realpath/wiring/pauseFlow.test.ts writes no process.env)",
+    "fix_commit": "56b111a45687b4a951c6fdf1cddf82de6273f2ae"
+  }
 }

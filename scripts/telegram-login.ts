@@ -22,9 +22,15 @@ import { TelegramClient } from 'telegram';
 import { StringSession } from 'telegram/sessions/index.js';
 import * as readline from 'readline';
 import { readEnvText } from '../src/config/envNumber.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-const ask = (q: string): Promise<string> => new Promise((resolve) => rl.question(q, (answer) => resolve(answer.trim())));
+const ask = (q: string): Promise<string> =>
+    new Promise((resolve) => {
+        rl.question(q, (answer) => {
+            resolve(answer.trim());
+        });
+    });
 
 async function main(): Promise<void> {
     const apiId = parseInt(readEnvText('TELEGRAM_API_ID') || '', 10);
@@ -38,7 +44,10 @@ async function main(): Promise<void> {
     console.log('\n=== Telegram login (one-time session regeneration) ===');
     console.log('You will need the phone of the Telegram account the bot uses (to receive the login code).\n');
 
-    const client = new TelegramClient(new StringSession(''), apiId, apiHash, {
+    // The client keeps this object as client.session (gramjs assigns it once); reading it here gives save() its
+    // StringSession type (string) instead of the abstract Session's void.
+    const session = new StringSession('');
+    const client = new TelegramClient(session, apiId, apiHash, {
         connectionRetries: 5,
     });
 
@@ -46,10 +55,12 @@ async function main(): Promise<void> {
         phoneNumber: async () => await ask('Phone number WITH country code (e.g. +14155551234): '),
         phoneCode: async () => await ask('Login code Telegram just sent you: '),
         password: async () => await ask('2FA password (just press Enter if you have none): '),
-        onError: (err) => console.error('Login error:', err && (err as Error).message ? (err as Error).message : err),
+        onError: (err) => {
+            console.error('Login error:', mayBeMissing(err) && err.message ? err.message : err);
+        },
     });
 
-    const sessionString = (client.session.save() as unknown as string) || '';
+    const sessionString = session.save() || '';
     console.log('\n============================================================');
     console.log('SUCCESS. Copy this ENTIRE line into .env (replace the old TELEGRAM_SESSION):');
     console.log('============================================================\n');
@@ -67,7 +78,7 @@ async function main(): Promise<void> {
 export function runCli(): void {
     // Plan 27-19 (D-08, AC-30): the config init first: .env into process.env once, before anything reads a setting.
     initConfig();
-    main().catch((err) => {
+    main().catch((err: unknown) => {
         console.error('Fatal:', err && (err as Error).message ? (err as Error).message : err);
         process.exit(1);
     });

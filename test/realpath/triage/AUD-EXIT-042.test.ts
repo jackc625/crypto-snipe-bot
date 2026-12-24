@@ -39,6 +39,7 @@ import { driveChain, exitStatusOf, heldPosition } from './fixtures/AUD-API-001-d
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 describe('AUD-EXIT-042: a lock wait that ends after a signature is counted as exit-error', () => {
     it(
@@ -50,7 +51,7 @@ describe('AUD-EXIT-042: a lock wait that ends after a signature is counted as ex
             const b = secondLaunch(sc);
             const pos = await heldPosition(sc);
             node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: "B's listener subscribing to PairCreated" });
 
             const bRouter = getAddress(b.dex.routerAddress);
@@ -78,8 +79,13 @@ describe('AUD-EXIT-042: a lock wait that ends after a signature is counted as ex
             // Preconditions: the exit returned held and its fallback never sold.
             expect(result).toBe(false);
             expect(opLogged('exit.fallback.public.mined', fromLog)).toBe(false);
-            const failed = opEntries('exit.failed.held', fromLog);
-            expect(failed).toHaveLength(1);
+            const failedEntries = opEntries('exit.failed.held', fromLog);
+            expect(failedEntries).toHaveLength(1);
+            const failed: [(typeof failedEntries)[number], ...typeof failedEntries] = [
+                must(failedEntries[0], 'the exit.failed.held entry'),
+                ...failedEntries.slice(1),
+            ];
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
             expect(String(failed[0].detail ?? '')).toMatch(/abort/i);
 
             // closes-finding: AUD-EXIT-042
@@ -89,7 +95,7 @@ describe('AUD-EXIT-042: a lock wait that ends after a signature is counted as ex
                 actual: { why: failed[0].why, failureCount: exitStatusOf(sc, pos.tradeId)?.exit_failure_count ?? 0 },
             });
             expect(String(failed[0].detail)).toContain('NONCE_LOCK_ABORTED');
-            expect(recordedAlerts().some((a) => String(a.message).includes('its wallet lock wait ended after part of the exit was signed'))).toBe(true);
+            expect(recordedAlerts().some((a) => a.message.includes('its wallet lock wait ended after part of the exit was signed'))).toBe(true);
         },
     );
 });

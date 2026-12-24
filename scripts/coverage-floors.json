@@ -1,0 +1,10 @@
+{
+    "note": "TEST-10 / AC-36 (D-18): branch-coverage floors per money-path area, read by scripts/check-coverage-floors.ts (npm run check:coverage-floors, one merged report of the unit, integration and real-path suites, compared unrounded). Each floor is the area's measured percent rounded down to a whole percent and never below 90. A floor may be raised in any commit; it is lowered only by an operator decision named in the commit that lowers it.",
+    "floors": {
+        "src/execution/": 99,
+        "src/exit/": 99,
+        "src/anti-rug/": 98,
+        "src/infra/concurrency/": 100,
+        "src/submission/": 99
+    }
+}

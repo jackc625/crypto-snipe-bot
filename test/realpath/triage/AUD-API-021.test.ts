@@ -20,7 +20,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor } from '../harness/world.ts';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyRow } from './fixtures/AUD-EXIT-002-position.ts';
 import { openEmergencyDash, positionOf } from './fixtures/AUD-API-004-emergency.ts';
@@ -29,7 +29,7 @@ import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 
 describe('AUD-API-021: a stuck mark on one chain blocks the Emergency Sell All positions of every chain', () => {
     it("other-chain-mark-blocks-position: a takeoverBlocked mark on bsc leaves the same wallet's ETH position blocked", { timeout: 240_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const a = await heldPosition(sc);
         await markBlocked(sc, 'bsc');
         expect((await stuckMarks()).map((m) => ({ chain: m.chain, takeoverBlocked: m.takeoverBlocked }))).toEqual([{ chain: 'bsc', takeoverBlocked: true }]);

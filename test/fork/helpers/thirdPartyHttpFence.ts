@@ -20,11 +20,10 @@
 //
 // No env read, no rail change, no runtime import (the caller passes its axios module in).
 
-/** The subset of the axios module the fence needs (default export of 'axios'). */
-export interface AxiosLike {
-    interceptors: { request: { use(onFulfilled: (config: any) => any): number; eject(id: number): void } };
-    getUri(config?: any): string;
-}
+import type { AxiosStatic, InternalAxiosRequestConfig } from 'axios';
+
+/** The subset of the axios module the fence needs (default export of 'axios'; a type-only import). */
+export type AxiosLike = Pick<AxiosStatic, 'interceptors' | 'getUri'>;
 
 export interface ThirdPartyHttpFence {
     /** Hostnames of the refused requests, in order (never printed by the fence). */
@@ -46,7 +45,7 @@ export function isLoopbackHost(host: string): boolean {
 /** Install the fence on `axios`; returns the fence. Call remove() in afterAll. */
 export function fenceThirdPartyHttp(axios: AxiosLike): ThirdPartyHttpFence {
     const refused: string[] = [];
-    const id = axios.interceptors.request.use((config: any) => {
+    const id = axios.interceptors.request.use((config: InternalAxiosRequestConfig) => {
         let host = '';
         try {
             host = new URL(axios.getUri(config)).hostname;
@@ -63,6 +62,8 @@ export function fenceThirdPartyHttp(axios: AxiosLike): ThirdPartyHttpFence {
     });
     return {
         refused,
-        remove: () => axios.interceptors.request.eject(id),
+        remove: () => {
+            axios.interceptors.request.eject(id);
+        },
     };
 }

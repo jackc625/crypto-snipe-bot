@@ -25,6 +25,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { listen, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 describe('AUD-TX-035: a failed DEX backfill window after a reconnect is never read again', () => {
     it(
@@ -34,7 +35,7 @@ describe('AUD-TX-035: a failed DEX backfill window after a reconnect is never re
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
             await listen(sc);
-            const owner = sc.ctx.wsOwner!;
+            const owner = must(sc.ctx.wsOwner, 'sc.ctx.wsOwner');
             node.mine();
             await stepUntilTrue(() => owner.lastLiveBlock === node.head, { what: 'one block delivered live' });
 

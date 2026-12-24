@@ -65,7 +65,7 @@ describe('AUD-EXIT-046: a fire-and-forget exit alert whose send throws is an unh
             expect(
                 recordedAlerts()
                     .slice(fromAlert)
-                    .some((a) => String(a.message).includes('decimals could not be read')),
+                    .some((a) => a.message.includes('decimals could not be read')),
             ).toBe(true);
 
             // closes-finding: AUD-EXIT-046

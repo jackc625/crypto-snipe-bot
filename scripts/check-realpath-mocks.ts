@@ -1,9 +1,40 @@
 // scripts/check-realpath-mocks.ts
 //
-// CHAR-01 / AC-02 CI gate (Phase 23 plan 23-02): the real-path tests under test/realpath/ may
-// replace only the modules on the AC-02 list. Everything else runs for real; a stray mock would
-// silently replace the mechanism a real-path test exists to prove (the green unit suite has
-// missed money-path bugs exactly that way, 22-23 AUD-TESTU-*).
+// The fake-ban gate. TEST-06 / AC-20, AC-21 (Phase 28 plan 28-14), grown from the CHAR-01 / AC-02
+// real-path gate (Phase 23 plan 23-02): no test in the unit, integration, real-path or fork suite
+// may replace a module outside the allowed list below. Everything else runs for real; a stray mock
+// would silently replace the mechanism a test exists to prove (the green unit suite has missed
+// money-path bugs exactly that way, 22-23 AUD-TESTU-*).
+//
+// What fails the default run (npm run check:realpath-mocks):
+//   - scope: every source file under test/unit, test/integration, test/realpath and test/fork, plus
+//     every module they and each of the four vitest.config.ts projects' setupFiles (and the
+//     companion config's) reach outside src/ and node_modules (helpers, rails, fixtures). A suite
+//     folder with no source file, or no test file under the four folders at all, exits 2 (AC-21:
+//     the gate fails when it finds nothing to check).
+//   - vi.mock / vi.doMock / vi.unmock / vi.doUnmock of a module not on the list, judged by the
+//     RESOLVED FILE, so another spelling of the same path is the same module (AC-21);
+//     vi.importMock, vi.mockObject and vi.stubGlobal anywhere; an alias or escape of vi.
+//   - vi.spyOn: under test/realpath and in every file a real-path test or setup file reaches, only
+//     vi.spyOn(process, 'exit') (rule (c) below, unchanged). In the other suites a spy fails when
+//     the spied object comes from (import binding, require(), import(), followed through property
+//     access, calls, new and local initialisers) a module in src/, ethers or @flashbots/*; a module
+//     on the allowed list (the logger among them) and src/infra/botLog.ts (nothing but a logger
+//     child) stay spy-able, and so do Node, axios, console, Date and other globals.
+//   - stand-in-cast (D-10, amends AC-22): in test code (files under test/), `as T` or `<T>x` where T,
+//     read by the type checker (so local type aliases and Parameters<typeof fn>[n] are followed),
+//     names a type from src/, ethers or @flashbots/* (also inside a union, Partial<T>-style utility
+//     or array), or is `never`; and the operand, after parentheses and an `as unknown` step, is an
+//     object, array or function literal, a vi.fn() call, a call to a test-side function that returns
+//     one of those, or a variable initialised with any of them. undefined, null and literals stay
+//     allowed (a plainly wrong value proving a guard refuses it). One ts.createProgram over
+//     tsconfig.json per run.
+//   - PENDING (below): the files that still fake or cast, waiting for their rewrite plan (28-15 to 28-41).
+//     Their violations are counted, not printed. An entry whose file no longer violates, or no
+//     longer exists, fails the gate (stale-pending), so a converted file must leave the list and the
+//     list can only shrink. Code review checks that no entry is added; 28-54 requires it empty.
+// What passes: a mock of a module on the list, vi.useFakeTimers and the other vi members that
+// replace no module, `typeof vi.fn` and other type positions (a TypeQuery is not a value use).
 //
 // The AC-02 list, compared by RESOLVED FILE PATH (so '../../src/utils/logger', an absolute path and
 // an alias that reach the same file are the same module, and a different file is not):
@@ -16,9 +47,14 @@
 // The fake chain is a transport seam (test/realpath/harness/chain.ts installSeams), not a mock.
 //
 // Usage:
-//   node scripts/check-realpath-mocks.ts [--root <dir>] [--config <vitest config>]
+//   node scripts/check-realpath-mocks.ts [--config <vitest config>]   the four suites, with PENDING
+//   node scripts/check-realpath-mocks.ts --root <dir> [--config <f>]  one tree under the real-path
+//                                                                     rules, no PENDING
 //   node scripts/check-realpath-mocks.ts --self-test
 //   npm run check:realpath-mocks
+//
+// The rules below were written for test/realpath and apply to all four suites, except rule (c),
+// whose strict form holds for the real-path tree only (see vi.spyOn above).
 //
 // How it decides (TypeScript AST, never a regex; text in strings and comments is ignored):
 //   - Every use of the `vi` object is found by binding: names imported from 'vitest' as vi or
@@ -62,7 +98,10 @@
 //   - config-alias      any resolve key on the realpath project (an alias included), a test.alias, or
 //                       a resolve.alias / test.alias at the root (inherited through extends: true).
 //                       Until plan 26-10 one alias was allowed, the one that gave src/ ethers' CommonJS
-//                       build; production loads the ESM build, so that one is refused too (AC-40);
+//                       build; production loads the ESM build, so that one is refused too (AC-40).
+//                       The other suites' projects are read the same way; the one exception is
+//                       resolve.dedupe of react and react-dom on the unit project (plan 28-32: the
+//                       dashboard render tests need one React copy; src/ never loads React);
 //   - config-plugin     a plugins key at the root or on the realpath project (a plugin's resolveId
 //                       can swap any module);
 //   - config-unreadable the config cannot be read as literals (no default-exported object, a spread,
@@ -76,8 +115,10 @@
 // Behavior:
 //   - No violations                                 -> summary line, exit 0
 //   - Any violation                                 -> one line per violation, then a total, exit 1
+//   - A stale PENDING entry (default run)            -> one line each, exit 1
 //   - Bad arguments, wrong Node, unreadable root, no
-//     source file, or no use of vi found at all      -> error to stderr, exit 2
+//     source file, no test file in the four suites,
+//     or no use of vi found at all                   -> error to stderr, exit 2
 //   - --self-test: temp files written outside the repo, one PASS/FAIL line per case, exit 0 only
 //     when every case passes, else 1.
 //
@@ -98,6 +139,7 @@ import {
     type ResolverOptions,
     type ViBindings,
 } from './check-vi-mock-paths.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 export type RealpathViolationKind =
     | 'forbidden-mock'
@@ -113,7 +155,8 @@ export type RealpathViolationKind =
     | 'vitest-reexport'
     | 'config-alias'
     | 'config-plugin'
-    | 'config-unreadable';
+    | 'config-unreadable'
+    | 'stand-in-cast';
 
 export interface RealpathViolation {
     file: string;
@@ -171,6 +214,12 @@ const ALLOWED_MODULES: ReadonlyArray<readonly [label: string, specifier: string]
 ];
 
 /**
+ * Spy-able outside the real-path tree besides the AC-02 list: modules that hold nothing but a logger child, so a
+ * spy on them is a spy on the logger (plan 28-14; periodicChecks.test.ts spies on the bot logger's debug).
+ */
+const SPY_ALSO_ALLOWED: ReadonlyArray<readonly [label: string, specifier: string]> = [['bot logger (logger.child)', './src/infra/botLog.ts']];
+
+/**
  * One spelling per file: the real path (TypeScript's resolver follows a symlinked or junctioned
  * node_modules to its target for a bare specifier, but not for an absolute one), lowercased on
  * Windows. A path that does not exist on disk falls back to path.resolve.
@@ -187,6 +236,8 @@ function canonical(file: string): string {
 
 interface AllowList {
     byPath: Map<string, string>;
+    /** SPY_ALSO_ALLOWED by resolved path: spy-able outside the real-path tree, never mockable. */
+    spyAlso: Set<string>;
     options: ResolverOptions;
 }
 
@@ -200,7 +251,13 @@ export function loadAllowList(): AllowList {
         if (file === undefined) throw new Error(`the allowed module ${label} (${specifier}) does not resolve from the repo root; the gate cannot run`);
         byPath.set(canonical(file), label);
     }
-    return { byPath, options };
+    const spyAlso = new Set<string>();
+    for (const [label, specifier] of SPY_ALSO_ALLOWED) {
+        const file = resolveSpecifier(specifier, anchor, options);
+        if (file === undefined) throw new Error(`the spy-able module ${label} (${specifier}) does not resolve from the repo root; the gate cannot run`);
+        spyAlso.add(canonical(file));
+    }
+    return { byPath, spyAlso, options };
 }
 
 function scriptKindOf(file: string): ts.ScriptKind {
@@ -218,7 +275,7 @@ function scriptKindOf(file: string): ts.ScriptKind {
 
 /** Is this identifier a reference to a value (not a property name, declaration name or label)? */
 function isValueReference(id: ts.Identifier): boolean {
-    const p = id.parent;
+    const p = mayBeMissing(id.parent);
     if (!p) return false;
     if (ts.isPropertyAccessExpression(p) && p.name === id) return false;
     if (ts.isQualifiedName(p) && p.right === id) return false;
@@ -238,7 +295,13 @@ function isValueReference(id: ts.Identifier): boolean {
     if ((ts.isImportSpecifier(p) || ts.isExportSpecifier(p)) && p.propertyName === id) return false;
     // `export { vi } from 'vitest'` names the other module's export, not a local value (the
     // re-export itself is checked as vitest-reexport).
-    if (ts.isExportSpecifier(p) && p.parent?.parent && ts.isExportDeclaration(p.parent.parent) && p.parent.parent.moduleSpecifier !== undefined) return false;
+    if (
+        ts.isExportSpecifier(p) &&
+        mayBeMissing(mayBeMissing(p.parent)?.parent) &&
+        ts.isExportDeclaration(p.parent.parent) &&
+        p.parent.parent.moduleSpecifier !== undefined
+    )
+        return false;
     if (ts.isImportSpecifier(p) || ts.isImportClause(p) || ts.isNamespaceImport(p)) return false;
     if (ts.isLabeledStatement(p) || ts.isBreakOrContinueStatement(p)) return false;
     if (ts.isJsxAttribute(p)) return false;
@@ -282,7 +345,7 @@ function declaresName(sf: ts.SourceFile, name: string): boolean {
 function outerOf(node: ts.Node): ts.Node {
     let n = node;
     while (
-        n.parent &&
+        mayBeMissing(n.parent) &&
         (ts.isParenthesizedExpression(n.parent) ||
             ts.isAsExpression(n.parent) ||
             ts.isSatisfiesExpression(n.parent) ||
@@ -301,7 +364,7 @@ export function viMemberOf(
     ref: ts.Expression,
 ): { member: string; access: ts.PropertyAccessExpression | ts.ElementAccessExpression } | { escape: RealpathViolationKind } {
     const node = outerOf(ref);
-    const p = node.parent;
+    const p = mayBeMissing(node.parent);
     if (p && ts.isPropertyAccessExpression(p) && p.expression === node) return { member: p.name.text, access: p };
     if (p && ts.isElementAccessExpression(p) && p.expression === node) {
         const arg = p.argumentExpression;
@@ -314,12 +377,117 @@ export function viMemberOf(
 /** The call whose callee is exactly `access` (vi.x(...)), if any. */
 function callOf(access: ts.Expression): ts.CallExpression | undefined {
     const node = outerOf(access);
-    const p = node.parent;
+    const p = mayBeMissing(node.parent);
     return p && ts.isCallExpression(p) && p.expression === node ? p : undefined;
 }
 
 function isVitestSpecifier(node: ts.Expression | undefined): boolean {
     return node !== undefined && ts.isStringLiteralLike(node) && (node.text === 'vitest' || node.text.startsWith('vitest/'));
+}
+
+/** Is this identifier the head of a type query (`typeof vi.fn`, `typeof V.vi` in a type)? A type position is not a value use. */
+function inTypeQuery(id: ts.Identifier): boolean {
+    let n: ts.Node = id;
+    while (mayBeMissing(n.parent) && ts.isQualifiedName(n.parent) && n.parent.left === n) n = n.parent;
+    return mayBeMissing(n.parent) !== undefined && ts.isTypeQueryNode(n.parent) && n.parent.exprName === n;
+}
+
+/** Local name -> module specifier for every value import in the file (import declarations and import = require()). */
+function importBindings(sf: ts.SourceFile): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const st of sf.statements) {
+        if (
+            ts.isImportDeclaration(st) &&
+            ts.isStringLiteralLike(st.moduleSpecifier) &&
+            st.importClause &&
+            st.importClause.phaseModifier !== ts.SyntaxKind.TypeKeyword
+        ) {
+            const spec = st.moduleSpecifier.text;
+            const clause = st.importClause;
+            if (clause.name) out.set(clause.name.text, spec);
+            const nb = clause.namedBindings;
+            if (nb && ts.isNamespaceImport(nb)) out.set(nb.name.text, spec);
+            else if (nb) for (const el of nb.elements) if (!el.isTypeOnly) out.set(el.name.text, spec);
+        } else if (
+            ts.isImportEqualsDeclaration(st) &&
+            ts.isExternalModuleReference(st.moduleReference) &&
+            ts.isStringLiteralLike(st.moduleReference.expression)
+        ) {
+            out.set(st.name.text, st.moduleReference.expression.text);
+        }
+    }
+    return out;
+}
+
+/** The initialiser of the first variable (or destructured name) called `name` in the file, any scope. */
+function localInitializerOf(sf: ts.SourceFile, name: string): ts.Expression | undefined {
+    let found: ts.Expression | undefined;
+    const visit = (n: ts.Node): void => {
+        if (found) return;
+        if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name) {
+            found = n.initializer;
+            return;
+        }
+        if (ts.isBindingElement(n) && ts.isIdentifier(n.name) && n.name.text === name) {
+            let p: ts.Node = n.parent;
+            while (!ts.isVariableDeclaration(p) && (ts.isObjectBindingPattern(p) || ts.isArrayBindingPattern(p) || ts.isBindingElement(p))) p = p.parent;
+            if (ts.isVariableDeclaration(p)) found = p.initializer;
+            return;
+        }
+        ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return found;
+}
+
+/**
+ * The module specifier the value of `expr` comes from: an import binding, require('x') or import('x'), followed
+ * through parentheses, casts, await, property access, calls, new and local initialisers. Undefined for a global
+ * (Date, console, process), a parameter or anything else this AST check cannot trace.
+ */
+function rootModuleOf(expr: ts.Expression, sf: ts.SourceFile, imports: Map<string, string>, depth = 0): string | undefined {
+    if (depth > 8) return undefined;
+    let e: ts.Expression = expr;
+    for (;;) {
+        if (
+            ts.isParenthesizedExpression(e) ||
+            ts.isAsExpression(e) ||
+            ts.isSatisfiesExpression(e) ||
+            ts.isNonNullExpression(e) ||
+            ts.isTypeAssertionExpression(e) ||
+            ts.isAwaitExpression(e) ||
+            ts.isPropertyAccessExpression(e) ||
+            ts.isElementAccessExpression(e) ||
+            ts.isNewExpression(e)
+        ) {
+            e = e.expression;
+            continue;
+        }
+        if (ts.isCallExpression(e)) {
+            const arg = e.arguments[0];
+            const loads = e.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(e.expression) && e.expression.text === 'require');
+            if (loads && arg !== undefined && ts.isStringLiteralLike(arg)) return arg.text;
+            e = e.expression;
+            continue;
+        }
+        break;
+    }
+    if (!ts.isIdentifier(e)) return undefined;
+    const imported = imports.get(e.text);
+    if (imported !== undefined) return imported;
+    const init = localInitializerOf(sf, e.text);
+    return init === undefined ? undefined : rootModuleOf(init, sf, imports, depth + 1);
+}
+
+/** Why a spy on code from `resolved` is banned outside the real-path tree (src/, ethers, @flashbots/*), or undefined when allowed. */
+function bannedSpyModule(resolved: string, allow: AllowList): string | undefined {
+    if (resolved.startsWith('node:')) return undefined;
+    const c = canonical(resolved);
+    if (allow.byPath.has(c) || allow.spyAlso.has(c)) return undefined;
+    const srcDir = canonical(path.join(REPO_ROOT, 'src')) + (process.platform === 'win32' ? '\\' : path.sep);
+    if (c.startsWith(srcDir)) return path.relative(REPO_ROOT, resolved).split(path.sep).join('/');
+    const pkg = /[\\/]node_modules[\\/](ethers|@flashbots[\\/][^\\/]+)[\\/]/i.exec(c);
+    return pkg?.[1]?.split('\\').join('/');
 }
 
 /** Check the given files against the AC-02 list. */
@@ -339,7 +507,17 @@ function parseSource(file: string, parsed?: ParsedSources): ts.SourceFile {
     return sf;
 }
 
-export function checkRealpathMocks(files: string[], allow: AllowList = loadAllowList(), parsed?: ParsedSources): RealpathScan {
+/**
+ * `strictSpy(file)` says whether a file is under the real-path rule (c), vi.spyOn(process, 'exit') only; every
+ * file is by default. The four-suite scan passes false for files no real-path test or setup file reaches, where a
+ * spy fails only on code from src/, ethers or @flashbots/* (bannedSpyModule).
+ */
+export function checkRealpathMocks(
+    files: string[],
+    allow: AllowList = loadAllowList(),
+    parsed?: ParsedSources,
+    strictSpy: (file: string) => boolean = () => true,
+): RealpathScan {
     const violations: RealpathViolation[] = [];
     let viUses = 0;
     let mockCalls = 0;
@@ -347,6 +525,8 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
     for (const file of files) {
         const containingFile = path.resolve(file);
         const sf = parseSource(containingFile, parsed);
+        const strict = strictSpy(containingFile);
+        const imports = strict ? new Map<string, string>() : importBindings(sf);
         const imported: ViBindings = collectViBindings(sf);
         // Fail closed: a free vi/vitest (no import) is the vi object too, unless the file declares
         // that name itself (then every use of it is still checked as vi below).
@@ -362,7 +542,7 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
             viUses += 1;
             const m = viMemberOf(ref);
             if ('escape' in m) {
-                const holder = ref.parent ?? ref;
+                const holder = mayBeMissing(ref.parent) ?? ref;
                 add(
                     holder,
                     m.escape,
@@ -416,6 +596,14 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
                         return;
                     }
                     const [target, method] = call.arguments;
+                    if (!strict) {
+                        const spec = target === undefined ? undefined : rootModuleOf(target, sf, imports);
+                        if (spec === undefined) return;
+                        const resolved = resolveSpecifier(spec, containingFile, allow.options);
+                        const banned = resolved === undefined ? `'${spec}', which resolves to no module` : bannedSpyModule(resolved, allow);
+                        if (banned !== undefined) add(call, 'spy-on', `vi.spyOn on code from ${banned}: a spy replaces bot, ethers or Flashbots code (AC-21)`);
+                        return;
+                    }
                     const onProcess = target !== undefined && ts.isIdentifier(target) && target.text === 'process';
                     const isExit = method !== undefined && ts.isStringLiteralLike(method) && method.text === 'exit';
                     if (!onProcess || !isExit || processDeclared || call.arguments.length !== 2) {
@@ -453,13 +641,13 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
                 add(node, 'vitest-dynamic-load', 'vitest loaded by import = require(): the vi object would escape the binding check');
             }
             // Re-exporting vi from vitest would hand it to another file under a name not checked.
-            if (ts.isExportDeclaration(node) && isVitestSpecifier(node.moduleSpecifier as ts.Expression | undefined)) {
+            if (ts.isExportDeclaration(node) && isVitestSpecifier(node.moduleSpecifier)) {
                 const clause = node.exportClause;
                 const carriesVi =
                     clause === undefined || ts.isNamespaceExport(clause) || clause.elements.some((e) => VI_EXPORTS.has((e.propertyName ?? e.name).text));
                 if (carriesVi) add(node, 'vitest-reexport', 're-exporting vi from vitest would carry it to another file under an unchecked name');
             }
-            if (ts.isIdentifier(node) && isValueReference(node)) {
+            if (ts.isIdentifier(node) && isValueReference(node) && !inTypeQuery(node)) {
                 if (direct.has(node.text)) {
                     checkViRef(node);
                 } else if (namespaces.has(node.text)) {
@@ -467,7 +655,11 @@ export function checkRealpathMocks(files: string[], allow: AllowList = loadAllow
                     viUses += 1;
                     const m = viMemberOf(node);
                     if ('escape' in m)
-                        add(node.parent ?? node, m.escape, 'the vitest namespace is used other than as N.<member>: it could carry vi past this check');
+                        add(
+                            mayBeMissing(node.parent) ?? node,
+                            m.escape,
+                            'the vitest namespace is used other than as N.<member>: it could carry vi past this check',
+                        );
                     else if (VI_EXPORTS.has(m.member)) checkViRef(m.access);
                 }
             }
@@ -490,9 +682,12 @@ function importSpecifiers(sf: ts.SourceFile): string[] {
             ts.isStringLiteral(node.moduleReference.expression)
         )
             out.push(node.moduleReference.expression.text);
-        else if (ts.isCallExpression(node) && node.arguments.length >= 1 && ts.isStringLiteralLike(node.arguments[0])) {
-            const callee = node.expression;
-            if ((ts.isIdentifier(callee) && callee.text === 'require') || callee.kind === ts.SyntaxKind.ImportKeyword) out.push(node.arguments[0].text);
+        else if (ts.isCallExpression(node)) {
+            const first = node.arguments[0];
+            if (first !== undefined && ts.isStringLiteralLike(first)) {
+                const callee = node.expression;
+                if ((ts.isIdentifier(callee) && callee.text === 'require') || callee.kind === ts.SyntaxKind.ImportKeyword) out.push(first.text);
+            }
         }
         ts.forEachChild(node, visit);
     };
@@ -554,6 +749,19 @@ export interface ConfigCheck {
     problems: RealpathViolation[];
 }
 
+/**
+ * Plan 28-32 (D-20): the unit project's one allowed resolve key, `dedupe: ['react', 'react-dom']` (either or both,
+ * nothing else). The dashboard render tests need one React copy, as the built dashboard has; the bot (src/) never
+ * loads React, so this cannot swap a bot module.
+ */
+function isReactDedupe(v: ts.Expression): boolean {
+    return (
+        ts.isArrayLiteralExpression(v) &&
+        v.elements.length > 0 &&
+        v.elements.every((e) => ts.isStringLiteralLike(e) && (e.text === 'react' || e.text === 'react-dom'))
+    );
+}
+
 /** WR-26: read the realpath project (or the project named `projectName`) out of a Vitest config as an AST (never by loading it). */
 export function checkVitestConfig(configFile: string, projectName: string = 'realpath', setupBase?: string): ConfigCheck {
     const file = path.resolve(configFile);
@@ -593,7 +801,10 @@ export function checkVitestConfig(configFile: string, projectName: string = 'rea
     };
     const readSetup = (e: ts.Expression, what: string): void => {
         const list = ts.isArrayLiteralExpression(e) ? e.elements : ts.isStringLiteralLike(e) ? [e] : null;
-        if (!list) return add(e, 'config-unreadable', `${what} is not a literal list`);
+        if (!list) {
+            add(e, 'config-unreadable', `${what} is not a literal list`);
+            return;
+        }
         for (const el of list) {
             if (!ts.isStringLiteralLike(el)) {
                 add(el, 'config-unreadable', `${what} has an entry that is not a string literal`);
@@ -616,7 +827,8 @@ export function checkVitestConfig(configFile: string, projectName: string = 'rea
     }
     const root = propsOf(rootObj, 'the config');
     if (!root) return { setupFiles, problems };
-    if (root.has('plugins')) add(root.get('plugins')!, 'config-plugin', 'a root plugins key applies to every project; a plugin can swap any module');
+    const rootPlugins = root.get('plugins');
+    if (rootPlugins) add(rootPlugins, 'config-plugin', 'a root plugins key applies to every project; a plugin can swap any module');
     const rootResolve = root.get('resolve');
     if (rootResolve) {
         const r = propsOf(rootResolve, 'the root resolve');
@@ -625,14 +837,16 @@ export function checkVitestConfig(configFile: string, projectName: string = 'rea
             add(
                 v,
                 'config-alias',
-                `a root resolve.${k} is inherited by the realpath project (extends: true) and changes which file a specifier loads; the project must load every module as production does`,
+                `a root resolve.${k} is inherited by the ${projectName} project (extends: true) and changes which file a specifier loads; the project must load every module as production does`,
             );
     }
     const rootTest = root.get('test');
     const rt = rootTest ? propsOf(rootTest, 'the root test') : null;
     if (rootTest && !rt) return { setupFiles, problems };
-    if (rt?.has('alias')) add(rt.get('alias')!, 'config-alias', 'a root test.alias is inherited by the realpath project and can swap a bot module');
-    if (rt?.has('setupFiles')) readSetup(rt.get('setupFiles')!, 'the root test.setupFiles');
+    const rootAlias = rt?.get('alias');
+    if (rootAlias) add(rootAlias, 'config-alias', `a root test.alias is inherited by the ${projectName} project and can swap a bot module`);
+    const rootSetup = rt?.get('setupFiles');
+    if (rootSetup) readSetup(rootSetup, 'the root test.setupFiles');
     const projects = rt?.get('projects');
     if (!projects || !ts.isArrayLiteralExpression(projects)) {
         add(projects ?? rootObj, 'config-unreadable', 'test.projects is not a literal list of project objects');
@@ -653,18 +867,23 @@ export function checkVitestConfig(configFile: string, projectName: string = 'rea
         found += 1;
         const ext = p.get('extends');
         if (ext && ext.kind !== ts.SyntaxKind.TrueKeyword && ext.kind !== ts.SyntaxKind.FalseKeyword)
-            add(ext, 'config-unreadable', 'the realpath project extends a config this check cannot read');
-        if (p.has('plugins')) add(p.get('plugins')!, 'config-plugin', 'a plugin on the realpath project can swap any module');
+            add(ext, 'config-unreadable', `the ${projectName} project extends a config this check cannot read`);
+        const plugins = p.get('plugins');
+        if (plugins) add(plugins, 'config-plugin', `a plugin on the ${projectName} project can swap any module`);
         const res = p.get('resolve');
-        const rp = res ? propsOf(res, 'the realpath resolve') : null;
-        for (const [k, v] of rp ?? [])
+        const rp = res ? propsOf(res, `the ${projectName} resolve`) : null;
+        for (const [k, v] of rp ?? []) {
+            if (projectName === 'unit' && k === 'dedupe' && isReactDedupe(v)) continue;
             add(
                 v,
                 'config-alias',
-                `resolve.${k} on the realpath project changes which file a specifier loads; the project must load every module as production does`,
+                `resolve.${k} on the ${projectName} project changes which file a specifier loads; the project must load every module as production does`,
             );
-        if (tp?.has('alias')) add(tp.get('alias')!, 'config-alias', 'test.alias on the realpath project can swap a bot module');
-        if (tp?.has('setupFiles')) readSetup(tp.get('setupFiles')!, 'the realpath test.setupFiles');
+        }
+        const alias = tp?.get('alias');
+        if (alias) add(alias, 'config-alias', `test.alias on the ${projectName} project can swap a bot module`);
+        const setup = tp?.get('setupFiles');
+        if (setup) readSetup(setup, `the ${projectName} test.setupFiles`);
     }
     if (found !== 1) add(projects, 'config-unreadable', `expected exactly one project named ${projectName}, found ${found}`);
     return { setupFiles, problems };
@@ -694,7 +913,14 @@ export interface Io {
     err: (line: string) => void;
 }
 
-const defaultIo: Io = { out: (l) => console.log(l), err: (l) => console.error(l) };
+const defaultIo: Io = {
+    out: (l) => {
+        console.log(l);
+    },
+    err: (l) => {
+        console.error(l);
+    },
+};
 
 /** One scan of a real-path tree: its own files, the config's setup files, and every module they reach, checked. */
 export interface TreeScan {
@@ -768,6 +994,286 @@ export function reportTreeScan(scan: TreeScan, io: Io): number {
 function scanRoot(root: string, io: Io, configFile?: string): number {
     return reportTreeScan(scanRealpathTree(root, configFile), io);
 }
+
+// ---------------------------------------------------------------------------------------------
+// The four suites (TEST-06 / AC-20, AC-21; plan 28-14)
+// ---------------------------------------------------------------------------------------------
+
+/** The four Vitest projects in vitest.config.ts; each one's folder is test/<name>. */
+export const SUITES = Object.freeze(['unit', 'integration', 'realpath', 'fork'] as const);
+const TEST_FILE = /\.test\.[cm]?[jt]sx?$/;
+
+function repoRel(file: string): string {
+    return path.relative(REPO_ROOT, file).split(path.sep).join('/');
+}
+
+/**
+ * The projects that hold the test tree: the root one, and the dashboard render tests' own, which the root one excludes
+ * (test/unit/dashboard/tsconfig.json says why).
+ */
+const CAST_TSCONFIGS = ['tsconfig.json', 'test/unit/dashboard/tsconfig.json'];
+
+export interface CastScan {
+    violations: RealpathViolation[];
+    /** `as T` and `<T>x` expressions examined (the `as unknown` step of a double cast included). */
+    assertions: number;
+    /** Files of the scan under test/ that the program holds (TypeScript files; .js / .cjs rails carry no type assertion). */
+    files: number;
+}
+
+/** Is `file` (a declaration's source file) in src/, ethers or @flashbots/*? */
+function isBannedDeclarationFile(file: string): boolean {
+    const c = canonical(file);
+    const srcDir = canonical(path.join(REPO_ROOT, 'src')) + (process.platform === 'win32' ? '\\' : path.sep);
+    return c.startsWith(srcDir) || /[\\/]node_modules[\\/](ethers|@flashbots)[\\/]/i.test(c);
+}
+
+/**
+ * Does `t` name a type from src/, ethers or @flashbots/*? Unions and intersections by constituent; a lib utility
+ * alias (Partial<T>, Pick<T, K>, ...) and an array or tuple by their type arguments.
+ */
+function isBannedType(t: ts.Type, checker: ts.TypeChecker, depth = 0): boolean {
+    if (depth > 6) return false;
+    if (t.isUnionOrIntersection()) return t.types.some((x) => isBannedType(x, checker, depth + 1));
+    for (const sym of [t.aliasSymbol, t.getSymbol()]) {
+        if (sym?.declarations?.some((d) => isBannedDeclarationFile(d.getSourceFile().fileName))) return true;
+    }
+    const aliasDecl = t.aliasSymbol?.declarations?.[0];
+    if (aliasDecl && /[\\/]typescript[\\/]lib[\\/]/.test(aliasDecl.getSourceFile().fileName))
+        return (t.aliasTypeArguments ?? []).some((x) => isBannedType(x, checker, depth + 1));
+    if (checker.isArrayType(t) || checker.isTupleType(t))
+        return checker.getTypeArguments(t as ts.TypeReference).some((x) => isBannedType(x, checker, depth + 1));
+    return false;
+}
+
+/** Remove parentheses, `satisfies` and the `as unknown` (or `as any`) step of a double cast. */
+function castOperand(e: ts.Expression): ts.Expression {
+    let x = e;
+    for (;;) {
+        if (ts.isParenthesizedExpression(x) || ts.isSatisfiesExpression(x)) x = x.expression;
+        else if (ts.isAsExpression(x) && (x.type.kind === ts.SyntaxKind.UnknownKeyword || x.type.kind === ts.SyntaxKind.AnyKeyword)) x = x.expression;
+        else return x;
+    }
+}
+
+/** What a hand-built stand-in operand is (object, array or function literal, or a vi.fn() call or chain), or undefined. */
+function handBuiltKind(e: ts.Expression, isVi: (n: ts.Expression) => boolean): string | undefined {
+    if (ts.isObjectLiteralExpression(e)) return 'an object literal';
+    if (ts.isArrayLiteralExpression(e)) return 'an array literal';
+    if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) return 'a function literal';
+    let c: ts.Expression = e;
+    while (ts.isCallExpression(c)) {
+        const callee = c.expression;
+        if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'fn' && isVi(callee.expression)) return 'a vi.fn() call';
+        if (!ts.isPropertyAccessExpression(callee)) return undefined;
+        c = callee.expression;
+    }
+    return undefined;
+}
+
+/**
+ * D-10 (amends AC-22): a test may not cast a hand-built object, array, function or vi.fn() to a type from src/,
+ * ethers or @flashbots/*, nor to `never` (which a type-name rule alone would miss). The target type is read by the
+ * type checker, so local type aliases and Parameters<typeof fn>[n] are followed. The operand is judged after
+ * removing parentheses and an `as unknown` (or `as any`) step; a variable is judged by its initialiser, and a call
+ * to a test-side function by what it returns. undefined, null and literals (a plainly wrong value proving a guard
+ * refuses it) are not hand-built, so they pass. Only files under test/ are judged, each in the first program of
+ * CAST_TSCONFIGS that holds it; a TypeScript file under test/ that none holds throws (exit 2), so no file is
+ * skipped unseen (28-REVIEW WR-02).
+ */
+export function checkStandInCasts(files: string[]): CastScan {
+    const testDir = canonical(path.join(REPO_ROOT, 'test')) + (process.platform === 'win32' ? '\\' : path.sep);
+    // Test code only: a script a test imports (scripts/revert-proof.ts) is code under test, like src/.
+    let waiting = files.filter((f) => canonical(f).startsWith(testDir));
+    const scan: CastScan = { violations: [], assertions: 0, files: 0 };
+    for (const config of CAST_TSCONFIGS) {
+        const configPath = path.join(REPO_ROOT, config);
+        const read = ts.readConfigFile(configPath, (f) => ts.sys.readFile(f));
+        if (read.error !== undefined) throw new Error(`cannot read ${configPath}`);
+        const cfg = ts.parseJsonConfigFileContent(read.config, ts.sys, path.dirname(configPath));
+        const program = ts.createProgram(cfg.fileNames, cfg.options);
+        const byPath = new Map(program.getSourceFiles().map((sf) => [canonical(sf.fileName), sf] as const));
+        const part = castsInProgram(
+            waiting.flatMap((f) => byPath.get(canonical(f)) ?? []),
+            program.getTypeChecker(),
+        );
+        scan.violations.push(...part.violations);
+        scan.assertions += part.assertions;
+        scan.files += part.files;
+        waiting = waiting.filter((f) => !byPath.has(canonical(f)));
+    }
+    const unseen = waiting.filter((f) => /\.[cm]?tsx?$/.test(f));
+    if (unseen.length > 0) throw new Error(`the stand-in cast rule cannot check ${unseen.map(repoRel).join(', ')}: in none of ${CAST_TSCONFIGS.join(', ')}`);
+    return scan;
+}
+
+/** The stand-in casts (checkStandInCasts) of `sources`, files of the program `checker` belongs to. */
+function castsInProgram(sources: ts.SourceFile[], checker: ts.TypeChecker): CastScan {
+    const violations: RealpathViolation[] = [];
+    let assertions = 0;
+    for (const sf of sources) {
+        const bindings = collectViBindings(sf);
+        const viNames = new Set([...bindings.direct, ...FREE_VI_NAMES]);
+        const isVi = (n: ts.Expression): boolean =>
+            (ts.isIdentifier(n) && viNames.has(n.text)) ||
+            (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && bindings.namespaces.has(n.expression.text) && VI_EXPORTS.has(n.name.text));
+        // A call to a test-side function (not src/, not a package) that returns a hand-built value builds a stand-in
+        // too: function provider() { return { getBlock: vi.fn() }; } ... provider() as never.
+        const builtByCall = (call: ts.CallExpression): string | undefined => {
+            const sym = checker.getSymbolAtLocation(call.expression);
+            const target = sym && sym.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(sym) : sym;
+            const decl = target?.declarations?.[0];
+            if (!decl || isBannedDeclarationFile(decl.getSourceFile().fileName) || /[\\/]node_modules[\\/]/.test(decl.getSourceFile().fileName))
+                return undefined;
+            const fn = ts.isVariableDeclaration(decl) && decl.initializer ? castOperand(decl.initializer) : decl;
+            if (!ts.isFunctionDeclaration(fn) && !ts.isArrowFunction(fn) && !ts.isFunctionExpression(fn)) return undefined;
+            if (!fn.body) return undefined;
+            if (!ts.isBlock(fn.body)) return handBuiltKind(castOperand(fn.body), isVi);
+            let found: string | undefined;
+            const walk = (n: ts.Node): void => {
+                if (found !== undefined || ts.isFunctionLike(n)) return;
+                if (ts.isReturnStatement(n) && n.expression) found = handBuiltKind(castOperand(n.expression), isVi);
+                else ts.forEachChild(n, walk);
+            };
+            ts.forEachChild(fn.body, walk);
+            return found;
+        };
+        const kindOf = (operand: ts.Expression, depth = 0): string | undefined => {
+            const direct = handBuiltKind(operand, isVi);
+            if (direct !== undefined || depth > 2) return direct;
+            if (ts.isCallExpression(operand)) {
+                const returned = builtByCall(operand);
+                return returned === undefined ? undefined : `${operand.expression.getText(sf)}() (returns ${returned})`;
+            }
+            if (!ts.isIdentifier(operand)) return undefined;
+            const decl = checker.getSymbolAtLocation(operand)?.declarations?.[0];
+            if (!decl || !ts.isVariableDeclaration(decl) || !decl.initializer) return undefined;
+            const viaVar = kindOf(castOperand(decl.initializer), depth + 1);
+            return viaVar === undefined ? undefined : `${operand.text} (${viaVar})`;
+        };
+        const visit = (node: ts.Node): void => {
+            if (ts.isAsExpression(node) || ts.isTypeAssertionExpression(node)) {
+                assertions += 1;
+                const t = node.type;
+                const isConst = ts.isTypeReferenceNode(t) && ts.isIdentifier(t.typeName) && t.typeName.text === 'const';
+                if (!isConst && t.kind !== ts.SyntaxKind.UnknownKeyword && t.kind !== ts.SyntaxKind.AnyKeyword) {
+                    const what = kindOf(castOperand(node.expression));
+                    const toNever = t.kind === ts.SyntaxKind.NeverKeyword;
+                    if (what !== undefined && (toNever || isBannedType(checker.getTypeFromTypeNode(t), checker))) {
+                        violations.push({
+                            file: path.resolve(sf.fileName),
+                            line: sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1,
+                            kind: 'stand-in-cast',
+                            code: node.getText(sf).replace(/\s+/g, ' ').slice(0, 160),
+                            detail: `${what} cast to ${toNever ? 'never' : t.getText(sf).replace(/\s+/g, ' ')}, ${toNever ? 'which passes it anywhere' : 'a type from src/, ethers or @flashbots/*'}: a hand-built stand-in for the real thing (D-10)`,
+                        });
+                    }
+                }
+            }
+            ts.forEachChild(node, visit);
+        };
+        visit(sf);
+    }
+    return { violations, assertions, files: sources.length };
+}
+
+/** One scan of the four suites: their files, the four projects' and the companion's setup files, and every module they reach. */
+export interface SuiteScan {
+    roots: string[];
+    /** The suites' own source files. */
+    rootFiles: string[];
+    testFiles: number;
+    /** The four projects of the config, then the companion configs. */
+    configs: Array<ConfigRef & { cfg: ConfigCheck }>;
+    /** Every file scanned (collectReachedFiles over the root and setup files). */
+    files: string[];
+    /** Files under the real-path rule (c): test/realpath and everything its files and setup files reach. */
+    strictFiles: number;
+    result: RealpathScan;
+    /** D-10 stand-in casts checked by the type checker (checkStandInCasts). */
+    casts: CastScan;
+    /** The configs' problems, then the files' violations. */
+    violations: RealpathViolation[];
+}
+
+/** Scan the four suites under `configFile` (default vitest.config.ts). Throws (exit 2) when a suite folder is missing or empty, or no test file exists. */
+export function scanSuites(configFile: string = DEFAULT_CONFIG): SuiteScan {
+    if (!fs.existsSync(configFile)) throw new Error(`config ${configFile} is not a file`);
+    const roots = SUITES.map((s) => path.join(REPO_ROOT, 'test', s));
+    const bySuite = roots.map((r) => {
+        if (!fs.existsSync(r) || !fs.statSync(r).isDirectory()) throw new Error(`suite folder ${r} is not a readable folder`);
+        const found = collectRealpathFiles(r);
+        if (found.length === 0) throw new Error(`no source files under ${r}; the scan would check nothing there`);
+        return found;
+    });
+    const rootFiles = bySuite.flat();
+    const testFiles = rootFiles.filter((f) => TEST_FILE.test(path.basename(f))).length;
+    if (testFiles === 0) throw new Error('no test file under the four suite folders; the scan checked nothing');
+    const companions = sameFile(configFile, DEFAULT_CONFIG) ? COMPANION_CONFIGS : [];
+    for (const c of companions) if (!fs.existsSync(c.file)) throw new Error(`companion config ${c.file} is not a file`);
+    const configs = [
+        ...SUITES.map((project) => ({ file: path.resolve(configFile), project, setupBase: path.dirname(path.resolve(configFile)) })),
+        ...companions,
+    ].map((c) => ({ ...c, cfg: checkVitestConfig(c.file, c.project, c.setupBase) }));
+    const allow = loadAllowList();
+    const parsed: ParsedSources = new Map();
+    const realpathFiles = bySuite[SUITES.indexOf('realpath')] ?? [];
+    const realpathSetup = configs.filter((c) => c.project.startsWith('realpath')).flatMap((c) => c.cfg.setupFiles);
+    const strict = new Set(collectReachedFiles([...realpathFiles, ...realpathSetup], allow.options, parsed).map(canonical));
+    const setupFiles = [...new Set(configs.flatMap((c) => c.cfg.setupFiles))];
+    const files = collectReachedFiles([...rootFiles, ...setupFiles], allow.options, parsed);
+    const result = checkRealpathMocks(files, allow, parsed, (f) => strict.has(canonical(f)));
+    if (result.viUses === 0) throw new Error('no use of vi found in the four suites; the scan checked nothing');
+    const casts = checkStandInCasts(files);
+    const violations = [...configs.flatMap((c) => c.cfg.problems), ...result.violations, ...casts.violations];
+    return { roots, rootFiles, testFiles, configs, files, strictFiles: strict.size, result, casts, violations };
+}
+
+export interface PendingJudgement {
+    /** Violations in files not on PENDING: each fails the gate. */
+    open: RealpathViolation[];
+    /** PENDING file -> its violation count this scan. */
+    waiting: Map<string, number>;
+    /** PENDING entries whose file is clean or gone: each fails the gate. */
+    stale: Array<{ file: string; why: string }>;
+}
+
+/** Split a scan's violations by the PENDING map (repo-relative posix path -> reason). */
+export function judgePending(violations: RealpathViolation[], pending: Readonly<Record<string, string>> = PENDING): PendingJudgement {
+    const open: RealpathViolation[] = [];
+    const waiting = new Map<string, number>();
+    for (const v of violations) {
+        const rel = repoRel(v.file);
+        if (Object.hasOwn(pending, rel)) waiting.set(rel, (waiting.get(rel) ?? 0) + 1);
+        else open.push(v);
+    }
+    const stale: Array<{ file: string; why: string }> = [];
+    for (const file of Object.keys(pending)) {
+        if (!fs.existsSync(path.join(REPO_ROOT, file))) stale.push({ file, why: 'the file no longer exists' });
+        else if (!waiting.has(file)) stale.push({ file, why: 'the file no longer violates the gate' });
+    }
+    return { open, waiting, stale };
+}
+
+/** Print the open violations, the stale PENDING entries and the summary line; the exit code (0 clean, 1 otherwise). */
+export function reportSuiteScan(scan: SuiteScan, io: Io, pending: Readonly<Record<string, string>> = PENDING): number {
+    const j = judgePending(scan.violations, pending);
+    for (const v of j.open) io.out(`${repoRel(v.file)}:${v.line} ${v.kind} ${v.code} -- ${v.detail}`);
+    for (const s of j.stale) io.out(`${s.file} stale-pending -- ${s.why}: remove its PENDING entry in scripts/check-realpath-mocks.ts`);
+    const held = [...j.waiting.values()].reduce((a, b) => a + b, 0);
+    const reached = scan.files.length - scan.rootFiles.length;
+    io.out(
+        `check-realpath-mocks: fake-ban gate over test/${SUITES.join(', test/')}: ${scan.result.viUses} vi uses (${scan.result.mockCalls} mock calls) checked in ${scan.files.length} files (${scan.testFiles} test files, ${reached} reached from outside the suites, ${scan.strictFiles} under the real-path spy rule), ${scan.casts.assertions} type assertions in ${scan.casts.files} TypeScript files checked for stand-in casts, ${scan.configs.length} project configs checked; ${j.open.length} violations, ${held} more in ${j.waiting.size} PENDING files, ${j.stale.length} stale PENDING entries`,
+    );
+    return j.open.length === 0 && j.stale.length === 0 ? 0 : 1;
+}
+
+/**
+ * The files that still fake (repo-relative path -> reason), each waiting for the plan that rewrites it (28-15 to
+ * 28-41). Their violations are counted, not printed; an entry whose file is clean or gone fails the gate. Remove an
+ * entry in the commit that converts its file; never add one (code review checks it; 28-54 requires the map empty).
+ */
+export const PENDING: Readonly<Record<string, string>> = Object.freeze({});
 
 // ---------------------------------------------------------------------------------------------
 // Self-test: temp files outside the repo, one case each
@@ -1012,7 +1518,7 @@ export function run(argv: string[], io: Io = defaultIo): number {
     try {
         const usage = 'usage: check-realpath-mocks.ts [--root <dir>] [--config <vitest config>] | --self-test';
         if (argv.length === 1 && argv[0] === '--self-test') return runSelfTest(io);
-        if (argv.length === 0) return scanRoot(DEFAULT_ROOT, io, DEFAULT_CONFIG);
+        if (argv.length === 0) return reportSuiteScan(scanSuites(DEFAULT_CONFIG), io);
         const opts = new Map<string, string>();
         for (let i = 0; i < argv.length; i += 2) {
             const k = argv[i];
@@ -1020,8 +1526,10 @@ export function run(argv: string[], io: Io = defaultIo): number {
             if ((k !== '--root' && k !== '--config') || v === undefined || v === '' || opts.has(k)) throw new Error(usage);
             opts.set(k, v);
         }
-        // --root alone reads no config (a temp folder has none); --config alone scans the default root.
-        return scanRoot(opts.get('--root') ?? DEFAULT_ROOT, io, opts.get('--config') ?? (opts.has('--root') ? undefined : DEFAULT_CONFIG));
+        // --root alone reads no config (a temp folder has none); --config alone scans the four suites under that config.
+        const root = opts.get('--root');
+        if (root === undefined) return reportSuiteScan(scanSuites(opts.get('--config') ?? DEFAULT_CONFIG), io);
+        return scanRoot(root, io, opts.get('--config'));
     } catch (e) {
         io.err(`check-realpath-mocks: ${e instanceof Error ? e.message : String(e)}`);
         return 2;

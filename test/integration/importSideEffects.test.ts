@@ -17,6 +17,7 @@
 import { describe, expect, it } from 'vitest';
 import * as path from 'node:path';
 import { REPO_ROOT, spawnRailedChild } from '../rails/spawnRailedChild.ts';
+import { must } from '../helpers/must.ts';
 
 const CHILD = path.join(REPO_ROOT, 'test', 'integration', 'fixtures', 'importSideEffectsChild.ts');
 /** The same text is RESULT_PREFIX in the child. */
@@ -39,7 +40,7 @@ describe('import side effects (AC-21)', () => {
             expect(r.status, `child status ${String(r.status)}\n${out.slice(-3000)}`).toBe(0);
             const line = r.stdout.split(/\r?\n/).find((l) => l.startsWith(RESULT_PREFIX));
             expect(line, `the child printed its result line:\n${out.slice(-3000)}`).toBeDefined();
-            const result = JSON.parse(line!.slice(RESULT_PREFIX.length)) as ScanResult;
+            const result = JSON.parse(must(line, 'the result line').slice(RESULT_PREFIX.length)) as ScanResult;
             process.stdout.write(`importSideEffects: ${result.imported} of ${result.modules} modules imported, ${result.findings.length} findings\n`);
             expect(result.findings).toEqual([]);
             expect(result.imported).toBe(result.modules);

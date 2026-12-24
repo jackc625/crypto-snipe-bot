@@ -23,6 +23,7 @@
 // src/utils/db.ts (which opens DB_PATH at load).
 
 import type Database from 'better-sqlite3';
+import { readNow } from '../guardReads.ts';
 import { CURRENT_SCHEMA_VERSION, migrateSchema, normalizeLegacyMainnetRowsOn, runLegacyDataUpgrade, type LegacyUpgradeResult } from './dbSchema.ts';
 
 /** Thrown when BEGIN EXCLUSIVE itself fails (no transaction was opened); `cause` is SQLite's error. */
@@ -131,7 +132,7 @@ export function runUpgradeTransaction(db: Database.Database, cwd: string, opts: 
         db.exec('COMMIT');
         return { from, to, legacy, ...(ownerResult === undefined ? {} : { owner: ownerResult }) };
     } catch (err) {
-        if (db.inTransaction) {
+        if (readNow(() => db.inTransaction)) {
             try {
                 db.exec('ROLLBACK');
             } catch {

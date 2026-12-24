@@ -5,7 +5,7 @@
     {
       "file": "scripts/recover-sell-ladys.ts",
       "enclosing": "main",
-      "call": "contract.approve",
+      "call": "contract.approve.send",
       "count": 1,
       "finding_id": "AUD-SCRIPTS-002",
       "decision_ref": ["ESC-SCRIPTS-01", "OD-68"],
@@ -14,7 +14,7 @@
     {
       "file": "scripts/recover-sell-ladys.ts",
       "enclosing": "main",
-      "call": "contract.swapExactTokensForETHSupportingFeeOnTransferTokens",
+      "call": "contract.swapExactTokensForETHSupportingFeeOnTransferTokens.send",
       "count": 1,
       "finding_id": "AUD-SCRIPTS-002",
       "decision_ref": ["ESC-SCRIPTS-01", "OD-68"],

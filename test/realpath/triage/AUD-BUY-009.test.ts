@@ -25,6 +25,7 @@
 import { describe, expect, it } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 function opLogged(op: string): boolean {
     return recordedLogs().some((l) => l.obj?.op === op);
@@ -32,7 +33,7 @@ function opLogged(op: string): boolean {
 
 /** Start the real listener and wait for its factory subscription. */
 async function listen(sc: Scenario): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             sc.node.subscriptions.some(
@@ -46,7 +47,7 @@ async function listen(sc: Scenario): Promise<void> {
 async function finishBuy(sc: Scenario): Promise<void> {
     const { node, graph } = sc;
     await stepFor(12_000);
-    node.mine({ include: [node.submitted[0].hash] });
+    node.mine({ include: [must(node.submitted[0], 'node.submitted[0]').hash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row for the buy', maxSteps: 20_000 });
     const cursor = (): number | undefined =>
         (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
@@ -65,10 +66,10 @@ const EXPECTED_LINE = `Honeypot check: \`passed (${GATING_METHOD})\``;
 
 /** The New-Token alert for this launch, its honeypot line, and whether the roundtrip check ran. */
 function measure(sc: Scenario, header: string): { message: string; line: string | undefined; roundtripCheckRan: boolean } {
-    const alerts = recordedAlerts().filter((a) => String(a.message).startsWith(header));
+    const alerts = recordedAlerts().filter((a) => a.message.startsWith(header));
     expect(alerts, `exactly one "${header}" alert`).toHaveLength(1);
     expect(alerts[0]).toMatchObject({ via: 'ctx', chain: sc.chain });
-    const message = String(alerts[0].message);
+    const message = must(alerts[0], 'alerts[0]').message;
     expect(message).toContain(sc.token);
     const line = message.match(/^Honeypot check: .*$/m)?.[0];
     const checkerCalls = sc.node.callLog.filter((c) => c.method === 'eth_call' && c.to === sc.checker.toLowerCase());
@@ -80,7 +81,7 @@ describe('AUD-BUY-009: the New-Token alert reports the honeypot verdict that gat
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         await listen(sc);
         await sc.fireNewPair();
-        await stepUntilTrue(() => recordedAlerts().some((a) => String(a.message).startsWith('*New Token Detected!*')), {
+        await stepUntilTrue(() => recordedAlerts().some((a) => a.message.startsWith('*New Token Detected!*')), {
             what: 'the New Token alert',
             maxSteps: 20_000,
         });
@@ -101,7 +102,7 @@ describe('AUD-BUY-009: the New-Token alert reports the honeypot verdict that gat
         const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
         await listen(sc);
         await sc.fireNewPool();
-        await stepUntilTrue(() => recordedAlerts().some((a) => String(a.message).startsWith('*New V3 Token Detected!*')), {
+        await stepUntilTrue(() => recordedAlerts().some((a) => a.message.startsWith('*New V3 Token Detected!*')), {
             what: 'the New V3 Token alert',
             maxSteps: 20_000,
         });

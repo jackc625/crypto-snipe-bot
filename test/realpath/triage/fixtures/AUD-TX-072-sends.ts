@@ -19,6 +19,7 @@ import { labelAddress } from '../../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../../harness/capture.ts';
 import { stepFor, type Scenario } from '../../harness/world.ts';
 import { ROUTER_ABI } from '../../../../src/infra/abis.ts';
+import { must } from '../../../helpers/must.ts';
 
 export const GWEI = 1_000_000_000n;
 
@@ -42,7 +43,7 @@ export function answerSends(sc: Scenario, decide: (raw: string, index: number) =
         if (send === undefined) return real(body, connection, via);
         const raw = String(send.params[0]);
         const fate = decide(raw, sends.length);
-        sends.push({ raw, hash: Transaction.from(raw).hash!, at: Date.now() });
+        sends.push({ raw, hash: must(Transaction.from(raw).hash, 'Transaction.from(raw).hash'), at: Date.now() });
         if (fate === 'pass') return real(body, connection, via);
         if ('error' in fate) {
             const others = calls.filter((c) => c !== send);
@@ -104,7 +105,7 @@ export async function broadcastAndSettle(
         const sent = await provider.broadcastTransaction(raw);
         return settle.settleUnderLock(sent, sc.ctx.wallet, sc.ctx, leg, opts);
     }).then(end, end);
-    return { raw, hash: Transaction.from(raw).hash!, nonce, done: () => done, value: () => value };
+    return { raw, hash: must(Transaction.from(raw).hash, 'Transaction.from(raw).hash'), nonce, done: () => done, value: () => value };
 }
 
 export interface BuyRun {
@@ -158,12 +159,12 @@ export async function blocksUntil(sc: Scenario, pred: () => boolean, windowMs: n
 export function ops(op: string): Array<Record<string, unknown>> {
     return recordedLogs()
         .filter((l) => l.obj?.op === op)
-        .map((l) => l.obj!);
+        .map((l) => must(l.obj, 'l.obj'));
 }
 
 export function alertsMatching(re: RegExp): string[] {
     return recordedAlerts()
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => re.test(m));
 }
 

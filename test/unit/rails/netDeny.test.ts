@@ -20,7 +20,6 @@ import WebSocket, { WebSocketServer } from 'ws';
 import { JsonRpcProvider } from 'ethers';
 
 const req = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = req('../../rails/core.cjs') as {
     railsStatus(): { installed: boolean; mode: string; netDenyInstalled: boolean; udpDenyInstalled: boolean };
     readLedger(): Array<{ kind: string; target: unknown }>;
@@ -36,7 +35,7 @@ function findCode(err: unknown, code: string, depth = 0, seen = new Set<unknown>
     if (e.code === code) return true;
     if (typeof e.message === 'string' && e.message.startsWith(code)) return true;
     const next: unknown[] = [e.cause, e.error, e.info, e.reason, e.originalError, e.innerError];
-    if (Array.isArray(e.errors)) next.push(...e.errors);
+    if (Array.isArray(e.errors)) next.push(...(e.errors as unknown[]));
     return next.some((x) => findCode(x, code, depth + 1, seen));
 }
 
@@ -53,14 +52,20 @@ function attempt(start: Starter): Promise<string> {
             clearTimeout(timer);
             resolve(v);
         };
-        const timer = setTimeout(() => done(`timeout after ${DENY_MS}ms`), DENY_MS);
+        const timer = setTimeout(() => {
+            done(`timeout after ${DENY_MS}ms`);
+        }, DENY_MS);
         try {
             start(
-                (err) => done(findCode(err, 'E_RAIL_NET_DENIED') ? 'denied' : `other error: ${String((err as { code?: unknown })?.code ?? err)}`),
-                () => done('succeeded'),
+                (err) => {
+                    done(findCode(err, 'E_RAIL_NET_DENIED') ? 'denied' : `other error: ${String((err as { code?: unknown } | null | undefined)?.code ?? err)}`);
+                },
+                () => {
+                    done('succeeded');
+                },
             );
         } catch (err) {
-            done(findCode(err, 'E_RAIL_NET_DENIED') ? 'denied' : `threw: ${String((err as { code?: unknown })?.code ?? err)}`);
+            done(findCode(err, 'E_RAIL_NET_DENIED') ? 'denied' : `threw: ${String((err as { code?: unknown } | null | undefined)?.code ?? err)}`);
         }
     });
 }
@@ -96,7 +101,9 @@ describe('non-loopback TCP / TLS deny to 192.0.2.1 (AC-15)', () => {
                 provider
                     .getBlockNumber()
                     .then(bad, ok)
-                    .finally(() => provider.destroy());
+                    .finally(() => {
+                        provider.destroy();
+                    });
             },
         ],
     ];
@@ -109,7 +116,14 @@ describe('non-loopback TCP / TLS deny to 192.0.2.1 (AC-15)', () => {
 
 describe('non-loopback DNS deny', () => {
     it("dns.lookup('rail-probe.invalid') fails with E_RAIL_NET_DENIED", async () => {
-        expect(await attempt((ok, bad) => dns.lookup('rail-probe.invalid', (err) => (err ? ok(err) : bad(null))))).toBe('denied');
+        expect(
+            await attempt((ok, bad) => {
+                dns.lookup('rail-probe.invalid', (err) => {
+                    if (err) ok(err);
+                    else bad(null);
+                });
+            }),
+        ).toBe('denied');
     });
 });
 
@@ -119,7 +133,10 @@ describe('udp deny (dgram)', () => {
         try {
             const r = await attempt((ok, bad) => {
                 sock.on('error', ok);
-                sock.send(Buffer.from('rail-probe'), 9, TEST_NET, (err) => (err ? ok(err) : bad(null)));
+                sock.send(Buffer.from('rail-probe'), 9, TEST_NET, (err) => {
+                    if (err) ok(err);
+                    else bad(null);
+                });
             });
             expect(r).toBe('denied');
         } finally {
@@ -133,9 +150,20 @@ describe('udp deny (dgram)', () => {
         try {
             await new Promise<void>((resolve, reject) => recv.bind(0, '127.0.0.1', resolve).on('error', reject));
             const port = recv.address().port;
-            const got = new Promise<string>((resolve) => recv.once('message', (m) => resolve(m.toString())));
+            const got = new Promise<string>((resolve) =>
+                recv.once('message', (m) => {
+                    resolve(m.toString());
+                }),
+            );
             sender.send(Buffer.from('rail-loopback-udp'), port, '127.0.0.1');
-            const msg = await Promise.race([got, new Promise<string>((r) => setTimeout(() => r('timeout'), DENY_MS))]);
+            const msg = await Promise.race([
+                got,
+                new Promise<string>((r) =>
+                    setTimeout(() => {
+                        r('timeout');
+                    }, DENY_MS),
+                ),
+            ]);
             expect(msg).toBe('rail-loopback-udp');
         } finally {
             recv.close();
@@ -153,14 +181,20 @@ describe('loopback stays allowed (AC-15)', () => {
             const body = await new Promise<string>((resolve, reject) => {
                 http.get({ host: '127.0.0.1', port, path: '/' }, (res) => {
                     let d = '';
-                    res.on('data', (c) => (d += c));
-                    res.on('end', () => resolve(d));
+                    res.on('data', (c) => (d += String(c)));
+                    res.on('end', () => {
+                        resolve(d);
+                    });
                 }).on('error', reject);
             });
             expect(body).toBe('rail-loopback-ok');
             expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe('rail-loopback-ok');
         } finally {
-            await new Promise<void>((r) => server.close(() => r()));
+            await new Promise<void>((r) =>
+                server.close(() => {
+                    r();
+                }),
+            );
         }
     });
 
@@ -175,11 +209,17 @@ describe('loopback stays allowed (AC-15)', () => {
                     c.close();
                     resolve('open');
                 });
-                c.once('error', (e) => resolve(`error ${String((e as { code?: unknown }).code)}`));
+                c.once('error', (e) => {
+                    resolve(`error ${String((e as { code?: unknown }).code)}`);
+                });
             });
             expect(opened).toBe('open');
         } finally {
-            await new Promise<void>((r) => wss.close(() => r()));
+            await new Promise<void>((r) => {
+                wss.close(() => {
+                    r();
+                });
+            });
         }
     });
 
@@ -191,13 +231,19 @@ describe('loopback stays allowed (AC-15)', () => {
             const data = await new Promise<string>((resolve, reject) => {
                 let d = '';
                 const c = net.connect(port, '127.0.0.1');
-                c.on('data', (x) => (d += x));
-                c.on('end', () => resolve(d));
+                c.on('data', (x) => (d += x.toString()));
+                c.on('end', () => {
+                    resolve(d);
+                });
                 c.on('error', reject);
             });
             expect(data).toBe('rail-raw-tcp');
         } finally {
-            await new Promise<void>((r) => server.close(() => r()));
+            await new Promise<void>((r) =>
+                server.close(() => {
+                    r();
+                }),
+            );
         }
     });
 });
@@ -206,11 +252,19 @@ describe('rail ledger', () => {
     it('holds net-deny, dns-deny, udp-deny and net-allow entries for this worker', async () => {
         // Self-contained: trigger one of each, then read this process's ledger.
         await attempt((ok, bad) => net.connect(80, TEST_NET).on('error', ok).on('connect', bad));
-        await attempt((ok, bad) => dns.lookup('rail-probe.invalid', (err) => (err ? ok(err) : bad(null))));
+        await attempt((ok, bad) => {
+            dns.lookup('rail-probe.invalid', (err) => {
+                if (err) ok(err);
+                else bad(null);
+            });
+        });
         const sock = dgram.createSocket('udp4');
         await attempt((ok, bad) => {
             sock.on('error', ok);
-            sock.send(Buffer.from('x'), 9, TEST_NET, (err) => (err ? ok(err) : bad(null)));
+            sock.send(Buffer.from('x'), 9, TEST_NET, (err) => {
+                if (err) ok(err);
+                else bad(null);
+            });
         });
         sock.close();
         const server = net.createServer((s) => s.end());
@@ -219,10 +273,18 @@ describe('rail ledger', () => {
         await new Promise<void>((resolve) =>
             net
                 .connect(port, '127.0.0.1')
-                .on('close', () => resolve())
-                .on('error', () => resolve()),
+                .on('close', () => {
+                    resolve();
+                })
+                .on('error', () => {
+                    resolve();
+                }),
         );
-        await new Promise<void>((r) => server.close(() => r()));
+        await new Promise<void>((r) =>
+            server.close(() => {
+                r();
+            }),
+        );
 
         const kinds = new Set(core.readLedger().map((e) => e.kind));
         for (const k of ['net-deny', 'dns-deny', 'udp-deny', 'net-allow']) expect(kinds.has(k), k).toBe(true);

@@ -47,7 +47,9 @@ const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 function tempFolder(label: string): string {
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `csb-aud-db-030-${label}-`)));
-    harnessState().disposers.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
     return dir;
 }
 
@@ -114,9 +116,9 @@ describe('AUD-DB-030: the older-schema refusal checkpoints the database it refus
             ledgerRunId: runId,
             timeoutMs: CHILD_TIMEOUT_MS,
         });
-        onTestFailed(() =>
-            console.error(`[AUD-DB-030] status ${String(run.status)}\nstdout:\n${run.stdout.slice(-2000)}\nstderr:\n${run.stderr.slice(-2000)}`),
-        );
+        onTestFailed(() => {
+            console.error(`[AUD-DB-030] status ${String(run.status)}\nstdout:\n${run.stdout.slice(-2000)}\nstderr:\n${run.stderr.slice(-2000)}`);
+        });
         // The path check: the child imported the real module on this file and the import threw a
         // database refusal (the fixture reports a throwing import as exit 3 with the message).
         expect(run.status, 'the import threw').toBe(3);

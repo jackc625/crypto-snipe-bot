@@ -47,12 +47,14 @@ import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.t
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { listen } from './fixtures/AUD-EXIT-002-position.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 const V2_ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
 ]);
 
 function msgCount(msg: string, token?: string): number {
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
     return recordedLogs().filter((l) => l.msg === msg && (token === undefined || String(l.obj?.token ?? '').toLowerCase() === token.toLowerCase())).length;
 }
 
@@ -89,7 +91,8 @@ describe('AUD-BUY-004: the already-sniped check is read once, long before the ro
         expect(tokenRows(sc, token)).toEqual([]);
 
         // The same PairCreated, handed to the real handler directly (the alpha-drop shape).
-        const [token0, token1] = [launch.log.topics[1], launch.log.topics[2]].map((t) => getAddress('0x' + t.slice(26)));
+        const token0 = getAddress('0x' + must(launch.log.topics[1], 'the token0 topic').slice(26));
+        const token1 = getAddress('0x' + must(launch.log.topics[2], 'the token1 topic').slice(26));
         const second = sc.graph.bot.handleNewPairForChain(sc.ctx, dex, token0, token1, sc.pair);
         let secondSettled = false;
         second.then(
@@ -132,8 +135,8 @@ describe('AUD-BUY-004: the already-sniped check is read once, long before the ro
         const buys = buysOf(sc, dex.routerAddress, token);
         expect(buys).toHaveLength(1);
         expect(buys.map((b) => b.sub.route)).toEqual(['bundle']);
-        expect(buys[0].path).toEqual([getAddress(sc.weth), getAddress(token)]);
-        expect(buys[0].to).toBe(getAddress(sc.wallet.address));
+        expect(must(buys[0], 'buys[0]').path).toEqual([getAddress(sc.weth), getAddress(token)]);
+        expect(must(buys[0], 'buys[0]').to).toBe(getAddress(sc.wallet.address));
         const rows = tokenRows(sc, token);
         expect(rows.map((r) => [r.action, r.status])).toEqual([['buy', 'pending']]);
         expect(rows.map((r) => r.tx_hash)).toEqual(buys.map((b) => b.sub.hash));

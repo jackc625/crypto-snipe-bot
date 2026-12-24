@@ -14,7 +14,7 @@ async function run(): Promise<void> {
     teardown();
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });

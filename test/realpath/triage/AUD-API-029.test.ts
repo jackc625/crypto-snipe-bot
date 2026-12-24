@@ -26,6 +26,7 @@ import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepUntil, v2AmountOut, type Scenario } from '../harness/world.ts';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
+import { must } from '../../helpers/must.ts';
 
 type Row = { tradeId: number | null; valueWei: string | null; valueReason: string | null; currentPrice: number | null; dexName: string | null };
 
@@ -39,7 +40,7 @@ async function positions(sc: Scenario): Promise<Row[]> {
 
 describe('AUD-API-029: the live-value helper guesses the DEX of a legacy row and publishes a float as wei', () => {
     it('legacy-row-quoted-first-dex: a position row with no dex_name is quoted on the first DEX of its pool type', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } });
         const pos = await heldPosition(sc);
         sc.graph.db.prepare('UPDATE trades SET dex_name = NULL WHERE id = ?').run(pos.tradeId);
         // Setup facts: the row is a legacy row now, and the sell path's own resolver finds no DEX for it.
@@ -49,8 +50,8 @@ describe('AUD-API-029: the live-value helper guesses the DEX of a legacy row and
             pool_type: string;
         };
         expect(row.dex_name).toBeNull();
-        expect(storedPositionDex(sc.ctx as never, row)).toBeNull();
-        const [p] = await positions(sc);
+        expect(storedPositionDex(sc.ctx, row)).toBeNull();
+        const p = must((await positions(sc))[0], 'the first position');
         expect(p.tradeId).toBe(pos.tradeId);
 
         // closes-finding: AUD-API-029
@@ -62,12 +63,12 @@ describe('AUD-API-029: the live-value helper guesses the DEX of a legacy row and
     });
 
     it('value-wei-from-float: valueWei is the quote rounded through a float, not the exact integer wei', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } });
         const pos = await heldPosition(sc);
         const exact = v2AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth);
         // Setup fact: the exact quote is not a float-representable number of wei (above 2^53 and not on its grid).
         expect(BigInt(Number(exact))).not.toBe(exact);
-        const [p] = await positions(sc);
+        const p = must((await positions(sc))[0], 'the first position');
         expect(p.valueReason).toBeNull();
 
         // closes-finding: AUD-API-029

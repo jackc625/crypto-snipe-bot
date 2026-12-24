@@ -47,7 +47,7 @@
     }
   ],
   "sibling_sites_checked": "All honeypot fork cases: V2 modes 0 and 3 build a pool (their unsafe verdict is meaningful); honeypotMultiAmount Test 8 asserts \"safe\" for a permissive threshold (meaningful, the only positive case). The integration honeypot tests (honeypotDispatch, honeypotUnknownFailsClosed) decode scripted reverts and are sound for what they claim.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -73,5 +73,11 @@
     "exercises simulateViaContractV3 dispatch — verdict !== safe for a Honeypot.sol mode-0 token"
   ],
   "escaped_regression": "Remove the amount-tier detection from HoneypotChecker.sol: Test 7 stays green because its token never gets a pool and the checker reverts on the missing pool.",
-  "owner_phase": "28"
+  "owner_phase": "28",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/fork/honeypotChecker.fork.test.ts and honeypotMultiAmount.fork.test.ts: each pool funded and asserted before the checker, the gating probes' reason asserted per mode, a real V3 pool case; run proof: the 28-56 operator fork run; a failure there reopens it",
+    "fix_commit": "7731812fa90aa725150990b92707b9a3c548f1de"
+  }
 }

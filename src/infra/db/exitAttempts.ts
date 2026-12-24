@@ -167,7 +167,7 @@ export function hasUnresolvedExitAttempt(ref: { kind: 'trade'; tradeId: number }
     const r = (
         ref.kind === 'trade' ? countUnresolvedExitAttemptsForTradeStmt.get(ref.tradeId) : countUnresolvedExitAttemptsForIntentStmt.get(ref.intentId)
     ) as { n: number };
-    return Number(r.n) > 0;
+    return r.n > 0;
 }
 
 // Plan 24-27 Task 3 (AUD-EXIT-043, 24-REVIEW.md IN-10): a sold trade's exit_state row is kept until its landed
@@ -204,7 +204,7 @@ export function selectOtherExitAttemptsOnChain(id: number, chain: string, fromBl
 /** The id of the sell-side trades row that records this transaction hash, if one does. */
 export function sellRowIdByHash(hash: string): number | null {
     const r = sellRowByHashStmt.get(hash) as { id: number } | undefined;
-    return r ? Number(r.id) : null;
+    return r ? r.id : null;
 }
 
 /**

@@ -111,7 +111,7 @@ Config granularity `fine` applies to plan sizing, not phase count.
 - [x] **Phase 25: Behavior-Neutral Cleanup & Dependencies** - Line endings and Prettier, dead code and cycles out, contracts package on Hardhat 2, all runtime deps at latest with 0 prod vulns (completed 2026-12-10)
 - [x] **Phase 26: Toolchain & ESM** - Vitest 5, ESLint 10 config, nodenext tsconfigs, SHA-pinned Node 26 CI, ESM under Node type stripping, TS 7 gate (completed 2026-12-14)
 - [x] **Phase 27: Domain Restructure & Runtime Seams** - Domain layout with `bot.ts` dissolved last, 400-line gate, dependency-cruiser rules, side-effect-free imports, single config module (completed 2026-12-21)
-- [ ] **Phase 28: Lint-Zero & Real-Path Test Quality** - `strictTypeChecked` at zero, typed bindings, mechanism mocks rewritten and banned, property tests, money-path coverage floors
+- [x] **Phase 28: Lint-Zero & Real-Path Test Quality** - `strictTypeChecked` at zero, typed bindings, mechanism mocks rewritten and banned, property tests, money-path coverage floors (completed 2026-12-23)
 - [ ] **Phase 29: Remaining Findings, Relay Client & Dashboard** - S2–S4 findings closed, in-repo Flashbots relay client, dashboard upgrade and hardening, operator scripts audit
 - [ ] **Phase 30: Hardhat 3 & ETH Checker Redeploy** - Hardhat 3 toolchain, then the hardened checker: Sepolia rehearsal, mainnet deploy, verify, re-audit, read-only validation, config switch
 - [ ] **Phase 31: Blocking CI Gates & Docs** - Every gate blocking at a zero baseline, supply-chain guards, architecture doc, ADRs, cold-start README, CI-checked runbook
@@ -706,9 +706,187 @@ Plans:
   - Wave 3: property tests and the Stryker baseline.
   - Wave 4: coverage floors measured on the rewritten suite and enforced.
 **Conventions**: D-STOP-THE-LINE (a lint fix that would change money-path semantics, such as `||`→`??`, a removed guard, or an added `await`, is a finding, not a lint commit; a rewritten real-path test that goes RED on a money path is a finding, never fixed by weakening the test); D-NONCE-AUTHORITY-ALL (promise fixes keep lock scope and the census; interleaving properties run on the real lock); D-TEST-BOTH.
-**Operator decisions**: OD-20 before Wave 1. OD-23 covers `noUncheckedIndexedAccess`, the type-coverage target, and the floor values. OD-24 sets the Stryker scope. OD-4 and OD-5 stay as ruled in Phase 26.
+**Operator decisions**: Decided 2026-12-21 (SPEC interview round 2, recorded in plan 28-01): OD-20 typed-checked (card OD-20; D-22, implemented by D-03 to D-06), OD-23 strict-floors (card OD-23; D-23, floors stored per D-18) and OD-24 calc-modules-once (card OD-24; D-24, Stryker in a temporary copy per D-14). OD-4 and OD-5 stay as ruled in Phase 26.
+**Moved here**: from Phase 31, the blocking CI steps for lint, the format check and type coverage (part of CI-01) and for the fake ban and the coverage floors (part of CI-02); from Phase 29, the test findings AUD-TESTI-031 to AUD-TESTI-034 (owner phase 28, 28-SPEC.md Interview Log round 1).
 **Research flag**: Yes (typed-ABI approach per OD-20; `no-unnecessary-condition` policy for fail-closed branches per OD-4; StrykerJS vitest-runner compatibility with Vitest 5).
-**Plans**: TBD
+**Plans**: 56/56 plans complete in 56 sequential waves (executors commit one at a time on the main working tree). Wave gates: W1 28-13, W2 28-34, W3 28-45, W4 28-55. Operator stops (D-15): 28-02 old-scripts list, 28-51 won't-fix and unreachable-branch lists, 28-56 fork run. Shared executor rules: `28-EXECUTION-RULES.md`.
+
+Plans:
+**Wave 1**
+- [x] 28-01-PLAN.md — Record the three operator decisions this phase works under as decided cards, write the CONTEXT/SPEC/ROADMAP/REQUIREMENTS traceability edits, and give the register tool a Phase 28 closure path and an operator won't-fix outcome (D-21).
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [x] 28-02-PLAN.md — Record the phase-start test case counts, then put D-15 stop 1 to the operator: the ten finished one-time scripts, what still uses each, and a proposed answer.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [x] 28-03-PLAN.md — Carry out the operator's answer to the old-scripts list (AC-40): delete the approved files with the tests that only test them and every reference, keep the rest for R1.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [x] 28-04-PLAN.md — Install the tools D-13 and D-20 approve, put the lefthook pre-commit hook in place (format and empty-file jobs), add the blocking format CI step, clear the cross-spawn advisories, and copy the wave gate for this phase.
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [x] 28-05-PLAN.md — Create the typed contract-read helper and convert every exit-domain read to it.
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [x] 28-06-PLAN.md — Convert the buy path, resume, detection and the private approval to typed reads (typing commits only; the check comes in 28-08).
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [x] 28-07-PLAN.md — Finish the typed reads: safety, anti-rug, the honeypot checker's revert results and the L1 fee oracle (typing commits only).
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [x] 28-08-PLAN.md — Switch on OD-20's run-time check: the contract's raw answer is compared with what its declared type allows, and a bad answer becomes a failed read that is logged and, by role, alerted once.
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [x] 28-09-PLAN.md — Add the number exception to the lint config, remove src/'s inline suppression comments, and fix the 30 promise sites in src/ and dashboard/src/ with the full 75-site list.
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [x] 28-10-PLAN.md — Bring the three money-path folders exit, execution and submission to zero ESLint problems except no-unnecessary-condition.
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [x] 28-11-PLAN.md — Bring the rest of src/ (anti-rug, safety, infra, detection, app, api, ops, config, chain, risk) to zero ESLint problems except no-unnecessary-condition.
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [x] 28-12-PLAN.md — Fix every src/ index-access error ahead of the root flip, fix the dashboard's and switch the flag on in the dashboard project, and bring dashboard/src to zero lint problems.
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [x] 28-13-PLAN.md — Run the W1 wave gate once on the end of the typed-read, contract-check, src lint and src/dashboard index work.
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [x] 28-14-PLAN.md — Extend the existing real-path mock gate into the one fake-ban gate for all four suites, add the D-10 cast rule and a shrinking PENDING list, create the `must()` helper, and seed the AC-23 list.
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [x] 28-15-PLAN.md — Rewrite the exit engine's core unit files as real-path tests of the exit modules they name (63 cases in 7 files).
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [x] 28-16-PLAN.md — Rewrite the exit files about locks, the watchdog and anti-rug escapes as real-path tests (29 cases in 5 files) and close three S2 findings.
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [x] 28-17-PLAN.md — Rewrite the exit record and reconcile files as real-path tests (27 cases in 4 files) and close two S2 findings.
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [x] 28-18-PLAN.md — Rewrite the buy-path unit files as real-path tests (29 cases in 5 files) and close two S2 findings.
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [x] 28-19-PLAN.md — Rewrite the startup, resume, periodic-check, chain-restart and positions-helper files (35 cases in 5 files) and close two S2 findings.
+
+**Wave 20** *(blocked on Wave 19 completion)*
+- [x] 28-20-PLAN.md — Rewrite the MEV strategy, bundle, reconciliation and txManager files as real-path tests (54 cases in 5 files), fix the reconciliation-config assertion, and close four findings.
+
+**Wave 21** *(blocked on Wave 20 completion)*
+- [x] 28-21-PLAN.md — Rewrite the anti-rug unit files (50 cases in 5 files) and close two findings.
+
+**Wave 22** *(blocked on Wave 21 completion)*
+- [x] 28-22-PLAN.md — Rewrite the anti-rug integration, WebSocket reconnect and provider files (45 cases in 5 files), remove the happy-path mock provider, and close five findings.
+
+**Wave 23** *(blocked on Wave 22 completion)*
+- [x] 28-23-PLAN.md — Rewrite the first five API integration files (52 cases) and the API fixtures, and close two S2 findings.
+
+**Wave 24** *(blocked on Wave 23 completion)*
+- [x] 28-24-PLAN.md — Rewrite the remaining API files (41 cases in 5 files) and close AUD-TESTI-012.
+
+**Wave 25** *(blocked on Wave 24 completion)*
+- [x] 28-25-PLAN.md — Rewrite the kill-switch, pause, wallet-check and preflight-invocation files (37 cases in 5 files) plus preflightCli, and close three findings.
+
+**Wave 26** *(blocked on Wave 25 completion)*
+- [x] 28-26-PLAN.md — Rewrite the exit monitor, honeypot integration and liquidity-wait files (32 cases in 5 files) and close AUD-TESTI-010.
+
+**Wave 27** *(blocked on Wave 26 completion)*
+- [x] 28-27-PLAN.md — Rewrite the safety-bank, V3 ABI and Telegram listener files (47 cases in 7 files) and close AUD-TESTU-021.
+
+**Wave 28** *(blocked on Wave 27 completion)*
+- [x] 28-28-PLAN.md — Rewrite the eight preflight check files (53 cases).
+
+**Wave 29** *(blocked on Wave 28 completion)*
+- [x] 28-29-PLAN.md — Rewrite the config, registry and risk files (64 cases in 4 files) and the database test helpers and migrations, closing five findings.
+
+**Wave 30** *(blocked on Wave 29 completion)*
+- [x] 28-30-PLAN.md — Rewrite the one faking fork file, fix the fork-suite findings, settle WINDOWS.md entry 2, and bring the fork folder to lint and index cleanliness.
+
+**Wave 31** *(blocked on Wave 30 completion)*
+- [x] 28-31-PLAN.md — Fix the six harness findings and the rails env-loading finding, make the launch helpers work on a legacy-fee node, and prepare the IN-95 facts for the operator.
+
+**Wave 32** *(blocked on Wave 31 completion)*
+- [x] 28-32-PLAN.md — Replace the three dashboard source-text tests with render tests (D-20) and take them off the source-text allow-list.
+
+**Wave 33** *(blocked on Wave 32 completion)*
+- [x] 28-33-PLAN.md — Close the carried items left after the rewrites (R16) and the two findings that are about test hygiene rather than a single rewritten file (AUD-TESTU-008, AUD-TESTI-016).
+
+**Wave 34** *(blocked on Wave 33 completion)*
+- [x] 28-34-PLAN.md — Run the W2 wave gate once on the end of the test rewrite and check the fake list is complete.
+
+**Wave 35** *(blocked on Wave 34 completion)*
+- [x] 28-35-PLAN.md — Lint-clean and index-clean the gate and tooling scripts in scripts/ (pass 1, cond rule aside).
+
+**Wave 36** *(blocked on Wave 35 completion)*
+- [x] 28-36-PLAN.md — Lint-clean and index-clean the operator scripts and the old scripts the operator kept (pass 1, cond rule aside).
+
+**Wave 37** *(blocked on Wave 36 completion)*
+- [x] 28-37-PLAN.md — Lint, index and cast clean-up of the real-path triage tests for AUD-TX, AUD-BUY, AUD-ANTIRUG (pass 1, cond rule aside).
+
+**Wave 38** *(blocked on Wave 37 completion)*
+- [x] 28-38-PLAN.md — Lint, index and cast clean-up of the real-path triage tests for AUD-EXIT, AUD-DB, AUD-API, AUD-DASH, AUD-SCRIPTS, AUD-TESTI, AUD-ROOT (pass 1, cond rule aside).
+
+**Wave 39** *(blocked on Wave 38 completion)*
+- [x] 28-39-PLAN.md — Lint, index and cast clean-up of every real-path file outside triage/ (pass 1, cond rule aside).
+
+**Wave 40** *(blocked on Wave 39 completion)*
+- [x] 28-40-PLAN.md — Lint, index and cast clean-up of test/unit (pass 1, cond rule aside).
+
+**Wave 41** *(blocked on Wave 40 completion)*
+- [x] 28-41-PLAN.md — Finish pass 1 for test/: integration leftovers, rails, helpers and fixtures; make lib.ts index-clean; empty the PENDING map.
+
+**Wave 42** *(blocked on Wave 41 completion)*
+- [x] 28-42-PLAN.md — Switch noUncheckedIndexedAccess on for the root project in its own commit, then resolve every no-unnecessary-condition hit in src/ under D-11 and D-12, leaving src/ at zero lint problems.
+
+**Wave 43** *(blocked on Wave 42 completion)*
+- [x] 28-43-PLAN.md — Clean the remaining no-unnecessary-condition hits in scripts/ and test/, reach lint zero across the four folders, make the lint report and its CI step block, and turn on the lefthook lint job.
+
+**Wave 44** *(blocked on Wave 43 completion)*
+- [x] 28-44-PLAN.md — Add the per-folder type-coverage gate, raise every folder to at least 99% strict, store the floors and make the check a blocking CI step.
+
+**Wave 45** *(blocked on Wave 44 completion)*
+- [x] 28-45-PLAN.md — Run the W3 wave gate once after lint zero, the root flag and type coverage.
+
+**Wave 46** *(blocked on Wave 45 completion)*
+- [x] 28-46-PLAN.md — Write the six fast-check property tests of R10 on the real code, with the D-17 seed rule, and show each failing once against a deliberate break.
+
+**Wave 47** *(blocked on Wave 46 completion)*
+- [x] 28-47-PLAN.md — Run Stryker once over the six calculation modules in a throwaway clone and list every break no test noticed.
+
+**Wave 48** *(blocked on Wave 47 completion)*
+- [x] 28-48-PLAN.md — Close the unnoticed breaks in minOut.ts, infra/amounts.ts and risk/affordability.ts: a test for each that matters, a written reason for each that cannot.
+
+**Wave 49** *(blocked on Wave 48 completion)*
+- [x] 28-49-PLAN.md — Close the unnoticed breaks in gasMath.ts, strategyMath.ts and sellFloor.ts, then run Stryker once more over all six modules and record the scores.
+
+**Wave 50** *(blocked on Wave 49 completion)*
+- [x] 28-50-PLAN.md — Build the per-area coverage-floor gate, measure branch coverage once on the rewritten suites, classify every uncovered arm, and prepare both D-15 stop-2 lists.
+
+**Wave 51** *(blocked on Wave 50 completion)*
+- [x] 28-51-PLAN.md — D-15 stop 2: put the won't-fix list and the unreachable-branch list to the operator together, then record the answer.
+
+**Wave 52** *(blocked on Wave 51 completion)*
+- [x] 28-52-PLAN.md — Write the real-path tests that close the reachable coverage gaps in the buy and exit areas, until each is at least 90% of branches.
+
+**Wave 53** *(blocked on Wave 52 completion)*
+- [x] 28-53-PLAN.md — Close the reachable coverage gaps in the anti-rug, nonce and submission areas, until all five areas are at least 90%.
+
+**Wave 54** *(blocked on Wave 53 completion)*
+- [x] 28-54-PLAN.md — Store the coverage floors and make them a blocking CI step on one coverage run, finish any work the operator's stop-2 answer created, and prove the phase's closure criteria for findings, counts and lists.
+
+**Wave 55** *(blocked on Wave 54 completion)*
+- [x] 28-55-PLAN.md — Run the W4 wave gate once on the final code, with coverage on and the floors judged on that run.
+
+**Wave 56** *(blocked on Wave 55 completion)*
+- [x] 28-56-PLAN.md — D-15 stop 3: the operator runs the fork suite once on the final code commit; record it and sign off the validation map.
+
+**Cross-cutting constraints:** <!-- gsd:generated -->
+- D-02: this is the wave's one full run; no other plan in the wave runs the full suite, compares recordings or runs the gate checks
+- Each rewritten case runs the real module it names, with everything below it real, and checks an RPC request, a signed transaction, a database row, an alert or a return value; no hand-built stand-in is cast to a src/, ethers or Flashbots type (AC-20, AC-22, D-08, D-10)
+- The rewritten files leave the gate's PENDING map, and 28-FAKES-LIST.md (outcome, new path) and 28-PRUNE-LIST.md (deleted cases with their covering test, per-suite counts) are updated in the same commits (AC-23, AC-26, AC-27)
+- Every non-null assertion in them is replaced by must() (no cast)
+- Each file still asserts what it asserted, and the fixedBug/knownBug records that name these files keep passing check.ts --stage phase24 --through-wave D, run once in the last task
+- No production code changes; an arm that shows a bug when reached is a finding (NAC-7)
 
 ### Phase 29: Remaining Findings, Relay Client & Dashboard
 **Goal**: Every confirmed S2–S4 finding is fixed or closed by an operator decision, with nothing deferred automatically. `@flashbots/ethers-provider-bundle` is replaced by a fork-rehearsed in-repo relay client that sends identical requests on a single ethers instance. The dashboard is upgraded and hardened, and every operator script is either safe or gone. All of this runs under the Phase 28 real-path suite, with lint kept at zero.
@@ -734,6 +912,7 @@ Plans:
   - Wave 4: scripts audit.
 **Conventions**: D-STOP-THE-LINE (an S2–S4 that proves to be S0/S1 is re-surfaced and becomes a decimal phase); D-NONCE-AUTHORITY-ALL (bundle signing, emergency-sell, signing scripts); D-EVIDENCE-BAR (relay inclusion is closed only by the Phase 32 live roundtrip); D-FORK-REHEARSAL; D-ROLLBACK (the library is removed with no flag back); D-ENV-EXAMPLE [USER-BINDING] (Host allowlist and any new env); D-TEST-BOTH.
 **Carried from Phase 24**: the 20 review IDs the 24-22..24-28 carried-item tables defer here (each `deferred` in 24-REVIEW-DISPOSITION.md with its reason): WR-09, WR-29, IN-01, IN-02, IN-03, IN-05, IN-16, IN-31, IN-32, IN-33, IN-34, IN-35, IN-37, IN-45, IN-46, IN-47, IN-52, IN-53, IN-56, IN-59; the Phase 29 remainders of IN-44 (the `text-loss` token and sticky header) and IN-49 (the dead `priceStale` declaration); and AUD-DB-041 (`npm run preflight` passes a Base or Arbitrum configuration that the boot refuses, D-258). Also carried by operator ruling D-669 (plan 24-31 fixed only the open round-2 criticals): the 61 round-2 review IDs deferred in 24-REVIEW-DISPOSITION.md (WR-58, WR-59, WR-60, WR-61, WR-62, WR-63, WR-64, WR-65, WR-69, WR-70, WR-72, WR-74, WR-76, WR-77, WR-78, WR-79, WR-80, WR-81, WR-82, WR-83, WR-84, WR-85, WR-86, WR-87, WR-88, WR-89, WR-90, WR-91, WR-92, WR-93, WR-94, WR-95, WR-96, WR-97, WR-98, WR-99, WR-100, IN-60, IN-61, IN-62, IN-63, IN-64, IN-65, IN-66, IN-68, IN-69, IN-70, IN-71, IN-72, IN-73, IN-74, IN-77, IN-78, IN-79, IN-80, IN-81, IN-82, IN-83, IN-84, IN-85, IN-88), with the rulings that only they carry out (D-624, D-626, D-627, D-628 dialog half, D-633, D-634) and the verifier items V1 NEW-1..3, V2 NEW-1..3, V3 NEW-1..4, V4 NEW-2..3, V5 NEW-2, V6 NEW-1, V6 NEW-4; V2 NEW-2 is the unused getTradeIdForPendingToken export in src/utils/db.ts, listed in the mocks of 29 test files on 38 lines (`grep -rl getTradeIdForPendingToken test | wc -l`, 2026-12-08). Also carried by operator ruling D-670 (Phase 24 gates after 24-31): the round-3 review items WR-102, IN-89, IN-90, IN-91, IN-92 and IN-93 (each `deferred` in 24-REVIEW-DISPOSITION.md; IN-89 extends IN-60, IN-90 extends WR-58).
+**Moved to Phase 28**: the test findings AUD-TESTI-031 to AUD-TESTI-034 (28-SPEC.md Interview Log round 1; owner phase 28).
 **Operator decisions**: Reconfirm the OD-2 client design before Wave 2. OD-8 and the DASH-07 cards before Wave 3. Won't-fix decisions for any AUDIT-07 item that is not fixed. OD-10 honor-after-redaction, right after the OD-57 logger-level redaction (moved from Phase 25 by Phase 24 ruling D-53).
 **Research flag**: Yes (current Flashbots relay/builder JSON-RPC surface and a no-capital auth check; per-finding research for the S2–S4 items).
 **Plans**: TBD
@@ -794,6 +973,7 @@ Plans:
   - Wave 3: architecture doc and ADR backfill.
   - Wave 4: README, runbook, and the CI checks for the env reference and `npm run` names.
 **Conventions**: D-NONCE-AUTHORITY-ALL and D-EVIDENCE-BAR (recorded as ADRs); D-ENV-EXAMPLE [USER-BINDING] (the env reference, `.env.example`, and the config schema agree); D-STOP-THE-LINE.
+**Moved to Phase 28**: the blocking CI steps for lint, the format check and type coverage (part of CI-01) and for the fake ban and the coverage floors (part of CI-02) are added by Phase 28 (28-SPEC.md R13); this phase keeps the rest of CI-01 and CI-02.
 **Operator decisions**: none open; OD-13 was ruled in Phase 25 (Node 26 only; card OD-13, D-10).
 **Research flag**: No (the versions are verified and the gate order is specified).
 **Plans**: TBD
@@ -846,11 +1026,11 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | OD-17 | Nonce-lock head-of-line policy and re-entrancy detection | Phase 24 discussion (before Wave A) |
 | OD-18 | Write-ahead intent row + `synchronous=FULL` (schema 7→8) | Phase 24 discussion (before Wave B) |
 | OD-19 | Anti-rug 7-day dry-run state at re-entry | Before resume in Phase 32 |
-| OD-20 | Typed contract bindings approach | Before Phase 28 Wave 1 |
+| OD-20 | Typed contract bindings approach | **Ruled in Phase 28 (card OD-20; D-22 with D-03 to D-06):** typed-checked; result types from the ABI text through abitype, and a result of the wrong type or out of range is a failed read, logged and alerted. |
 | OD-21 | Track `ignition/deployments/` in git | Phase 22 Wave 1, after the backup verifies |
 | OD-22 | Deployer key out of `.env` (keystore) | Before Phase 30 Wave 1 |
-| OD-23 | Strictness target and coverage floors | **Target ruled in Phase 26 (D-03; no card, D-19):** `strictTypeChecked`, with typescript-eslint pinned to an exact version. Phase 28 keeps the rest: `noUncheckedIndexedAccess`, type-coverage and the coverage floors. |
-| OD-24 | Stryker mutation-testing scope | Before Phase 28 Wave 3 |
+| OD-23 | Strictness target and coverage floors | **Target ruled in Phase 26 (D-03; no card, D-19):** `strictTypeChecked`, with typescript-eslint pinned to an exact version. Phase 28 keeps the rest: `noUncheckedIndexedAccess`, type-coverage and the coverage floors. **The rest ruled in Phase 28 (card OD-23; D-23, D-18):** strict-floors; `noUncheckedIndexedAccess` on, type coverage at least 99% per folder, at least 90% branch coverage per money-path area, floors rounded down and only rising. |
+| OD-24 | Stryker mutation-testing scope | **Ruled in Phase 28 (card OD-24; D-24, D-14):** calc-modules-once; one run over the six calculation modules, the gaps closed once, one final run; nothing in CI. |
 | OD-25 | Risk defaults and other inventory thresholds | Surfaced in Phase 22; ruled in the Phase 24 discussion if anything is to change |
 | OD-63 | Env contract (typed schema) | **Ruled in Phase 27 (card OD-63, D-25):** typed-schema; implemented on zod 4.6.7 (D-05 to D-07) |
 | OD-80 | Poll-loop overlap | **Ruled in Phase 27 (card OD-80, D-26):** the D-33 skip rule for every repeating async loop |
@@ -873,7 +1053,7 @@ Undecided behavior-changing items default to "keep current behavior", per the mi
 | 25. Behavior-Neutral Cleanup & Dependencies | 26/26 | Complete    | 2026-12-10 |
 | 26. Toolchain & ESM | 16/16 | Complete    | 2026-12-14 |
 | 27. Domain Restructure & Runtime Seams | 35/35 | Complete    | 2026-12-21 |
-| 28. Lint-Zero & Real-Path Test Quality | 0/TBD | Not started | - |
+| 28. Lint-Zero & Real-Path Test Quality | 56/56 | Complete    | 2026-12-23 |
 | 29. Remaining Findings, Relay Client & Dashboard | 0/TBD | Not started | - |
 | 30. Hardhat 3 & ETH Checker Redeploy | 0/TBD | Not started | - |
 | 31. Blocking CI Gates & Docs | 0/TBD | Not started | - |

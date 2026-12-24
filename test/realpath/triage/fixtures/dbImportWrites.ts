@@ -27,7 +27,8 @@ function setupError(why: string): never {
     process.exit(3);
 }
 
-const mode = process.argv[2];
+// .at() reads an argument as string | undefined, as it is (an index read would narrow it to string).
+const mode = process.argv.at(2);
 const dbPath = process.env.DB_PATH;
 if (!dbPath) setupError('DB_PATH is not set');
 if (process.env.VITEST) setupError('VITEST is set: this child must run the production branch of src/utils/db.ts');
@@ -42,7 +43,7 @@ async function run(): Promise<void> {
             // getDbFilePath is a string the module computed at load: no SQL runs here.
             opened = m.getDbFilePath();
         } catch (err) {
-            setupError(`import of src/utils/db failed: ${String((err as Error)?.message ?? err)}`);
+            setupError(`import of src/utils/db failed: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`);
         }
         process.stdout.write(`IMPORTED ${opened}\n`);
         process.exit(0);
@@ -53,16 +54,16 @@ async function run(): Promise<void> {
             db.pragma('synchronous = FULL');
             db.pragma('busy_timeout = 5000');
         } catch (err) {
-            setupError(`pragmas-only open failed: ${String((err as Error)?.message ?? err)}`);
+            setupError(`pragmas-only open failed: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`);
         }
-        process.stdout.write(`PRAGMAS_ONLY ${dbPath}\n`);
+        process.stdout.write(`PRAGMAS_ONLY ${String(dbPath)}\n`);
         process.exit(0);
     } else {
         setupError(`unknown mode ${String(mode)} (import or pragmas-only)`);
     }
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });

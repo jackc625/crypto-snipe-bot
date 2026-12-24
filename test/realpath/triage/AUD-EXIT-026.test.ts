@@ -34,6 +34,7 @@ import { afterExitPoll, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-
 import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A breaker threshold the one rug's dispatches cannot reach (AUD-ANTIRUG-003 counts each one). */
 const ANTIRUG_BREAKER_TRIGGERS = 10;
@@ -76,7 +77,7 @@ describe('AUD-EXIT-026: the public fallback rounds its slippage to a whole perce
                 what: 'the anti-rug public fallback sell',
                 maxVirtualMs: 120_000,
             });
-            const sell = fallbackSell()!;
+            const sell = must(fallbackSell(), 'fallbackSell()');
             // Setup facts, true under the bug and a fix: the whole position, quoted at the reserves left by the pull.
             expect(sell.amountIn).toBe(bought);
             const quote = v2AmountOut(sell.amountIn, sc.reserves.token, sc.reserves.weth);

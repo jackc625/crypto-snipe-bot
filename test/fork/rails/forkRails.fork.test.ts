@@ -28,10 +28,12 @@ vi.mock('../../../src/infra/broadcast.ts', () => ({
 }));
 
 import { sendCtxAlert, sendTelegramAlert } from '../../../src/infra/notifier.ts';
-import type { ChainContext } from '../../../src/chain/index.ts';
+import { ethers } from 'ethers';
+import { forkEthChain, forkEthContext, offlineProvider, silentLogger } from '../helpers/forkChain.ts';
+import { initForTest } from '../../rails/initSetup.ts';
+import { must } from '../../helpers/must.ts';
 
 const req = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = req('../../rails/core.cjs') as {
     railsStatus(): {
         installed: boolean;
@@ -63,11 +65,16 @@ function fakeRoot(): { root: string; data: string } {
     return { root, data };
 }
 
+/** A thrown value's code or message as text (either may be a non-string at run time). */
+function textOf(value: unknown): string {
+    return String(value);
+}
+
 function codeOf(fn: () => unknown): string {
     try {
         fn();
     } catch (e) {
-        return String((e as { code?: unknown }).code ?? (e as Error).message);
+        return textOf((e as { code?: unknown }).code ?? (e as Error).message);
     }
     return 'NO-THROW';
 }
@@ -117,7 +124,10 @@ describe('fork project rails (SPEC R4)', () => {
         // no network connection), and the general network deny is off in fork mode.
         const postSpy = vi.spyOn(axios, 'post').mockResolvedValue({});
         const refusals = () => core.readLedger().filter((e) => e.kind === 'notifier-refused').length;
-        const ctx = { chain: { displayName: '[ETH]', name: 'eth' } } as unknown as ChainContext;
+        // The bot's own eth chain on a real provider that is sent nothing (offlineProvider) and a throwaway wallet.
+        const chainModule = await import('../../../src/chain/index.ts');
+        await initForTest();
+        const ctx = forkEthContext(forkEthChain(chainModule), offlineProvider(1), new ethers.Wallet(ethers.Wallet.createRandom().privateKey), silentLogger());
         recordedBroadcasts.length = 0;
         const before = refusals();
         try {
@@ -127,7 +137,7 @@ describe('fork project rails (SPEC R4)', () => {
             expect(postSpy.mock.calls.length).toBe(0);
             expect(refusals()).toBe(before + 2);
             expect(recordedBroadcasts.map((b) => b.data.message)).toEqual(['x', 'y']);
-            expect(recordedBroadcasts[1].data.chain).toBe('eth');
+            expect(must(recordedBroadcasts[1], 'the broadcast of the sendCtxAlert').data.chain).toBe('eth');
         } finally {
             postSpy.mockRestore();
         }

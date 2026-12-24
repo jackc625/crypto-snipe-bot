@@ -44,6 +44,7 @@ import { afterExitPoll, liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 const TRIGGERS = 100;
 const BLOCK_MS = 12_000;
@@ -82,7 +83,7 @@ async function drive(sc: Scenario, opts: { done: () => boolean; windowMs: number
             const byNonce = new Map<number, string>();
             if (opts.bundlesLand()) for (const s of waiting) if (s.route === 'bundle' && s.targetBlocks.includes(next)) byNonce.set(s.tx.nonce, s.hash);
             const include: string[] = [];
-            for (let n = node.minedCount(sc.wallet.address); byNonce.has(n); n++) include.push(byNonce.get(n)!);
+            for (let n = node.minedCount(sc.wallet.address); byNonce.has(n); n++) include.push(must(byNonce.get(n), 'byNonce.get(n)'));
             node.mine({ include });
             lastBlockAt = Date.now();
         }
@@ -95,11 +96,11 @@ describe('AUD-ANTIRUG-038: an anti-rug attempt that outlasts the retry window an
         'long-failed-attempt-not-retried: an ETH anti-rug retry that fails after more than ETH_ANTIRUG_RETRY_BLOCKS blocks is retried on the next block and sells',
         { timeout: 300_000 },
         async (ctx) => {
-            const sc = (await createScenario({
+            const sc = await createScenario({
                 chain: 'eth',
                 dexType: 'v2',
                 overrides: { ...liveOverrides(TRIGGERS), MEV_CONFIRM_WINDOW_MS: String(CONFIRM_WINDOW_MS), WATCHDOG_BUDGET_MS: String(WATCHDOG_BUDGET_MS) },
-            })) as Scenario<'v2'>;
+            });
             const { node } = sc;
             liveGates(sc, TRIGGERS);
             const pos = await heldPosition(sc);
@@ -174,7 +175,7 @@ describe('AUD-ANTIRUG-038: an anti-rug attempt that outlasts the retry window an
             expect(failures()).toBe(2);
             expect(opLogged('antirug.exit.bounded-abort', fromLog)).toBe(false);
             // The trade row agrees with the escape: sold when it sold, still held otherwise.
-            expect(buyRow(sc)!.status).toBe(done?.outcome === 'sold' ? 'sold' : 'pending');
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe(done?.outcome === 'sold' ? 'sold' : 'pending');
         },
     );
 });

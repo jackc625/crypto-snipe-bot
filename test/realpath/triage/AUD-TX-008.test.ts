@@ -42,6 +42,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { listen } from './fixtures/AUD-EXIT-002-position.ts';
 import { missBundlesUntil, probeWalletLock, type LockProbe } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 const WINDOW_MS = 30_000;
 const STEP_MS = 100;
@@ -87,16 +88,18 @@ describe('AUD-TX-008: no RPC or relay call on the signing path is bounded by RPC
         await listen(sc);
         await sc.fireNewPair();
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy' });
-        const buy = node.submitted[0];
+        const buy = must(node.submitted[0], 'buy');
         // Only the first receipt read after the submission is held.
-        let held: HoldHandle | undefined;
-        held = node.hold('eth_getTransactionReceipt', { after: () => (held?.heldCount ?? 0) === 0 });
+        const held: HoldHandle = node.hold('eth_getTransactionReceipt', { after: () => held.heldCount === 0 });
         // The bundle misses its first target block: one 12 s slot, then an empty block.
         await stepFor(12_000);
         node.mine({ include: [] });
-        await stepUntilTrue(() => held!.parkedNow === 1, { what: "the attempt's first receipt read being held", maxSteps: 10_000 });
+        await stepUntilTrue(() => held.parkedNow === 1, { what: "the attempt's first receipt read being held", maxSteps: 10_000 });
         const parkedAt = Date.now();
-        const parkedSeq = node.callLog.filter((c) => c.method === 'eth_getTransactionReceipt').at(-1)!.seq;
+        const parkedSeq = must(
+            node.callLog.filter((c) => c.method === 'eth_getTransactionReceipt').at(-1),
+            "node.callLog.filter((c) => c.method === 'eth_getTransactionReceipt').at(-1)",
+        ).seq;
         const probe = await probeWalletLock(sc);
 
         const moved = await watchWindow(parkedAt, () => callAfter(sc, parkedSeq, isWalletNonceRead(sc)) !== undefined);
@@ -116,7 +119,7 @@ describe('AUD-TX-008: no RPC or relay call on the signing path is bounded by RPC
         });
 
         // The node never answered the held read (it is still parked there); the bot gave up on it.
-        expect(held!.parkedNow).toBe(1);
+        expect(held.parkedNow).toBe(1);
         // The first call after the park is the attempt's nonce read, 15 s later.
         expect(node.callLog.filter((c) => c.seq > parkedSeq && c.method !== 'eth_blockNumber' && c.method !== 'eth_chainId').map((c) => c.method)[0]).toBe(
             'eth_getTransactionCount',
@@ -126,17 +129,16 @@ describe('AUD-TX-008: no RPC or relay call on the signing path is bounded by RPC
         expect(readFailures.map((l) => [l.level, l.obj?.read, (l.obj?.err as { code?: unknown } | undefined)?.code])).toEqual([
             ['warn', 'getTransactionReceipt', 'TIMEOUT'],
         ]);
-        await finishSnipe(sc, held!, probe);
+        await finishSnipe(sc, held, probe);
     });
 
     it('relay-call-unbounded: a held bundle simulation at the relay is waited on for the whole window, inside the wallet lock', async (ctx) => {
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         await listen(sc);
-        let held: HoldHandle | undefined;
-        held = node.hold('eth_callBundle', { after: () => (held?.heldCount ?? 0) === 0 });
+        const held: HoldHandle = node.hold('eth_callBundle', { after: () => held.heldCount === 0 });
         await sc.fireNewPair();
-        await stepUntilTrue(() => held!.parkedNow === 1, { what: "the buy attempt's bundle simulation being held", maxSteps: 10_000 });
+        await stepUntilTrue(() => held.parkedNow === 1, { what: "the buy attempt's bundle simulation being held", maxSteps: 10_000 });
         const parkedAt = Date.now();
         const probe = await probeWalletLock(sc);
         const logFrom = recordedLogs().length;
@@ -155,13 +157,13 @@ describe('AUD-TX-008: no RPC or relay call on the signing path is bounded by RPC
 
         // The relay never answered the held simulation (still parked); the attempt failed clean on it,
         // and the probe got the lock.
-        expect(held!.parkedNow).toBe(1);
+        expect(held.parkedNow).toBe(1);
         expect(probe.started()).toBe(true);
         expect(
             recordedLogs()
                 .slice(logFrom)
                 .some((l) => l.obj?.op === 'buy.snipe.fail-clean'),
         ).toBe(true);
-        await finishSnipe(sc, held!, probe);
+        await finishSnipe(sc, held, probe);
     });
 });

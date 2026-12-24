@@ -31,6 +31,7 @@ import { REPO_ROOT, spawnRailedChild, type CliResult } from '../../rails/spawnRa
 import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { newCaseId } from './fixtures/crashRun.ts';
+import { must } from '../../helpers/must.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'dbProbeChild.ts');
 const CHILD_TIMEOUT_MS = 60_000;
@@ -38,7 +39,9 @@ const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 
 function tempDir(prefix: string): string {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-    harnessState().disposers.push(async () => fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    });
     return d;
 }
 
@@ -63,7 +66,9 @@ function expectRailed(runId: string): void {
 function runChild(args: string[], label: string): CliResult {
     const runId = newCaseId('db-038', label);
     const r = spawnRailedChild(process.execPath, [FIXTURE, ...args], { ledgerRunId: runId, timeoutMs: CHILD_TIMEOUT_MS });
-    onTestFailed(() => console.error(`[AUD-DB-038 ${label}] status ${String(r.status)}\n${r.stdout}\n--- stderr ---\n${r.stderr.slice(-4000)}`));
+    onTestFailed(() => {
+        console.error(`[AUD-DB-038 ${label}] status ${String(r.status)}\n${r.stdout}\n--- stderr ---\n${r.stderr.slice(-4000)}`);
+    });
     expect(r.status, `${label}: the child finished cleanly`).toBe(0);
     expectRailed(runId);
     return r;
@@ -89,13 +94,14 @@ describe('AUD-DB-038: a failed probe copy falls back to opening the live databas
         }
         // The path check: the probe returned and read the database's user_version.
         expect(result, 'the probe returned').toBeDefined();
-        const m = /^(\d+) live-opens=(\d+)$/.exec(result!);
+        const m = /^(\d+) live-opens=(\d+)$/.exec(must(result, 'result'));
         expect(m, `PROBE_OK line shape: ${String(result)}`).not.toBeNull();
-        expect(Number(m![1])).toBe(7);
+        expect(Number(must(m, 'm')[1])).toBe(7);
         // closes-finding: AUD-DB-038
         fixedBug(ctx, 'AUD-DB-038', {
             claim: 'failed-copy-opens-live-file',
             correct: { userVersion: 7, liveOpens: 0 },
+            // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
             actual: { userVersion: Number(m![1]), liveOpens: Number(m![2]) },
         });
         expect(

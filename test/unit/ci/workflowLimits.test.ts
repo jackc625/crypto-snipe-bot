@@ -13,6 +13,7 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { must } from '../../helpers/must.ts';
 
 const WORKFLOW = path.resolve(import.meta.dirname, '..', '..', '..', '.github', 'workflows', 'test.yml');
 
@@ -29,11 +30,11 @@ function readJobs(text: string): Job[] {
     if (start < 0) throw new Error('test.yml has no top-level jobs: block');
     const jobs: Job[] = [];
     for (let i = start + 1; i < lines.length; i++) {
-        const l = lines[i];
+        const l = must(lines[i], 'line i');
         if (/^\S/.test(l)) break; // the next top-level key ends jobs:
         const m = /^ {2}([A-Za-z0-9_-]+):\s*$/.exec(l);
-        if (m) jobs.push({ name: m[1], line: i + 1, lines: [] });
-        else if (jobs.length && (/^ {4}/.test(l) || l.trim() === '' || /^\s*#/.test(l))) jobs[jobs.length - 1].lines.push(l);
+        if (m) jobs.push({ name: must(m[1], 'the job name'), line: i + 1, lines: [] });
+        else if (jobs.length && (/^ {4}/.test(l) || l.trim() === '' || /^\s*#/.test(l))) must(jobs[jobs.length - 1], 'the current job').lines.push(l);
     }
     return jobs;
 }
@@ -44,7 +45,7 @@ function pipPackages(text: string): { line: number; spec: string }[] {
     text.split(/\r?\n/).forEach((l, i) => {
         const m = /\bpip3?\s+install\s+(.*)$/.exec(l.replace(/#.*$/, ''));
         if (!m) return;
-        for (const tok of m[1].trim().split(/\s+/)) {
+        for (const tok of must(m[1], 'the install arguments').trim().split(/\s+/)) {
             if (tok === '' || tok.startsWith('-')) continue;
             if (tok === 'pip') continue; // pip upgrading itself
             out.push({ line: i + 1, spec: tok });

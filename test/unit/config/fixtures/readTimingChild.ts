@@ -14,7 +14,7 @@
 
 export {};
 
-const mode = process.argv[2];
+const mode = process.argv.at(2);
 if (mode !== 'plain' && mode !== 'hold-back') {
     process.stderr.write(`readTimingChild: unknown mode ${String(mode)} (plain or hold-back)\n`);
     process.exit(2);

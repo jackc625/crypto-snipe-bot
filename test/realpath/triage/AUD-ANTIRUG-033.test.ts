@@ -34,6 +34,7 @@ import { afterExitPoll, driveFor, liveGates, liveOverrides } from './fixtures/AU
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyRow, opEntries, opLogged, refuseApproveAtBuy } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 const TRIGGERS = 100;
 const DEAD = '0x000000000000000000000000000000000000dead';
@@ -89,8 +90,8 @@ describe('AUD-ANTIRUG-033: pending escapes and confirm gates do not hold the che
             await stepFor(1_000);
             expect(refusal.fired).toBeGreaterThanOrEqual(3);
             expect(opLogged('antirug.retry.exhausted', fromLog)).toBe(false);
-            expect(buyRow(sc)!.status).toBe('pending');
-            const checkpointAtStop = cursor(sc)!;
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('pending');
+            const checkpointAtStop = must(cursor(sc), 'cursor(sc)');
 
             // The bot stops; the relay stops refusing; the next start runs the boot's own steps.
             await restartGraph(sc);
@@ -98,9 +99,10 @@ describe('AUD-ANTIRUG-033: pending escapes and confirm gates do not hold the che
             failing = false;
             const fromRestart = recordedLogs().length;
             await bootSteps(sc);
-            await driveFor(sc, () => buyRow(sc)!.status === 'sold', 180_000);
+            await driveFor(sc, () => must(buyRow(sc), 'buyRow(sc)').status === 'sold', 180_000);
             const pullReReadAfterRestart = opEntries('antirug.backfill.unsafe', fromRestart).some((o) => o.tradeId === pos.tradeId);
-            const antiRugSold = buyRow(sc)!.status === 'sold' && opEntries('exit.full.submitted', fromRestart).some((o) => o.reason === 'anti-rug');
+            const antiRugSold =
+                must(buyRow(sc), 'buyRow(sc)').status === 'sold' && opEntries('exit.full.submitted', fromRestart).some((o) => o.reason === 'anti-rug');
 
             // closes-finding: AUD-ANTIRUG-033
             fixedBug(ctx, 'AUD-ANTIRUG-033', {

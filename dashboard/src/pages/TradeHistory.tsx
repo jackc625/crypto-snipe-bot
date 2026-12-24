@@ -32,7 +32,7 @@ export function TradeHistory() {
         '30d': 2592000000,
       };
       const from = new Date(now - (rangeMs[range] || 0)).toISOString().split('T')[0];
-      params.set('from', from);
+      if (from !== undefined) params.set('from', from);
     }
     if (chain !== 'all') params.set('chain', chain);
     if (outcome !== 'all') params.set('outcome', outcome);
@@ -62,7 +62,7 @@ export function TradeHistory() {
         '30d': 2592000000,
       };
       const from = new Date(now - (rangeMs[range] || 0)).toISOString().split('T')[0];
-      params.set('from', from);
+      if (from !== undefined) params.set('from', from);
     }
     if (chain !== 'all') params.set('chain', chain);
     if (outcome !== 'all') params.set('outcome', outcome);
@@ -90,7 +90,12 @@ export function TradeHistory() {
     <div>
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-xl leading-[1.2] font-bold">Trade History</h1>
-        <button onClick={handleExportCsv} className="rounded bg-accent px-4 py-2 text-sm text-white transition-colors hover:opacity-90">
+        <button
+          onClick={() => {
+            void handleExportCsv();
+          }}
+          className="rounded bg-accent px-4 py-2 text-sm text-white transition-colors hover:opacity-90"
+        >
           Export CSV
         </button>
       </div>
@@ -106,7 +111,9 @@ export function TradeHistory() {
           <label className="mb-1 block text-xs text-text-muted">Chain</label>
           <select
             value={pendingChain}
-            onChange={(e) => setPendingChain(e.target.value)}
+            onChange={(e) => {
+              setPendingChain(e.target.value);
+            }}
             className="rounded border border-border bg-surface px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
           >
             <option value="all">All</option>
@@ -121,7 +128,9 @@ export function TradeHistory() {
           <label className="mb-1 block text-xs text-text-muted">Outcome</label>
           <select
             value={pendingOutcome}
-            onChange={(e) => setPendingOutcome(e.target.value)}
+            onChange={(e) => {
+              setPendingOutcome(e.target.value);
+            }}
             className="rounded border border-border bg-surface px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
           >
             <option value="all">All</option>

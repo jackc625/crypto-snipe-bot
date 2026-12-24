@@ -17,6 +17,7 @@ import { checkpointFor, persistedCheckpoint, noteBootCheckpoint, writeCheckpoint
 import { closeCompleteRugEvents } from './rugEvents.ts';
 import { dispatchEvent } from './dispatch.ts';
 import { clear, every } from '../infra/timers.ts';
+import { readNow } from '../infra/guardReads.ts';
 
 /**
  * HTTP polling fallback for chains without a WS endpoint configured.
@@ -88,7 +89,7 @@ export async function startHttpPollingAntiRug(ctx: ChainContext): Promise<void> 
         throw err;
     }
     // stopAntiRugHttpPollers ran while the head was read (shutdown): start nothing.
-    if (!state.httpPolling) return;
+    if (!readNow(() => state.httpPolling)) return;
 
     // Phase 24 plan 24-07 (AUD-ANTIRUG-008, D-44): the fallback is "connected" only once a poll has
     // completed (was: 'connected' broadcast here, before any poll ran).

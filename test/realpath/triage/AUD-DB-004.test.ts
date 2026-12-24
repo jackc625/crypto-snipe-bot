@@ -45,11 +45,11 @@ import { describe, expect, it } from 'vitest';
 import type { DbEntry, SubmitEntry, TimelineEntry } from '../harness/capture.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { knownBug } from '../harness/knownBug.ts';
 import { createScenario, createTempDbFile, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyAndMine, buyRow, listen, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { missBundlesUntil, settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 /** JSON with BigInt as whole-number text, lower-cased, for searching a row. */
 function rowText(v: unknown): string {
@@ -72,7 +72,7 @@ describe('AUD-DB-004 and AUD-DB-021: a landed buy has no durable record until it
 
         await sc.fireNewPair();
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle', maxSteps: 20_000 });
-        const first = node.submitted[0];
+        const first = must(node.submitted[0], 'first');
         const nonce = first.tx.nonce;
         const startHead = node.head;
         expect(first.route).toBe('bundle');

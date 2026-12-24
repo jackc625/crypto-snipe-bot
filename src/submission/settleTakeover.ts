@@ -114,7 +114,7 @@ export interface TakeoverPayload {
     withdrawSigned(hash: string): void;
 }
 
-export const lentPayloads = new WeakSet<object>();
+export const lentPayloads = new WeakSet();
 
 /** The takeover payload of a grant this helper lent, else null (a grant from another lender, or none). */
 export function takeoverPayloadOf(grant: NonceTakeoverGrant | null): TakeoverPayload | null {

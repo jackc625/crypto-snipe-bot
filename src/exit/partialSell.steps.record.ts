@@ -1,4 +1,6 @@
 import type { Contract } from 'ethers';
+import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { ChainContext } from '../chain/index.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import { insertTrade, getExitState, recordLandedExitSell } from '../infra/db/index.ts';
@@ -75,7 +77,7 @@ export async function recordPartial(
             );
             alertNoWait(
                 ctx,
-                `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${String(txHash)} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`,
+                `*[EXIT]* \`${tokenAddress}\` (${positionLabel(ref)}): the partial sell ${txHash} landed, but its trades row could not be written (${writeErr instanceof Error ? writeErr.message : String(writeErr)}); its tiers are marked sold and it is written with the position's closed records.`,
             );
         }
         run.partialRowId = intentPartial.rowId;
@@ -107,7 +109,14 @@ export async function closeAfterPartial(ctx: ChainContext, run: PartialSellRun, 
     // intent-identity position or a sale with no hash closes at once. A failed read keeps it open (fail safe).
     let heldAfter = -1n;
     try {
-        heldAfter = await token.balanceOf(ctx.wallet.address);
+        heldAfter = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
     } catch (err) {
         ctx.log.warn(
             { err, token: tokenAddress, ...positionLogFields(ref), op: 'exit.partial.balance-reread-failed' },

@@ -77,7 +77,7 @@ export function CircuitBreakerResetModal({ open, chain, triggers, windowHours, o
         headers: { 'Content-Type': 'application/json' },
       });
       if (!response.ok) {
-        const errData = await response.json().catch(() => ({ error: 'Unknown error' }));
+        const errData = (await response.json().catch(() => ({ error: 'Unknown error' }))) as { error?: string };
         setError(`Reset failed: ${errData.error || 'Unknown error'}. The circuit breaker is still tripped. Check the bot logs.`);
         setSubmitting(false);
         return;
@@ -141,7 +141,14 @@ export function CircuitBreakerResetModal({ open, chain, triggers, windowHours, o
                 </div>
               </div>
               <label className="mt-3 flex cursor-pointer items-center gap-2">
-                <input type="checkbox" checked={acknowledged.has(i)} onChange={() => toggleAcknowledge(i)} className="rounded" />
+                <input
+                  type="checkbox"
+                  checked={acknowledged.has(i)}
+                  onChange={() => {
+                    toggleAcknowledge(i);
+                  }}
+                  className="rounded"
+                />
                 <span className="text-sm">I have reviewed this trigger</span>
               </label>
             </div>
@@ -179,7 +186,9 @@ export function CircuitBreakerResetModal({ open, chain, triggers, windowHours, o
             Close without resetting
           </button>
           <button
-            onClick={handleConfirm}
+            onClick={() => {
+              void handleConfirm();
+            }}
             disabled={confirmDisabled}
             title={!allAcknowledged ? 'Acknowledge every trigger above before resetting.' : undefined}
             className={`rounded bg-accent px-4 py-2 text-sm text-white transition-colors ${

@@ -22,13 +22,13 @@
 
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { createScenario, stepUntil } from '../harness/world.ts';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { secondPendingRow } from './fixtures/AUD-API-019-job.ts';
 
 describe('AUD-API-024: each position row resolves its trade id by token and chain', () => {
     it('positions-share-newest-trade-id: two open positions in one token on one chain both carry the newer buy id', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } });
         const first = await heldPosition(sc);
         const second = secondPendingRow(sc, first.tradeId);
         // The second position was bought a minute after the first (a copy carries the same timestamp).

@@ -28,15 +28,17 @@ const core = createRequire(import.meta.filename)('../core.cjs') as {
 
 // test/rails/probes/ is three levels below the repo root.
 const TARGETS: Record<string, () => Promise<unknown>> = {
-    loader: async () => (await import('../../../src/config/loadEnv.ts')).initConfig(),
+    loader: async () => {
+        (await import('../../../src/config/loadEnv.ts')).initConfig();
+    },
     // Plan 27-17 (OD-63): the config module the boot loads first is the settings validation (the legacy CONFIG module is gone).
     config: () => import('../../../src/config/requiredEnv.ts'),
     notifier: () => import('../../../src/infra/notifier.ts'),
 };
 
 async function run(): Promise<void> {
-    const target = process.argv[2];
-    const load = Object.prototype.hasOwnProperty.call(TARGETS, target) ? TARGETS[target] : undefined;
+    const target = process.argv.at(2);
+    const load = target !== undefined && Object.prototype.hasOwnProperty.call(TARGETS, target) ? TARGETS[target] : undefined;
     if (!load) {
         process.stderr.write(`dotenvProbe: unknown target ${String(target)}\n`);
         process.exit(2);
@@ -48,7 +50,7 @@ async function run(): Promise<void> {
     try {
         await load();
     } catch (err) {
-        process.stderr.write(`dotenvProbe: import of ${target} failed: ${String((err as Error).message)}\n`);
+        process.stderr.write(`dotenvProbe: import of ${String(target)} failed: ${(err as Error).message}\n`);
         process.exit(4);
     }
     const ledger = core.readLedger();
@@ -59,7 +61,7 @@ async function run(): Promise<void> {
     process.stdout.write(`\n${ledger.filter((e) => e.kind === 'env-read-blocked').length}\n`);
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });

@@ -63,6 +63,7 @@ import { driveChain, heldPosition, stepUntilOrFor } from './fixtures/AUD-API-001
 import { approvalsSubmitted, foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, exitStateRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 // ---------------------------------------------------------------------------------------------
 // Observations
@@ -80,7 +81,7 @@ function monitorArmed(sc: Scenario, tradeId: number): boolean {
 function reorgAlerts(from: number): string[] {
     return harnessState()
         .alerts.slice(from)
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => /reorg/i.test(m));
 }
 
@@ -180,13 +181,19 @@ function sellsAfter(sc: Scenario, from: number): string[] {
 async function landPartialSell(sc: Scenario): Promise<{ partial: Row; block: number }> {
     await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
     await driveChain(sc, { mode: 'land', until: () => rowsOf(sc, 'partial_sell').length === 1, what: 'the 2x partial sell landing and its row being written' });
-    const partial = rowsOf(sc, 'partial_sell')[0];
-    const block = sc.node.submitted.find((s) => s.hash === partial.tx_hash)!.block!;
+    const partial = must(rowsOf(sc, 'partial_sell')[0], 'partial');
+    const block = must(
+        must(
+            sc.node.submitted.find((s) => s.hash === partial.tx_hash),
+            'sc.node.submitted.find((s) => s.hash === partial.tx_hash)',
+        ).block,
+        'sc.node.submitted.find((s) => s.hash === partial.tx_hash).block',
+    );
     return { partial, block };
 }
 
 /** A deliberate ETH V2 buy on the scenario's live pair, started now. */
-function startDeliberateBuy(sc: Scenario<'v2'>): { buy: Promise<string | null>; settled(): boolean } {
+function startDeliberateBuy(sc: Scenario<'v2'>): { buy: Promise<string | null>; settled: () => boolean } {
     sc.node.setRead(sc.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [sc.pair]));
     const buy = sc.graph.bot.executeDeliberateBuy(sc.ctx, sc.token, parseEther(sc.ctx.chain.snipeAmount), sc.dex);
     let settled = false;
@@ -226,7 +233,10 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             const { node } = sc;
             const pos = await heldPosition(sc);
             const { partial, block } = await landPartialSell(sc);
-            const sub = node.submitted.find((s) => s.hash === partial.tx_hash)!;
+            const sub = must(
+                node.submitted.find((s) => s.hash === partial.tx_hash),
+                'node.submitted.find((s) => s.hash === partial.tx_hash)',
+            );
             const lastTarget = Math.max(...sub.targetBlocks);
             expect(node.head).toBe(block);
             expect(lastTarget).toBeGreaterThan(block + 1);
@@ -235,7 +245,7 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             const fromAlert = harnessState().alerts.length;
 
             // The partial's block is replaced by one without it: the wallet holds those tokens again.
-            node.reorg({ fromBlock: block, drop: [partial.tx_hash!] });
+            node.reorg({ fromBlock: block, drop: [must(partial.tx_hash, 'partial.tx_hash')] });
             // Depth 2: the re-check reads the receipt once the head reaches block + 1, while the
             // bundle still targets block + 2.
             await emptyBlocks(sc, 1);
@@ -280,22 +290,28 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
         'reorged-deliberate-private-buy-ends-failed: a deliberate buy whose private bundle is reorged out stays pending and armed for good',
         { timeout: 90_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
             await listen(sc);
             const { settled } = startDeliberateBuy(sc);
             await stepUntilTrue(() => node.submitted.length === 1, { what: 'the deliberate buy sending its first private bundle' });
-            const buy = node.submitted[0];
+            const buy = must(node.submitted[0], 'buy');
             expect(buy.route).toBe('bundle');
             await stepFor(12_000);
             node.mine({ include: [buy.hash] });
             await stepUntilTrue(() => settled(), { what: 'the deliberate buy settling after its private bundle landed', maxSteps: 20_000 });
             await waitAntiRugArmed(sc);
-            const row = buyRow(sc)!;
+            const row = must(buyRow(sc), 'buyRow(sc)');
             expect(row.status).toBe('pending');
             expect(monitorArmed(sc, row.id)).toBe(true);
             expect(registeredWithAntiRug(sc, row.id)).toBe(true);
-            const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
+            const buyBlock = must(
+                must(
+                    node.submitted.find((s) => s.hash === buy.hash),
+                    'node.submitted.find((s) => s.hash === buy.hash)',
+                ).block,
+                'node.submitted.find((s) => s.hash === buy.hash).block',
+            );
             const lastTarget = Math.max(...buy.targetBlocks);
             const fromLog = recordedLogs().length;
             const fromAlert = harnessState().alerts.length;
@@ -307,14 +323,22 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             while (node.head < buyBlock + 2) await emptyBlocks(sc, 1);
             await stepUntilOrFor(() => opLogged('mev.inclusion.reorged', fromLog), 60_000);
             await stepFor(2_000, 50);
-            const whileCouldLand = { status: buyRow(sc)!.status, monitorArmed: monitorArmed(sc, row.id), antiRugRegistered: registeredWithAntiRug(sc, row.id) };
+            const whileCouldLand = {
+                status: must(buyRow(sc), 'buyRow(sc)').status,
+                monitorArmed: monitorArmed(sc, row.id),
+                antiRugRegistered: registeredWithAntiRug(sc, row.id),
+            };
             // Then the chain moves past the last target block.
             while (node.head <= lastTarget) await emptyBlocks(sc, 1);
             await stepUntilOrFor(() => opLogged('mev.inclusion.reorged-failed', fromLog), 60_000);
             const failed = opEntries('mev.inclusion.reorged-failed', fromLog);
             const observedState = {
                 whileCouldLand,
-                final: { status: buyRow(sc)!.status, monitorArmed: monitorArmed(sc, row.id), antiRugRegistered: registeredWithAntiRug(sc, row.id) },
+                final: {
+                    status: must(buyRow(sc), 'buyRow(sc)').status,
+                    monitorArmed: monitorArmed(sc, row.id),
+                    antiRugRegistered: registeredWithAntiRug(sc, row.id),
+                },
                 failedLogReason: (failed[0]?.reason as string | undefined) ?? null,
                 failedAlert: reorgAlerts(fromAlert).some((m) => /did not land again; recorded failed/.test(m)),
             };
@@ -328,8 +352,8 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             });
             // Correct-behavior detail: one failed record for this buy's row and hash.
             expect(failed).toHaveLength(1);
-            expect(failed[0].tradeId).toBe(row.id);
-            expect(failed[0].hash).toBe(buy.hash);
+            expect(must(failed[0], 'failed[0]').tradeId).toBe(row.id);
+            expect(must(failed[0], 'failed[0]').hash).toBe(buy.hash);
         },
     );
 
@@ -337,7 +361,7 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
         'reorged-deliberate-public-buy-ends-failed: a deliberate buy whose public transaction is reorged out stays pending and armed for good',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
             await listen(sc);
             const { settled } = startDeliberateBuy(sc);
@@ -354,14 +378,20 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
                 200,
             );
             expect(publicSends()).toHaveLength(1);
-            const pub = publicSends()[0];
+            const pub = must(publicSends()[0], 'pub');
             node.mine({ include: [pub.hash] });
             await stepUntilTrue(() => settled(), { what: 'the deliberate buy settling after its public transaction was mined', maxSteps: 20_000 });
             await waitAntiRugArmed(sc);
-            const row = buyRow(sc)!;
+            const row = must(buyRow(sc), 'buyRow(sc)');
             expect(row.status).toBe('pending');
             expect(monitorArmed(sc, row.id)).toBe(true);
-            const pubBlock = node.submitted.find((s) => s.hash === pub.hash)!.block!;
+            const pubBlock = must(
+                must(
+                    node.submitted.find((s) => s.hash === pub.hash),
+                    'node.submitted.find((s) => s.hash === pub.hash)',
+                ).block,
+                'node.submitted.find((s) => s.hash === pub.hash).block',
+            );
             const fromLog = recordedLogs().length;
             const fromAlert = harnessState().alerts.length;
 
@@ -371,7 +401,11 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             // deadline has not passed, so it could still land.
             await emptyBlocks(sc, 4);
             await stepFor(2_000, 50);
-            const whileCouldLand = { status: buyRow(sc)!.status, monitorArmed: monitorArmed(sc, row.id), antiRugRegistered: registeredWithAntiRug(sc, row.id) };
+            const whileCouldLand = {
+                status: must(buyRow(sc), 'buyRow(sc)').status,
+                monitorArmed: monitorArmed(sc, row.id),
+                antiRugRegistered: registeredWithAntiRug(sc, row.id),
+            };
             // Blocks follow every 12 s, none holding it, until 11 minutes of fake time passed.
             const end = Date.now() + 11 * 60_000;
             while (Date.now() < end && !opLogged('mev.inclusion.reorged-failed', fromLog)) {
@@ -382,7 +416,11 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             const failed = opEntries('mev.inclusion.reorged-failed', fromLog);
             const observedState = {
                 whileCouldLand,
-                final: { status: buyRow(sc)!.status, monitorArmed: monitorArmed(sc, row.id), antiRugRegistered: registeredWithAntiRug(sc, row.id) },
+                final: {
+                    status: must(buyRow(sc), 'buyRow(sc)').status,
+                    monitorArmed: monitorArmed(sc, row.id),
+                    antiRugRegistered: registeredWithAntiRug(sc, row.id),
+                },
                 failedLogReason: (failed[0]?.reason as string | undefined) ?? null,
                 failedAlert: reorgAlerts(fromAlert).some((m) => /did not land again; recorded failed/.test(m)),
             };
@@ -396,8 +434,8 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             });
             // Correct-behavior detail: one failed record for this buy's row and hash.
             expect(failed).toHaveLength(1);
-            expect(failed[0].tradeId).toBe(row.id);
-            expect(failed[0].hash).toBe(pub.hash);
+            expect(must(failed[0], 'failed[0]').tradeId).toBe(row.id);
+            expect(must(failed[0], 'failed[0]').hash).toBe(pub.hash);
         },
     );
 
@@ -410,24 +448,30 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             const pos = await heldPosition(sc);
             await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
             await driveChain(sc, { mode: 'land', until: () => rowsOf(sc, 'sell').length === 1, what: 'the stop-loss sell landing and its row being written' });
-            const sell = rowsOf(sc, 'sell')[0];
-            const sellBlock = node.submitted.find((s) => s.hash === sell.tx_hash)!.block!;
+            const sell = must(rowsOf(sc, 'sell')[0], 'sell');
+            const sellBlock = must(
+                must(
+                    node.submitted.find((s) => s.hash === sell.tx_hash),
+                    'node.submitted.find((s) => s.hash === sell.tx_hash)',
+                ).block,
+                'node.submitted.find((s) => s.hash === sell.tx_hash).block',
+            );
             await stepFor(10_000);
             expect(node.head).toBe(sellBlock);
             const fromLog = recordedLogs().length;
             const fromAlert = harnessState().alerts.length;
 
-            node.reorg({ fromBlock: sellBlock, drop: [sell.tx_hash!] });
+            node.reorg({ fromBlock: sellBlock, drop: [must(sell.tx_hash, 'sell.tx_hash')] });
             await emptyBlocks(sc, 5);
             await stepFor(12_000, 50);
             const alerts = reorgAlerts(fromAlert);
             const observedState = {
-                buyRowStatus: buyRow(sc)!.status,
+                buyRowStatus: must(buyRow(sc), 'buyRow(sc)').status,
                 monitorArmed: monitorArmed(sc, pos.tradeId),
                 antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId),
                 sellRowRemoved: rowById(sc, sell.id) === undefined,
                 removedRowLogged: removedRowLogged(sc, sell.id, fromLog),
-                alertNamesRemovedRow: alerts.some((m) => m.includes(sell.tx_hash!)),
+                alertNamesRemovedRow: alerts.some((m) => m.includes(must(sell.tx_hash, 'sell.tx_hash'))),
                 reorgAlerts: alerts.length,
             };
 
@@ -465,7 +509,7 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
                 until: () => rowsOf(sc, 'sell').length === 1,
                 what: 'the trailing-stop sell landing and its row being written',
             });
-            const sell = rowsOf(sc, 'sell')[0];
+            const sell = must(rowsOf(sc, 'sell')[0], 'sell');
             await stepFor(2_000, 50);
             const fromLog = recordedLogs().length;
 
@@ -489,7 +533,7 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
                 correct: { readersAsBefore: true, partialRow: false, sellRow: false },
                 actual: observedState,
             });
-            expect(pos.tradeId).toBe(buyRow(sc)!.id);
+            expect(pos.tradeId).toBe(must(buyRow(sc), 'buyRow(sc)').id);
             await settleAntiRugArming(sc, antiRugRegistrations());
         },
     );
@@ -507,12 +551,24 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             const approvalsBefore = approvalsSubmitted(sc).length;
             await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
             await driveChain(sc, { mode: 'land', until: () => rowsOf(sc, 'sell').length === 1, what: 'the stop-loss exit approving, then its sell landing' });
-            const sell = rowsOf(sc, 'sell')[0];
+            const sell = must(rowsOf(sc, 'sell')[0], 'sell');
             const approvals = approvalsSubmitted(sc).slice(approvalsBefore);
             // Setup fact: the exit approved first (the buy sent no approval), in an earlier block.
             expect(approvals).toHaveLength(1);
-            const approveBlock = node.submitted.find((s) => s.hash === approvals[0].hash)!.block!;
-            const sellBlock = node.submitted.find((s) => s.hash === sell.tx_hash)!.block!;
+            const approveBlock = must(
+                must(
+                    node.submitted.find((s) => s.hash === must(approvals[0], 'approvals[0]').hash),
+                    'node.submitted.find((s) => s.hash === approvals[0].hash)',
+                ).block,
+                'node.submitted.find((s) => s.hash === approvals[0].hash).block',
+            );
+            const sellBlock = must(
+                must(
+                    node.submitted.find((s) => s.hash === sell.tx_hash),
+                    'node.submitted.find((s) => s.hash === sell.tx_hash)',
+                ).block,
+                'node.submitted.find((s) => s.hash === sell.tx_hash).block',
+            );
             expect(approveBlock).toBeLessThan(sellBlock);
             await stepFor(2_000, 50);
             const fromLog = recordedLogs().length;
@@ -521,13 +577,13 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             // The approval's block and everything after it are reorged out: the sell cannot stay on
             // chain without its lower-nonce approval.
             const dropped = walletMinedFrom(sc, approveBlock).map((s) => s.hash);
-            expect(dropped).toEqual(expect.arrayContaining([approvals[0].hash, sell.tx_hash!]));
+            expect(dropped).toEqual(expect.arrayContaining([must(approvals[0], 'approvals[0]').hash, must(sell.tx_hash, 'sell.tx_hash')]));
             node.reorg({ fromBlock: approveBlock, drop: dropped });
             await emptyBlocks(sc, 5);
             await stepFor(12_000, 50);
 
             // Restored through the sell's repair, and the sell's row removed.
-            expect(buyRow(sc)!.status).toBe('pending');
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('pending');
             expect(monitorArmed(sc, pos.tradeId)).toBe(true);
             expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(true);
             expect(rowById(sc, sell.id)).toBeUndefined();
@@ -564,19 +620,22 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
                 until: () => rowsOf(sc, 'sell').length === 1,
                 what: 'the public fallback sell landing and its row being written',
             });
-            const sell = rowsOf(sc, 'sell')[0];
-            const sub = node.submitted.find((s) => s.hash === sell.tx_hash)!;
+            const sell = must(rowsOf(sc, 'sell')[0], 'sell');
+            const sub = must(
+                node.submitted.find((s) => s.hash === sell.tx_hash),
+                'node.submitted.find((s) => s.hash === sell.tx_hash)',
+            );
             expect(sub.route).toBe('public');
             await stepFor(2_000, 50);
             const fromLog = recordedLogs().length;
             const fromAlert = harnessState().alerts.length;
 
-            node.reorg({ fromBlock: sub.block!, drop: walletMinedFrom(sc, sub.block!).map((s) => s.hash) });
+            node.reorg({ fromBlock: must(sub.block, 'sub.block'), drop: walletMinedFrom(sc, must(sub.block, 'sub.block')).map((s) => s.hash) });
             await emptyBlocks(sc, 4);
             await stepFor(2_000, 50);
             // Restored at once (pending, monitor and anti-rug re-armed); the transaction is back in the
             // pool and could still land, so its row stays and the one alert says so.
-            expect(buyRow(sc)!.status).toBe('pending');
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('pending');
             expect(monitorArmed(sc, pos.tradeId)).toBe(true);
             expect(registeredWithAntiRug(sc, pos.tradeId)).toBe(true);
             expect(opEntries('exit.sell.reorged-restored', fromLog)).toHaveLength(1);
@@ -594,7 +653,7 @@ describe('AUD-TX-031: a reorged-out partial sell, deliberate buy or sell row lea
             }
             expect(rowById(sc, sell.id)).toBeUndefined();
             expect(removedRowLogged(sc, sell.id, fromLog)).toBe(true);
-            expect(reorgAlerts(fromAlert).some((m) => m.includes(sell.tx_hash!) && /can no longer land/.test(m))).toBe(true);
+            expect(reorgAlerts(fromAlert).some((m) => m.includes(must(sell.tx_hash, 'sell.tx_hash')) && /can no longer land/.test(m))).toBe(true);
             await settleAntiRugArming(sc, antiRugRegistrations());
         },
     );

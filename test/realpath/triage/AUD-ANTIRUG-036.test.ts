@@ -26,6 +26,7 @@ import { createScenario } from '../harness/world.ts';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 describe("AUD-ANTIRUG-036: a circuit-breaker trigger event's pair is the removal's destination", () => {
     it(
@@ -51,7 +52,7 @@ describe("AUD-ANTIRUG-036: a circuit-breaker trigger event's pair is the removal
                 maxVirtualMs: 120_000,
             });
             expect(opLogged('antirug.cb-tripped', fromLog)).toBe(true);
-            const trigger = cb.getRecentTriggers('eth')[0];
+            const trigger = must(cb.getRecentTriggers('eth')[0], 'trigger');
             expect(trigger.signals.destination.toLowerCase()).not.toBe(sc.pair.toLowerCase());
             // Setup fact: removeLiquidityETH burns to the router, which is the Burn's destination.
             expect(getAddress(trigger.signals.destination)).toBe(getAddress(sc.dex.routerAddress));
@@ -63,7 +64,7 @@ describe("AUD-ANTIRUG-036: a circuit-breaker trigger event's pair is the removal
                 actual: { pair: getAddress(trigger.pair) },
             });
             // Detail: the destination is the trigger's own field.
-            expect(getAddress(trigger.destination!)).toBe(getAddress(sc.dex.routerAddress));
+            expect(getAddress(must(trigger.destination, 'trigger.destination'))).toBe(getAddress(sc.dex.routerAddress));
         },
     );
 });

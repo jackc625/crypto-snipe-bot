@@ -37,6 +37,7 @@ import { settleAntiRugArming } from '../triage/fixtures/AUD-TX-002-lock.ts';
 import { afterExitPoll, liveGates, liveOverrides } from '../triage/fixtures/AUD-ANTIRUG-003-live.ts';
 import { pullLiquidity } from '../triage/fixtures/AUD-EXIT-014-rug.ts';
 import { driveSlots, runScenario } from './driver.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A breaker threshold the rug cannot reach (one rug counts once since plan 24-19, AUD-ANTIRUG-003). */
 const ANTIRUG_BREAKER_TRIGGERS = 10;
@@ -58,7 +59,7 @@ async function buyAndArm(sc: Scenario<'v2'>): Promise<Held> {
     installSellPath(sc, { bought });
     const row = buyRow(sc);
     expect(row?.status).toBe('pending');
-    return { tradeId: row!.id, bought };
+    return { tradeId: must(row, 'row').id, bought };
 }
 
 interface TradeRowFull {
@@ -90,7 +91,7 @@ function closed(sc: Scenario<'v2'>, held: Held): boolean {
 function onlySell(sc: Scenario<'v2'>, fromSubmit: number): DecodedSell {
     const sells = sellsSubmitted(sc).filter((s) => sc.node.submitted.findIndex((x) => x.hash === s.hash) >= fromSubmit);
     expect(sells).toHaveLength(1);
-    return sells[0];
+    return must(sells[0], 'sells[0]');
 }
 
 /**
@@ -103,14 +104,14 @@ async function receiptWethOut(sc: Scenario<'v2'>, hash: string): Promise<bigint>
     };
     const receipt = reply.result;
     expect(receipt, `the node has a receipt for ${hash}`).toBeTruthy();
-    expect(receipt!.status).toBe('0x1');
-    const outs = receipt!.logs
-        .filter((l) => getAddress(l.address) === getAddress(sc.weth))
+    expect(must(receipt, 'receipt').status).toBe('0x1');
+    const outs = must(receipt, 'receipt')
+        .logs.filter((l) => getAddress(l.address) === getAddress(sc.weth))
         .map((l) => WETH_EVENTS.parseLog(l))
         .filter((p) => p?.name === 'Withdrawal')
-        .map((p) => p!.args.wad as bigint);
+        .map((p) => must(p, 'p').args.wad as bigint);
     expect(outs).toHaveLength(1);
-    return outs[0];
+    return must(outs[0], 'outs[0]');
 }
 
 /** The private sell, mined: route, node status and its history event. */
@@ -203,7 +204,7 @@ describe('golden master: Flashbots V2 buys with each exit type (CHAR-02)', () =>
                     expect.objectContaining({ tx_hash: sell.hash, amount_in: quarter.toString(), amount_out: out.toString(), status: 'sold' }),
                 ]);
                 // The position stays open with its tier recorded; no full exit fired.
-                expect(rowsOf(sc, 'buy')[0].status).toBe('pending');
+                expect(must(rowsOf(sc, 'buy')[0], "rowsOf(sc, 'buy')[0]").status).toBe('pending');
                 // Plan 24-17 Task 9 (AUD-EXIT-025, D-36): the completed tier is stored by target value (was the index '[0]').
                 const st = sc.graph.db
                     .prepare('SELECT partial_tiers_completed, partial_tiers_completed_targets FROM exit_state WHERE trade_id = ?')

@@ -28,6 +28,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
 import { buyAndMine, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 /** Contract code for the anti-rug allowlist entries, so the resume's allowlist check passes as on mainnet. */
@@ -66,7 +67,7 @@ describe('AUD-TX-033: the first WebSocket connection has no opening deadline', (
             expect(opEntries('antirug.register', fromLog)).toHaveLength(1);
             expect(sc.node.openSocketCount).toBe(0);
 
-            const owner = sc.ctx.wsOwner!;
+            const owner = must(sc.ctx.wsOwner, 'sc.ctx.wsOwner');
             // closes-finding: AUD-TX-033
             fixedBug(ctx, 'AUD-TX-033', {
                 claim: 'stalled-first-handshake-silent',

@@ -1,4 +1,5 @@
 import type { JsonRpcProvider, Wallet, TransactionReceipt } from 'ethers';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import type { FinalityConfig, FinalityHandler, InclusionInfo } from './types.ts';
 import { rpcTimeoutMs } from '../../infra/boundedRequest.ts';
 import { log, type ReconcileLogger, type ReconcileOutcome, sleep } from './reconcileConfig.ts';
@@ -57,7 +58,7 @@ export function startInclusionRecheck(args: {
                 }
                 await sleep(blockTimeMs);
             }
-            if (!base) return;
+            if (!mayBeMissing(base)) return;
             const info: InclusionInfo = {
                 hash,
                 submittedNonce,
@@ -109,7 +110,7 @@ export function startInclusionRecheck(args: {
             return;
         }
     };
-    void run().catch(async (err) => {
+    void run().catch(async (err: unknown) => {
         try {
             const msg = `Inclusion re-check failed for ${hash}: ${err instanceof Error ? err.message : String(err)}. The transaction stays recorded as included; check it on the explorer.`;
             sink.error({ op: 'mev.inclusion.recheck-failed', hash, submittedNonce, err }, msg);

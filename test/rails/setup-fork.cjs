@@ -7,4 +7,5 @@
 // Telegram host deny. The general non-loopback network deny is NOT installed here: fork tests
 // reach the local Hardhat node, which forks from the operator's RPC. No env var selects the
 // mode or widens the key list (NAC-05); a later full install can only upgrade (strictest wins).
+/* eslint-disable @typescript-eslint/no-require-imports -- a CommonJS rail file loads its modules with require() */
 require('./core.cjs').installRails({ mode: 'fork' });

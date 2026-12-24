@@ -128,7 +128,7 @@ async function main(): Promise<void> {
     }
 }
 
-main().catch((e) => {
-    process.stdout.write(JSON.stringify({ fixtureError: String((e as Error)?.message ?? e).replace(/SENTINEL/g, '<s>') }) + '\n');
+main().catch((e: unknown) => {
+    process.stdout.write(JSON.stringify({ fixtureError: String((e as { message?: unknown } | null)?.message ?? e).replace(/SENTINEL/g, '<s>') }) + '\n');
     process.exitCode = 1;
 });

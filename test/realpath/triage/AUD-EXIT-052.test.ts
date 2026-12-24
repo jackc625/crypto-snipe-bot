@@ -39,6 +39,7 @@ import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, ste
 import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, listen, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { driveWallet, seenAt } from './fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
 /** Where the operator's own transaction sends its 1 wei. */
 const OPERATOR_DEST = labelAddress('aud-exit-052.operator-destination');
@@ -58,18 +59,18 @@ interface World {
     /** The operator's transaction, mined at the attempt's nonce. */
     operatorTx: Submitted;
     held: Set<string>;
-    isRelayedSell(s: Submitted): boolean;
+    isRelayedSell: (s: Submitted) => boolean;
 }
 
 /** The world in the header, stepped (no block mined) until the exit returns. */
 async function consumedByOperator(): Promise<World> {
     seenAt.clear();
-    const sc = (await createScenario({
+    const sc = await createScenario({
         chain: 'bsc',
         dexType: 'v3',
         db: { file: createTempDbFile() },
         overrides: { BSC_ANTIRUG_LIVE_EXECUTE: 'true' },
-    })) as Scenario<'v3'>;
+    });
     const { node } = sc;
     expect(sc.ctx.chain.mevStrategy).toBe('bloxroute');
     refuseApproveAtBuy(sc);
@@ -80,7 +81,7 @@ async function consumedByOperator(): Promise<World> {
     await waitAntiRugArmed(sc);
     const pos = buyRow(sc);
     if (!pos || pos.status !== 'pending') throw new Error(`consumedByOperator: no pending buy row for T (${JSON.stringify(pos)})`);
-    installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+    installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
     node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
 
     const router = sellRouterOf(sc);
@@ -99,7 +100,7 @@ async function consumedByOperator(): Promise<World> {
     const held = new Set<string>();
     await driveWallet(sc, { forMs: 120_000, held, holdIf: isRelayedSell, until: () => node.submitted.some(isRelayedSell) });
     expect(headFault.fired).toBeGreaterThanOrEqual(1);
-    const relayed = node.submitted.find(isRelayedSell)!;
+    const relayed = must(node.submitted.find(isRelayedSell), 'node.submitted.find(isRelayedSell)');
     held.add(relayed.hash);
     const row = (): AttemptRow =>
         sc.graph.db
@@ -116,7 +117,10 @@ async function consumedByOperator(): Promise<World> {
     const raw = await sc.wallet.signTransaction({ type: 0, chainId: 56, nonce: relayed.tx.nonce, to: OPERATOR_DEST, value: 1n, gasLimit: 21_000n, gasPrice });
     const opHash = await stepUntil(sc.ctx.httpProvider.broadcastTransaction(raw).then((r) => r.hash));
     node.mine({ include: [opHash] });
-    const operatorTx = node.submitted.find((s) => s.hash === opHash)!;
+    const operatorTx = must(
+        node.submitted.find((s) => s.hash === opHash),
+        'node.submitted.find((s) => s.hash === opHash)',
+    );
     expect(node.statusOf(opHash)).toBe('mined');
     // The exit returns (its relayed sell can no longer land); no block is mined meanwhile.
     await stepUntilTrue(() => result !== undefined, { what: 'the exit returning', stepMs: 10, maxSteps: 20_000 });
@@ -170,7 +174,7 @@ describe('AUD-EXIT-052: an exit attempt recorded with created_block 0 scans from
             expect(await stepUntil(sc.ctx.httpProvider.getTransactionCount(sc.wallet.address, 'latest'))).toBeGreaterThan(w.row().nonce);
             expect(refuse.fired).toBe(1);
             const head = node.head;
-            expect(head - w.operatorTx.block!).toBeGreaterThan(256);
+            expect(head - must(w.operatorTx.block, 'w.operatorTx.block')).toBeGreaterThan(256);
             const fromCall = node.callLog.length;
             const fromAlert = recordedAlerts().length;
             await stepUntil(sc.graph.exitEngine.reconcileExitAttempts([sc.ctx]), { maxSteps: 20_000 });
@@ -183,7 +187,7 @@ describe('AUD-EXIT-052: an exit attempt recorded with created_block 0 scans from
             expect(scanned.length).toBeGreaterThan(0);
             const unresolvedAlerts = recordedAlerts()
                 .slice(fromAlert)
-                .filter((a) => String(a.message).includes('[EXIT UNRESOLVED]')).length;
+                .filter((a) => a.message.includes('[EXIT UNRESOLVED]')).length;
 
             // closes-finding: AUD-EXIT-052
             fixedBug(ctx, 'AUD-EXIT-052', {

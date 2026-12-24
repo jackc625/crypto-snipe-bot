@@ -56,6 +56,7 @@ import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.
 import { buyAndMine, buyRow, exitStateRow, listen, opEntries, opLogged, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 function registeredWithAntiRug(sc: Scenario, tradeId: number): boolean {
     return sc.graph.registry.getRegisteredPositions(sc.chain).some((p) => p.tradeId === tradeId);
@@ -69,7 +70,7 @@ function monitorArmed(sc: Scenario, tradeId: number): boolean {
 function reorgAlerts(from: number): string[] {
     return harnessState()
         .alerts.slice(from)
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => /reorg/i.test(m));
 }
 
@@ -110,10 +111,20 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
             await listen(sc);
-            const { buy } = await buyAndMine(sc, { beforeMine: () => refuseApproveAtBuy(sc) });
-            const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
+            const { buy } = await buyAndMine(sc, {
+                beforeMine: () => {
+                    refuseApproveAtBuy(sc);
+                },
+            });
+            const buyBlock = must(
+                must(
+                    node.submitted.find((s) => s.hash === buy.hash),
+                    'node.submitted.find((s) => s.hash === buy.hash)',
+                ).block,
+                'node.submitted.find((s) => s.hash === buy.hash).block',
+            );
             await waitAntiRugArmed(sc);
-            const row = buyRow(sc)!;
+            const row = must(buyRow(sc), 'buyRow(sc)');
             expect(row.status).toBe('pending');
             expect(node.head).toBe(buyBlock);
             const fromLog = recordedLogs().length;
@@ -142,10 +153,10 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
             // the position stays exactly as the inclusion left it (pending, monitored, registered).
             const reorged = opEntries('mev.inclusion.reorged', fromLog);
             expect(reorged).toHaveLength(1);
-            expect(reorged[0].outcome).toBe('relanded');
-            expect(reorged[0].fromBlock).toBe(buyBlock);
-            expect(reorged[0].toBlock).toBe(buyBlock + 1);
-            expect(buyRow(sc)!.status).toBe('pending');
+            expect(must(reorged[0], 'reorged[0]').outcome).toBe('relanded');
+            expect(must(reorged[0], 'reorged[0]').fromBlock).toBe(buyBlock);
+            expect(must(reorged[0], 'reorged[0]').toBlock).toBe(buyBlock + 1);
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('pending');
             expect(monitorArmed(sc, row.id)).toBe(true);
             expect(registeredWithAntiRug(sc, row.id)).toBe(true);
         },
@@ -155,15 +166,25 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
         'reorged-buy-state-repaired: a landed snipe reorged out for good while another wallet operation holds the lock stays recorded and armed',
         { timeout: 90_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
             const b = secondLaunch(sc);
             await listen(sc);
-            const { buy } = await buyAndMine(sc, { beforeMine: () => refuseApproveAtBuy(sc) });
-            const buyBlock = node.submitted.find((s) => s.hash === buy.hash)!.block!;
+            const { buy } = await buyAndMine(sc, {
+                beforeMine: () => {
+                    refuseApproveAtBuy(sc);
+                },
+            });
+            const buyBlock = must(
+                must(
+                    node.submitted.find((s) => s.hash === buy.hash),
+                    'node.submitted.find((s) => s.hash === buy.hash)',
+                ).block,
+                'node.submitted.find((s) => s.hash === buy.hash).block',
+            );
             const lastTarget = Math.max(...buy.targetBlocks);
             await waitAntiRugArmed(sc);
-            const row = buyRow(sc)!;
+            const row = must(buyRow(sc), 'buyRow(sc)');
             expect(row.status).toBe('pending');
             expect(monitorArmed(sc, row.id)).toBe(true);
             expect(registeredWithAntiRug(sc, row.id)).toBe(true);
@@ -171,7 +192,7 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
             // The second wallet operation: token B launches and the bot's snipe of B takes the wallet's
             // nonce lock (31 s after the first, past the 30 s snipe cooldown); its bundle is not included,
             // so the escalation keeps the lock.
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(
                 () => node.subscriptions.some((s) => s.kind === 'logs' && JSON.stringify(s.filter).toLowerCase().includes(b.dex.factoryAddress.toLowerCase())),
                 {
@@ -201,7 +222,7 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
             const failed = opEntries('mev.inclusion.reorged-failed', fromLog);
             const alerts = reorgAlerts(fromAlert);
             const observedState = {
-                firstRowStatus: buyRow(sc)!.status,
+                firstRowStatus: must(buyRow(sc), 'buyRow(sc)').status,
                 reorgFailedLogReason: (failed[0]?.reason as string | undefined) ?? null,
                 reorgAlertSaysReorgedOut: alerts.some((m) => /reorged out/i.test(m)),
                 monitorArmed: monitorArmed(sc, row.id),
@@ -224,8 +245,8 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
             // row and hash; the one alert is the reorged-out one.
             expect(secondStillRunning).toBe(true);
             expect(failed).toHaveLength(1);
-            expect(failed[0].tradeId).toBe(row.id);
-            expect(failed[0].hash).toBe(buy.hash);
+            expect(must(failed[0], 'failed[0]').tradeId).toBe(row.id);
+            expect(must(failed[0], 'failed[0]').hash).toBe(buy.hash);
             expect(alerts).toHaveLength(1);
             // Token B's landed buy arms its anti-rug registration (the second after token A's), which
             // re-subscribes the anti-rug socket; let that traffic settle before teardown destroys the
@@ -243,8 +264,14 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
             const pos = await heldPosition(sc);
             await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
             await driveChain(sc, { mode: 'land', until: () => sellsSubmitted(sc).some((s) => node.isMined(s.hash)), what: 'the stop-loss sell landing' });
-            const [sell] = sellsSubmitted(sc).filter((s) => node.isMined(s.hash));
-            const sellBlock = node.submitted.find((s) => s.hash === sell.hash)!.block!;
+            const sell = must(sellsSubmitted(sc).filter((s) => node.isMined(s.hash))[0], 'the mined sell');
+            const sellBlock = must(
+                must(
+                    node.submitted.find((s) => s.hash === sell.hash),
+                    'node.submitted.find((s) => s.hash === sell.hash)',
+                ).block,
+                'node.submitted.find((s) => s.hash === sell.hash).block',
+            );
             await stepFor(10_000);
             expect(node.head).toBe(sellBlock);
             const tornDown = exitStateRow(sc, pos.tradeId) === undefined;
@@ -266,6 +293,7 @@ describe('AUD-TX-012: inclusion decided at one confirmation, never re-checked', 
                 claim: 'reorged-sell-position-restored',
                 correct: { tradeStatus: 'pending', monitorArmed: true, antiRugRegistered: true, alerts: 1 },
                 // prettier-ignore
+                // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 actual: { tradeStatus: buyRow(sc)!.status, monitorArmed: monitorArmed(sc, pos.tradeId), antiRugRegistered: registeredWithAntiRug(sc, pos.tradeId), alerts },
             });
             // Correct-behavior detail: the close at depth 1 was pending (since the AUD-EXIT-020 fix the

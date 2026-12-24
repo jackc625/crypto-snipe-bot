@@ -42,8 +42,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
+import { must } from './lib/must.ts';
 import { hasForkRpcUrl, resolveForkRpcUrl } from '../test/fork/helpers/forkRpcUrl.ts';
 import { containsForkSecret, forkUrlSecrets } from '../test/fork/helpers/redactForkUrl.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 
@@ -183,29 +185,37 @@ function relTestFile(name: unknown): string {
     return rel.split(path.sep).join('/');
 }
 
+/** A parsed JSON node read as an object (arrays included, as a property read on them gives undefined too). */
+const isNode = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object';
+
+/** The elements of a parsed JSON array, or none for anything else. */
+const elements = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
 /** Extract the rows of the given reports (already parsed, with their raw bytes for the hash). */
-export function extract(reports: { raw: Buffer; data: any }[]): Extracted {
+export function extract(reports: { raw: Buffer; data: unknown }[]): Extracted {
     const out: Extracted = { runs: [], results: [] };
     reports.forEach(({ raw, data }, run) => {
-        if (!data || typeof data !== 'object' || !Array.isArray(data.testResults))
-            throw new UsageError(`report ${run} is not a Vitest JSON report (no testResults array)`);
+        if (!isNode(data) || !Array.isArray(data.testResults)) throw new UsageError(`report ${run} is not a Vitest JSON report (no testResults array)`);
         const started = typeof data.startTime === 'number' ? new Date(data.startTime).toISOString() : null;
         out.runs.push({ report_sha256: crypto.createHash('sha256').update(raw).digest('hex'), startedAt: started });
-        for (const f of data.testResults) {
-            const file = relTestFile(f?.name);
-            for (const a of Array.isArray(f?.assertionResults) ? f.assertionResults : []) {
-                const recs = a?.meta?.forkResults;
+        for (const f of elements(data.testResults)) {
+            const file = relTestFile(isNode(f) ? f.name : undefined);
+            for (const a of elements(isNode(f) ? f.assertionResults : undefined)) {
+                const case_ = isNode(a) ? a : undefined;
+                const meta = case_?.meta;
+                const recs = isNode(meta) ? meta.forkResults : undefined;
                 if (recs === undefined) continue;
-                if (!Array.isArray(recs)) throw new UsageError(`report ${run}: ${file} > ${String(a?.fullName)}: meta.forkResults is not an array`);
-                for (const r of recs) {
-                    if (!r || typeof r.id !== 'string' || !Number.isSafeInteger(r.forkBlock))
-                        throw new UsageError(`report ${run}: ${file} > ${String(a?.fullName)}: a forkResults record lacks id or an integer forkBlock`);
+                if (!Array.isArray(recs)) throw new UsageError(`report ${run}: ${file} > ${String(case_?.fullName)}: meta.forkResults is not an array`);
+                for (const r of elements(recs)) {
+                    const forkBlock = isNode(r) ? r.forkBlock : undefined;
+                    if (!isNode(r) || typeof r.id !== 'string' || typeof forkBlock !== 'number' || !Number.isSafeInteger(forkBlock))
+                        throw new UsageError(`report ${run}: ${file} > ${String(case_?.fullName)}: a forkResults record lacks id or an integer forkBlock`);
                     out.results.push({
                         id: r.id,
-                        forkBlock: r.forkBlock,
+                        forkBlock,
                         result: r.result ?? null,
                         detail: typeof r.detail === 'string' ? r.detail : null,
-                        test: `${file} > ${String(a?.fullName ?? a?.title)}`,
+                        test: `${file} > ${String(case_?.fullName ?? case_?.title)}`,
                         run,
                     });
                 }
@@ -255,7 +265,8 @@ export function runExtract(
 ): number {
     const reports = reportFiles.map((f) => {
         const raw = fs.readFileSync(f);
-        return { raw, data: JSON.parse(raw.toString('utf8')) };
+        const data: unknown = JSON.parse(raw.toString('utf8'));
+        return { raw, data };
     });
     const ex = extract(reports);
     const bad = scanForSecrets(ex, { url });
@@ -310,8 +321,9 @@ function selfTest(): number {
         fs.writeFileSync(clean, JSON.stringify(report('a plain detail')));
         const outClean = path.join(dir, 'out-clean.json');
         const code = runExtract([clean, clean], outClean, sink, sink);
-        const parsed = code === 0 ? JSON.parse(fs.readFileSync(outClean, 'utf8')) : null;
-        const ok = code === 0 && parsed && parsed.results.length === 2 && parsed.results[1].run === 1 && parsed.runs.length === 2;
+        const parsed = code === 0 ? (JSON.parse(fs.readFileSync(outClean, 'utf8')) as Extracted) : null;
+        const ok =
+            code === 0 && parsed && parsed.results.length === 2 && must(parsed.results[1], 'the second extracted row').run === 1 && parsed.runs.length === 2;
         console.log(`${ok ? 'PASS' : 'FAIL'} clean report extracted (two reports, run index kept)`);
         if (!ok) failed++;
 
@@ -376,7 +388,7 @@ if (import.meta.main) {
     } catch (e) {
         // Never print a report's content: only the error class and a usage message we wrote.
         if (e instanceof UsageError) console.error(`fork-results-extract: ${e.message}`);
-        else console.error(`fork-results-extract: crashed (${(e as Error)?.name ?? 'error'}); no output written`);
+        else console.error(`fork-results-extract: crashed (${mayBeMissing(mayBeMissing(e as Error)?.name) ?? 'error'}); no output written`);
         process.exit(2);
     }
 }

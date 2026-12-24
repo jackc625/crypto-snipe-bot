@@ -79,13 +79,16 @@ async function recheckAllowlist(ctx: ChainContext, lastDelayMs: number): Promise
         ctx.log.info({ chain, op: 'antirug.allowlist-recheck-passed' }, 'Background allowlist re-check passed');
         void Promise.resolve()
             .then(() => sendCtxAlert(ctx, `*[ANTI-RUG ALLOWLIST CHECK PASSED]* ${chain} — the background allowlist check completed; every entry has code.`))
-            .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+            .catch((alertErr: unknown) => {
+                ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent');
+            });
         return;
     }
     // An entry with no code must never suppress an exit: drop it from the in-memory allowlist.
     for (const list of [ctx.chain.antiRug.allowlistV2, ctx.chain.antiRug.allowlistV3]) {
         for (let i = list.length - 1; i >= 0; i--) {
-            if (noCode.some((e) => e.address.toLowerCase() === list[i].address.toLowerCase())) list.splice(i, 1);
+            const entry = list[i];
+            if (entry !== undefined && noCode.some((e) => e.address.toLowerCase() === entry.address.toLowerCase())) list.splice(i, 1);
         }
     }
     const addresses = noCode.map((e) => e.address).join(', ');
@@ -100,7 +103,9 @@ async function recheckAllowlist(ctx: ChainContext, lastDelayMs: number): Promise
                 `*[ANTI-RUG ALLOWLIST ENTRY WITHOUT CODE]* ${chain} — ${addresses} has no contract code; it was removed from the anti-rug allowlist (an LP transfer to it is now treated as unsafe). Fix the entry before the next start, which refuses it.`,
             ),
         )
-        .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+        .catch((alertErr: unknown) => {
+            ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent');
+        });
 }
 
 /** One open position (from getResumeAntiRugTrades) of the anti-rug resume's Step 3. */
@@ -184,7 +189,7 @@ const resumeArming = new Map<string, Promise<void>>();
 
 /** Run `fn` once after the chain's block time (the retry interval of the resume's contained steps). */
 function retryEveryBlock(ctx: ChainContext, fn: () => void): void {
-    once('antirug.resume-retry', ctx.chain.blockTimeMs ?? 12_000, fn, { unref: true });
+    once('antirug.resume-retry', ctx.chain.blockTimeMs, fn, { unref: true });
 }
 
 /**
@@ -219,7 +224,9 @@ function retryResumedRegistration(ctx: ChainContext, tradeId: number): void {
                     `*[ANTI-RUG ARMED LATE]* ${chain} — token ${trade.token.toLowerCase()} (trade ${tradeId}) is now protected by anti-rug, after its registration failed at this start. A liquidity pull while it was unprotected (the downtime before this start included) was not read: check the position.`,
                 ),
             )
-            .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+            .catch((alertErr: unknown) => {
+                ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent');
+            });
     };
     const attempt = async (): Promise<void> => {
         if (isShuttingDown()) return;
@@ -284,7 +291,9 @@ function alertAndRetryResumedChainArm(ctx: ChainContext, firstErr: unknown): voi
                 `*[ANTI-RUG NOT ARMED]* ${chain} — anti-rug could not be armed on this chain at this start (${alertErrorText(firstErr)}): its ${positions} open position(s) have NO live anti-rug protection. The exit monitors still run; the arm is retried each block.`,
             ),
         )
-        .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+        .catch((alertErr: unknown) => {
+            ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent');
+        });
     const attempt = async (): Promise<void> => {
         if (isShuttingDown()) return;
         try {
@@ -297,7 +306,9 @@ function alertAndRetryResumedChainArm(ctx: ChainContext, firstErr: unknown): voi
                         `*[ANTI-RUG ARMED]* ${chain} — anti-rug is now armed on this chain after its start-up arm failed; the restart backfill reads the downtime.`,
                     ),
                 )
-                .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+                .catch((alertErr: unknown) => {
+                    ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent');
+                });
         } catch (err) {
             ctx.log.error({ err, op: 'antirug.resume.arm-retry-failed' }, 'Anti-rug arm of this chain failed again; retried at the next block');
             retryEveryBlock(ctx, () => void attempt());
@@ -349,7 +360,9 @@ export async function resumeAntiRugMonitoring(contexts: ChainContext[]): Promise
                         `*[ANTI-RUG ALLOWLIST CHECK FAILED]* ${ctx.chain.name} — the startup allowlist check could not reach the RPC (${reason}). Anti-rug monitors every position on this chain with the merged allowlist; the check is retried in the background.`,
                     ),
                 )
-                .catch((alertErr: unknown) => ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent'));
+                .catch((alertErr: unknown) => {
+                    ctx.log.error({ err: alertErr, op: 'antirug.alert.failed' }, 'Anti-rug alert could not be sent');
+                });
             scheduleAllowlistRecheck(ctx, ALLOWLIST_RECHECK_FIRST_MS);
         }
         verifiedChains.add(ctx.chain.name);

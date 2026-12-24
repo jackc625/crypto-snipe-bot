@@ -1,4 +1,3 @@
-import { Contract } from 'ethers';
 import {
     getTradeById,
     upsertExitState,
@@ -11,6 +10,7 @@ import {
 } from '../infra/db/index.ts';
 import type { BuyIntentRow } from '../infra/db/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { hasExitMonitorTimer } from '../infra/concurrency/exitManager.ts';
 import { startExitMonitor, registerIntentPosition, rebindExitPosition, liveExitState, serializeExitState, type IntentSellRecord } from '../exit/exitEngine.ts';
 import { intentRef, positionKey, tradeRef } from '../chain/positionRef.ts';
@@ -106,7 +106,9 @@ export async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, l
         // The per-block retry of a position armed under its intent identity.
         let tradeId: number;
         try {
-            tradeId = write((id) => seedReboundPosition(row.id, id, armed));
+            tradeId = write((id) => {
+                seedReboundPosition(row.id, id, armed);
+            });
         } catch (err) {
             ctx.log.warn(
                 { err, op: 'buy.intent.trades-retry-failed', intentId: row.id, token: row.token },
@@ -134,7 +136,11 @@ export async function recordLandedIntent(ctx: ChainContext, row: BuyIntentRow, l
         }
     }
     const readBaseline = baseline;
-    const storeBaseline = readBaseline ? (id: number): void => persistLpBaseline(id, readBaseline) : undefined;
+    const storeBaseline = readBaseline
+        ? (id: number): void => {
+              persistLpBaseline(id, readBaseline);
+          }
+        : undefined;
     let tradeId: number | null = null;
     let lastErr: unknown = null;
     for (let attempt = 0; attempt < 2 && tradeId === null; attempt++) {
@@ -222,7 +228,16 @@ async function armUnderIntent(ctx: ChainContext, row: BuyIntentRow, landed: Land
         );
         return;
     }
-    const balance: bigint = landed.balance ?? (await new Contract(row.token, ERC20_ABI, ctx.httpProvider).balanceOf(ctx.wallet.address));
+    const balance: bigint =
+        landed.balance ??
+        (await readContract(ctx, {
+            address: row.token,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.httpProvider,
+            role: 'held',
+        }));
     // Plan 24-25 Task 4 (AUD-BUY-049, WR-04): an intent with no pool recorded is still armed (the exit
     // monitor needs none); anti-rug reads the pool from the factory, and a failed read is handled as a
     // failed baseline read (alerted once; the position has no anti-rug).
@@ -245,7 +260,9 @@ async function armUnderIntent(ctx: ChainContext, row: BuyIntentRow, landed: Land
     }
     const armed: IntentArmed = { ctx, dex, baseline, buyHash: landed.hash, buyBlock: landed.block, originalTokenAmount: balance };
     intentArmed.set(row.id, armed);
-    registerIntentPosition(row.id, (sells) => onIntentPositionClosed(ctx, row.id, sells));
+    registerIntentPosition(row.id, (sells) => {
+        onIntentPositionClosed(ctx, row.id, sells);
+    });
     const reason = errText(cause);
     ctx.log.error(
         { op: 'buy.intent.armed-in-memory', intentId: row.id, token: row.token, hash: landed.hash, position: positionKey(ref), reason },
@@ -313,7 +330,14 @@ export function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, trade
         // buy whose pair read failed leaves it). Anti-rug resolves the pool from the factory when the intent
         // has none (poolForTrade); a failed resolve alerts once and is retried each block like any arming step.
         if (!hasExitMonitorTimer(ctx.chain.name, row.token, positionKey(ref))) {
-            const balance: bigint = await new Contract(row.token, ERC20_ABI, ctx.httpProvider).balanceOf(ctx.wallet.address);
+            const balance = await readContract(ctx, {
+                address: row.token,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.httpProvider,
+                role: 'held',
+            });
             await startExitMonitor(ctx, dex, row.token, intentFeeTier(row), ctx.chain.snipeAmount, ref, balance);
         }
         if (!getRegisteredPositions(ctx.chain.name).some((p) => positionKey(p.ref) === positionKey(ref))) {
@@ -342,7 +366,7 @@ export function ensureArmedWithRetry(ctx: ChainContext, row: BuyIntentRow, trade
                 'Arming the landed buy failed; retried at the next block',
             );
             if (isShuttingDown()) return;
-            once('buy.arm-retry', ctx.chain.blockTimeMs ?? 12_000, () => void run(), { unref: true });
+            once('buy.arm-retry', ctx.chain.blockTimeMs, () => void run(), { unref: true });
         });
     // The returned promise settles once the first attempt did (armed, or its retry scheduled).
     return run();

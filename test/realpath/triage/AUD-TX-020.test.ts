@@ -37,6 +37,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
 import { buyRow, listen, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /**
  * The scenario router's swap read, answered as the scenario answers it, except that once `moved()`
@@ -46,7 +47,7 @@ function installSwapRead(sc: Scenario<'v2'>, moved: () => boolean): void {
     const { node, weth, reserves } = sc;
     node.setRead(sc.dex.routerAddress, 'swapExactETHForTokens(uint256,address[],address,uint256)', ({ args, value }) => {
         const p = (args[1] as string[]).map(String);
-        if (getAddress(p[0]) !== getAddress(weth)) return revertReason('UniswapV2Router: INVALID_PATH');
+        if (getAddress(must(p[0], 'p[0]')) !== getAddress(weth)) return revertReason('UniswapV2Router: INVALID_PATH');
         if ((args[3] as bigint) < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
         const out = v2AmountOut(value, reserves.weth, reserves.token);
         if (moved() || out < (args[0] as bigint)) return revertReason('UniswapV2Router: INSUFFICIENT_OUTPUT_AMOUNT');
@@ -56,7 +57,7 @@ function installSwapRead(sc: Scenario<'v2'>, moved: () => boolean): void {
 
 describe('AUD-TX-020: a Flashbots native confirmation skips the receipt status', () => {
     it('native-confirm-ignores-receipt-status: a snipe bundle mined in its target block with receipt status 0 is treated as a landed buy', async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const { node } = sc;
         let poolMoved = false;
         installSwapRead(sc, () => poolMoved);
@@ -64,7 +65,7 @@ describe('AUD-TX-020: a Flashbots native confirmation skips the receipt status',
         await sc.fireNewPair();
         const fromLog = recordedLogs().length;
         await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot submitting its buy bundle' });
-        const buy = node.submitted[0];
+        const buy = must(node.submitted[0], 'buy');
         // The relay simulated the bundle while the pool had not moved: it passed.
         expect(opEntries('flashbots.simulate.revert', fromLog)).toEqual([]);
         expect(node.relay.some((r) => r.method === 'eth_callBundle')).toBe(true);

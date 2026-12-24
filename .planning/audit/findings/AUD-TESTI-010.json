@@ -52,7 +52,7 @@
     }
   ],
   "sibling_sites_checked": "Every exit-decision case in the TESTI slice: exitMonitor.test.ts (this), multiSignalEnd2End (exit mocked), the fork exit tests realLaunchReplay / exitStatePersistence / captureRehearsal (Task 2). The sell-lock cases in the same file (lines 11-139, 626-679) run the real exitManager and are sound.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -83,5 +83,11 @@
     "stale price data recovery: null cycles followed by valid price",
     "multiple consecutive connection failures do not corrupt exit state"
   ],
-  "escaped_regression": "Invert the stop-loss comparison in pollExitStrategy (sell when price rises above the stop): every case in \"Exit trigger correctness\" stays green because none of them runs pollExitStrategy."
+  "escaped_regression": "Invert the stop-loss comparison in pollExitStrategy (sell when price rises above the stop): every case in \"Exit trigger correctness\" stays green because none of them runs pollExitStrategy.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "Rewritten as test/realpath/modules/exit/exitMonitor.test.ts: the real 5 s exit poll of a held position stepped with the fake clock (in-band prices trigger and sign nothing; failed quotes trigger and sign nothing and leave exit_state unchanged, then the stop-loss sell is signed; other locks do not block it; monitor clear and resume stop and restart the quotes); the in-test arithmetic cases deleted, their real decision in characterization/pollExitStrategy.test.ts; the first-quote-failure case is triage/AUD-EXIT-002.test.ts",
+    "fix_commit": "308a62c256b3a6c99487ef88628936b078eeb072"
+  }
 }

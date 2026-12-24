@@ -28,18 +28,19 @@
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, v2AmountOut, type Scenario } from '../harness/world.ts';
 import { logQueriesFor } from './fixtures/AUD-ANTIRUG-018-range-limit.ts';
 import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** startMultiChainBot for a chain without a WebSocket URL: the DEX poller, then the two resumes. */
 async function boot(sc: Scenario<'v2'>): Promise<void> {
     const fromLog = recordedLogs().length;
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             recordedLogs()
@@ -47,7 +48,11 @@ async function boot(sc: Scenario<'v2'>): Promise<void> {
                 .some((l) => l.msg === 'Listening for PairCreated events via HTTP polling'),
         { what: 'the HTTP DEX poller starting' },
     );
-    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+    const resumeErrors: unknown[] = [];
+    sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+    onTestFinished(() => {
+        expect(resumeErrors).toEqual([]);
+    });
     // Spreads the anti-rug pollers over the poll interval (see the header).
     await stepFor(1_000);
     await stepUntil(sc.graph.bot.resumeAntiRugMonitoring([sc.ctx]));
@@ -61,7 +66,7 @@ async function armedOnHttpChain(): Promise<Scenario<'v2'>> {
     await boot(sc);
     await sc.fireNewPair();
     await stepUntilTrue(() => sc.node.submitted.length === 1, { what: 'the bot submitting its buy', maxSteps: 20_000 });
-    const buy = sc.node.submitted[0];
+    const buy = must(sc.node.submitted[0], 'buy');
     await stepFor(12_000);
     sc.node.mine({ include: [buy.hash] });
     await stepUntilTrue(() => opLogged('exit.monitor.started') && opLogged('antirug.register'), { what: 'the position being armed', maxSteps: 20_000 });
@@ -113,7 +118,7 @@ describe('AUD-ANTIRUG-035: every anti-rug arm on a chain without a WebSocket sta
             const health = await stepUntil(sc.graph.detector.antiRugHealth(sc.ctx));
             const unprotectedAlerts = recordedAlerts()
                 .slice(fromAlert)
-                .filter((a) => String(a.message).includes('[ANTI-RUG UNPROTECTED]')).length;
+                .filter((a) => a.message.includes('[ANTI-RUG UNPROTECTED]')).length;
             failing = false;
             expect(fault.fired).toBeGreaterThanOrEqual(5);
 

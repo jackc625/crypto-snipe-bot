@@ -108,6 +108,8 @@ import * as cp from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import { CITED_ID_RE } from './check-commit-taxonomy.ts';
 import { scanFixedBugSource, type FixedBugCall } from '../.planning/audit/tools/fixed-bug-scan.ts';
+import { must } from './lib/must.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..');
 export const POPULATION_REL = '.planning/audit/inputs/phase24-population.json';
@@ -131,7 +133,13 @@ class NoFixCommit extends Error {}
 
 const sha256 = (b: Buffer | string) => createHash('sha256').update(b).digest('hex');
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.length > 0;
-const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === 'object' && !Array.isArray(v);
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+/** A field of a parsed JSON value; undefined when the value is not an object (reports and records are untrusted JSON). */
+const field = (v: unknown, key: string): unknown => (typeof v === 'object' && v !== null ? (v as Record<string, unknown>)[key] : undefined);
+/** The value as an array, or undefined when it is not one. */
+const asArray = (v: unknown): unknown[] | undefined => (Array.isArray(v) ? (v as unknown[]) : undefined);
+/** String() of an untrusted JSON value (an object prints its default text, as before). */
+const jsonText = (v: unknown): string => String(v);
 
 // ---------------------------------------------------------------------------
 // git: argument arrays, plumbing where possible, no shell, no GIT_* from the caller
@@ -153,8 +161,8 @@ interface GitOut {
 
 function gitRaw(cwd: string, args: string[]): GitOut {
     const r = cp.spawnSync('git', ['-C', cwd, ...args], { env: gitEnv(), windowsHide: true, maxBuffer: 1 << 30 });
-    if (r.error) throw new UsageError(`git ${args[0]} could not run: ${r.error.message}`);
-    return { status: r.status ?? -1, stdout: r.stdout ?? Buffer.alloc(0), stderr: (r.stderr ?? Buffer.alloc(0)).toString('utf8') };
+    if (r.error) throw new UsageError(`git ${String(args[0])} could not run: ${r.error.message}`);
+    return { status: r.status ?? -1, stdout: mayBeMissing(r.stdout) ?? Buffer.alloc(0), stderr: (mayBeMissing(r.stderr) ?? Buffer.alloc(0)).toString('utf8') };
 }
 
 function git(cwd: string, args: string[]): string {
@@ -194,7 +202,7 @@ export function fixCodeInOf(body: string): { shas: string[]; malformed: string[]
     for (const l of body.split(/\r?\n/)) {
         if (!FIX_CODE_IN_ANY_RE.test(l)) continue;
         const m = FIX_CODE_IN_RE.exec(l);
-        if (m) shas.push(m[1]);
+        if (m) shas.push(must(m[1], 'the Fix-code-in SHA'));
         else malformed.push(l.trim());
     }
     return { shas, malformed };
@@ -232,9 +240,10 @@ export interface ClassifyOptions {
 
 const norm = (p: string) => p.replace(/\\/g, '/');
 
-export function classifyRun(report: any, o: ClassifyOptions): RunClass {
+export function classifyRun(report: unknown, o: ClassifyOptions): RunClass {
     const c: RunClass = { total: 0, failed: 0, passed: 0, skipped: 0, labelledClaims: [], unlabelledFailures: [], fileErrors: [] };
-    if (!isObj(report) || !Array.isArray(report.testResults)) {
+    const testResults = isObj(report) ? asArray(report.testResults) : undefined;
+    if (testResults === undefined) {
         c.unlabelledFailures.push('no Vitest JSON report (the run wrote no report)');
         return c;
     }
@@ -246,34 +255,37 @@ export function classifyRun(report: any, o: ClassifyOptions): RunClass {
         for (const claim of o.claims) if (msg.includes(`${o.id} ${claim}: correct behavior`)) return claim;
         return null;
     };
-    for (const f of report.testResults) {
-        const file = String(f?.name ?? '(unnamed file)');
-        const results: any[] = Array.isArray(f?.assertionResults) ? f.assertionResults : [];
-        if (f?.status === 'failed' && !results.some((a) => a?.status === 'failed')) {
-            const m = `file failed to load: ${norm(file)}: ${String(f?.message ?? '').split(/\r?\n/)[0]}`;
+    for (const f of testResults) {
+        const file = jsonText(field(f, 'name') ?? '(unnamed file)');
+        const results = asArray(field(f, 'assertionResults')) ?? [];
+        if (field(f, 'status') === 'failed' && !results.some((a) => field(a, 'status') === 'failed')) {
+            const m = `file failed to load: ${norm(file)}: ${must(jsonText(field(f, 'message') ?? '').split(/\r?\n/)[0], 'the first line of the file message')}`;
             c.fileErrors.push(m);
             c.unlabelledFailures.push(m);
         }
         for (const a of results) {
-            const title = String(a?.title ?? '');
-            const msg = (Array.isArray(a?.failureMessages) ? a.failureMessages : []).join('\n');
+            const title = jsonText(field(a, 'title') ?? '');
+            const msg = (asArray(field(a, 'failureMessages')) ?? []).join('\n');
+            const status = field(a, 'status');
             const kept = inFiles(file) && selected(title);
             if (!kept) {
                 // Outside the selection: ignored unless it failed (a failure anywhere is never silent).
-                if (a?.status === 'failed') c.unlabelledFailures.push(`failure outside the selected tests: ${title}: ${msg.split(/\r?\n/)[0]}`);
+                if (status === 'failed')
+                    c.unlabelledFailures.push(`failure outside the selected tests: ${title}: ${must(msg.split(/\r?\n/)[0], 'the first message line')}`);
                 continue;
             }
             seen.add(title);
             c.total++;
-            if (a?.status === 'passed') c.passed++;
-            else if (a?.status === 'failed') {
+            if (status === 'passed') c.passed++;
+            else if (status === 'failed') {
                 c.failed++;
                 const claim = labelOf(msg);
                 if (claim) c.labelledClaims.push(claim);
-                else if (o.id !== null) c.unlabelledFailures.push(`${title}: ${msg.split(/\r?\n/)[0] || 'failed with no message'}`);
+                else if (o.id !== null)
+                    c.unlabelledFailures.push(`${title}: ${must(msg.split(/\r?\n/)[0], 'the first message line') || 'failed with no message'}`);
             } else {
                 c.skipped++;
-                c.unlabelledFailures.push(`selected test did not run: ${title} (${String(a?.status)})`);
+                c.unlabelledFailures.push(`selected test did not run: ${title} (${jsonText(status)})`);
             }
         }
     }
@@ -414,17 +426,19 @@ export function consecutiveProblem(facts: ProofFacts, commits: string[]): string
     const pos = commits.map((s) => facts.firstParent.indexOf(s));
     if (pos.some((p) => p < 0))
         return `${commits
-            .filter((_, i) => pos[i] < 0)
+            .filter((_, i) => must(pos[i], `the position of fix commit #${i}`) < 0)
             .map((s) => s.slice(0, 7))
             .join(', ')} not on the first-parent chain`;
-    for (let i = 1; i < pos.length; i++)
-        if (pos[i] !== pos[i - 1] + 1) {
-            const between = facts.firstParent[pos[i - 1] + 1];
+    for (let i = 1; i < pos.length; i++) {
+        const prev = must(pos[i - 1], `the position of fix commit #${i - 1}`);
+        if (must(pos[i], `the position of fix commit #${i}`) !== prev + 1) {
+            const between = must(facts.firstParent[prev + 1], `the chain entry after position ${prev}`);
             if (between.startsWith(MERGE_BASE_JUNCTION))
                 return `separated by the merge base of ${between.slice(MERGE_BASE_JUNCTION.length, MERGE_BASE_JUNCTION.length + 7)}`;
-            const subject = (facts.bodies.get(between) ?? '').split(/\r?\n/)[0];
+            const subject = must((facts.bodies.get(between) ?? '').split(/\r?\n/)[0], 'the subject line');
             return `separated by ${between.slice(0, 7)} ${subject}`;
         }
+    }
     return null;
 }
 
@@ -470,14 +484,14 @@ export function claimsAt(
     return { claims, shared, files: [...files].sort(), computedTitle };
 }
 
-const wrapperClean = (w: any) => isObj(w) && w.verdict === 'untouched' && w.ledgerOk === true && w.nonLoopbackAllowed === 0 && w.telegramAllowed === 0;
-const isIso = (s: unknown) => typeof s === 'string' && !Number.isNaN(Date.parse(s));
+const wrapperClean = (w: unknown) => isObj(w) && w.verdict === 'untouched' && w.ledgerOk === true && w.nonLoopbackAllowed === 0 && w.telegramAllowed === 0;
+const isIso = (s: unknown): s is string => typeof s === 'string' && !Number.isNaN(Date.parse(s));
 
 /**
  * Judges a proof record's CONTENTS, never its path (review L61@0b6e6a0). Returns the failures
  * (empty = valid). `expectId` (optional) is the finding the caller expects.
  */
-export function validateProofRecord(record: any, facts: ProofFacts, expectId?: string): string[] {
+export function validateProofRecord(record: unknown, facts: ProofFacts, expectId?: string): string[] {
     const out: string[] = [];
     if (!isObj(record)) return ['the record is not a JSON object'];
     const kind = record.kind;
@@ -486,13 +500,13 @@ export function validateProofRecord(record: any, facts: ProofFacts, expectId?: s
         out.push('startedAt/finishedAt must be ISO times with finishedAt >= startedAt');
     if (!isStr(record.head) || !facts.isAncestor(record.head, facts.headSha))
         out.push(`head ${JSON.stringify(record.head)} is not HEAD or an ancestor of HEAD`);
-    const runChecks = (side: 'red' | 'green', want: (r: any, i: number) => string[]) => {
-        const runs = record[side];
-        if (!Array.isArray(runs) || runs.length !== 2) {
+    const runChecks = (side: 'red' | 'green', want: (r: Record<string, unknown>, i: number) => string[]) => {
+        const runs = asArray(record[side]);
+        if (runs === undefined || runs.length !== 2) {
             out.push(`${side} must hold exactly two runs (AC-10)`);
             return;
         }
-        runs.forEach((r: any, i: number) => {
+        runs.forEach((r, i) => {
             if (!isObj(r)) return out.push(`${side}[${i}] is not a run record`);
             if (!wrapperClean(r.wrapper))
                 out.push(
@@ -507,10 +521,9 @@ export function validateProofRecord(record: any, facts: ProofFacts, expectId?: s
         for (const f of files as string[]) {
             const b = facts.fileAt(sha, f);
             if (!b) out.push(`test file ${f} does not exist at ${sha.slice(0, 7)}`);
-            else if ((map as any)[f] !== sha256(b))
-                out.push(`testFileSha256 of ${f} does not match its bytes at ${sha.slice(0, 7)} (a tampered or stale record)`);
+            else if (map[f] !== sha256(b)) out.push(`testFileSha256 of ${f} does not match its bytes at ${sha.slice(0, 7)} (a tampered or stale record)`);
         }
-        const extra = Object.keys(map as object).filter((k) => !(files as string[]).includes(k));
+        const extra = Object.keys(map).filter((k) => !(files as string[]).includes(k));
         if (extra.length) out.push(`testFileSha256 names files outside testFiles: ${extra.join(', ')}`);
     };
     if (kind === 'finding') {
@@ -543,27 +556,29 @@ export function validateProofRecord(record: any, facts: ProofFacts, expectId?: s
         if (want.length) {
             const cp = consecutiveProblem(facts, want);
             if (cp) out.push(`the fix commits of ${id} are not consecutive: ${cp} (AC-14)`);
-            const L = want[want.length - 1];
+            const L = must(want[want.length - 1], 'the last fix commit');
             if (record.provedAt !== L) out.push(`provedAt ${JSON.stringify(record.provedAt)} is not the last fix commit ${L}`);
         }
         if (isStr(record.provedAt) && !facts.isAncestor(record.provedAt, facts.headSha)) out.push(`provedAt ${record.provedAt} is not an ancestor of HEAD`);
         if (isStr(record.provedAt) && /^[0-9a-f]{40}$/.test(record.provedAt)) {
             const at = claimsAt(facts, record.provedAt, id);
             const names = [...new Set(at.claims.map((c) => c.claim))].sort();
-            const recNames = Array.isArray(record.claims) ? [...record.claims].sort() : null;
+            const recClaims = asArray(record.claims);
+            const recNames = recClaims ? [...recClaims].sort() : null;
             if (JSON.stringify(recNames) !== JSON.stringify(names))
                 out.push(`claims ${JSON.stringify(record.claims)} are not the fixedBug claims of ${id} at provedAt (${JSON.stringify(names)})`);
             for (const s of at.shared)
                 out.push(`CLAIMS SHARE A TEST at provedAt: ${s.file} > ${s.title ?? '(computed title)'} holds ${s.count} fixedBug calls`);
-            if (JSON.stringify(Array.isArray(record.testFiles) ? [...record.testFiles].sort() : null) !== JSON.stringify(at.files))
+            const recFiles = asArray(record.testFiles);
+            if (JSON.stringify(recFiles ? [...recFiles].sort() : null) !== JSON.stringify(at.files))
                 out.push(
                     `testFiles ${JSON.stringify(record.testFiles)} are not the files holding ${id}'s fixedBug calls at provedAt (${JSON.stringify(at.files)})`,
                 );
             hashesAt(record.provedAt, record.testFiles, record.testFileSha256);
-            const asr = Array.isArray(record.assertions) ? record.assertions : [];
+            const asr = asArray(record.assertions) ?? [];
             if (asr.length !== at.claims.length) out.push(`assertions must hold one entry per claim (${asr.length} for ${at.claims.length} claims)`);
             for (const c of at.claims) {
-                const a = asr.find((x: any) => isObj(x) && x.claim === c.claim);
+                const a = asr.find((x): x is Record<string, unknown> => isObj(x) && x.claim === c.claim);
                 if (!a) out.push(`assertions has no entry for claim ${c.claim}`);
                 else if (a.file !== c.file || a.testTitle !== c.testTitle || a.correctSha256 !== c.correctSha256 || a.actualSha256 !== c.actualSha256)
                     out.push(`assertions entry for ${c.claim} does not match the fixedBug call at provedAt (file, test title, correct and actual hashes)`);
@@ -573,17 +588,18 @@ export function validateProofRecord(record: any, facts: ProofFacts, expectId?: s
                 if (r.exitCode === 0) p.push('exited 0 (a RED run must fail)');
                 if (!Array.isArray(r.unlabelledFailures) || r.unlabelledFailures.length)
                     p.push(`has unlabelled failures (AC-09): ${JSON.stringify(r.unlabelledFailures)}`);
-                for (const n of names) if (!Array.isArray(r.labelledClaims) || !r.labelledClaims.includes(n)) p.push(`has no labelled failure for claim ${n}`);
+                const labelled = asArray(r.labelledClaims);
+                for (const n of names) if (labelled === undefined || !labelled.includes(n)) p.push(`has no labelled failure for claim ${n}`);
                 return p;
             });
         }
         runChecks('green', (r) => {
             const p: string[] = [];
-            if (r.exitCode !== 0) p.push(`exited ${r.exitCode}`);
-            if (r.failed !== 0) p.push(`failed ${r.failed}`);
-            if (r.skipped !== 0) p.push(`skipped ${r.skipped}`);
+            if (r.exitCode !== 0) p.push(`exited ${jsonText(r.exitCode)}`);
+            if (r.failed !== 0) p.push(`failed ${jsonText(r.failed)}`);
+            if (r.skipped !== 0) p.push(`skipped ${jsonText(r.skipped)}`);
             if (!Array.isArray(r.unlabelledFailures) || r.unlabelledFailures.length) p.push(`has failures: ${JSON.stringify(r.unlabelledFailures)}`);
-            if (!(r.total > 0)) p.push('ran no selected test');
+            if (!(Number(r.total) > 0)) p.push('ran no selected test');
             return p;
         });
     } else if (kind === 'pinned') {
@@ -594,9 +610,11 @@ export function validateProofRecord(record: any, facts: ProofFacts, expectId?: s
             if (!body.startsWith('behavior(24-')) out.push(`commit ${sha.slice(0, 7)} is not a behavior(24-NN) commit`);
             if (fixesOf(body).length) out.push(`commit ${sha.slice(0, 7)} carries a Fixes: trailer; it is proven as a finding, not pinned`);
             const pins = pinnedOf(body).sort();
-            if (JSON.stringify(pins) !== JSON.stringify(Array.isArray(record.pinnedBy) ? [...record.pinnedBy].sort() : null))
+            const recPinned = asArray(record.pinnedBy);
+            const recTestFiles = asArray(record.testFiles);
+            if (JSON.stringify(pins) !== JSON.stringify(recPinned ? [...recPinned].sort() : null))
                 out.push(`pinnedBy ${JSON.stringify(record.pinnedBy)} is not the commit's Pinned-by: list ${JSON.stringify(pins)}`);
-            if (JSON.stringify(pins) !== JSON.stringify(Array.isArray(record.testFiles) ? [...record.testFiles].sort() : null))
+            if (JSON.stringify(pins) !== JSON.stringify(recTestFiles ? [...recTestFiles].sort() : null))
                 out.push(`testFiles ${JSON.stringify(record.testFiles)} are not the commit's Pinned-by: files`);
             hashesAt(sha, record.testFiles, record.testFileSha256);
         }
@@ -604,15 +622,15 @@ export function validateProofRecord(record: any, facts: ProofFacts, expectId?: s
         runChecks('red', (r) => {
             const p: string[] = [];
             if (r.exitCode === 0) p.push('exited 0 (a RED run must fail)');
-            if (!(r.failed >= 1)) p.push('failed no pinned test');
+            if (!(Number(r.failed) >= 1)) p.push('failed no pinned test');
             if (!Array.isArray(r.fileErrors) || r.fileErrors.length) p.push(`has file-level errors: ${JSON.stringify(r.fileErrors)}`);
             return p;
         });
         runChecks('green', (r) => {
             const p: string[] = [];
-            if (r.exitCode !== 0) p.push(`exited ${r.exitCode}`);
-            if (r.failed !== 0 || r.skipped !== 0) p.push(`failed ${r.failed}, skipped ${r.skipped}`);
-            if (!(r.total > 0)) p.push('ran no test');
+            if (r.exitCode !== 0) p.push(`exited ${jsonText(r.exitCode)}`);
+            if (r.failed !== 0 || r.skipped !== 0) p.push(`failed ${jsonText(r.failed)}, skipped ${jsonText(r.skipped)}`);
+            if (!(Number(r.total) > 0)) p.push('ran no test');
             return p;
         });
     } else if (kind === 'no-fix-commit') {
@@ -640,7 +658,7 @@ export function mergeAwareChain(repo: string, frozen: string): string[] {
     const parentsOf = new Map<string, string[]>();
     for (const l of lines(git(repo, ['rev-list', '--merges', '--parents', `${frozen}..HEAD`]))) {
         const [m, ...ps] = l.split(/\s+/);
-        parentsOf.set(m, ps);
+        parentsOf.set(must(m, 'the merge SHA of a rev-list line'), ps);
     }
     const chain: string[] = [];
     const placed = new Set<string>();
@@ -649,7 +667,8 @@ export function mergeAwareChain(repo: string, frozen: string): string[] {
             if (placed.has(sha)) continue;
             const ps = parentsOf.get(sha);
             if (ps && ps.length === 2) {
-                const [p1, p2] = ps;
+                const p1 = must(ps[0], `the first parent of ${sha}`);
+                const p2 = must(ps[1], `the second parent of ${sha}`);
                 const base = gitRaw(repo, ['merge-base', p1, p2]);
                 if (base.status !== 0 || base.stdout.toString('utf8').trim() !== p1) chain.push(`${MERGE_BASE_JUNCTION}${sha}`);
                 walk(p2, [p1, ...exclude]);
@@ -667,7 +686,7 @@ export function buildProofFacts(repo: string): ProofFacts {
     const popAbs = path.join(repo, ...POPULATION_REL.split('/'));
     let frozen = '';
     try {
-        frozen = String(JSON.parse(fs.readFileSync(popAbs, 'utf8')).frozen_at_sha ?? '');
+        frozen = jsonText((JSON.parse(fs.readFileSync(popAbs, 'utf8')) as { frozen_at_sha?: unknown }).frozen_at_sha ?? '');
     } catch (e) {
         throw new UsageError(`cannot read frozen_at_sha from ${POPULATION_REL}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -695,11 +714,12 @@ export function buildProofFacts(repo: string): ProofFacts {
         },
         fileAt: (sha, rel) => {
             const k = `${sha}:${rel}`;
-            if (!cache.has(k)) {
-                const r = gitRaw(repo, ['cat-file', 'blob', k]);
-                cache.set(k, r.status === 0 ? r.stdout : null);
-            }
-            return cache.get(k)!;
+            const hit = cache.get(k);
+            if (hit !== undefined) return hit;
+            const r = gitRaw(repo, ['cat-file', 'blob', k]);
+            const bytes = r.status === 0 ? r.stdout : null;
+            cache.set(k, bytes);
+            return bytes;
         },
         fixedBugFilesAt: (sha) => {
             const r = gitRaw(repo, ['grep', '-l', '--fixed-strings', 'fixedBug(', sha, '--', 'test']);
@@ -710,13 +730,14 @@ export function buildProofFacts(repo: string): ProofFacts {
                 .sort();
         },
         changedPathsOf: (sha) => {
-            if (!changedCache.has(sha)) {
-                if (!/^[0-9a-f]{40}$/.test(sha)) throw new UsageError(`changedPathsOf needs a full SHA, got ${JSON.stringify(sha)}`);
-                const r = gitRaw(repo, ['diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', '--root', sha]);
-                if (r.status !== 0) throw new UsageError(`git diff-tree ${sha.slice(0, 7)} failed: ${r.stderr}`);
-                changedCache.set(sha, r.stdout.toString('utf8').split('\0').filter(Boolean).sort());
-            }
-            return changedCache.get(sha)!;
+            const hit = changedCache.get(sha);
+            if (hit !== undefined) return hit;
+            if (!/^[0-9a-f]{40}$/.test(sha)) throw new UsageError(`changedPathsOf needs a full SHA, got ${JSON.stringify(sha)}`);
+            const r = gitRaw(repo, ['diff-tree', '--no-commit-id', '--name-only', '--no-renames', '-r', '-z', '--root', sha]);
+            if (r.status !== 0) throw new UsageError(`git diff-tree ${sha.slice(0, 7)} failed: ${r.stderr}`);
+            const paths = r.stdout.toString('utf8').split('\0').filter(Boolean).sort();
+            changedCache.set(sha, paths);
+            return paths;
         },
     };
 }
@@ -731,7 +752,7 @@ const factsCache = new Map<string, ProofFacts>();
 export function judgeProofRecordFile(repo: string, id: string, rel: string, kind: 'finding' | 'no-fix-commit' | 'pinned'): string[] {
     const abs = path.join(repo, ...rel.split('/'));
     if (!fs.existsSync(abs)) return [`proof file ${rel} is missing`];
-    let record: any;
+    let record: unknown;
     try {
         record = JSON.parse(fs.readFileSync(abs, 'utf8'));
     } catch (e) {
@@ -763,7 +784,7 @@ export interface RunRequest {
 
 export interface RunResult {
     exitCode: number;
-    report: any;
+    report: unknown;
     wrapper: WrapperFacts;
 }
 
@@ -816,7 +837,7 @@ export function realRunner(mainRepo: string): Runner {
             stdio: ['ignore', 'pipe', 'pipe'],
         });
         if (r.error) throw new UsageError(`the wrapped Vitest run could not start: ${r.error.message}`);
-        const out = `${r.stdout ?? ''}\n${r.stderr ?? ''}`;
+        const out = `${mayBeMissing(r.stdout) ?? ''}\n${mayBeMissing(r.stderr) ?? ''}`;
         const verdictLine = out.split(/\r?\n/).find((l) => l.startsWith('verify-prod-untouched: verdict: ')) ?? '';
         const runId = /\| run (vpu-[^ |]+)/.exec(verdictLine)?.[1] ?? null;
         const summary = /\| summary (.+)$/.exec(verdictLine)?.[1]?.trim() ?? null;
@@ -824,9 +845,11 @@ export function realRunner(mainRepo: string): Runner {
         let tg: number | null = null;
         if (summary && fs.existsSync(summary)) {
             try {
-                const s = JSON.parse(fs.readFileSync(summary, 'utf8'));
-                nl = typeof s.nonLoopbackAllowed === 'number' ? s.nonLoopbackAllowed : null;
-                tg = typeof s.telegramAllowed === 'number' ? s.telegramAllowed : null;
+                const s: unknown = JSON.parse(fs.readFileSync(summary, 'utf8'));
+                const nonLoopback = field(s, 'nonLoopbackAllowed');
+                const telegram = field(s, 'telegramAllowed');
+                nl = typeof nonLoopback === 'number' ? nonLoopback : null;
+                tg = typeof telegram === 'number' ? telegram : null;
             } catch {
                 /* recorded as null: never clean */
             }
@@ -838,7 +861,7 @@ export function realRunner(mainRepo: string): Runner {
             telegramAllowed: tg,
             runId,
         };
-        let report: any = null;
+        let report: unknown = null;
         try {
             report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
         } catch {
@@ -847,7 +870,7 @@ export function realRunner(mainRepo: string): Runner {
             fs.rmSync(reportPath, { force: true });
         }
         console.log(
-            `revert-proof: ${req.label}: exit ${r.status} in ${((Date.now() - started) / 1000).toFixed(1)} s; ${verdictLine || 'no wrapper verdict line'}`,
+            `revert-proof: ${req.label}: exit ${String(r.status)} in ${((Date.now() - started) / 1000).toFixed(1)} s; ${verdictLine || 'no wrapper verdict line'}`,
         );
         return { exitCode: r.status ?? -1, report, wrapper };
     };
@@ -937,9 +960,19 @@ export interface ProofOptions {
     duringRun?: (req: RunRequest, n: number) => void;
 }
 
+/** A proof record as proveFinding, provePinned and the no-fix-commit path write it; each kind sets its own fields. */
+export interface ProofRecord {
+    kind: string;
+    result: string;
+    provedAt?: string;
+    fixCommits?: string[];
+    red?: RunRecord[];
+    [key: string]: unknown;
+}
+
 export interface ProofOutcome {
     code: number;
-    record?: any;
+    record?: ProofRecord | null;
     lines: string[];
 }
 
@@ -976,7 +1009,7 @@ function greenOk(r: RunRecord): boolean {
     return r.exitCode === 0 && r.failed === 0 && r.skipped === 0 && r.unlabelledFailures.length === 0 && r.total > 0 && wrapperClean(r.wrapper);
 }
 
-function writeOut(out: string | undefined, record: any): void {
+function writeOut(out: string | undefined, record: unknown): void {
     if (!out) return;
     fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
     fs.writeFileSync(out, JSON.stringify(record, null, 2) + '\n');
@@ -990,9 +1023,13 @@ function inCheckout(
     o: ProofOptions,
     sha: string,
     tag: string,
-    body: (cwd: string, apply: () => void, restore: () => void) => { ok: boolean; record: any },
+    body: (cwd: string, apply: () => void, restore: () => void) => { ok: boolean; record: ProofRecord | null },
 ): ProofOutcome {
-    const log = o.log ?? ((l: string) => console.log(l));
+    const log =
+        o.log ??
+        ((l: string) => {
+            console.log(l);
+        });
     const out: string[] = [];
     const say = (l: string) => {
         out.push(l);
@@ -1021,7 +1058,7 @@ function inCheckout(
         }
     };
     process.once('SIGINT', onSigint);
-    let result: { ok: boolean; record: any } | null = null;
+    let result: { ok: boolean; record: ProofRecord | null } | null = null;
     let failure: unknown = null;
     try {
         let cwd: string;
@@ -1075,12 +1112,14 @@ function inCheckout(
     }
     if (failure) {
         if (failure instanceof UsageError) throw failure;
-        say(`PROOF FAILED: ${failure instanceof Error ? failure.message : String(failure)}`);
+        say(`PROOF FAILED: ${failure instanceof Error ? failure.message : jsonText(failure)}`);
         if (failure instanceof ProofFail) return { code: 1, lines: out };
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- rethrows the caught value unchanged; the CLI reports it as a crash
         throw failure;
     }
-    writeOut(o.out, result!.record);
-    return { code: result!.ok ? 0 : 1, record: result!.record, lines: out };
+    const done = must(result, 'the proof body result');
+    writeOut(o.out, done.record);
+    return { code: done.ok ? 0 : 1, record: done.record, lines: out };
 }
 
 /** Facts for the proof's own commit discovery (the same adapter the validator uses). */
@@ -1118,8 +1157,8 @@ export function proveFinding(id: string, o: ProofOptions): ProofOutcome {
     }
     const late = codeCommitsFor(facts, id, fixCommits);
     if (late.problems.length) return refuse(late.problems);
-    const F = fixCommits[0];
-    const L = fixCommits[fixCommits.length - 1];
+    const F = must(fixCommits[0], 'the first fix commit');
+    const L = must(fixCommits[fixCommits.length - 1], 'the last fix commit');
     const patch = gitRaw(o.repo, ['diff', '--binary', `${F}^`, L, '--', ...REVERSED_DIRS]);
     if (patch.status !== 0) throw new UsageError(`git diff ${F.slice(0, 7)}^ ${L.slice(0, 7)} failed: ${patch.stderr}`);
     if (!patch.stdout.length && !late.commits.length) {
@@ -1162,7 +1201,7 @@ export function proveFinding(id: string, o: ProofOptions): ProofOutcome {
     const titles = at.computedTitle ? null : [...new Set(at.claims.map((c) => c.testTitle as string))].sort();
     const pattern = titles ? titlePattern(titles) : null;
     const testFileSha256: Record<string, string> = {};
-    for (const f of at.files) testFileSha256[f] = sha256(facts.fileAt(L, f)!);
+    for (const f of at.files) testFileSha256[f] = sha256(must(facts.fileAt(L, f), `${f} at ${L.slice(0, 7)}`));
     const patchFiles = reversals.map((r, k) => {
         const file = path.join(os.tmpdir(), `csb-proof-patch-${process.pid}-${randomBytes(4).toString('hex')}-${k}.diff`);
         fs.writeFileSync(file, r.patch);
@@ -1173,10 +1212,11 @@ export function proveFinding(id: string, o: ProofOptions): ProofOutcome {
         return inCheckout(o, L, id, (cwd, _apply, restore) => {
             o.beforeApply?.(cwd);
             reversals.forEach((r, k) => {
-                const check = gitRaw(cwd, ['apply', '-R', '--check', patchFiles[k]]);
+                const patchFile = must(patchFiles[k], `the patch file of reversal #${k}`);
+                const check = gitRaw(cwd, ['apply', '-R', '--check', patchFile]);
                 if (check.status !== 0)
                     throw new ProofFail(`the reversal of ${r.label} does not apply cleanly at ${L.slice(0, 7)} (AC-11): ${check.stderr.trim()}`);
-                git(cwd, ['apply', '-R', patchFiles[k]]);
+                git(cwd, ['apply', '-R', patchFile]);
             });
             const counter = { n: 0 };
             const red = runTwice(o, cwd, at.files, pattern, 'RED', cls, counter);
@@ -1210,10 +1250,12 @@ export function proveFinding(id: string, o: ProofOptions): ProofOutcome {
                 finishedAt: new Date().toISOString(),
             };
             const say = o.log ?? console.log;
-            red.forEach((r, i) =>
-                say(`RED run ${i + 1}: exit ${r.exitCode}, labelled ${JSON.stringify(r.labelledClaims)}, unlabelled ${JSON.stringify(r.unlabelledFailures)}`),
-            );
-            green.forEach((r, i) => say(`GREEN run ${i + 1}: exit ${r.exitCode}, passed ${r.passed}/${r.total}, failed ${r.failed}, skipped ${r.skipped}`));
+            red.forEach((r, i) => {
+                say(`RED run ${i + 1}: exit ${r.exitCode}, labelled ${JSON.stringify(r.labelledClaims)}, unlabelled ${JSON.stringify(r.unlabelledFailures)}`);
+            });
+            green.forEach((r, i) => {
+                say(`GREEN run ${i + 1}: exit ${r.exitCode}, passed ${r.passed}/${r.total}, failed ${r.failed}, skipped ${r.skipped}`);
+            });
             say(`PROOF ${ok ? 'PASS' : 'FAIL'} ${id} provedAt=${L}`);
             return { ok, record };
         });
@@ -1304,11 +1346,11 @@ export function smoke(file: string, o: ProofOptions, at?: string): ProofOutcome 
         const c = classifyRun(r.report, { id: null, claims: [], selectedTitles: null, files: [rel] });
         const ok = r.exitCode === 0 && c.total > 0 && c.failed === 0 && c.fileErrors.length === 0 && wrapperClean(r.wrapper);
         const say = o.log ?? console.log;
-        for (const f of Array.isArray(r.report?.testResults) ? r.report.testResults : [])
-            for (const a of Array.isArray(f?.assertionResults) ? f.assertionResults : [])
-                if (a?.status === 'failed')
+        for (const f of asArray(field(r.report, 'testResults')) ?? [])
+            for (const a of asArray(field(f, 'assertionResults')) ?? [])
+                if (field(a, 'status') === 'failed')
                     say(
-                        `SMOKE FAILED ${String(a.fullName ?? a.title ?? '')}: ${String((Array.isArray(a.failureMessages) ? a.failureMessages : []).join('\n')).split(/\r?\n/)[0]}`,
+                        `SMOKE FAILED ${jsonText(field(a, 'fullName') ?? field(a, 'title') ?? '')}: ${must((asArray(field(a, 'failureMessages')) ?? []).join('\n').split(/\r?\n/)[0], 'the first failure line')}`,
                     );
         for (const e of c.fileErrors) say(`SMOKE FAILED ${e}`);
         say(
@@ -1348,9 +1390,9 @@ export function classifyCheck(o: ProofOptions): ProofOutcome {
         const green = o.runner({ cwd, files: [CLASSIFY_FILE], pattern: titlePattern([CLASSIFY_GREEN]), label: 'CLASSIFY green' });
         const rc = classifyRun(red.report, { id: 'HARNESS-SELFTEST', claims: ['classify-red'], selectedTitles: [CLASSIFY_RED], files: [CLASSIFY_FILE] });
         const gc = classifyRun(green.report, { id: 'HARNESS-SELFTEST', claims: ['classify-green'], selectedTitles: [CLASSIFY_GREEN], files: [CLASSIFY_FILE] });
-        const rawStatuses = (rep: any) =>
-            (Array.isArray(rep?.testResults) ? rep.testResults : [])
-                .flatMap((f: any) => (Array.isArray(f?.assertionResults) ? f.assertionResults : []).map((a: any) => `${a.title}=${a.status}`))
+        const rawStatuses = (rep: unknown): string[] =>
+            (asArray(field(rep, 'testResults')) ?? [])
+                .flatMap((f) => (asArray(field(f, 'assertionResults')) ?? []).map((a) => `${jsonText(field(a, 'title'))}=${jsonText(field(a, 'status'))}`))
                 .sort();
         const redUnselectedSkipped = rawStatuses(red.report)
             .filter((x: string) => !x.startsWith(`${CLASSIFY_RED}=`))
@@ -1390,14 +1432,14 @@ function cli(argv: string[]): number {
     const usage =
         'usage: revert-proof.ts <ID> [--out <file>] [--in-place] | --pinned <sha> [--out <file>] | --validate <file> [--id <ID>] | --smoke <test file> [--at <sha>] | --classify-check | --self-test';
     if (argv.length === 1 && argv[0] === '--self-test') return selfTest();
-    if (argv.length === 2 && argv[0] === '--smoke') return smoke(argv[1], { repo: REPO_ROOT, runner: realRunner(REPO_ROOT) }).code;
+    if (argv.length === 2 && argv[0] === '--smoke') return smoke(must(argv[1], 'the --smoke file'), { repo: REPO_ROOT, runner: realRunner(REPO_ROOT) }).code;
     if (argv.length === 4 && argv[0] === '--smoke' && argv[2] === '--at')
-        return smoke(argv[1], { repo: REPO_ROOT, runner: realRunner(REPO_ROOT) }, argv[3]).code;
+        return smoke(must(argv[1], 'the --smoke file'), { repo: REPO_ROOT, runner: realRunner(REPO_ROOT) }, must(argv[3], 'the --at commit')).code;
     if (argv.length === 1 && argv[0] === '--classify-check') return classifyCheck({ repo: REPO_ROOT, runner: realRunner(REPO_ROOT) }).code;
     const flags: Record<string, string | boolean> = {};
     const pos: string[] = [];
     for (let i = 0; i < argv.length; i++) {
-        const a = argv[i];
+        const a = must(argv[i], `argument #${i}`);
         if (a === '--in-place') flags.inPlace = true;
         else if (['--out', '--pinned', '--validate', '--id'].includes(a)) {
             const v = argv[++i];
@@ -1408,13 +1450,16 @@ function cli(argv: string[]): number {
     }
     if (typeof flags.validate === 'string') {
         if (pos.length || flags.pinned || flags.out || flags.inPlace) throw new UsageError(usage);
-        const record = JSON.parse(fs.readFileSync(flags.validate, 'utf8'));
+        const record: unknown = JSON.parse(fs.readFileSync(flags.validate, 'utf8'));
         const problems = validateProofRecord(record, buildProofFacts(REPO_ROOT), typeof flags.id === 'string' ? flags.id : undefined);
         for (const p of problems) console.log(`INVALID ${p}`);
         if (problems.length) return 1;
-        const code = Array.isArray(record.codeCommits) && record.codeCommits.length ? ` codeCommits=${record.codeCommits.join(',')}` : '';
+        // validateProofRecord refuses anything that is not a JSON object, so a valid record is one.
+        if (!isObj(record)) throw new UsageError(`${flags.validate} is not a JSON object`);
+        const codeCommits = asArray(record.codeCommits);
+        const code = codeCommits && codeCommits.length ? ` codeCommits=${codeCommits.join(',')}` : '';
         console.log(
-            `PROOF VALID ${record.kind === 'pinned' ? `pinned ${String(record.commit)}` : String(record.id)} provedAt=${String(record.provedAt ?? record.commit ?? 'none')}${code}`,
+            `PROOF VALID ${record.kind === 'pinned' ? `pinned ${String(record.commit)}` : String(record.id)} provedAt=${jsonText(record.provedAt ?? record.commit ?? 'none')}${code}`,
         );
         return 0;
     }
@@ -1429,7 +1474,7 @@ function cli(argv: string[]): number {
         return provePinned(flags.pinned, o).code;
     }
     if (pos.length !== 1 || flags.id) throw new UsageError(usage);
-    return proveFinding(pos[0], o).code;
+    return proveFinding(must(pos[0], 'the finding ID'), o).code;
 }
 
 // ---------------------------------------------------------------------------
@@ -1470,11 +1515,7 @@ function selfTest(): number {
             '',
         ].join('\n');
         const rel = 'test/realpath/triage/AUD-X-002.test.ts';
-        const at = claimsAt(
-            { fileAt: (_sha: string, f: string) => (f === rel ? Buffer.from(text) : null), fixedBugFilesAt: () => [rel] } as never,
-            'HEAD',
-            'AUD-X-002',
-        );
+        const at = claimsAt({ fileAt: (_sha: string, f: string) => (f === rel ? Buffer.from(text) : null), fixedBugFilesAt: () => [rel] }, 'HEAD', 'AUD-X-002');
         const ok = at.computedTitle && at.claims.length === 2 && at.claims.every((c) => c.testTitle === null) && at.shared.length === 0;
         rec('a fixedBug call in a helper outside any test selects the whole file (computed title), with no crash', ok, JSON.stringify(at));
     }
@@ -1540,13 +1581,13 @@ function selfTest(): number {
                 fo.sigint?.();
                 throw new Error('fixture: interrupted');
             }
-            const testResults: any[] = [];
+            const testResults: unknown[] = [];
             let failed = 0;
             for (const f of req.files) {
                 const text = fs.readFileSync(path.join(req.cwd, ...f.split('/')), 'utf8');
-                const assertionResults: any[] = [];
+                const assertionResults: { title: string; fullName: string; status: string; failureMessages: string[] }[] = [];
                 for (const m of text.matchAll(/it\('([^']+)', \(ctx\) => \{\n[^\n]*\n((?:    fixedBug[^\n]*\n)+)\}\);/g)) {
-                    const title = m[1];
+                    const title = must(m[1], 'the fixture test title');
                     const pat = req.pattern ? new RegExp(req.pattern) : null;
                     if (pat && !pat.test(`fixture ${title}`)) {
                         assertionResults.push({ title, fullName: `fixture ${title}`, status: 'skipped', failureMessages: [] });
@@ -1554,9 +1595,10 @@ function selfTest(): number {
                     }
                     let status = 'passed';
                     const msgs: string[] = [];
-                    for (const call of m[2].matchAll(/fixedBug\(ctx, '([^']+)', \{ claim: '([^']+)'/g)) {
-                        const [, id, claim] = call;
-                        const src = claimFile[claim];
+                    for (const call of must(m[2], 'the fixture test body').matchAll(/fixedBug\(ctx, '([^']+)', \{ claim: '([^']+)'/g)) {
+                        const id = must(call[1], 'the fixture finding ID');
+                        const claim = must(call[2], 'the fixture claim');
+                        const src = must(claimFile[claim], `the src file of claim ${claim}`);
                         const abs = path.join(req.cwd, ...src.split('/'));
                         const fixed = claim === 'legacy-gone' ? !fs.existsSync(abs) : fs.readFileSync(abs, 'utf8').includes('= 2');
                         if (!fixed) {
@@ -1605,9 +1647,9 @@ function selfTest(): number {
         fs.existsSync(path.join(dir, ...SENTINEL_REL.split('/'))) && fs.readFileSync(path.join(dir, ...SENTINEL_REL.split('/')), 'utf8') === SENT;
     /** After every case: main status and index unchanged, no proof worktree left, the sentinel intact. */
     const after: string[] = [];
-    const run = (label: string, dir: string, fn: () => ProofOutcome | number, judge: (r: any) => boolean) => {
+    const run = (label: string, dir: string, fn: () => ProofOutcome, judge: (r: ProofOutcome) => boolean) => {
         const before = mainState(dir);
-        let r: any;
+        let r: ProofOutcome;
         try {
             r = fn();
         } catch (e) {
@@ -1617,12 +1659,14 @@ function selfTest(): number {
         const clean = st.status === before.status && st.tree === before.tree && !worktreesLeft(dir).length && sentinelOk(dir);
         if (!clean)
             after.push(
-                `${label}: main changed=${st.status !== before.status || st.tree !== before.tree} worktrees=${worktreesLeft(dir).length} sentinel=${sentinelOk(dir)}`,
+                `${label}: main changed=${String(st.status !== before.status || st.tree !== before.tree)} worktrees=${worktreesLeft(dir).length} sentinel=${String(sentinelOk(dir))}`,
             );
-        rec(label, judge(r), JSON.stringify({ code: r?.code, lines: r?.lines?.slice(-4) }));
+        rec(label, judge(r), JSON.stringify({ code: r.code, lines: r.lines.slice(-4) }));
         return r;
     };
     const fixBody = (id: string, extra = '') => `behavior(24-05): fix ${id}\n\nFixes ${id} under OD-17, D-02.${extra}\n\nFixes: ${id}`;
+    /** A fixture commit SHA a repository builder recorded under `key`. */
+    const shaOf = (s: Record<string, string>, key: string): string => must(s[key], `the fixture commit ${key}`);
     try {
         // A: one finding, one claim, one fix commit
         const A = repoWith((dir, c) => {
@@ -1631,7 +1675,7 @@ function selfTest(): number {
             put(dir, 'src/value.ts', 'export const value = 2; // fixed\n');
             c(fixBody('AUD-TX-001'));
         });
-        let passRecord: any = null;
+        let passRecord: ProofRecord | null | undefined = null;
         {
             const q = quiet();
             const r = run(
@@ -1690,7 +1734,9 @@ function selfTest(): number {
                     repo: A,
                     runner: fakeRunner(),
                     log: quiet().log,
-                    beforeApply: (cwd) => fs.writeFileSync(path.join(cwd, 'src', 'value.ts'), 'export const value = 3; // drifted\n'),
+                    beforeApply: (cwd) => {
+                        fs.writeFileSync(path.join(cwd, 'src', 'value.ts'), 'export const value = 3; // drifted\n');
+                    },
                 }),
             (x) => x.code === 1 && !x.record && x.lines.some((l: string) => l.includes('does not apply cleanly')),
         );
@@ -1711,13 +1757,12 @@ function selfTest(): number {
         }
         {
             const out = path.join(tmp, 'nofix.json');
-            const r = run(
+            run(
                 'no Fixes: commit exits 3 "no fix commit" (AC-13), and its record validates',
                 A,
                 () => proveFinding('AUD-TX-003', { repo: A, runner: fakeRunner(), log: quiet().log, out }),
                 (x) => x.code === 3 && x.lines.some((l: string) => l.startsWith('NO FIX COMMIT AUD-TX-003')),
             );
-            void r;
             rec(
                 'the no-fix-commit record validates',
                 fs.existsSync(out) && validateProofRecord(JSON.parse(fs.readFileSync(out, 'utf8')), buildProofFacts(A), 'AUD-TX-003').length === 0,
@@ -1765,7 +1810,7 @@ function selfTest(): number {
                 'two consecutive commits for one ID are reversed together at the last of them (AC-14)',
                 C,
                 () => proveFinding('AUD-TX-003', { repo: C, runner: fakeRunner(), log: quiet().log }),
-                (x) => x.code === 0 && x.record?.fixCommits?.length === 2 && JSON.stringify(x.record?.revertedPaths) === '["src/other.ts","src/value.ts"]',
+                (x) => x.code === 0 && x.record?.fixCommits?.length === 2 && JSON.stringify(x.record.revertedPaths) === '["src/other.ts","src/value.ts"]',
             );
             const E = repoWith((dir, c) => {
                 put(dir, 'test/realpath/triage/AUD-TX-008.test.ts', testFile(fb('AUD-TX-008', 'value-is-two', 'value is two')));
@@ -1781,8 +1826,8 @@ function selfTest(): number {
                 "one commit fixing two IDs is proven once per ID against each one's own test (AC-14)",
                 p8.code === 0 &&
                     p11.code === 0 &&
-                    JSON.stringify(p8.record.testFiles) === '["test/realpath/triage/AUD-TX-008.test.ts"]' &&
-                    JSON.stringify(p11.record.claims) === '["other-is-two"]',
+                    JSON.stringify(p8.record?.testFiles) === '["test/realpath/triage/AUD-TX-008.test.ts"]' &&
+                    JSON.stringify(p11.record?.claims) === '["other-is-two"]',
                 `${p8.code}/${p11.code}`,
             );
             const G = repoWith((dir, c) => {
@@ -1823,13 +1868,12 @@ function selfTest(): number {
                 () => proveFinding('AUD-TX-012', { repo: H, runner: fakeRunner(), log: quiet().log }),
                 (x) => x.code === 1 && x.lines.some((l: string) => l.startsWith('CLAIMS SHARE A TEST AUD-TX-012')),
             );
-            const r2 = run(
+            run(
                 'the same two claims in two tests each fail RED on their own label in both runs',
                 C,
                 () => proveFinding('AUD-TX-003', { repo: C, runner: fakeRunner(), log: quiet().log }),
-                (x) => x.code === 0 && x.record.red.every((r: RunRecord) => JSON.stringify([...r.labelledClaims].sort()) === '["other-is-two","value-is-two"]'),
+                (x) => x.code === 0 && x.record?.red?.every((r) => JSON.stringify([...r.labelledClaims].sort()) === '["other-is-two","value-is-two"]') === true,
             );
-            void r2;
         }
         // Plan 25-01 (AC-14 merge): PR #4's merge fa85a230 put the Phase 24 commits on its second parent.
         // The chain follows merged branches, and a finding's fix commits count as consecutive only when they
@@ -1877,12 +1921,12 @@ function selfTest(): number {
                 }, mainCommitAfter);
                 const f = buildProofFacts(dir);
                 const fx = fixCommitsFor(f, ID);
-                const i1 = f.firstParent.indexOf(s.f1);
-                const i2 = f.firstParent.indexOf(s.f2);
+                const i1 = f.firstParent.indexOf(shaOf(s, 'f1'));
+                const i2 = f.firstParent.indexOf(shaOf(s, 'f2'));
                 const problem = consecutiveProblem(f, fx);
                 return [
                     JSON.stringify(fx) === JSON.stringify([s.f1, s.f2]) && i1 >= 0 && i2 === i1 + 1 && problem === null,
-                    `fixCommits=${fx.map(short).join(',')} positions=${i1},${i2} problem=${problem}`,
+                    `fixCommits=${fx.map(short).join(',')} positions=${i1},${i2} problem=${String(problem)}`,
                 ];
             });
             guarded('AC-14 merge: an unrelated commit between two fix commits on the merged branch separates them', () => {
@@ -1894,8 +1938,8 @@ function selfTest(): number {
                     put(d, 'src/other.ts', 'export const other = 2; // part 2\n');
                     x.f2 = c(fixBody(ID));
                 }, mainCommitAfter);
-                const problem = consecutiveProblem(buildProofFacts(dir), [s.f1, s.f2]);
-                return [problem === `separated by ${short(s.U)} docs(24-05): a commit between the two fix commits`, `problem=${problem}`];
+                const problem = consecutiveProblem(buildProofFacts(dir), [shaOf(s, 'f1'), shaOf(s, 'f2')]);
+                return [problem === `separated by ${short(shaOf(s, 'U'))} docs(24-05): a commit between the two fix commits`, `problem=${String(problem)}`];
             });
             guarded('AC-14 merge: a fix commit on the merged branch and one on main after the merge are separated by the merge', () => {
                 const { dir, s } = p24Shape(
@@ -1910,10 +1954,10 @@ function selfTest(): number {
                 );
                 const f = buildProofFacts(dir);
                 const fx = fixCommitsFor(f, ID);
-                const problem = consecutiveProblem(f, [s.f1, s.f2]);
+                const problem = consecutiveProblem(f, [shaOf(s, 'f1'), shaOf(s, 'f2')]);
                 return [
-                    JSON.stringify(fx) === JSON.stringify([s.f1, s.f2]) && problem !== null && problem.startsWith(`separated by ${short(s.M)}`),
-                    `fixCommits=${fx.map(short).join(',')} problem=${problem}`,
+                    JSON.stringify(fx) === JSON.stringify([s.f1, s.f2]) && problem !== null && problem.startsWith(`separated by ${short(shaOf(s, 'M'))}`),
+                    `fixCommits=${fx.map(short).join(',')} problem=${String(problem)}`,
                 ];
             });
             guarded("AC-14 merge: a branch not based on the merge's first parent does not join it (separated by the merge base)", () => {
@@ -1928,8 +1972,8 @@ function selfTest(): number {
                     sh(d, ['merge', '-q', '--no-ff', '-m', 'Merge branch side', 'side']);
                     s.M = sh(d, ['rev-parse', 'HEAD']);
                 });
-                const problem = consecutiveProblem(buildProofFacts(dir), [s.X, s.B1]);
-                return [problem === `separated by the merge base of ${short(s.M)}`, `problem=${problem}`];
+                const problem = consecutiveProblem(buildProofFacts(dir), [shaOf(s, 'X'), shaOf(s, 'B1')]);
+                return [problem === `separated by the merge base of ${short(shaOf(s, 'M'))}`, `problem=${String(problem)}`];
             });
             guarded('AC-14 merge: a merge inside the merged branch is expanded the same way (chain P1, B1, S1, N, B2, M)', () => {
                 const s: Record<string, string> = {};
@@ -1951,11 +1995,11 @@ function selfTest(): number {
                     s.M = sh(d, ['rev-parse', 'HEAD']);
                 });
                 const f = buildProofFacts(dir);
-                const want = [s.P1, s.B1, s.S1, s.N, s.B2, s.M];
+                const want = ['P1', 'B1', 'S1', 'N', 'B2', 'M'].map((k) => shaOf(s, k));
                 const problem = consecutiveProblem(f, fixCommitsFor(f, ID));
                 return [
                     JSON.stringify(f.firstParent) === JSON.stringify(want) && problem === null,
-                    `chain=${f.firstParent.map(short).join(',')} want=${want.map(short).join(',')} problem=${problem}`,
+                    `chain=${f.firstParent.map(short).join(',')} want=${want.map(short).join(',')} problem=${String(problem)}`,
                 ];
             });
             guarded("AC-14 merge: linear history (no merge) gives exactly the first-parent chain and today's AC-14 results", () => {
@@ -1972,14 +2016,14 @@ function selfTest(): number {
                     s.f3 = c(fixBody(ID));
                 });
                 const f = buildProofFacts(dir);
-                const want = lines(sh(dir, ['rev-list', '--first-parent', '--reverse', `${s.base}..HEAD`]));
-                const apart = consecutiveProblem(f, [s.f1, s.f2]);
-                const together = consecutiveProblem(f, [s.f2, s.f3]);
+                const want = lines(sh(dir, ['rev-list', '--first-parent', '--reverse', `${String(s.base)}..HEAD`]));
+                const apart = consecutiveProblem(f, [shaOf(s, 'f1'), shaOf(s, 'f2')]);
+                const together = consecutiveProblem(f, [shaOf(s, 'f2'), shaOf(s, 'f3')]);
                 return [
                     JSON.stringify(f.firstParent) === JSON.stringify(want) &&
-                        apart === `separated by ${short(s.U)} docs(24-05): a commit between` &&
+                        apart === `separated by ${short(shaOf(s, 'U'))} docs(24-05): a commit between` &&
                         together === null,
-                    `chain=${f.firstParent.map(short).join(',')} apart=${apart} together=${together}`,
+                    `chain=${f.firstParent.map(short).join(',')} apart=${String(apart)} together=${String(together)}`,
                 ];
             });
         }
@@ -2027,7 +2071,7 @@ function selfTest(): number {
                 });
                 return { dir, s };
             };
-            const LF = lateRepo((s) => `Fix-code-in: ${s.X}`);
+            const LF = lateRepo((s) => `Fix-code-in: ${String(s.X)}`);
             const lateLog = quiet();
             const lateRun = run(
                 "D-61 late flip: the follow-up commit (Fixes: B, Fix-code-in: <A>) is proven at its own commit with A's code reversed (RED twice on B's label, GREEN twice); the record lists codeCommits",
@@ -2040,13 +2084,13 @@ function selfTest(): number {
                     JSON.stringify(x.record.fixCommits) === JSON.stringify([LF.s.F]) &&
                     x.record.provedAt === LF.s.F &&
                     JSON.stringify(x.record.revertedPaths) === '["src/other.ts","src/value.ts"]' &&
-                    x.record.red.every((r: RunRecord) => JSON.stringify(r.labelledClaims) === '["other-is-two"]') &&
-                    lateLog.l.some((l: string) => l.startsWith(`LATE FLIP ${B_ID}: the code of ${LF.s.X.slice(0, 7)} is reversed`)),
+                    x.record.red?.every((r) => JSON.stringify(r.labelledClaims) === '["other-is-two"]') === true &&
+                    lateLog.l.some((l: string) => l.startsWith(`LATE FLIP ${B_ID}: the code of ${shaOf(LF.s, 'X').slice(0, 7)} is reversed`)),
             );
             const lateRecord = lateRun.record;
             const lateFacts = buildProofFacts(LF.dir);
-            const noCode = lateRecord ? JSON.parse(JSON.stringify(lateRecord)) : null;
-            if (noCode) delete noCode.codeCommits;
+            const noCode: unknown = lateRecord ? JSON.parse(JSON.stringify(lateRecord)) : null;
+            if (isObj(noCode)) delete noCode.codeCommits;
             const vNo = noCode ? validateProofRecord(noCode, lateFacts, B_ID) : ['no record'];
             rec(
                 'the late-flip record validates (validateProofRecord re-derives and re-judges codeCommits); the same record without codeCommits does not',
@@ -2064,7 +2108,7 @@ function selfTest(): number {
                     JSON.stringify(x.record?.codeCommits) === '[]' &&
                     JSON.stringify(x.record?.revertedPaths) === '["src/other.ts","src/value.ts"]',
             );
-            const RW = lateRepo((s) => `Fix-code-in: ${s.X}`, { rewrite: true });
+            const RW = lateRepo((s) => `Fix-code-in: ${String(s.X)}`, { rewrite: true });
             run(
                 "a late flip whose code commit no longer reverses cleanly at B's commit fails (no fallback) and writes no record",
                 RW.dir,
@@ -2080,47 +2124,48 @@ function selfTest(): number {
                 );
             refused(
                 'Fix-code-in naming a commit outside <frozen_at_sha>..F (the frozen base) is refused',
-                lateRepo((s) => `Fix-code-in: ${s.base}`),
+                lateRepo((s) => `Fix-code-in: ${String(s.base)}`),
                 'names a commit outside',
             );
             refused(
                 'Fix-code-in naming a merge commit is refused',
-                lateRepo((s) => `Fix-code-in: ${s.M}`, { merge: true }),
+                lateRepo((s) => `Fix-code-in: ${String(s.M)}`, { merge: true }),
                 'names a merge commit',
             );
             refused(
                 'Fix-code-in naming a commit that changes no src/, scripts/ or dashboard/ file is refused',
-                lateRepo((s) => `Fix-code-in: ${s.U}`),
+                lateRepo((s) => `Fix-code-in: ${String(s.U)}`),
                 'changes no src/, scripts/ or dashboard/ file',
             );
             refused(
                 "Fix-code-in naming another of B's own fix commits is refused",
-                lateRepo((s) => `Fix-code-in: ${s.F1}`, { twoOwn: true }),
+                lateRepo((s) => `Fix-code-in: ${String(s.F1)}`, { twoOwn: true }),
                 `names another of ${B_ID}'s own fix commits`,
             );
             refused(
                 'a malformed Fix-code-in line (a short SHA) is refused, never ignored',
-                lateRepo((s) => `Fix-code-in: ${s.X.slice(0, 7)}`),
+                lateRepo((s) => `Fix-code-in: ${shaOf(s, 'X').slice(0, 7)}`),
                 'malformed Fix-code-in line',
             );
             {
                 // F cannot name its own SHA in its own message, so this case injects the body into real facts.
                 const selfBodies = new Map(lateFacts.bodies);
-                selfBodies.set(LF.s.F, `${lateFacts.bodies.get(LF.s.F)}\nFix-code-in: ${LF.s.F}`);
+                const lateF = shaOf(LF.s, 'F');
+                selfBodies.set(lateF, `${String(lateFacts.bodies.get(lateF))}\nFix-code-in: ${lateF}`);
                 const selfFacts: ProofFacts = { ...lateFacts, bodies: selfBodies };
                 const cc = codeCommitsFor(selfFacts, B_ID);
                 const vp = lateRecord ? validateProofRecord(lateRecord, selfFacts, B_ID) : ['no record'];
                 rec(
                     "Fix-code-in naming the late-flip commit F itself is refused (the proof's discovery and validateProofRecord)",
                     cc.problems.some((p) => p.includes('names the commit itself')) &&
-                        !cc.commits.includes(LF.s.F) &&
+                        !cc.commits.includes(lateF) &&
                         vp.some((p) => p.startsWith('FIX-CODE-IN REFUSED') && p.includes('names the commit itself')),
                     JSON.stringify([cc, vp]),
                 );
             }
             {
-                const NF = lateRepo((s) => `Fix-code-in: ${s.X}`, { noFixes: true });
-                const nfRun = run(
+                const NF = lateRepo((s) => `Fix-code-in: ${String(s.X)}`, { noFixes: true });
+                run(
                     'a Fix-code-in line on a commit with no Fixes: line that converts B\'s test is refused (exit 1, not a "no fix commit" exit 3)',
                     NF.dir,
                     () => proveFinding(B_ID, { repo: NF.dir, runner: fakeRunner(), log: quiet().log }),
@@ -2129,7 +2174,6 @@ function selfTest(): number {
                         !x.record &&
                         x.lines.some((l: string) => l.startsWith(`FIX-CODE-IN REFUSED ${B_ID}`) && l.includes('carries a Fix-code-in line but no Fixes: line')),
                 );
-                void nfRun;
                 const nfFacts = buildProofFacts(NF.dir);
                 const handNoFix = validateProofRecord(
                     {
@@ -2216,7 +2260,7 @@ function selfTest(): number {
             rec(
                 '--out pointing inside the fixture checkout passes the integrity check and is written',
                 r.code === 0 && fs.existsSync(out),
-                `${r.code} ${fs.existsSync(out)}`,
+                `${r.code} ${String(fs.existsSync(out))}`,
             );
             fs.rmSync(path.join(A, 'proofs'), { recursive: true, force: true });
             const after1 = mainState(A);
@@ -2272,13 +2316,12 @@ function selfTest(): number {
                     wrapper: { verdict: 'untouched', ledgerOk: true, nonLoopbackAllowed: 0, telegramAllowed: 0, runId: 'vpu-fixture' },
                 };
             };
-            const pr = run(
+            run(
                 'a --pinned commit whose named test fails RED and passes GREEN passes, and its record validates',
                 P,
                 () => provePinned(pinnedSha, { repo: P, runner: pinnedRunner, log: quiet().log }),
                 (x) => x.code === 0 && validateProofRecord(x.record, buildProofFacts(P)).length === 0,
             );
-            void pr;
             run(
                 'a --pinned commit with no Pinned-by: line exits 2',
                 P,
@@ -2308,12 +2351,12 @@ function selfTest(): number {
                             const handler = ls[ls.length - 1] as () => void;
                             // Call the registered SIGINT handler's cleanup without exiting the self-test.
                             sig = () => {
-                                const realExit = process.exit;
-                                (process as any).exit = () => undefined;
+                                const realExit: unknown = Reflect.get(process, 'exit');
+                                Reflect.set(process, 'exit', () => undefined);
                                 try {
                                     handler();
                                 } finally {
-                                    (process as any).exit = realExit;
+                                    Reflect.set(process, 'exit', realExit);
                                 }
                             };
                             return sigRunner(req);

@@ -28,6 +28,7 @@ import { serveLoopback } from './harness/loopback.ts';
 import { createScenario, createTempDbFile, type Scenario } from './harness/world.ts';
 import { expectRailedLoopbackOnly, newCaseId } from './triage/fixtures/crashRun.ts';
 import { childMarker, realNowMs, serveThirdParty, startBuyChild, untilReal } from './fixtures/buyKillParent.ts';
+import { must } from '../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 const CONTRACT_CODE = '0x608060405234801561001057600080fd5b50600436106100365760003560e01c8063';
@@ -44,7 +45,9 @@ function deployContracts(sc: Scenario): void {
 /** A signal file path inside a fresh temp folder, removed after the test. */
 function signalFilePath(): string {
     const dir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), 'csb-buy-drain-'));
-    harnessState().disposers.push(async () => fs.rmSync(dir, { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
     return path.join(dir, 'signal');
 }
 
@@ -88,7 +91,7 @@ describe('D-12: the first shutdown signal waits for an in-flight buy to write it
             'the relay accepting the bundle',
             child,
         );
-        const hash = buys()[0].hash;
+        const hash = must(buys()[0], 'buys()[0]').hash;
         const hold = sc.node.hold('eth_getTransactionReceipt', { after: () => sc.node.isMined(hash) });
         sc.node.mine({ include: [hash] });
         await untilReal(() => hold.parkedNow === 1, 90_000, "the child reading its landed buy's receipt", child);
@@ -102,7 +105,7 @@ describe('D-12: the first shutdown signal waits for an in-flight buy to write it
         expectRailedLoopbackOnly(runId);
         const exitLine = childMarker(child, 'EXIT_STATE');
         expect(exitLine, out.slice(-6000)).toBeDefined();
-        const exit = JSON.parse(exitLine!.slice('EXIT_STATE '.length)) as { code: number; dbOpen: boolean; atMs: number; signalAtMs: number };
+        const exit = JSON.parse(must(exitLine, 'exitLine').slice('EXIT_STATE '.length)) as { code: number; dbOpen: boolean; atMs: number; signalAtMs: number };
         const row = sc.graph.db.prepare("SELECT id, status, tx_hash FROM trades WHERE token = ? AND action = 'buy'").get(sc.token.toLowerCase()) as
             { id: number; status: string; tx_hash: string } | undefined;
         const intent = sc.graph.db.prepare('SELECT state, trade_id FROM buy_intents').get() as { state: string; trade_id: number | null } | undefined;

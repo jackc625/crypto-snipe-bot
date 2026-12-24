@@ -32,7 +32,7 @@ import { describe, expect, it } from 'vitest';
 import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { stopNote } from '../../../dashboard/src/lib/stopNote.ts';
-import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { createScenario, stepUntil } from '../harness/world.ts';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { callsOf, dashboardSource, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 
@@ -57,7 +57,7 @@ describe('AUD-DASH-013: the Stop note claims anti-rug protection it never checke
         'stop-note-claims-protection: before the positions load, with one position, and with no anti-rug state reported, the note claims protection',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } });
             await heldPosition(sc);
             const { dash, cookie } = await openDashboard(sc);
             const reply = await stepUntil(dash.request('GET', '/api/positions', { cookie }));

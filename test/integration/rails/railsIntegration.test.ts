@@ -15,7 +15,6 @@ import * as dotenv from 'dotenv';
 const tokenAtImport = process.env.TELEGRAM_BOT_TOKEN;
 
 const req = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = req('../../rails/core.cjs') as {
     railsStatus(): { installed: boolean; mode: string; project: string; repoRoot: string; netDenyInstalled: boolean };
     addProtectedRoot(dir: string): string;
@@ -27,11 +26,17 @@ const sentinels = dotenv.parse(fs.readFileSync(path.join(REPO, 'test', '.env.tes
 
 function failsDenied(start: (ok: (e: unknown) => void, bad: () => void) => void): Promise<string> {
     return new Promise((resolve) => {
-        const t = setTimeout(() => resolve('timeout'), 3000);
+        const t = setTimeout(() => {
+            resolve('timeout');
+        }, 3000);
         start(
             (e) => {
                 clearTimeout(t);
-                resolve((e as { code?: string })?.code === 'E_RAIL_NET_DENIED' ? 'denied' : `other ${String((e as { code?: string })?.code)}`);
+                resolve(
+                    (e as { code?: string } | null | undefined)?.code === 'E_RAIL_NET_DENIED'
+                        ? 'denied'
+                        : `other ${String((e as { code?: string } | null | undefined)?.code)}`,
+                );
             },
             () => {
                 clearTimeout(t);
@@ -106,7 +111,11 @@ describe('integration project rails', () => {
             const port = (server.address() as net.AddressInfo).port;
             expect(await (await fetch(`http://127.0.0.1:${port}/`)).text()).toBe('int-loopback-ok');
         } finally {
-            await new Promise<void>((r) => server.close(() => r()));
+            await new Promise<void>((r) => {
+                server.close(() => {
+                    r();
+                });
+            });
         }
     });
 });

@@ -34,16 +34,17 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { loadRepoModules } from '../../helpers/sourceGraph.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The New Token alert's lines (V2), or [] when none was sent. */
 function newTokenAlertLines(): string[] {
     const alert = recordedAlerts().find((a) => a.via === 'ctx' && typeof a.message === 'string' && a.message.startsWith('*New Token Detected!*'));
-    return alert ? String(alert.message).split('\n') : [];
+    return alert ? alert.message.split('\n') : [];
 }
 
 async function launchAndBuy(sc: Scenario<'v2'>): Promise<void> {
     const { node, dex, graph } = sc;
-    await graph.bot.startDexListener(sc.ctx, dex, sc.registry);
+    await graph.bot.startDexListener(sc.ctx, dex);
     await stepUntilTrue(
         () =>
             node.subscriptions.some(
@@ -54,7 +55,7 @@ async function launchAndBuy(sc: Scenario<'v2'>): Promise<void> {
     await sc.fireNewPair();
     await stepUntilTrue(() => node.submitted.length === 1, { what: 'the bot sending its buy', maxSteps: 20_000 });
     await stepFor(12_000);
-    node.mine({ include: [node.submitted[0].hash] });
+    node.mine({ include: [must(node.submitted[0], 'node.submitted[0]').hash] });
     await stepUntilTrue(() => graph.db.prepare('SELECT 1 FROM trades').get() !== undefined, { what: 'the trades row', maxSteps: 20_000 });
     const cursor = (): number | undefined =>
         (graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get(sc.chain) as { b: number } | undefined)?.b;
@@ -69,7 +70,7 @@ async function launchAndBuy(sc: Scenario<'v2'>): Promise<void> {
 
 describe('AUD-BUY-013: the anti-bot selector scan and the blocklist can never fire', () => {
     it('antibot-scan-never-fires: on ETH, a token whose bytecode holds a listed anti-bot selector passes the scan and the alert reports "Blacklist Function: No"', async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         // The token's runtime code holds PUSH4 0xdd62ed3e (allowance), one of the scan's listed selectors.
         const code = (await sc.node.handle({ jsonrpc: '2.0', id: 1, method: 'eth_getCode', params: [sc.token, 'latest'] })) as { result: string };
         expect(code.result.toLowerCase()).toContain('63dd62ed3e');
@@ -87,7 +88,7 @@ describe('AUD-BUY-013: the anti-bot selector scan and the blocklist can never fi
     });
 
     it('blocklist-always-empty: the always-empty blocklist is still imported by the buy path and passes every token with no line in the alert', async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         await launchAndBuy(sc);
         const importers = [...loadRepoModules(['src']).values()]
             .filter((m) => m.imports.includes('src/utils/blocklist.ts'))
@@ -97,6 +98,7 @@ describe('AUD-BUY-013: the anti-bot selector scan and the blocklist can never fi
         // closes-finding: AUD-BUY-013
         fixedBug(ctx, 'AUD-BUY-013', {
             claim: 'blocklist-always-empty',
+            // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
             correct: { blocklistImportedBy: [] as string[], blocklistLine: 'Blocklist: `not checked`' as string | null },
             actual: { blocklistImportedBy: importers, blocklistLine },
         });

@@ -1,9 +1,9 @@
-import { Contract } from 'ethers';
 import { sanitizeReason } from '../safety/honeypot/sanitize.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { insertBuyIntent, appendIntentHash } from '../infra/db/index.ts';
 import type { SignedAttempt } from '../submission/mev/types.ts';
-import { ERC20_ABI } from '../infra/abis.ts';
+import { ERC20_ABI, ROUTER_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { escalatePrivateBuy, type PrivateBuyResult } from '../submission/txManager.ts';
 // Phase 21.3 / Plan 21.3-03 (STOP-THE-LINE-05-B/C): the deliberate buy's
 // no-double-buy guard reconciles the REAL broadcast hash via reconcileInclusion +
@@ -15,7 +15,7 @@ import type { NonceLockHeld } from '../infra/concurrency/nonceAuthority.ts';
 import type { DexConfigV2, ChainContext } from '../chain/index.ts';
 import { releaseRiskBudget } from '../risk/riskManager.ts';
 import { settingsEnv } from '../config/envNumber.ts';
-import { FloorRefused, floorFromQuote, pctToBps } from '../submission/minOut.ts';
+import { FloorRefused, floorFromQuote, pctToBps, v2QuoteOut } from '../submission/minOut.ts';
 import { inFlightBuys } from './buyState.ts';
 import {
     DeliberateBuyRefused,
@@ -54,8 +54,14 @@ export async function deliberateBaseline(ctx: ChainContext, targetToken: string)
     // which is the safe direction (more likely to ABORT, never to over-broadcast).
     let heldBalanceBefore: bigint = 0n;
     try {
-        const preTokenContract = new Contract(targetToken, ERC20_ABI, ctx.httpProvider);
-        heldBalanceBefore = await preTokenContract.balanceOf(ctx.wallet.address);
+        heldBalanceBefore = await readContract(ctx, {
+            address: targetToken,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.httpProvider,
+            role: 'buying',
+        });
     } catch (err) {
         ctx.log.warn(
             { err, token: targetToken, op: 'buy.deliberate.baseline-balance-failed' },
@@ -67,7 +73,7 @@ export async function deliberateBaseline(ctx: ChainContext, targetToken: string)
 
 export async function privateLegFloor(
     ctx: ChainContext,
-    router: Contract,
+    routerAddress: string,
     path: string[],
     targetToken: string,
     amountInWei: bigint,
@@ -81,8 +87,16 @@ export async function privateLegFloor(
     // (IN-03): the private leg went out with minOut 0, accepting any output.
     let privMinOut: bigint;
     try {
-        const amounts: bigint[] = await router.getAmountsOut(amountInWei, path);
-        privMinOut = floorFromQuote(amounts[1], pctToBps(deliberateSlippagePct));
+        // Plan 28-06 (QUAL-03): through readContract (role shared), from the wallet as the router Contract did.
+        const amounts = await readContract(ctx, {
+            address: routerAddress,
+            abi: ROUTER_ABI,
+            fn: 'getAmountsOut',
+            args: [amountInWei, path],
+            runner: ctx.wallet,
+            role: 'shared',
+        });
+        privMinOut = floorFromQuote(v2QuoteOut(amounts), pctToBps(deliberateSlippagePct));
     } catch (err) {
         const reason = err instanceof FloorRefused ? err.code : sanitizeReason(err instanceof Error ? err.message : String(err));
         ctx.log.error(
@@ -266,8 +280,14 @@ export async function privateLegChainTruth(ctx: ChainContext, call: DeliberateBu
     //                    NOT consumed → no same-nonce tx landed)
     // The sell guard checks balance only; the buy checks BOTH (a double-BUY is the
     // unrecoverable harm). If EITHER fails → ABORT fail-closed.
-    const tokenContract = new Contract(targetToken, ERC20_ABI, ctx.httpProvider);
-    const heldBalanceNow: bigint = await tokenContract.balanceOf(ctx.wallet.address);
+    const heldBalanceNow = await readContract(ctx, {
+        address: targetToken,
+        abi: ERC20_ABI,
+        fn: 'balanceOf',
+        args: [ctx.wallet.address],
+        runner: ctx.httpProvider,
+        role: 'buying',
+    });
     const tokensReceived = heldBalanceNow - heldBalanceBefore;
     const latestNonce = await ctx.httpProvider.getTransactionCount(ctx.wallet.address, 'latest');
     const nonceConsumed = priv.lastNonce != null && latestNonce !== priv.lastNonce;

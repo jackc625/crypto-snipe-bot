@@ -29,6 +29,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { listen, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 describe('AUD-TX-034: a reconnect socket that closes before #finishAttempt leaves the owner up on a dead socket', () => {
     it(
@@ -38,7 +39,7 @@ describe('AUD-TX-034: a reconnect socket that closes before #finishAttempt leave
             const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
             await listen(sc);
-            const owner = sc.ctx.wsOwner!;
+            const owner = must(sc.ctx.wsOwner, 'sc.ctx.wsOwner');
             expect(owner.isUp()).toBe(true);
 
             const fromLog = recordedLogs().length;

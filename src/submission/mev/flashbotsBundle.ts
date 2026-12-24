@@ -126,7 +126,7 @@ export async function rawSendBundle(
     req.body = body;
     const resp = await req.send();
     resp.assertOk();
-    const json = resp.bodyJson as { result?: { bundleHash?: string }; error?: { message: string; code: number } };
+    const json = resp.bodyJson as { result?: { bundleHash?: string }; error?: { message: string; code: number } } | null | undefined;
     if (json?.error) return { error: json.error };
     return { bundleHash: json?.result?.bundleHash };
 }

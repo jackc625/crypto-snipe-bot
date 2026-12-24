@@ -35,6 +35,7 @@ import { jobIdOf, openEmergencyDash, readJob } from '../triage/fixtures/AUD-API-
 import { pressed, secondPendingRow } from '../triage/fixtures/AUD-API-019-job.ts';
 import { LOOPBACK_DASHBOARD_ENV } from '../triage/fixtures/AUD-BUY-011-dashboard.ts';
 import { buyRow, opEntries } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 interface PauseRow {
     paused: number;
@@ -133,7 +134,10 @@ describe('controlRoutes characterization (27-24, AC-16)', () => {
             // 220: the job just started is readable (it had no position, so it is finished); an unknown id is 404.
             const firstJob = jobIdOf(refusedPause);
             expect(firstJob).not.toBeNull();
-            expect(await get(`/jobs/${firstJob}`)).toMatchObject({ status: 200, body: { jobId: firstJob, status: 'finished', positions: [] } });
+            expect(await get(`/jobs/${must(firstJob, 'the first job id')}`)).toMatchObject({
+                status: 200,
+                body: { jobId: firstJob, status: 'finished', positions: [] },
+            });
             expect(await get('/jobs/no-such-job')).toMatchObject({ status: 404, body: { error: 'No such job' } });
             expect(await get('/jobs/current')).toMatchObject({ status: 200, body: { job: null } });
 
@@ -190,11 +194,11 @@ describe('controlRoutes characterization (27-24, AC-16)', () => {
             const fromAlert = recordedAlerts().length;
             const unresolved = await postDriven(sc, dash, `/api/controls/force-sell/${noDex}`, cookie, 'land');
             expect(unresolved.status).toBe(409);
-            expect(String((unresolved.body as { error: string }).error)).toContain('stored DEX is missing or not configured');
+            expect(String((unresolved.body as { error: unknown }).error)).toContain('stored DEX is missing or not configured');
             expect(
                 recordedAlerts()
                     .slice(fromAlert)
-                    .filter((a) => String(a.message).includes('[EXIT DEX UNRESOLVED]')),
+                    .filter((a) => a.message.includes('[EXIT DEX UNRESOLVED]')),
             ).toHaveLength(1);
             sc.graph.db.prepare('DELETE FROM trades WHERE id = ?').run(noDex);
             expect(node.submitted.filter((s) => s.tx.from?.toLowerCase() === sc.wallet.address.toLowerCase()).length).toBeGreaterThan(0);

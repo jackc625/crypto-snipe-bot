@@ -62,7 +62,9 @@ const REAL_ROOT = fs.realpathSync.native(REPO_ROOT);
 
 function tempFolder(label: string): string {
     const dir = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `csb-aud-db-007-${label}-`)));
-    harnessState().disposers.push(async () => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    });
     return dir;
 }
 
@@ -70,7 +72,9 @@ let caseCounter = 0;
 function newCaseId(label: string): string {
     caseCounter += 1;
     const id = `case-realpath-db007-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`;
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true });
+    });
     return id;
 }
 
@@ -117,7 +121,8 @@ function seedOperatorDatabase(file: string): void {
 
 function resultOf(r: ChildRun): Record<string, unknown> {
     const line = r.stdout.split('\n').find((l) => l.startsWith('RESULT '));
-    if (!line) throw new Error(`the child printed no RESULT line: status ${r.status}\nstdout:\n${r.stdout.slice(-2000)}\nstderr:\n${r.stderr.slice(-2000)}`);
+    if (!line)
+        throw new Error(`the child printed no RESULT line: status ${String(r.status)}\nstdout:\n${r.stdout.slice(-2000)}\nstderr:\n${r.stderr.slice(-2000)}`);
     return JSON.parse(line.slice('RESULT '.length)) as Record<string, unknown>;
 }
 

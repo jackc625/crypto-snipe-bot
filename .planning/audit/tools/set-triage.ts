@@ -54,8 +54,14 @@
 // [, test_id]} only when d120.ts judgePhase25Fix accepts the commit: a non-merge commit in
 // HEAD's history after the Phase 24 freeze whose message has the line "Fixes: <ID>".
 // Phase 27 (plan 27-01; PROTOCOL.md section 12): --phase 27 is the same closure record with
-// phase "27". lib.ts CLOSURE_RECORD_PHASES (['25', '27']) is the one list both this tool and
+// phase "27". lib.ts CLOSURE_RECORD_PHASES (['25', '27', '28']) is the one list both this tool and
 // check.ts --stage triage read, so the writer and the judge cannot disagree.
+// Phase 28 (plan 28-01, D-21; PROTOCOL.md section 13): --phase 28 --outcome fixed is the same
+// closure record with phase "28". --phase 28 --outcome operator-wont-fix records an operator
+// won't-fix decision: it needs --ruling <the operator's answer, 28-STOP2-LISTS.md and the date>
+// and --note, takes no --fix-commit, --test-id or other record flag, and writes
+// {outcome operator-wont-fix, phase "28", note, ruling} with status wont-fix. Nothing is closed
+// this way before the operator answers the won't-fix list (AC-25).
 
 import '../../../scripts/lib/requireNodeFloor.ts';
 import * as fs from 'fs';
@@ -77,6 +83,7 @@ import {
     REVIEW_ID_RE,
     UFV_ID_RE,
     PHASE24_ONLY_OUTCOMES,
+    PHASE28_ONLY_OUTCOMES,
     PHASE24_FORK_CHECKS,
     PHASE24_PROOFS_DIR,
     ASSERTION_EDIT_KEYS,
@@ -125,10 +132,11 @@ const SPEC = {
 } as const;
 
 const USAGE = [
-    'usage: set-triage.ts --id AUD-<SLICE>-NNN --outcome confirmed|NOT-A-BUG|fixed|unreproduced|duplicate [options] [--root <register dir>] [--repo <dir>]',
-    '  --phase <23|24|25|27>      the phase recording the outcome (default 23); --phase 24 writes phase "24" (plan 24-02);',
-    '                             --phase 25 or 27 only with --outcome fixed --fix-commit <sha> (closure record: Phase 25',
-    '                             plan 25-01, Phase 27 plan 27-01; PROTOCOL.md sections 11 and 12)',
+    'usage: set-triage.ts --id AUD-<SLICE>-NNN --outcome confirmed|NOT-A-BUG|fixed|unreproduced|duplicate|operator-wont-fix [options] [--root <register dir>] [--repo <dir>]',
+    '  --phase <23|24|25|27|28>   the phase recording the outcome (default 23); --phase 24 writes phase "24" (plan 24-02);',
+    '                             --phase 25, 27 or 28 with --outcome fixed --fix-commit <sha> (closure record: Phase 25',
+    '                             plan 25-01, Phase 27 plan 27-01, Phase 28 plan 28-01; PROTOCOL.md sections 11 to 13);',
+    '                             --phase 28 --outcome operator-wont-fix --ruling <operator answer> --note <text> (section 13)',
     '  --note <text>              one-line note (required unless the same-outcome block already has one)',
     '  --test-id <finding ID>     the finding ID of the triage test file that asserts this entry (confirmed: required by check.ts)',
     '  --proof <text>             fixed: the rail test and its RED proof; with --phase 24 the R2 proof record path under',
@@ -137,7 +145,8 @@ const USAGE = [
     '  --fix-commit <sha>         --phase 24 --outcome fixed, a finding fixed after the D-120 commit: the full SHA of its fix commit',
     '                             (in place of --proof; refused unless a test( commit before its first Fixes: commit cites the ID);',
     '                             with --phase 25: the commit that completes the fix (refused unless its message has "Fixes: <ID>")',
-    '  --ruling <review ID>       ruling_ref: the operator review record (reviews/<ID>.json) holding the ruling for this finding',
+    '  --ruling <review ID>       ruling_ref: the operator review record (reviews/<ID>.json) holding the ruling for this finding;',
+    '                             with --phase 28 --outcome operator-wont-fix: ruling, the operator\'s answer (28-STOP2-LISTS.md and the date)',
     '  --needs-fork               the item truly needs a fork run (AC-16); then --fork-question and --fork-ref',
     '  --fork-question <text>     the question the fork run must answer',
     '  --fork-ref <UFV-NN>        the entry in inputs/unrun-fork-verifications.json (owned by Phase 24 or 25); with --phase 24',
@@ -205,14 +214,23 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         const phase = str(flags, 'phase') ?? '23';
         if (!TRIAGE_PHASES.includes(phase)) throw new UsageError(`--phase must be ${TRIAGE_PHASES.slice(0, -1).join(', ')} or ${TRIAGE_PHASES[TRIAGE_PHASES.length - 1]}, got ${phase}`);
         const closure = CLOSURE_RECORD_PHASES.includes(phase);
-        if (closure) {
-            // Plan 25-01 (PROTOCOL.md section 11), plan 27-01 (section 12): a closure record only.
-            if (outcome !== 'fixed' || flags['fix-commit'] === undefined) throw new UsageError(`--phase ${phase} is accepted only with --outcome fixed --fix-commit <sha> (the Phase ${phase} closure record, ${closureSection(phase)})`);
+        // Plan 28-01 (D-21, PROTOCOL.md section 13): an operator won't-fix decision, {outcome, phase "28", note, ruling}.
+        const wontFix = phase === '28' && outcome === 'operator-wont-fix';
+        if (wontFix) {
+            if (flags.ruling === undefined) throw new UsageError("--outcome operator-wont-fix needs --ruling, the operator's answer that rules won't-fix (28-STOP2-LISTS.md and the date; D-21, AC-25)");
+            const extra = [...PHASE25_REFUSED_FLAGS.filter((k) => k !== 'ruling'), 'fix-commit', 'test-id'].filter((k) => flags[k] !== undefined);
+            if (extra.length) throw new UsageError(`a Phase 28 operator-wont-fix record carries only --ruling and --note; refused: ${extra.map((k) => `--${k}`).join(', ')}`);
+            if (flags.status !== undefined) throw new UsageError('--status is not accepted with --outcome operator-wont-fix (the record is written wont-fix)');
+        } else if (closure) {
+            // Plan 25-01 (PROTOCOL.md section 11), plan 27-01 (section 12), plan 28-01 (section 13): a closure record only.
+            if (outcome !== 'fixed' || flags['fix-commit'] === undefined)
+                throw new UsageError(`--phase ${phase} is accepted only with --outcome fixed --fix-commit <sha>${phase === '28' ? ' or --outcome operator-wont-fix --ruling <operator answer>' : ''} (the Phase ${phase} closure record, ${closureSection(phase)})`);
             const extra = PHASE25_REFUSED_FLAGS.filter((k) => flags[k] !== undefined);
             if (extra.length) throw new UsageError(`a Phase ${phase} closure record carries only --fix-commit, --note and --test-id; refused: ${extra.map((k) => `--${k}`).join(', ')}`);
             if (flags.status !== undefined) throw new UsageError(`--status is not accepted with --phase ${phase} (a Phase ${phase} closure record is written fixed)`);
         }
         if (PHASE24_ONLY_OUTCOMES.includes(outcome) && phase !== '24') throw new UsageError(`outcome ${outcome} is valid only with --phase 24`);
+        if (PHASE28_ONLY_OUTCOMES.includes(outcome) && phase !== '28') throw new UsageError(`outcome ${outcome} is valid only with --phase 28`);
         for (const k of ['duplicate-of', 'assertion-edit'])
             if (flags[k] !== undefined && phase !== '24') throw new UsageError(`--${k} is valid only with --phase 24`);
 
@@ -247,8 +265,11 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         set('fix_commit', fixCommit);
         set('rail_test', str(flags, 'rail-test'));
         const ruling = str(flags, 'ruling');
-        if (ruling !== undefined && !REVIEW_ID_RE.test(ruling)) throw new UsageError(`--ruling ${ruling} is not an operator review id such as TRIAGE-REVIEW-01`);
-        set('ruling_ref', ruling);
+        if (wontFix) set('ruling', ruling);
+        else {
+            if (ruling !== undefined && !REVIEW_ID_RE.test(ruling)) throw new UsageError(`--ruling ${ruling} is not an operator review id such as TRIAGE-REVIEW-01`);
+            set('ruling_ref', ruling);
+        }
         if (flags['needs-fork']) merged.needs_fork = true;
         set('fork_question', str(flags, 'fork-question'));
         const forkRef = str(flags, 'fork-ref');
@@ -283,8 +304,8 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
             const facts = commitFacts();
             return typeof facts === 'string' ? [facts] : judgeD120Fix(id, merged.fix_commit, facts);
         };
-        if (closure) {
-            // Plan 25-01 / 27-01: the same rule check.ts --stage triage applies (d120.ts judgePhase25Fix).
+        if (closure && !wontFix) {
+            // Plan 25-01 / 27-01 / 28-01: the same rule check.ts --stage triage applies (d120.ts judgePhase25Fix).
             const facts = commitFacts();
             const problems = typeof facts === 'string' ? [facts] : judgePhase25Fix(id, merged.fix_commit, facts);
             if (problems.length) throw new UsageError(`fix_commit refused (Phase ${phase} closure record): ${problems.join('; ')}`);
@@ -381,6 +402,7 @@ export function run(argv: string[], io: Io = consoleIo, hooks: SetTriageHooks = 
         } else if (outcome === 'confirmed') status = 'confirmed';
         else if (outcome === 'NOT-A-BUG') status = 'NOT-A-BUG';
         else if (outcome === 'fixed') status = oldStatus === 'verified' ? 'verified' : 'fixed';
+        else if (outcome === 'operator-wont-fix') status = 'wont-fix';
 
         d.triage = triage;
         d.status = status;

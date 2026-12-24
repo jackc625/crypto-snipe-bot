@@ -77,6 +77,7 @@ import {
     settleTestTx,
     startRequest,
 } from './fixtures/AUD-API-004-emergency.ts';
+import { must } from '../../helpers/must.ts';
 
 const CHECKER_V2 = new Interface(['error RoundtripResult(uint256 buyTaxBps, uint256 sellTaxBps, uint8 status)']);
 /** MEV_SELL_ANTIRUG_SLIPPAGE_PCT (15) in basis points. */
@@ -99,13 +100,13 @@ const BASE_BLOCK_MS = 2_000;
 const BASE_BUDGET_MS = 3 * BASE_BLOCK_MS + 15_000 + CONFIRM_BOUND_MS + (CONFIRM_BOUND_MS + 15_000) + 60_000;
 
 function ethScenario(extra: Record<string, string> = {}): Promise<Scenario<'v2'>> {
-    return createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV, ...extra } }) as Promise<Scenario<'v2'>>;
+    return createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV, ...extra } });
 }
 
 /** Decoded sells of the scenario token since `from`, oldest first. */
 function decodedSells(sc: Scenario, from: number) {
     const router = sellRouterOf(sc);
-    return sellsSince(sc, from).map((s) => ({ s, d: decodeSellRaw(s.raw, router, sc.token)! }));
+    return sellsSince(sc, from).map((s) => ({ s, d: must(decodeSellRaw(s.raw, router, sc.token), 'decodeSellRaw(s.raw, router, sc.token)') }));
 }
 
 function sellsOfToken(sc: Scenario, token: string, router: string, from: number): Submitted[] {
@@ -158,7 +159,7 @@ async function blocksAt(sc: Scenario, pred: () => boolean, windowMs: number, bas
 /** The graph's own getStuckWallets (the graph loaded its own module instances). */
 async function stuckWallets(): Promise<() => Array<{ nonce: number; takeoverBlocked: boolean; ownerOp: string }>> {
     const m = await import('../../../src/infra/concurrency/nonceAuthority.ts');
-    return () => m.getStuckWallets() as Array<{ nonce: number; takeoverBlocked: boolean; ownerOp: string }>;
+    return () => m.getStuckWallets();
 }
 
 /**
@@ -167,11 +168,11 @@ async function stuckWallets(): Promise<() => Array<{ nonce: number; takeoverBloc
  * (trade 2). Both approve-at-buys landed, both sell paths installed.
  */
 async function twoBasePositions() {
-    const sc = (await createScenario({
+    const sc = await createScenario({
         chain: 'base',
         dexType: 'v3',
         overrides: { ...LOOPBACK_DASHBOARD_ENV, BASE_ANTIRUG_LIVE_EXECUTE: 'true' },
-    })) as Scenario<'v3'>;
+    });
     const { node } = sc;
     expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
     const seenAt = new Map<string, number>();
@@ -182,8 +183,8 @@ async function twoBasePositions() {
     node.mine({ include: [] });
     node.mine({ include: [] });
     await waitAntiRugArmed(sc);
-    const tTradeId = buyRow(sc)!.id;
-    installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+    const tTradeId = must(buyRow(sc), 'buyRow(sc)').id;
+    installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
     const u = secondV2Launch(sc);
     node.setRead(u.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
     await u.listen();
@@ -212,7 +213,7 @@ async function heldShortAllowance(sc: Scenario<'v2'>): Promise<{ tradeId: number
     const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
     installSellPath(sc, { bought });
     expect(opEntries('approval.at-buy.failed').length).toBeGreaterThanOrEqual(1);
-    return { tradeId: buyRow(sc)!.id, bought };
+    return { tradeId: must(buyRow(sc), 'buyRow(sc)').id, bought };
 }
 
 describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobservable, with routine settings', () => {
@@ -265,12 +266,12 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
             const quote = await stepUntil(
                 sc.graph.exitEngine.sellQuoteForFloor(
                     sc.ctx,
-                    { dex: sc.dex, tokenAddress: sc.token, feeTier: null, ref: { kind: 'trade', tradeId: pos.tradeId } } as never,
+                    { dex: sc.dex, tokenAddress: sc.token, feeTier: null, ref: { kind: 'trade', tradeId: pos.tradeId } },
                     pos.bought,
                 ),
             );
             expect(quote).not.toBeNull();
-            const expectedFloor = floorFromQuote(quote!, EMERGENCY_SLIPPAGE_BPS);
+            const expectedFloor = floorFromQuote(must(quote, 'quote'), EMERGENCY_SLIPPAGE_BPS);
             const d = await openEmergencyDash(sc);
             const from = sc.node.submitted.length;
             const fromLog = recordedLogs().length;
@@ -297,7 +298,9 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
                     floorIs15Pct: first?.d.minOut === expectedFloor,
                     privateAttempts,
                     gasMultiplier: dispatch?.obj?.gasMultiplier,
+                    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     leg: exit.exitLegForReason('operator-emergency' as never),
+                    // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     lane: exit.nonceLockOptsForExit('operator-emergency' as never, 'sell').lane,
                 },
             });
@@ -416,7 +419,7 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
     );
 
     it('budget-expiry-after-broadcast-final: a sell broadcast and settling past its budget has no job record', { timeout: 240_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v3'>;
+        const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const { node } = sc;
         expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
         node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
@@ -425,8 +428,8 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         node.mine({ include: [] });
         node.mine({ include: [] });
         await waitAntiRugArmed(sc);
-        const tradeId = buyRow(sc)!.id;
-        installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+        const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
+        installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
         const seenAt = new Map<string, number>();
         const held = new Set<string>();
         const router = getAddress(sc.dex.swapRouterAddress);
@@ -499,12 +502,12 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
             await heldShortAllowance(sc);
             // The latest base fee: 200 gwei, above ETH_MAX_GAS_PRICE_GWEI (100), below ETH_ANTIRUG_MAX_GAS_PRICE_GWEI (300).
             sc.node.mine({ include: [], baseFeePerGas: 200n * GWEI });
-            const routineCeiling = gweiWei(process.env.ETH_MAX_GAS_PRICE_GWEI!);
+            const routineCeiling = gweiWei(must(process.env.ETH_MAX_GAS_PRICE_GWEI, 'process.env.ETH_MAX_GAS_PRICE_GWEI'));
             expect(routineCeiling).toBe(100n * GWEI);
             const d = await openEmergencyDash(sc);
             const from = sc.node.submitted.length;
             const at = Date.now();
-            const p = d.press();
+            d.press();
             const spike = (): void => void sc.node.mine({ include: [], baseFeePerGas: 200n * GWEI });
             await driveChain(sc, {
                 mode: 'land',
@@ -531,11 +534,11 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
         'emergency-takes-over-settling-public-buy: Emergency Sell All waits behind a settling public buy and never signs on its nonce',
         { timeout: 240_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v3'>;
+            const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const { node } = sc;
             expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
-            const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
-            const routineCeiling = gweiWei(process.env.BASE_MAX_GAS_PRICE_GWEI!);
+            const antiRugCeiling = gweiWei(must(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI, 'process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI'));
+            const routineCeiling = gweiWei(must(process.env.BASE_MAX_GAS_PRICE_GWEI, 'process.env.BASE_MAX_GAS_PRICE_GWEI'));
             const seenAt = new Map<string, number>();
             const held = new Set<string>();
             // T: the scenario token, bought, armed and approved.
@@ -545,8 +548,8 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
             node.mine({ include: [] });
             node.mine({ include: [] });
             await waitAntiRugArmed(sc);
-            const tTradeId = buyRow(sc)!.id;
-            installSellPath(sc, { bought: v3AmountOut(tBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+            const tTradeId = must(buyRow(sc), 'buyRow(sc)').id;
+            installSellPath(sc, { bought: v3AmountOut(tBuy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
             // U: a second token on base's V2 DEX, sniped 31 s later; its buy is public and held unmined.
             const u = secondV2Launch(sc);
             node.setRead(u.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
@@ -556,11 +559,11 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
             const isUBuy = (s: Submitted): boolean => s.tx.to !== null && getAddress(s.tx.to) === uRouter && s.tx.value > 0n;
             await u.fire();
             await drivePublic(sc, { forMs: 60_000, blockMs: BASE_BLOCK_MS, held, seenAt, until: () => node.submitted.some(isUBuy), holdIf: isUBuy });
-            const uBuy = node.submitted.find(isUBuy)!;
+            const uBuy = must(node.submitted.find(isUBuy), 'node.submitted.find(isUBuy)');
             expect(uBuy.route).toBe('public');
-            expect(uBuy.tx.maxFeePerGas! * 2n).toBeLessThan(routineCeiling);
+            expect(must(uBuy.tx.maxFeePerGas, 'uBuy.tx.maxFeePerGas') * 2n).toBeLessThan(routineCeiling);
             expect(node.minedCount(sc.wallet.address)).toBe(uBuy.tx.nonce);
-            const buySentAt = seenAt.get(uBuy.hash)!;
+            const buySentAt = must(seenAt.get(uBuy.hash), 'seenAt.get(uBuy.hash)');
             // Emergency Sell All for T while the buy's first settle wait still runs.
             const d = await openEmergencyDash(sc);
             const from = node.submitted.length;
@@ -604,6 +607,7 @@ describe('AUD-API-004: Emergency Sell All is unbounded, not idempotent, unobserv
                             ? 0
                             : recordedAlerts()
                                   .slice(alertFrom)
+                                  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-conversion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                                   .filter((a) => String(a.message).includes(uBuy.hash) && String(a.message).includes(sell.hash)).length,
                 },
             });
@@ -635,10 +639,10 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             // ETH_ANTIRUG_MAX_GAS_PRICE_GWEI (300): no valid replacement fits and 24-12 marks the wallet takeoverBlocked.
             const op = await settleTestTx(sc, { op: 'antirug.sell', lane: 'priority', leg: 'antirug-sell', maxFeeWei: 30n * GWEI, tipWei: 2n * GWEI });
             await blocksAt(sc, () => op.sent() !== null, 10_000);
-            const stuck = op.sent()!;
+            const stuck = must(op.sent(), 'op.sent()');
             sc.node.neverMine(stuck.hash);
             await blocksAt(sc, () => walletSends().length === 2, 90_000);
-            sc.node.neverMine(walletSends()[1].hash);
+            sc.node.neverMine(must(walletSends()[1], 'walletSends()[1]').hash);
             await blocksAt(sc, () => getStuck().some((w) => w.takeoverBlocked), 120_000, 400n);
             expect(getStuck()).toEqual([expect.objectContaining({ nonce: stuck.nonce, takeoverBlocked: true, ownerOp: 'antirug.sell' })]);
 
@@ -661,7 +665,7 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             const done = await readJob(d, jobIdOf(p));
             expect(positionOf(done.job, pos.tradeId)).toEqual(expect.objectContaining({ state: 'sold', budgetStartedAt: 'sell-acquisition' }));
             expect(done.job?.status).toBe('finished');
-            expect(op.value()).toMatchObject({ kind: 'mined', hash: walletSends()[2].hash });
+            expect(op.value()).toMatchObject({ kind: 'mined', hash: must(walletSends()[2], 'walletSends()[2]').hash });
             expect(sellsSince(sc, from).map((x) => x.tx.nonce)).toEqual([stuck.nonce + 1]);
             expect(getStuck()).toEqual([]);
         },
@@ -671,11 +675,11 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
         "(c) a public buy stuck at the routine ceiling (takeoverBlocked false) blocks no position: the job's sell takes the stuck nonce over",
         { timeout: 300_000 },
         async () => {
-            const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v3'>;
+            const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const { node } = sc;
             expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
-            const routineCeiling = gweiWei(process.env.BASE_MAX_GAS_PRICE_GWEI!);
-            const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+            const routineCeiling = gweiWei(must(process.env.BASE_MAX_GAS_PRICE_GWEI, 'process.env.BASE_MAX_GAS_PRICE_GWEI'));
+            const antiRugCeiling = gweiWei(must(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI, 'process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI'));
             const seenAt = new Map<string, number>();
             const held = new Set<string>();
             node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
@@ -684,8 +688,8 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             node.mine({ include: [] });
             node.mine({ include: [] });
             await waitAntiRugArmed(sc);
-            const tradeId = buyRow(sc)!.id;
-            installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+            const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
+            installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
             const getStuck = await stuckWallets();
             // A test op settles a public buy-leg transaction at 4.8 gwei, held unmined, and the base fee rises to 6 gwei,
             // above BASE_MAX_GAS_PRICE_GWEI (5) and below BASE_ANTIRUG_MAX_GAS_PRICE_GWEI (15): no valid replacement fits
@@ -696,8 +700,8 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             await drivePublic(sc, { forMs: 10_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdStuck, until: () => op.sent() !== null });
             node.mine({ include: [], baseFeePerGas: 6n * GWEI });
             await drivePublic(sc, { forMs: 90_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdStuck, until: () => getStuck().length > 0 });
-            expect((op.sent()!.maxFeePerGas! * 1125n) / 1000n).toBeGreaterThan(routineCeiling);
-            expect(getStuck()).toEqual([expect.objectContaining({ nonce: op.sent()!.nonce, takeoverBlocked: false })]);
+            expect((must(must(op.sent(), 'op.sent()').maxFeePerGas, 'op.sent().maxFeePerGas') * 1125n) / 1000n).toBeGreaterThan(routineCeiling);
+            expect(getStuck()).toEqual([expect.objectContaining({ nonce: must(op.sent(), 'op.sent()').nonce, takeoverBlocked: false })]);
 
             const d = await openEmergencyDash(sc);
             const from = node.submitted.length;
@@ -717,10 +721,13 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             });
             await drivePublic(sc, { forMs: 4_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdStuck });
             const done = await readJob(d, jobIdOf(p));
-            const sell = tSell()!;
-            expect(sell.tx.nonce).toBe(op.sent()!.nonce);
-            expect(bumped(op.sent()!.maxFeePerGas, sell.tx.maxFeePerGas) && bumped(op.sent()!.maxPriorityFeePerGas, sell.tx.maxPriorityFeePerGas)).toBe(true);
-            expect(sell.tx.maxFeePerGas!).toBeLessThanOrEqual(antiRugCeiling);
+            const sell = must(tSell(), 'tSell()');
+            expect(sell.tx.nonce).toBe(must(op.sent(), 'op.sent()').nonce);
+            expect(
+                bumped(must(op.sent(), 'op.sent()').maxFeePerGas, sell.tx.maxFeePerGas) &&
+                    bumped(must(op.sent(), 'op.sent()').maxPriorityFeePerGas, sell.tx.maxPriorityFeePerGas),
+            ).toBe(true);
+            expect(must(sell.tx.maxFeePerGas, 'sell.tx.maxFeePerGas')).toBeLessThanOrEqual(antiRugCeiling);
             expect(node.statusOf(sell.hash)).toBe('mined');
             expect(positionOf(early.job, tradeId)?.state).not.toBe('blocked');
             expect(positionOf(done.job, tradeId)).toEqual(expect.objectContaining({ state: 'sold', txHash: sell.hash }));
@@ -761,7 +768,7 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             // eligible acquisition, whose body finds the budget expired and returns without signing.
             open();
             await blocksAt(sc, () => opEntries('tx.takeover.returned', fromLog).length > 0, 30_000);
-            const sent = op.sent()!;
+            const sent = must(op.sent(), 'op.sent()');
             sc.node.mine({ include: [sent.hash] });
             await blocksAt(sc, () => op.done(), 60_000);
             await stepFor(3_000);
@@ -782,16 +789,16 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
         async () => {
             const { sc, node, u, tTradeId, uTradeId, seenAt, held, tSells, uSells } = await twoBasePositions();
             const getStuck = await stuckWallets();
-            const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+            const antiRugCeiling = gweiWei(must(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI, 'process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI'));
             const from = node.submitted.length;
             // U's anti-rug sell goes out public, below the anti-rug ceiling, and is held unmined in its first wait.
-            const ar = await dispatchAntiRug(sc, u.dex as unknown as Scenario['dex'], u.token, null, uTradeId);
+            const ar = await dispatchAntiRug(sc, u.dex, u.token, null, uTradeId);
             let holding = true;
             const holdU = (x: Submitted): boolean => holding && uSells(from).some((y) => y.hash === x.hash);
             await drivePublic(sc, { forMs: 30_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdU, until: () => uSells(from).length > 0 });
-            const uSell = uSells(from)[0];
+            const uSell = must(uSells(from)[0], 'uSell');
             expect(uSell.route).toBe('public');
-            expect(uSell.tx.maxFeePerGas!).toBeLessThan(antiRugCeiling);
+            expect(must(uSell.tx.maxFeePerGas, 'uSell.tx.maxFeePerGas')).toBeLessThan(antiRugCeiling);
             const d = await openEmergencyDash(sc);
             const p = d.press();
             const states: string[] = [];
@@ -803,7 +810,7 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
                 if (t) states.push(t.state);
                 if (t?.state === 'waiting-for-wallet') waiting = t;
             }
-            expect(Date.now() - seenAt.get(uSell.hash)!).toBeLessThan(60_000);
+            expect(Date.now() - must(seenAt.get(uSell.hash), 'seenAt.get(uSell.hash)')).toBeLessThan(60_000);
             expect(waiting).toEqual(expect.objectContaining({ state: 'waiting-for-wallet', reason: 'antirug.sell' }));
             expect(getStuck()).toEqual([]);
             expect(tSells(from)).toEqual([]);
@@ -816,7 +823,7 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             expect(states).not.toContain('blocked');
             expect(node.statusOf(uSell.hash)).toBe('mined');
             expect(tSells(from).map((x) => x.tx.nonce)).toEqual([uSell.tx.nonce + 1]);
-            expect(positionOf(done.job, tTradeId)).toEqual(expect.objectContaining({ state: 'sold', txHash: tSells(from)[0].hash }));
+            expect(positionOf(done.job, tTradeId)).toEqual(expect.objectContaining({ state: 'sold', txHash: must(tSells(from)[0], 'tSells(from)[0]').hash }));
             expect(ar.result()).toBe(true);
         },
     );
@@ -826,7 +833,7 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
         { timeout: 400_000 },
         async () => {
             const { sc, node, u, tTradeId, uTradeId, seenAt, held, tSells, uSells } = await twoBasePositions();
-            const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+            const antiRugCeiling = gweiWei(must(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI, 'process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI'));
             const wallet = sc.wallet.address.toLowerCase();
             const d = await openEmergencyDash(sc);
             const from = node.submitted.length;
@@ -835,13 +842,13 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             let holding = true;
             const holdT = (x: Submitted): boolean => holding && tSells(from).some((y) => y.hash === x.hash);
             await drivePublic(sc, { forMs: 60_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdT, until: () => tSells(from).length > 0 });
-            const tSell = tSells(from)[0];
+            const tSell = must(tSells(from)[0], 'tSell');
             expect(tSell.route).toBe('public');
-            expect(tSell.tx.maxFeePerGas!).toBeLessThan(antiRugCeiling);
+            expect(must(tSell.tx.maxFeePerGas, 'tSell.tx.maxFeePerGas')).toBeLessThan(antiRugCeiling);
             // Then the anti-rug exit of U, through exitTrigger.ts, on the same wallet.
-            const ar = await dispatchAntiRug(sc, u.dex as unknown as Scenario['dex'], u.token, null, uTradeId);
+            const ar = await dispatchAntiRug(sc, u.dex, u.token, null, uTradeId);
             await drivePublic(sc, { forMs: 20_000, blockMs: BASE_BLOCK_MS, held, seenAt, holdIf: holdT });
-            expect(Date.now() - seenAt.get(tSell.hash)!).toBeLessThan(60_000);
+            expect(Date.now() - must(seenAt.get(tSell.hash), 'seenAt.get(tSell.hash)')).toBeLessThan(60_000);
             expect(uSells(from)).toEqual([]);
             expect(
                 node.submitted
@@ -874,11 +881,11 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
         '(h) an Emergency Sell All approval wrap is lent the nonce of a settling approve-at-buy: it re-sends the approval on it, approve-at-buy ends with that re-sent approval landed as its own, with no failure and no retry, and the sell follows on the next nonce',
         { timeout: 300_000 },
         async () => {
-            const sc = (await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v3'>;
+            const sc = await createScenario({ chain: 'base', dexType: 'v3', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const { node } = sc;
             expect(sc.ctx.chain.mevStrategy).toBe('passthrough');
-            const routineCeiling = gweiWei(process.env.BASE_MAX_GAS_PRICE_GWEI!);
-            const antiRugCeiling = gweiWei(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI!);
+            const routineCeiling = gweiWei(must(process.env.BASE_MAX_GAS_PRICE_GWEI, 'process.env.BASE_MAX_GAS_PRICE_GWEI'));
+            const antiRugCeiling = gweiWei(must(process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI, 'process.env.BASE_ANTIRUG_MAX_GAS_PRICE_GWEI'));
             node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
             const seenAt = new Map<string, number>();
             const held = new Set<string>();
@@ -888,15 +895,15 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             node.mine({ include: [] });
             node.mine({ include: [] });
             await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
-            const tradeId = buyRow(sc)!.id;
-            installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+            const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
+            installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
             const tApprovals = (): Submitted[] => node.submitted.filter((x) => isApproveOf(x, sc.token));
             let holding = true;
             const holdAtBuy = (x: Submitted): boolean => holding && tApprovals()[0]?.hash === x.hash;
             await drivePublic(sc, { forMs: 30_000, blockMs: BASE_BLOCK_MS, held, seenAt, until: () => tApprovals().length > 0, holdIf: holdAtBuy });
-            const atBuy = tApprovals()[0];
+            const atBuy = must(tApprovals()[0], 'atBuy');
             expect(atBuy.route).toBe('public');
-            expect(atBuy.tx.maxFeePerGas! * 4n).toBeLessThan(routineCeiling);
+            expect(must(atBuy.tx.maxFeePerGas, 'atBuy.tx.maxFeePerGas') * 4n).toBeLessThan(routineCeiling);
             expect(node.minedCount(sc.wallet.address)).toBe(atBuy.tx.nonce);
             const failures = (): number =>
                 (sc.graph.db.prepare('SELECT exit_failure_count AS n FROM exit_state WHERE trade_id = ?').get(tradeId) as { n: number | null } | undefined)
@@ -915,7 +922,7 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             });
             const resent = tApprovals().find((x) => x.tx.nonce === atBuy.tx.nonce && x.hash !== atBuy.hash);
             expect(resent).toBeDefined();
-            expect(Date.now() - seenAt.get(atBuy.hash)!).toBeLessThan(60_000);
+            expect(Date.now() - must(seenAt.get(atBuy.hash), 'seenAt.get(atBuy.hash)')).toBeLessThan(60_000);
             holding = false;
             held.clear();
             await drivePublic(sc, {
@@ -936,19 +943,22 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
                 .slice(from)
                 .find((x) => x.tx.to !== null && getAddress(x.tx.to) === router && decodeSellRaw(x.raw, router, sc.token) !== null);
             const done = await readJob(d, jobIdOf(p));
-            expect(bumped(atBuy.tx.maxFeePerGas, resent!.tx.maxFeePerGas) && bumped(atBuy.tx.maxPriorityFeePerGas, resent!.tx.maxPriorityFeePerGas)).toBe(true);
-            expect(resent!.tx.maxFeePerGas!).toBeLessThanOrEqual(antiRugCeiling);
-            expect(node.statusOf(resent!.hash)).toBe('mined');
-            expect(opEntries('approval.at-buy.settled', fromLog)).toEqual([expect.objectContaining({ tradeId, hash: resent!.hash })]);
+            expect(
+                bumped(atBuy.tx.maxFeePerGas, must(resent, 'resent').tx.maxFeePerGas) &&
+                    bumped(atBuy.tx.maxPriorityFeePerGas, must(resent, 'resent').tx.maxPriorityFeePerGas),
+            ).toBe(true);
+            expect(must(must(resent, 'resent').tx.maxFeePerGas, 'resent.tx.maxFeePerGas')).toBeLessThanOrEqual(antiRugCeiling);
+            expect(node.statusOf(must(resent, 'resent').hash)).toBe('mined');
+            expect(opEntries('approval.at-buy.settled', fromLog)).toEqual([expect.objectContaining({ tradeId, hash: must(resent, 'resent').hash })]);
             expect(opEntries('tx.takeover.same-transaction', fromLog)).toEqual([
-                expect.objectContaining({ nonce: atBuy.tx.nonce, hash: resent!.hash, takenBy: 'operator.emergency-approve' }),
+                expect.objectContaining({ nonce: atBuy.tx.nonce, hash: must(resent, 'resent').hash, takenBy: 'operator.emergency-approve' }),
             ]);
             expect(opEntries('approval.preempted-by-antirug', fromLog)).toEqual([]);
             expect(opEntries('approval.at-buy.failed', fromLog)).toEqual([]);
-            expect(tApprovals().filter((x) => node.submitted.indexOf(x) >= from && x.hash !== resent!.hash)).toEqual([]);
+            expect(tApprovals().filter((x) => node.submitted.indexOf(x) >= from && x.hash !== must(resent, 'resent').hash)).toEqual([]);
             expect(sell?.tx.nonce).toBe(atBuy.tx.nonce + 1);
             expect(positionOf(done.job, tradeId)).toEqual(
-                expect.objectContaining({ state: 'sold', txHash: sell!.hash, budgetStartedAt: 'approval-acquisition' }),
+                expect.objectContaining({ state: 'sold', txHash: must(sell, 'sell').hash, budgetStartedAt: 'approval-acquisition' }),
             );
             expect(failures()).toBe(failuresBefore);
             expect(opEntries('nonce.lock.reentrant')).toEqual([]);
@@ -1049,16 +1059,16 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
             const priv = sells.filter((x) => x.route === 'bundle');
             const pub = sells.filter((x) => x.route === 'public');
             expect(priv).toHaveLength(1);
-            expect(sc.node.statusOf(priv[0].hash)).not.toBe('mined');
+            expect(sc.node.statusOf(must(priv[0], 'priv[0]').hash)).not.toBe('mined');
             expect(pub).toHaveLength(1);
-            expect(sc.node.statusOf(pub[0].hash)).toBe('mined');
+            expect(sc.node.statusOf(must(pub[0], 'pub[0]').hash)).toBe('mined');
             // Plan 24-31 (AUD-EXIT-050, D-625): the guard no longer waits a second confirm window; it reconciles once
             // (after the last bundle's target block) and releases, so the fallback goes out well inside one
             // MEV_CONFIRM_WINDOW_MS (45 s) of the private attempt's end, and inside the job budget.
-            expect(at.get('public')! - at.get('not-landed')!).toBeLessThan(45_000);
-            expect(at.get('public')! - at.get('started')!).toBeLessThan(ETH_BUDGET_MS);
+            expect(must(at.get('public'), "at.get('public')") - must(at.get('not-landed'), "at.get('not-landed')")).toBeLessThan(45_000);
+            expect(must(at.get('public'), "at.get('public')") - must(at.get('started'), "at.get('started')")).toBeLessThan(ETH_BUDGET_MS);
             expect(positionOf(job.job, pos.tradeId)).toEqual(
-                expect.objectContaining({ state: 'sold', late: false, txHash: pub[0].hash, budgetStartedAt: 'sell-acquisition' }),
+                expect.objectContaining({ state: 'sold', late: false, txHash: must(pub[0], 'pub[0]').hash, budgetStartedAt: 'sell-acquisition' }),
             );
             expect(job.job?.status).toBe('finished');
             expect(opEntries('operator.emergency.budget-expired', fromLog)).toEqual([]);
@@ -1090,30 +1100,30 @@ describe('AUD-API-004 plain cases: what a job position reads, and outcomes that 
                     after: () => opEntries('exit.full.submitted', jobLog).length > 0,
                 });
                 const press = startRequest(port, 'POST', '/api/controls/emergency-sell', cookie);
-                await driveChain(sc, { mode: 'land', until: () => press.done() && hold.heldCount > 0, what: 'job ' + (i + 1) + ': the swap body quote held' });
+                await driveChain(sc, { mode: 'land', until: () => press.done() && hold.heldCount > 0, what: `job ${i + 1}: the swap body quote held` });
                 const heldAt = Date.now();
                 await driveChain(sc, {
                     mode: 'land',
                     until: () => Date.now() - heldAt >= ETH_BUDGET_MS + 5_000,
-                    what: 'job ' + (i + 1) + ': the budget passing',
+                    what: `job ${i + 1}: the budget passing`,
                     maxVirtualMs: ETH_BUDGET_MS + 10_000,
                 });
                 hold.release();
                 await driveChain(sc, {
                     mode: 'land',
                     until: () => opEntries('operator.emergency.finished', jobLog).length > 0,
-                    what: 'job ' + (i + 1) + ' finishing',
+                    what: `job ${i + 1} finishing`,
                 });
                 const finished = opEntries('operator.emergency.finished', jobLog)[0] as { positions: Array<{ reason: string | null }> };
-                firstReasons.push(finished.positions[0].reason);
+                firstReasons.push(must(finished.positions[0], 'finished.positions[0]').reason);
             }
             // Run 2: the job's first acquisition waits behind a test op past NONCE_LOCK_PRIORITY_WAIT_MS.
             const busyReasons: Array<string | null> = [];
             for (let i = 0; i < 5; i++) {
                 const holder = await holdWalletLock(sc, 'test.holder');
-                await driveChain(sc, { mode: 'land', until: () => holder.holding(), what: 'busy job ' + (i + 1) + ': the test op holding the wallet' });
+                await driveChain(sc, { mode: 'land', until: () => holder.holding(), what: `busy job ${i + 1}: the test op holding the wallet` });
                 const { job } = await emergencyJobDriven(sc, dash, cookie, 'land');
-                busyReasons.push(job.positions[0].reason);
+                busyReasons.push(must(job.positions[0], 'job.positions[0]').reason);
                 holder.release();
                 await stepFor(2_000);
             }

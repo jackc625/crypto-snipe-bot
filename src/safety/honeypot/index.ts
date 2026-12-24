@@ -22,6 +22,7 @@
 // supplies the runtime feeTier.
 
 import type { ChainContext, DexConfig } from '../../chain/index.ts';
+import { asUnknown } from '../../infra/guardReads.ts';
 import type { HoneypotCheckerConfig, HoneypotResult } from './types.ts';
 import { simulateViaContractV2, simulateViaContractV3 } from './checkerContract.ts';
 import { simulateViaSimulator } from './simulator.ts';
@@ -66,20 +67,20 @@ export async function simulateHoneypotRoundtrip(ctx: ChainContext, dex: DexConfi
                 const _exhaustive: never = dex;
                 return {
                     verdict: 'unknown',
-                    reason: `unknown-dex-type:${String((_exhaustive as DexConfig).dexType)}`,
+                    reason: `unknown-dex-type:${(_exhaustive as DexConfig).dexType}`,
                     evidence: { method: 'on-chain-contract' },
                 };
             }
         }
     }
 
-    if (cfg.method === 'eth_simulateV1') {
-        return simulateViaSimulator(ctx, dex, token);
+    if (asUnknown(cfg.method) === 'eth_simulateV1') {
+        return simulateViaSimulator();
     }
 
     return {
         verdict: 'unknown',
-        reason: `bad-method:${String(cfg.method)}`,
+        reason: `bad-method:${String(asUnknown(cfg.method))}`,
         evidence: { method: cfg.method, dexType: dex.dexType },
     };
 }

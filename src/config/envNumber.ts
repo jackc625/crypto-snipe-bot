@@ -36,7 +36,7 @@ import { EnvNumberError, readEnvNumber, readOptionalEnvNumber, readChainEnvSetti
 import { isUnset } from './envRead.ts';
 import { CROSS_KEY_RULES, type GlobalCrossKeyRule, EnvCrossKeyError, GLOBAL_CROSS_KEY_RULES, globalCrossKeyProblems } from './crossKeyRules.ts';
 import { backfillCeilingProblem, trailingRangeProblem } from './schema/rules.ts';
-import { envRequiredMessage, ethRpcAliasConflictMessage } from './errors.ts';
+import { envRequiredMessage, ethRpcAliasConflictMessage, refusalText } from './errors.ts';
 import { SCHEMA_ENTRIES, settingField } from './schema.ts';
 export { CHAIN_PREFIXES, ROUTINE_SLIPPAGE_PERCENT, enabledChainNames, isSecretSettingName, parsePartialSellTargets } from './schema/base.ts';
 export type { EnvNumberSpec, ChainEnvNumberSpec, ChainPrefix, PartialTier } from './schema/base.ts';
@@ -196,8 +196,10 @@ export function collectEnvProblems(env: NodeJS.ProcessEnv = process.env): EnvPro
         if (e.meta.kind !== 'string') continue;
         const raw = env[e.key];
         if (isUnset(raw)) continue;
-        const r = settingField(e.key)!.safeParse(raw);
-        if (!r.success) errors.push({ key: e.key, value: shownValue(e.key, raw), message: r.error.issues[0].message });
+        const field = settingField(e.key);
+        if (field === undefined) throw new Error(`envNumber: ${e.key} has no schema field`);
+        const r = field.safeParse(raw);
+        if (!r.success) errors.push({ key: e.key, value: shownValue(e.key, raw), message: refusalText(r.error) });
     }
     for (const rule of ENV_RULE_KEYS) {
         const raw = env[rule.key];

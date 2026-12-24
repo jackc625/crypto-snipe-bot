@@ -1,6 +1,7 @@
 import { Contract } from 'ethers';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { tryAcquireSellLock, releaseSellLock, type SellLockRelease } from '../infra/concurrency/exitManager.ts';
 import { createNonceLockTicket } from '../infra/concurrency/nonceAuthority.ts';
 import type { PartialTier } from './config.ts';
@@ -51,7 +52,14 @@ export async function executePartialSell(
     try {
         if (!partialSellAllowed(ctx, sellLock, run)) return false;
         const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
-        const balance: bigint = await token.balanceOf(ctx.wallet.address);
+        const balance = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
 
         // Clamp sell amount to actual balance (Pitfall 7: gap sell exceed)
         const actualSellAmount = sellAmount > balance ? balance : sellAmount;
@@ -84,8 +92,9 @@ export async function executePartialSell(
                 },
                 'Partial sell cancelled: an anti-rug op took its settling nonce over',
             );
-            if (run.partialRec !== null && e.outcome.cancelledHashes.some((h) => run.partialRec!.owns(h)))
-                run.partialRec.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce });
+            const partialRec = run.partialRec;
+            if (partialRec !== null && e.outcome.cancelledHashes.some((h) => partialRec.owns(h)))
+                partialRec.resolve('preempted-by-antirug', { takeoverHash: e.outcome.takeoverHash, takenBy: e.outcome.takenBy, nonce: e.outcome.nonce });
             return false;
         }
         // Pitfall 6: partial sell failure does NOT kill exit monitor

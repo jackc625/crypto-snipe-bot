@@ -1,6 +1,6 @@
-import { Contract } from 'ethers';
 import type { ChainContext } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { hasExitMonitorTimer } from '../infra/concurrency/exitManager.ts';
 import { upsertExitState, getExitState, updateTradeStatusById, getTradeById, getLpBaseline, deleteTradeById } from '../infra/db/index.ts';
 import type { FinalityOutcome, InclusionInfo } from '../submission/mev/types.ts';
@@ -47,7 +47,7 @@ export async function settleReorgedSell(
         const state = await reorgedSellState(ctx, outcome, info, deadlineSec);
         if (state !== 'can-land') return state;
         if (Date.now() >= end) return 'cannot-land';
-        await delay('exit.reorg-watch', ctx.chain.blockTimeMs ?? 12_000);
+        await delay('exit.reorg-watch', ctx.chain.blockTimeMs);
     }
 }
 
@@ -59,11 +59,11 @@ export async function settleReorgedSell(
  */
 export async function sellRowForRemoval(ctx: ChainContext, rowId: number): Promise<Record<string, unknown> | null> {
     const row = getTradeById.get(rowId) as Record<string, unknown> | undefined;
-    let refusal: string | null = null;
+    let refusal: string;
     if (!row) refusal = 'no such trade row';
     else if (row.action !== 'sell' && row.action !== 'partial_sell') refusal = `the row is a ${String(row.action)} row, not a sell`;
     else if (getExitState.get(rowId) || getLpBaseline.get(rowId)) refusal = 'the row id is referenced by exit_state or lp_baseline';
-    if (refusal === null) return row!;
+    else return row;
     ctx.log.error({ rowId, refusal, row: row ?? null, op: 'exit.sell.reorged-row-kept' }, 'Reorged-out sell: its trade row is not removed');
     alertNoWait(ctx, `*[REORG]* a reorged-out sell's trade row ${rowId} was NOT removed (${refusal}); inspect the trades table by hand.`);
     return null;
@@ -134,7 +134,14 @@ export async function restoreHeldAfterReorg(ctx: ChainContext, tradeId: number, 
         if (!hasExitMonitorTimer(ctx.chain.name, tokenAddress, positionKey(tradeRef(tradeId))))
             await armResumeExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId));
     } else {
-        const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+        const held = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
         await armStartExitMonitor(ctx, dex, tokenAddress, feeTier, ctx.chain.snipeAmount, tradeRef(tradeId), held);
     }
     // Anti-rug: re-register from the position's LP baseline (kept across the teardown).

@@ -73,6 +73,8 @@ import * as path from 'path';
 import * as cp from 'child_process';
 import { randomBytes } from 'crypto';
 import { CITED_ID_RE } from './check-commit-taxonomy.ts';
+import { must } from './lib/must.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 class UsageError extends Error {}
 
@@ -108,10 +110,26 @@ export interface Classified {
     failures: { file: string; test: string; message: string }[];
 }
 
+/** A field of a parsed report value; undefined when the value is not an object (the report is untrusted JSON). */
+function field(value: unknown, key: string): unknown {
+    return typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined;
+}
+
+/** A report field that is an array, else undefined. */
+function arrayField(value: unknown, key: string): unknown[] | undefined {
+    const v = field(value, key);
+    return Array.isArray(v) ? (v as unknown[]) : undefined;
+}
+
+/** String() of a report value (an object prints its default text, as before). */
+function reportText(value: unknown): string {
+    return String(value);
+}
+
 /** Classifies a Vitest JSON report (`--reporter=json`): flips, plain failures and the realpath test count. */
-export function classifyReport(report: any, repoRoot: string): Classified {
-    if (!report || typeof report !== 'object' || !Array.isArray(report.testResults))
-        throw new UsageError('the report is not a Vitest JSON report (no testResults array)');
+export function classifyReport(report: unknown, repoRoot: string): Classified {
+    const testResults = arrayField(report, 'testResults');
+    if (testResults === undefined) throw new UsageError('the report is not a Vitest JSON report (no testResults array)');
     const rel = (abs: string) => {
         const r = path.isAbsolute(abs) ? path.relative(repoRoot, abs) : abs;
         return r.split(path.sep).join('/');
@@ -119,38 +137,49 @@ export function classifyReport(report: any, repoRoot: string): Classified {
     const out: Classified = { total: 0, flips: [], failures: [] };
     /** Failed assertions plus files that failed with no failed assertion, in every file of the report. */
     let failedItems = 0;
-    for (const f of report.testResults) {
-        const file = rel(String(f?.name ?? '(unnamed file)'));
+    for (const f of testResults) {
+        const file = rel(reportText(field(f, 'name') ?? '(unnamed file)'));
         const inRealpath = file.startsWith('test/realpath/');
-        const results: any[] = Array.isArray(f?.assertionResults) ? f.assertionResults : [];
+        const results = arrayField(f, 'assertionResults') ?? [];
         if (inRealpath) out.total += results.length;
         for (const a of results) {
-            if (a?.status !== 'failed') continue;
+            if (field(a, 'status') !== 'failed') continue;
             failedItems += 1;
-            const title = String(a.fullName ?? [...(a.ancestorTitles ?? []), a.title].join(' '));
-            const msg = (Array.isArray(a.failureMessages) ? a.failureMessages : []).join('\n');
+            const title = reportText(field(a, 'fullName') ?? titleFromParts(a, file));
+            const msg = (arrayField(a, 'failureMessages') ?? []).join('\n');
             const ids = flipIdsOf(msg);
             if (ids.length) for (const id of ids) out.flips.push({ id, file, test: title });
             else out.failures.push({ file, test: title, message: msg.split(/\r?\n/)[0] ?? '' });
         }
         // A file that failed to load (collection, import or setup error) has no failed assertion to carry it.
-        if (f?.status === 'failed' && !results.some((a) => a?.status === 'failed')) {
+        if (field(f, 'status') === 'failed' && !results.some((a) => field(a, 'status') === 'failed')) {
             failedItems += 1;
-            out.failures.push({ file, test: '(file)', message: String(f?.message ?? 'the file failed').split(/\r?\n/)[0] });
+            out.failures.push({
+                file,
+                test: '(file)',
+                message: must(reportText(field(f, 'message') ?? 'the file failed').split(/\r?\n/)[0], 'the first line of the file message'),
+            });
         }
     }
     // WR-54: Vitest's own verdict on the report. A run it marks failed (success false, or a failed
     // suite) that no failed assertion or failed file above accounts for is a plain failure, never
     // FLIPS OK. A report whose failures are all accounted for (a named flip makes success false too)
     // is judged by those failures alone.
-    const failedSuites = Number(report.numFailedTestSuites ?? 0);
-    if ((report.success === false || failedSuites > 0) && failedItems === 0)
+    const failedSuites = Number(field(report, 'numFailedTestSuites') ?? 0);
+    if ((field(report, 'success') === false || failedSuites > 0) && failedItems === 0)
         out.failures.push({
             file: '(report)',
             test: '(summary)',
-            message: `Vitest marks the run failed (success: ${String(report.success)}, numFailedTestSuites: ${String(report.numFailedTestSuites)}) but no failed test or file in the report accounts for it`,
+            message: `Vitest marks the run failed (success: ${reportText(field(report, 'success'))}, numFailedTestSuites: ${reportText(field(report, 'numFailedTestSuites'))}) but no failed test or file in the report accounts for it`,
         });
     return out;
+}
+
+/** A failed test's title from its ancestor titles and title, when the report gives no fullName. */
+function titleFromParts(a: unknown, file: string): string {
+    const ancestors = field(a, 'ancestorTitles') ?? [];
+    if (!Array.isArray(ancestors)) throw new UsageError(`a test in ${file} has ancestorTitles that is not an array`);
+    return [...(ancestors as unknown[]), field(a, 'title')].join(' ');
 }
 
 /** The verdict lines and exit code for a classification against the HEAD commit's Fixes: trailers. */
@@ -192,8 +221,8 @@ function gitEnv(): NodeJS.ProcessEnv {
 
 function gitRun(repoRoot: string, args: string[]): { status: number; stdout: string; stderr: string } {
     const r = cp.spawnSync('git', ['-C', repoRoot, ...args], { encoding: 'utf8', windowsHide: true, env: gitEnv(), maxBuffer: 256 * 1024 * 1024 });
-    if (r.error) throw new UsageError(`git ${args[0]} could not run: ${r.error.message}`);
-    return { status: r.status ?? -1, stdout: r.stdout ?? '', stderr: (r.stderr ?? '').trim() };
+    if (r.error) throw new UsageError(`git ${String(args[0])} could not run: ${r.error.message}`);
+    return { status: r.status ?? -1, stdout: mayBeMissing(r.stdout) ?? '', stderr: (mayBeMissing(r.stderr) ?? '').trim() };
 }
 
 /** The full SHA of the --since commit; a usage error unless it is a commit that is an ancestor of HEAD (or HEAD). */
@@ -228,7 +257,7 @@ export function fixesSince(repoRoot: string, since: string): { named: string[]; 
     return { named: namedSince(bodies), commits: shas.length };
 }
 
-function readReport(file: string): any {
+function readReport(file: string): unknown {
     try {
         return JSON.parse(fs.readFileSync(file, 'utf8'));
     } catch (e) {
@@ -285,8 +314,8 @@ function runRealpath(repoRoot: string): { report: string; status: number | null;
         stdio: ['ignore', 'pipe', 'pipe'],
     });
     if (r.error) throw new UsageError(`the wrapped realpath run could not start: ${r.error.message}`);
-    const stdout = String(r.stdout ?? '');
-    const stderr = String(r.stderr ?? '');
+    const stdout = mayBeMissing(r.stdout) ?? '';
+    const stderr = mayBeMissing(r.stderr) ?? '';
     if (stderr) process.stderr.write(stderr.endsWith('\n') ? stderr : `${stderr}\n`);
     const wrapperLines = stdout.split(/\r?\n/).filter((l) => l.startsWith('verify-prod-untouched:'));
     for (const l of stdout.split(/\r?\n/)) if (l.trim()) console.log(l);
@@ -296,7 +325,13 @@ function runRealpath(repoRoot: string): { report: string; status: number | null;
 }
 
 /** `repoRoot` and `log` are self-test seams (function parameters only); the CLI passes the defaults. */
-function gate(argv: string[], repoRoot: string = REPO_ROOT, log: (line: string) => void = (l) => console.log(l)): number {
+function gate(
+    argv: string[],
+    repoRoot: string = REPO_ROOT,
+    log: (line: string) => void = (l) => {
+        console.log(l);
+    },
+): number {
     const usage = 'usage: check-knownbug-flips.ts --head [--since <sha>] | --report <vitest json> [--since <sha>] | --self-test';
     if (argv.length === 1 && argv[0] === '--self-test') return selfTest();
     let mode: 'head' | 'report' | null = null;
@@ -308,7 +343,8 @@ function gate(argv: string[], repoRoot: string = REPO_ROOT, log: (line: string) 
         else if (a === '--report' && mode === null && i + 1 < argv.length) {
             mode = 'report';
             report = argv[++i];
-        } else if (a === '--since' && since === null && i + 1 < argv.length && !argv[i + 1].startsWith('-')) since = argv[++i];
+        } else if (a === '--since' && since === null && i + 1 < argv.length && !must(argv[i + 1], `argument #${i + 1}`).startsWith('-'))
+            since = must(argv[++i], `argument #${i}`);
         else throw new UsageError(`${usage} (got ${JSON.stringify(argv)})`);
     }
     if (mode === null) throw new UsageError(`${usage} (got ${JSON.stringify(argv)})`);
@@ -324,7 +360,7 @@ function gate(argv: string[], repoRoot: string = REPO_ROOT, log: (line: string) 
         if (!wrapperOk) log('WRAPPER NOT CLEAN: the prod-untouched verdict is not "untouched" with "ledger: ok" (see the verify-prod-untouched lines above)');
     }
     try {
-        if (!report || !fs.existsSync(report)) throw new UsageError(`the report ${report} was not written`);
+        if (!report || !fs.existsSync(report)) throw new UsageError(`the report ${String(report)} was not written`);
         const c = classifyReport(readReport(report), repoRoot);
         if (run) {
             const exitProblem = runExitFailure(run.status, run.output, c);
@@ -360,7 +396,7 @@ function selfTest(): number {
         status,
         failureMessages: msg ? [msg] : [],
     });
-    const rep = (name: string, files: { rel: string; tests: any[]; status?: string; message?: string }[]) => {
+    const rep = (name: string, files: { rel: string; tests: ReturnType<typeof t>[]; status?: string; message?: string }[]) => {
         const p = path.join(tmp, `${name}.json`);
         fs.writeFileSync(
             p,
@@ -419,7 +455,7 @@ function selfTest(): number {
             e.lines.join(' | '),
         ]);
         // WR-54: Vitest's own verdict on the report and the wrapped run's exit status.
-        const repWith = (name: string, extra: Record<string, unknown>, tests: any[]) => {
+        const repWith = (name: string, extra: Record<string, unknown>, tests: ReturnType<typeof t>[]) => {
             const p = path.join(tmp, `${name}.json`);
             fs.writeFileSync(
                 p,
@@ -467,7 +503,7 @@ function selfTest(): number {
         results.push([
             'WR-54: a non-zero exit of the wrapped run fails unless a failed test accounts for it, and always with the unhandled-errors banner or no exit status',
             exitCases.every(([, msg, fail]) => (msg !== null) === fail) &&
-                (exitCases[3][1] ?? '').includes('Vitest caught 2 unhandled errors during the test run'),
+                (must(exitCases[3], 'exit case #3')[1] ?? '').includes('Vitest caught 2 unhandled errors during the test run'),
             JSON.stringify(exitCases),
         ]);
         const trailers = fixesOf('behavior(24-05): x\n\nFixes AUD-TX-009 in prose\nFixes: AUD-TX-001\nFixes: AUD-TX-003\nFixes: XAUD-TX-004\n');
@@ -531,7 +567,7 @@ function selfTest(): number {
                 union.commits === 4 &&
                 JSON.stringify(namedSince(['Fixes: AUD-TX-003\n', 'x\n\nFixes: AUD-TX-001\nFixes: AUD-TX-003\n', 'no trailer\n'])) ===
                     '["AUD-TX-001","AUD-TX-003"]',
-            `${JSON.stringify(union)}`,
+            JSON.stringify(union),
         ]);
         // A report whose one flip (AUD-TX-001) only an earlier commit of the task names.
         const reportPath = path.join(tmp, 'since-report.json');
@@ -586,7 +622,7 @@ function selfTest(): number {
                 notAnc.lines.some((l) => l.includes('is not an ancestor of HEAD')) &&
                 notAncHead.code === 2 &&
                 notAncHead.lines.length === 1 &&
-                notAncHead.lines[0].includes('is not an ancestor of HEAD'),
+                must(notAncHead.lines[0], 'the --head --since refusal line').includes('is not an ancestor of HEAD'),
             JSON.stringify([notAnc, notAncHead]),
         ]);
         const noCommit = runGate(['--report', reportPath, '--since', '0'.repeat(40)]);

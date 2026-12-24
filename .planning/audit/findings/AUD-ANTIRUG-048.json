@@ -1,0 +1,69 @@
+{
+  "id": "AUD-ANTIRUG-048",
+  "title": "The [WS DISCONNECTED >60s] alert is lost when the socket drops while a rug-log subscription waits for its answer: the wait ends after the disconnect and marks the chain connected again",
+  "kind": "finding",
+  "area": "src",
+  "slice": "ANTIRUG",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C10"
+  ],
+  "files": [
+    "src/anti-rug/detector.ts",
+    "src/anti-rug/lifecycle.ts",
+    "src/infra/providers/wsOwner.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/anti-rug/detector.ts:374-407@e3fa28ff4788412014620073db98866d10d4cc40",
+      "note": "a registration in progress sets healthState 'connected' after its subscription wait, without looking whether the socket dropped meanwhile"
+    },
+    {
+      "type": "code",
+      "ref": "src/anti-rug/lifecycle.ts:80-104@e3fa28ff4788412014620073db98866d10d4cc40",
+      "note": "the 60 s timer returns without an alert when healthState reads 'connected'"
+    },
+    {
+      "type": "code",
+      "ref": "src/infra/providers/wsOwner.ts:434-465@e3fa28ff4788412014620073db98866d10d4cc40",
+      "note": "#finishAttempt emits 'reconnected' after the re-attach even when the socket dropped again during it; anti-rug then clears the timer of the new disconnect"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-ANTIRUG-048.test.ts (28-53, Node 26.15.0, the realpath harness)",
+      "note": "90 seconds without a socket send no >60 s alert; knownBugs lost-during-a-registration and lost-during-a-reattach"
+    }
+  ],
+  "sibling_sites_checked": "The dashboard state is right in both cases (antiRugHealth reads the owner, chainState.ts:170), and the [WS RECONNECT FAILED] alert after three failed attempts does not use healthState.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, none, graded by the 28-53 executor under the operator's standing instruction not to interrupt for grading. Only the alert is lost: the rug protection during the outage is the same with or without it, the reconnect loop runs, the third failed attempt still alerts, and the dashboard shows the chain as reconnecting.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-ANTIRUG-008",
+    "AUD-TX-033"
+  ],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: set healthState 'connected' after a registration only while the owner is up and the subscription was installed on its current provider, and do not emit 'reconnected' for an attempt whose socket dropped during the re-attach.",
+  "reported_by": [
+    "claude (28-53 executor)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "e3fa28ff4788412014620073db98866d10d4cc40",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-53, NAC-7); knownBug test in test/realpath/triage/AUD-ANTIRUG-048.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-API-042); owner phase 29",
+    "test_id": "AUD-ANTIRUG-048"
+  }
+}

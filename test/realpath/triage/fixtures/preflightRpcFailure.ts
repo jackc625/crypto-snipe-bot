@@ -36,11 +36,19 @@ function setupError(why: string): never {
 
 function listen(handler: http.RequestListener): Promise<http.Server> {
     const server = http.createServer(handler);
-    return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve(server)));
+    return new Promise((resolve) =>
+        server.listen(0, '127.0.0.1', () => {
+            resolve(server);
+        }),
+    );
 }
 
 async function main(): Promise<void> {
-    const [mode, template, statusText] = process.argv.slice(2);
+    // .at() reads an argument as string | undefined, as it is (an index read would narrow it to string).
+    const args = process.argv.slice(2);
+    const mode = args.at(0);
+    const template = args.at(1);
+    const statusText = args.at(2);
     if (process.env.VITEST) setupError('VITEST is set: this child must run the production branches');
     if (mode !== 'cli' && mode !== 'boot') setupError(`unknown mode ${String(mode)} (cli or boot)`);
     if (typeof template !== 'string' || !template.includes('{PORT}')) setupError('the RPC URL template must contain {PORT}');
@@ -113,4 +121,4 @@ async function main(): Promise<void> {
     process.exit(0);
 }
 
-main().catch((err) => setupError(`unexpected: ${String((err as Error)?.message ?? err)}`));
+main().catch((err: unknown) => setupError(`unexpected: ${String((err as { message?: unknown } | null | undefined)?.message ?? err)}`));

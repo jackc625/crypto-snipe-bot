@@ -35,7 +35,7 @@
     }
   ],
   "sibling_sites_checked": "Every restartGraph caller under test/realpath (git grep -n restartGraph) at 4deac5ca7ec5d570658224aadd40ef805846522b: AUD-DB-003's zero-balance claim seeds its rows at nowSec - 600 and reads no time order across the restart; AUD-DB-001-limits reloadAndCheck, AUD-API-002-restart, harnessRestart.test.ts and the AUD-DB-015 children compare no timestamp of a row written before the restart with one written after it, so none reads a false result today. dispose's 'restore clock' (vi.useRealTimers) is teardown and not affected.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -58,6 +58,12 @@
   "found_date": "2026-11-16",
   "audited_sha": "4deac5ca7ec5d570658224aadd40ef805846522b",
   "affected_cases": [],
-  "owner_phase": "29",
-  "found_phase": "24"
+  "owner_phase": "28",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "restartGraph and stopGraphParts clear fake timers through clearFakeTimersKeepingClock (test/realpath/harness/world.ts), which steps the clock back to where vi.clearAllTimers() found it",
+    "fix_commit": "3f377a1e12d21eb7e69463c2791e1db1793fad73"
+  }
 }

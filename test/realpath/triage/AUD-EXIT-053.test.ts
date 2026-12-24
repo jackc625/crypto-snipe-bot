@@ -22,7 +22,7 @@
 //
 // Only the harness mocks are in use (harness/setup.ts); nothing here mocks anything.
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { encodeResult, type HoldHandle } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
@@ -30,6 +30,7 @@ import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, typ
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The token reports the wallet holding `heldPct` percent of `bought`, less every mined sell of it. */
 function shrinkHolding(sc: Scenario, bought: bigint, heldPct: bigint): void {
@@ -82,18 +83,22 @@ describe('AUD-EXIT-053: a landed sale recorded from chain truth skips the close 
                     .some((l) => l.obj?.op === 'exit.attempt.recovered-partial'),
             ).toBe(true);
             expect(sc.graph.db.prepare("SELECT action, tx_hash FROM trades WHERE action != 'buy'").all()).toEqual([
-                { action: 'partial_sell', tx_hash: sells[0].hash },
+                { action: 'partial_sell', tx_hash: must(sells[0], 'sells[0]').hash },
             ]);
             // The position as the boot pass left it, then the boot's resume and 10 s of polls (two exit polls).
             const buyStatus = buyRow(sc)?.status ?? null;
-            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]);
+            const resumeErrors: unknown[] = [];
+            sc.graph.bot.resumeMultiChainMonitoring([sc.ctx]).catch((e: unknown) => resumeErrors.push(e));
+            onTestFinished(() => {
+                expect(resumeErrors).toEqual([]);
+            });
             await stepFor(10_000, 100);
             const saleRows = (
                 sc.graph.db.prepare("SELECT action, tx_hash FROM trades WHERE action != 'buy' ORDER BY id").all() as Array<{
                     action: string;
                     tx_hash: string | null;
                 }>
-            ).map((r) => `${r.action}:${r.tx_hash === null ? 'no-hash' : r.tx_hash === sells[0].hash ? 'the-partial' : 'other'}`);
+            ).map((r) => `${r.action}:${r.tx_hash === null ? 'no-hash' : r.tx_hash === must(sells[0], 'sells[0]').hash ? 'the-partial' : 'other'}`);
 
             // closes-finding: AUD-EXIT-053
             fixedBug(ctx, 'AUD-EXIT-053', {

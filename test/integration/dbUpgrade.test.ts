@@ -29,6 +29,7 @@ import { defaultLockDir } from '../../src/infra/processLock.ts';
 import { sentinelWalletAddress, withSentinelWalletMutex } from '../realpath/harness/sentinelWalletMutex.ts';
 import { applyV4Schema } from '../realpath/migrations/fixtures/v4Schema.ts';
 import { CHAIN1_JOURNAL_REL, makeTempRepo } from './fixtures/tempRepo.ts';
+import { must } from '../helpers/must.ts';
 
 // Each case runs the script (one node child) and, when it backs up, backup-state.ts twice more
 // (build and verify, each a node child running git and tar); measured times are in the SUMMARY.
@@ -80,7 +81,9 @@ function newCase(build: (db: Database.Database) => void): Case {
     return { repo, dbFile, backupRoot };
 }
 
-const current = (db: Database.Database): void => migrateSchema(db);
+const current = (db: Database.Database): void => {
+    migrateSchema(db);
+};
 
 function mainPlusWal(p: string): string {
     const h = createHash('sha256');
@@ -115,7 +118,7 @@ function upgrade(c: Case, args: string[]): UpgradeRun {
     const line = r.stdout.split(/\r?\n/).find((l) => l.startsWith('LOADED '));
     expect(line, `the child printed its loaded modules:\n${out}`).toBeDefined();
     expect(out).not.toContain('FIXTURE_SETUP_ERROR');
-    return { r, out, loaded: JSON.parse(line!.slice('LOADED '.length)) as string[] };
+    return { r, out, loaded: JSON.parse(must(line, 'the LOADED line').slice('LOADED '.length)) as string[] };
 }
 
 /** The bot's own database load (the boot child of dbGuards.test.ts) on the case's file, from its folder. */
@@ -141,7 +144,9 @@ const withLock = <T>(fn: () => Promise<T>): Promise<T> =>
 describe('npm run db:upgrade (D-54): backup first, never while a bot runs, proven on temp copies only', () => {
     it('refuses without --backup-root and changes nothing', { timeout: CASE_TIMEOUT_MS }, async () => {
         await withLock(async () => {
-            const c = newCase((db) => applyV4Schema(db));
+            const c = newCase((db) => {
+                applyV4Schema(db);
+            });
             const before = mainPlusWal(c.dbFile);
             const u = upgrade(c, []);
             expect(u.r.status, u.out).toBe(1);
@@ -153,14 +158,21 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
 
     it('refuses with DB_UPGRADE_BOT_RUNNING while a bot holds the process lock: database untouched, no backup', { timeout: CASE_TIMEOUT_MS }, async () => {
         await withLock(async () => {
-            const c = newCase((db) => applyV4Schema(db));
+            const c = newCase((db) => {
+                applyV4Schema(db);
+            });
             const before = mainPlusWal(c.dbFile);
             const child = spawnRailedChildAsync(process.execPath, [LOCK_HOLDER, 'default', sentinelWalletAddress()], {
                 timeoutMs: CHILD_TIMEOUT_MS,
             });
             let lines = '';
             let code: number | null | undefined;
-            const exited = new Promise((resolve) => child.once('close', (x) => resolve((code = x))));
+            const exited = new Promise((resolve) =>
+                child.once('close', (x) => {
+                    code = x;
+                    resolve(x);
+                }),
+            );
             holders.push({ pid: child.pid as number, exited, alive: () => code === undefined });
             child.stdout?.on('data', (d: Buffer) => (lines += d.toString('utf8')));
             const deadline = Date.now() + 60_000;
@@ -185,7 +197,9 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
         { timeout: CASE_TIMEOUT_MS },
         async () => {
             await withLock(async () => {
-                const c = newCase((db) => applyV4Schema(db));
+                const c = newCase((db) => {
+                    applyV4Schema(db);
+                });
                 // The writer is a process of its own (fixtures/dbWriteHolder.ts; its header says why): this
                 // process holds no SQLite connection, so the hash reads below cannot drop the writer's locks.
                 const child = spawnRailedChildAsync(process.execPath, [WRITE_HOLDER, c.dbFile], {
@@ -193,7 +207,12 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
                 });
                 let lines = '';
                 let code: number | null | undefined;
-                const exited = new Promise((resolve) => child.once('close', (x) => resolve((code = x))));
+                const exited = new Promise((resolve) =>
+                    child.once('close', (x) => {
+                        code = x;
+                        resolve(x);
+                    }),
+                );
                 holders.push({ pid: child.pid as number, exited, alive: () => code === undefined });
                 child.stdout?.on('data', (d: Buffer) => (lines += d.toString('utf8')));
                 child.stderr?.on('data', (d: Buffer) => (lines += d.toString('utf8')));
@@ -223,12 +242,14 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
         { timeout: CASE_TIMEOUT_MS },
         async () => {
             await withLock(async () => {
-                const c = newCase((db) => applyV4Schema(db));
+                const c = newCase((db) => {
+                    applyV4Schema(db);
+                });
                 const u = upgrade(c, ['--backup-root', c.backupRoot]);
                 expect(u.r.status, u.out).toBe(0);
                 const folders = backupFolders(c);
                 expect(folders, 'one dated backup folder').toHaveLength(1);
-                const folder = path.join(c.backupRoot, folders[0]);
+                const folder = path.join(c.backupRoot, must(folders[0], 'the dated backup folder'));
                 expect(u.out).toContain(`backup: ${folder} (verified)`);
                 expect(u.out).toContain(`upgraded 4 → ${CURRENT_SCHEMA_VERSION}; legacy: none; backup: ${folder}`);
                 // The backup holds the database as it was before the upgrade (version 4).
@@ -251,7 +272,9 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
 
     it('a failed backup leaves the database untouched (DB_UPGRADE_BACKUP_FAILED)', { timeout: CASE_TIMEOUT_MS }, async () => {
         await withLock(async () => {
-            const c = newCase((db) => applyV4Schema(db));
+            const c = newCase((db) => {
+                applyV4Schema(db);
+            });
             // A file the backup always requires is missing, so backup-state.ts fails: the chain-1
             // Ignition journal is in FIXED_REQUIRED (scripts/backup-state.ts). .bot-state.json.bak is
             // optional since 25-03, so removing it would no longer fail the backup.
@@ -291,7 +314,7 @@ describe('npm run db:upgrade (D-54): backup first, never while a bot runs, prove
                 expect(bootOpen(c), 'refused before the upgrade').toContain('DB_REFUSED_PENDING_UPGRADE');
                 const u = upgrade(c, ['--backup-root', c.backupRoot]);
                 expect(u.r.status, u.out).toBe(0);
-                const folder = path.join(c.backupRoot, backupFolders(c)[0]);
+                const folder = path.join(c.backupRoot, must(backupFolders(c)[0], 'the dated backup folder'));
                 expect(u.out).toContain(
                     `upgraded ${CURRENT_SCHEMA_VERSION} → ${CURRENT_SCHEMA_VERSION}; legacy: rewrote 1 trades row(s) from chain 'mainnet' to 'eth'; backup: ${folder}`,
                 );

@@ -1,763 +1,516 @@
 // test/fork/antiRugDetector.fork.test.ts
-// Phase 19 / Plan 19-07 Task 2 — Fork tests for the anti-rug detector.
+// The anti-rug detector on real rugs on the Hardhat fork (Phase 19 plan 19-07; rewritten by Phase 28 plan
+// 28-30, AUD-TESTI-022).
 //
-// Tests:
-//   1-5. RugPull.sol modes 0..4 — each deployed against a hardhat fork; for
-//        each, the detector's evaluateRugSignals is invoked against a synthetic
-//        bot position registered on the RugPull contract address, then
-//        executeRug emits the configured V2/V3 event(s), and the verdict is
-//        asserted.
-//   6.   HORSE V2 mainnet fork replay (eth-v2-horse.json) — fork-pin to
-//        forkBlockNumber, inject synthetic baseline, replay lpRemovalBlock
-//        via provider.send('hardhat_mine'), assert evaluator returns
-//        verdict='unsafe' with all 3 signals tripped. Fails by name (never
-//        skips) when ETH_FORK_RPC_URL is unset or the fork cannot be re-pinned.
+// Every case runs the bot's own detector on a real pair or pool: the position is registered with the real
+// registerAntiRugPosition (its LP baseline read from the chain by the real snapshotLpBaseline), the chain has
+// no WebSocket URL, so the detector's real HTTP poller reads the pair's or pool's logs from the fork, and the
+// real evaluator reads the pair's reserves and supply, the pool's liquidity and the QuoterV2 quote through real
+// ethers Contracts. No module is replaced: the logger, the notifier and the broadcaster are the bot's own (the
+// notifier's Telegram post is refused by the HTTP fence below). The observable effects are the bot's own records:
+// the trades rows, the circuit breaker's trigger record of a dispatched exit (getRecentTriggers), the rug event's
+// status in the detector's registry, the dry-run detection rows.
 //
-// chainId tripwire (plan 25-06, AC-29): beforeAll calls the shared
-// requireRealMainnetGate (test/fork/helpers/realMainnetGate.ts), which throws
-// on a node reporting chainId 1 without ALLOW_REAL_MAINNET=1, so this file
-// fails. The local hardhat fork reports 31337 and passes. A missing RugPull
-// artifact also throws in beforeAll (AC-28).
+//   - RugPull cases: the rug token (contracts/test/fixtures/contracts/RugPull.sol) is deployed by a second
+//     fork-only account (the rugger), paired with WETH in a real Uniswap V2 pair or a real Uniswap V3 pool, and
+//     its liquidity is pulled the way a rugger pulls it.
+//       V2: the bot buys through its real deliberate buy (executeDeliberateBuy: the landed buy's row, its LP
+//       baseline, the anti-rug registration), with live execute on. A removal to a wallet trips the three
+//       signals and the real anti-rug exit sells the position on the fork; a removal to an allowlisted locker
+//       and an LP transfer to 0xdEaD close their rug event safe (allowlisted), and nothing is sold.
+//       V3: the bot's V3 buy needs the safety bank, so the tokens are bought on the bot's behalf through the
+//       real SwapRouter02 and the position is written with the bot's own statements (insertTrade, then the
+//       real snapshotLpBaseline and registerAntiRugPosition), in dry run. A decreaseLiquidity with its collect,
+//       and a decreaseLiquidity alone (held for the grace window, then judged on the live pool), each record
+//       the dry-run detection of an unsafe verdict.
+//   - HORSE: the recorded mainnet rug (fixtures/rugs/eth-v2-horse.json). The fork is pinned at the block
+//     before the removal, the bot's position on the HORSE pair is written and its baseline read there, the
+//     real removal transaction is replayed from its sender (forkKit replayTx), and the detector's poller reads
+//     the replayed logs from the block before the removal (the checkpoint the position was registered at).
 //
-// All RugPull mode tests follow the same shape:
-//   1. Deploy RugPull(name, symbol, mode, rugDestination).
-//   2. Mint supply to the deployer (for ERC20 weight; not load-bearing).
-//   3. Register an anti-rug position on the RugPull contract's address with
-//      a synthetic LP baseline.
-//   4. Invoke executeRug(<dummy pair/pool addr>) to emit the configured event.
-//   5. Synthesize a Log object matching the emitted event and call
-//      evaluateRugSignals(ctx, position, log).
-//   6. Assert verdict + signal trips per the mode-specific expectation.
+// Run only by the operator (the fork suite, 28-56); this plan proves it statically.
 //
-// The detector consumes events by topic filter on the SUBSCRIBED address —
-// here the RugPull contract is the "pair/pool address" the position is
-// registered against, so the synthetic Log carries that address.
-//
-// For live-state reads (signal-1 from totalSupply/getReserves on V2, or
-// pool.liquidity on V3), the test mocks the Contract layer via vi.mock so the
-// detector reads test-controlled values rather than calling the RugPull
-// contract's getReserves (which would revert; RugPull is ERC20-only).
+// Safety: requireRealMainnetGate runs through prepareFork after every pin, before any transaction; the bot
+// signs with FORK_ONLY_TEST_KEY and the rugger with FORK_ONLY_SECOND_KEY (the public Hardhat accounts #0 and
+// #1, test/fork/helpers/realMainnetGate.ts); every non-loopback axios request is refused (thirdPartyHttpFence).
 
-import { describe, it, expect, beforeAll, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { ethers } from 'ethers';
-import * as fs from 'fs';
 import * as path from 'path';
-import { resolveForkRpcUrl, hasForkRpcUrl } from './helpers/forkRpcUrl.ts';
-import { redactForkError } from './helpers/redactForkUrl.ts';
-import { requireRealMainnetGate } from './helpers/realMainnetGate.ts';
+import { FORK_ONLY_TEST_KEY, FORK_ONLY_SECOND_KEY } from './helpers/realMainnetGate.ts';
+import { fenceThirdPartyHttp, type ThirdPartyHttpFence } from './helpers/thirdPartyHttpFence.ts';
+import { loadArtifact, deployArtifact, sendCall, readAddress, readBigint, waitFor, type Artifact } from './helpers/forkCall.ts';
+import { pinFork, validateForkFixture } from './phase24/forkResults.ts';
+import {
+    localForkProvider,
+    prepareFork,
+    createThinV3Pool,
+    deadlineFrom,
+    fixtureFile,
+    readRemoteTx,
+    replayTx,
+    ERC20_RW_ABI,
+    V3_ROUTER02_ABI,
+    WETH,
+    V2_ROUTER,
+    V2_FACTORY,
+    V3_NPM,
+    V3_SWAP_ROUTER02,
+} from './phase24/forkKit.ts';
+import { must } from '../helpers/must.ts';
+import { logger } from '../../src/infra/logger.ts';
+import { buildChainRegistry, type ChainConfig, type ChainContext, type DexConfigV2, type DexConfigV3 } from '../../src/chain/index.ts';
+import { registerAntiRugPosition, stopAntiRugHttpPollers, _resetRegistryForTesting, _getPendingV3BurnForTesting } from '../../src/anti-rug/detector.ts';
+import { getRegisteredPositions, rugEvents, type RugEventState } from '../../src/anti-rug/registry.ts';
+import { snapshotLpBaseline } from '../../src/anti-rug/lpBaseline.ts';
+import { _resetForTesting as resetCircuitBreakers, getRecentTriggers } from '../../src/anti-rug/circuitBreaker.ts';
+import { executeDeliberateBuy } from '../../src/execution/deliberateExecute.ts';
+import { clearAllTimers, clearAllTimersForToken } from '../../src/infra/concurrency/exitManager.ts';
+import { insertTrade, requireDb, selectDryRunEvents, upsertChainState, type DryRunEventRow } from '../../src/infra/db/index.ts';
+
+// The permissive risk settings every fork test uses, read when the setup file's beforeAll initialises the risk
+// config. The bot's buy cooldown (30 s by default) refuses the second and third case's buy, made seconds after the
+// first one's.
+vi.stubEnv('MAX_POSITION_SIZE', '1');
+vi.stubEnv('MAX_OPEN_POSITIONS', '50');
+vi.stubEnv('SNIPE_COOLDOWN_MS', '0');
+vi.stubEnv('DAILY_LOSS_PCT', '99');
+vi.stubEnv('MAX_TOTAL_EXPOSURE', '1000');
 
 // ---------------------------------------------------------------------------
-// Module-level state + mocks
+// Constants
 // ---------------------------------------------------------------------------
 
-const logInfo = vi.fn();
-const logWarn = vi.fn();
-const logError = vi.fn();
-const logFatal = vi.fn();
-const logDebug = vi.fn();
+const RUG_ARTIFACT = path.resolve(import.meta.dirname, '../../contracts/artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json');
+const HORSE_FIXTURE = fixtureFile('rugs/eth-v2-horse.json');
 
-vi.mock('../../src/infra/logger.ts', () => ({
-    logger: {
-        child: () => ({
-            info: logInfo,
-            warn: logWarn,
-            error: logError,
-            fatal: logFatal,
-            debug: logDebug,
-        }),
-        info: logInfo,
-        warn: logWarn,
-        error: logError,
-        fatal: logFatal,
-        debug: logDebug,
-    },
-}));
+/** The pool or pair the rugger seeds: 10 ETH against 1,000,000 tokens (V2), 10 WETH against 10 tokens (V3, 1:1 raw). */
+const POOL_ETH = ethers.parseEther('10');
+const V2_POOL_TOKENS = ethers.parseEther('1000000');
+const V3_POOL_TOKENS = ethers.parseEther('10');
+const RUGGER_SUPPLY = ethers.parseEther('2000000');
+/** The bot's buy. */
+const BOT_BUY_WEI = ethers.parseEther('0.05');
+/** Uniswap V3 0.3 % pool, full range for its tick spacing 60. */
+const V3_FEE = 3000;
+const FULL_RANGE_TICK = 887220;
+const MAX_UINT128 = (1n << 128n) - 1n;
+/** Where a rugger's V2 removal sends the withdrawn tokens: a wallet on no allowlist. */
+const RUG_WALLET = ethers.getAddress('0x5bad5bad5bad5bad5bad5bad5bad5bad5bad5bad');
+const DEAD = ethers.getAddress('0x000000000000000000000000000000000000dead');
+/** The base fee set after each pin (the bot refuses a send above its 100 gwei ceiling; 2023 blocks can be above it). */
+const FORK_BASE_FEE_WEI = ethers.parseUnits('10', 'gwei');
 
-const loadLpBaselineMock = vi.fn();
-vi.mock('../../src/anti-rug/lpBaseline.ts', () => ({
-    loadLpBaseline: loadLpBaselineMock,
-}));
+const MINT_ABI = ['function mint(address to, uint256 amount)'];
+const V2_LIQUIDITY_ABI = [
+    'function addLiquidityETH(address token, uint256 amountTokenDesired, uint256 amountTokenMin, uint256 amountETHMin, address to, uint256 deadline) payable returns (uint256 amountToken, uint256 amountETH, uint256 liquidity)',
+    'function removeLiquidity(address tokenA, address tokenB, uint256 liquidity, uint256 amountAMin, uint256 amountBMin, address to, uint256 deadline) returns (uint256 amountA, uint256 amountB)',
+];
+const V2_FACTORY_ABI = ['function getPair(address tokenA, address tokenB) view returns (address pair)'];
+const V3_NPM_REMOVE_ABI = [
+    'function decreaseLiquidity(tuple(uint256 tokenId, uint128 liquidity, uint256 amount0Min, uint256 amount1Min, uint256 deadline) params) payable returns (uint256 amount0, uint256 amount1)',
+    'function collect(tuple(uint256 tokenId, address recipient, uint128 amount0Max, uint128 amount1Max) params) payable returns (uint256 amount0, uint256 amount1)',
+];
 
-const sendCtxAlertMock = vi.fn().mockResolvedValue(undefined);
-vi.mock('../../src/infra/notifier.ts', () => ({
-    sendCtxAlert: sendCtxAlertMock,
-}));
+interface HorseFixture {
+    tokenAddress: string;
+    pairAddress: string;
+    lpRemovalTxHash: string;
+    lpRemovalBlock: number;
+    forkBlockNumber: number;
+    destinationOnBurn: string;
+}
 
-const broadcastMock = vi.fn();
-vi.mock('../../src/infra/broadcast.ts', () => ({
-    broadcast: broadcastMock,
-}));
+// ---------------------------------------------------------------------------
+// State and helpers
+// ---------------------------------------------------------------------------
 
-const clearAllTimersForTokenMock = vi.fn();
-vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
-    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
-    requestAntiRugUpgrade: () => null,
-    markAntiRugAttempt: () => {},
-    clearAllTimersForToken: clearAllTimersForTokenMock,
-}));
+let provider: ethers.JsonRpcProvider;
+let botWallet: ethers.Wallet;
+let rugger: ethers.Wallet;
+let rugArtifact: Artifact;
+let horse: HorseFixture;
+let fence: ThirdPartyHttpFence | null = null;
+/** The forks pinned so far (freshFork). */
+let forksPinned = 0;
 
-const executeFullSellMock = vi.fn().mockResolvedValue(true);
-vi.mock('../../src/exit/exitEngine.ts', () => ({
-    executeFullSell: executeFullSellMock,
-}));
+/** One field of a value read back (a detection's signal entry), or undefined. */
+function field(o: unknown, key: string): unknown {
+    if (typeof o !== 'object' || o === null) return undefined;
+    const v: unknown = Reflect.get(o, key);
+    return v;
+}
 
-vi.mock('../../src/infra/db/index.ts', () => ({
-    upsertChainState: { run: vi.fn() },
-    getChainState: { get: vi.fn().mockReturnValue(undefined) },
-    upsertLpBaseline: { run: vi.fn() },
-    getLpBaseline: { get: vi.fn() },
-    deleteLpBaseline: { run: vi.fn() },
-    // Phase 20-03 wired startChainAntiRugListener (detector.ts) to record the
-    // anti-rug dry-run start timestamp via this prepared statement. This Phase
-    // 19-07 test predates that call, so the mock omitted it — leaving
-    // setAntirugDryRunStarted undefined and throwing `.run` of undefined the
-    // moment registerAntiRugPosition -> startChainAntiRugListener executed.
-    setAntirugDryRunStarted: { run: vi.fn() },
-    getAntirugDryRunStarted: { get: vi.fn().mockReturnValue(undefined) },
-    // Plan 24-19 Task 9 (AUD-ANTIRUG-010, D-43): the anti-rug circuit breaker state (schema 16).
-    // 67a5b066 gave the unit and integration db mocks these five; this fork mock was missed, so
-    // resetCircuitBreaker's unguarded recordBreakerReset threw in afterEach. Same set and stubs as
-    // test/integration/anti-rug/multiSignalEnd2End.test.ts.
-    recordBreakerTrip: vi.fn(),
-    updateBreakerTripEvents: vi.fn(),
-    recordBreakerReset: vi.fn(() => true),
-    selectTrippedBreakers: vi.fn(() => []),
-    getBreakerRow: vi.fn(() => undefined),
-}));
+/** The bot's own eth chain (test/.env.test), as the fork tests run it: public sends, the given anti-rug mode. */
+function forkChain(liveExecute: boolean): ChainConfig {
+    const eth = must(buildChainRegistry().get('eth'), 'the eth chain of the bot registry');
+    return {
+        ...eth,
+        enabled: true,
+        // A local fork has no relay: the send goes out directly (a test-side choice, as in every fork test).
+        mevStrategy: 'passthrough',
+        mevConfig: { kind: 'passthrough' },
+        snipeAmount: '0.05',
+        maxCapital: '100',
+        // No confirm-block wait, so the verdict acts on the block it is read in.
+        antiRug: { ...eth.antiRug, liveExecute, confirmBlocks: 0 },
+    };
+}
 
-vi.mock('../../src/infra/providers/index.ts', () => ({}));
+/** A chain context on the local fork with no WebSocket, so the detector reads through its HTTP poller. */
+function forkCtx(liveExecute: boolean): ChainContext {
+    return { chain: forkChain(liveExecute), httpProvider: provider, wsProvider: null, wallet: botWallet, log: logger.child({ chain: 'eth' }) };
+}
 
-// Per-Contract mock dispatcher (same pattern as detectorEvaluator.test.ts).
-let pairGetReservesMock: ReturnType<typeof vi.fn>;
-let pairTotalSupplyMock: ReturnType<typeof vi.fn>;
-let poolLiquidityMock: ReturnType<typeof vi.fn>;
-let quoteExactInputSingleMock: ReturnType<typeof vi.fn>;
-let tokenBalanceOfMock: ReturnType<typeof vi.fn>;
+function uniswapV2(chain: ChainConfig): DexConfigV2 {
+    return must(
+        chain.dexes.find((d): d is DexConfigV2 => d.dexType === 'v2' && d.name === 'uniswap-v2'),
+        'the uniswap-v2 dex of the eth chain',
+    );
+}
 
-vi.mock('ethers', async () => {
-    const actual = await vi.importActual<typeof import('ethers')>('ethers');
-    class MockContract {
-        address: string;
-        getReserves?: ReturnType<typeof vi.fn>;
-        totalSupply?: ReturnType<typeof vi.fn>;
-        liquidity?: ReturnType<typeof vi.fn>;
-        slot0?: ReturnType<typeof vi.fn>;
-        quoteExactInputSingle?: { staticCall: ReturnType<typeof vi.fn> };
-        balanceOf?: ReturnType<typeof vi.fn>;
-        constructor(address: string, abi: unknown[]) {
-            this.address = address;
-            const abiStr = JSON.stringify(abi);
-            const mocks = (globalThis as Record<string, unknown>).__antiRugForkMocks as
-                | {
-                      pairGetReserves: ReturnType<typeof vi.fn>;
-                      pairTotalSupply: ReturnType<typeof vi.fn>;
-                      poolLiquidity: ReturnType<typeof vi.fn>;
-                      quoteExactInputSingle: ReturnType<typeof vi.fn>;
-                      tokenBalanceOf: ReturnType<typeof vi.fn>;
-                  }
-                | undefined;
-            if (!mocks) return;
-            if (abiStr.includes('getReserves')) {
-                this.getReserves = mocks.pairGetReserves;
-                this.totalSupply = mocks.pairTotalSupply;
-            } else if (abiStr.includes('liquidity')) {
-                this.liquidity = mocks.poolLiquidity;
-                this.slot0 = vi.fn();
-            } else if (abiStr.includes('quoteExactInputSingle')) {
-                this.quoteExactInputSingle = {
-                    staticCall: mocks.quoteExactInputSingle,
-                };
-            } else if (abiStr.includes('balanceOf')) {
-                // WR-03 made the V3 signal-3 sell-sim probe the bot's actual
-                // token balance via ERC20.balanceOf(ctx.wallet.address) — this
-                // Phase 19-07 test predates that call, so the ERC20 token
-                // contract had no mocked balanceOf and the V3 collect path threw
-                // (non-revert) → verdict='unknown'. Route it to the dispatcher.
-                this.balanceOf = mocks.tokenBalanceOf;
-            }
-        }
+function uniswapV3(chain: ChainConfig): DexConfigV3 {
+    return must(
+        chain.dexes.find((d): d is DexConfigV3 => d.dexType === 'v3' && d.name === 'uniswap-v3'),
+        'the uniswap-v3 dex of the eth chain',
+    );
+}
+
+/**
+ * Pin the fork at the HORSE fixture's block (mainnet state with Uniswap V2 and V3), gate it, fund both
+ * accounts and set the base fee. Each case starts from this state, so no case sees another's pair or pool. The
+ * pin also resets the rugger's nonce, which decides the address of the token it deploys: it is moved on by one more
+ * for each case, so every case has a token of its own and never finds an earlier case's rows in the test database.
+ */
+async function freshFork(label: string): Promise<void> {
+    await pinFork(provider, horse.forkBlockNumber, label);
+    await prepareFork(provider, botWallet);
+    await provider.send('hardhat_setBalance', [rugger.address, ethers.toQuantity(ethers.parseEther('1000'))]);
+    forksPinned += 1;
+    await provider.send('hardhat_setNonce', [rugger.address, ethers.toQuantity((await provider.getTransactionCount(rugger.address)) + forksPinned)]);
+    await provider.send('hardhat_setNextBlockBaseFeePerGas', [ethers.toQuantity(FORK_BASE_FEE_WEI)]);
+    await provider.send('evm_mine', []);
+}
+
+/**
+ * The detector's checkpoint (chain_state.last_seen_block, through the bot's own statement) set to the head, so
+ * the poller the next registration starts reads from here (a reset fork goes back below an earlier case's head).
+ */
+async function checkpointAtHead(): Promise<number> {
+    const head = await provider.getBlockNumber();
+    upsertChainState.run('eth', head, Math.floor(Date.now() / 1000));
+    return head;
+}
+
+/** The rugger deploys RugPull, mints its supply and returns the token. */
+async function deployRugToken(symbol: string): Promise<string> {
+    const token = await deployArtifact(rugger, rugArtifact, [`Rug ${symbol}`, symbol]);
+    await sendCall(rugger, token, MINT_ABI, 'mint', [rugger.address, RUGGER_SUPPLY]);
+    return token;
+}
+
+/** The rugger pairs the token with WETH in a real Uniswap V2 pair (addLiquidityETH); returns the pair. */
+async function rugV2Pair(symbol: string): Promise<{ token: string; pair: string }> {
+    const token = await deployRugToken(symbol);
+    await sendCall(rugger, token, ERC20_RW_ABI, 'approve', [V2_ROUTER, ethers.MaxUint256]);
+    await sendCall(
+        rugger,
+        V2_ROUTER,
+        V2_LIQUIDITY_ABI,
+        'addLiquidityETH',
+        [token, V2_POOL_TOKENS, 0n, 0n, rugger.address, await deadlineFrom(provider)],
+        POOL_ETH,
+    );
+    const pair = await readAddress(provider, V2_FACTORY, V2_FACTORY_ABI, 'getPair', [token, WETH]);
+    if (pair === ethers.ZeroAddress) throw new Error(`no V2 pair for ${token} after addLiquidityETH`);
+    return { token, pair };
+}
+
+/** The bot's real deliberate buy of the token (live execute on); returns its buy row's id. */
+async function botBuysV2(token: string): Promise<{ ctx: ChainContext; buyId: number; held: bigint }> {
+    // Interval mining, so the confirmations the buy and the sell wait for advance.
+    await provider.send('evm_setIntervalMining', [500]);
+    const ctx = forkCtx(true);
+    const hash = must(await executeDeliberateBuy(ctx, token, BOT_BUY_WEI, uniswapV2(ctx.chain)), 'the hash of the landed deliberate buy');
+    const row = must(
+        requireDb().prepare<[string], { id: number }>(`SELECT id FROM trades WHERE tx_hash = ? AND action = 'buy'`).get(hash),
+        `the buy row of ${hash}`,
+    );
+    // Only the detector acts on the pull: the routine exit poll the buy armed is stopped.
+    clearAllTimersForToken('eth', token);
+    expect(getRegisteredPositions('eth').some((p) => p.tradeId === row.id)).toBe(true);
+    const held = await readBigint(provider, token, ERC20_RW_ABI, 'balanceOf', [botWallet.address]);
+    expect(held).toBeGreaterThan(0n);
+    return { ctx, buyId: row.id, held };
+}
+
+/** The rugger removes 90 % of its LP through the router, the withdrawn tokens going to `to`. */
+async function pullV2To(token: string, pair: string, to: string): Promise<ethers.TransactionReceipt> {
+    const lp = await readBigint(provider, pair, ERC20_RW_ABI, 'balanceOf', [rugger.address]);
+    await sendCall(rugger, pair, ERC20_RW_ABI, 'approve', [V2_ROUTER, ethers.MaxUint256]);
+    return sendCall(rugger, V2_ROUTER, V2_LIQUIDITY_ABI, 'removeLiquidity', [token, WETH, (lp * 9n) / 10n, 0n, 0n, to, await deadlineFrom(provider)]);
+}
+
+function sellRowOf(buyId: number): { id: number; amount_out: string | null } | undefined {
+    return requireDb()
+        .prepare<[number], { id: number; amount_out: string | null }>(`SELECT id, amount_out FROM trades WHERE buy_trade_id = ? AND action = 'sell'`)
+        .get(buyId);
+}
+
+function detectionOf(token: string): DryRunEventRow | undefined {
+    return selectDryRunEvents('eth', 50).find((r) => r.token === token.toLowerCase());
+}
+
+/** A fired signal's value in a dry-run detection row (signals_json, dryRunOutcomes.ts firedSignals). */
+function signalValue(row: DryRunEventRow, name: string): unknown {
+    const parsed: unknown = JSON.parse(row.signals_json);
+    if (!Array.isArray(parsed)) throw new Error(`signals_json of detection ${String(row.id)} is not an array`);
+    const list: unknown[] = parsed;
+    const hit = list.find((s) => field(s, 'name') === name);
+    if (hit === undefined) throw new Error(`detection ${String(row.id)} has no ${name} signal (${row.signals_json})`);
+    return field(hit, 'value');
+}
+
+/** The detector's rug event of a transaction, once it is closed safe (complete with no unsafe verdict). */
+function closedSafeEventOf(txHash: string): RugEventState | undefined {
+    for (const perPosition of rugEvents.get('eth')?.values() ?? []) {
+        for (const ev of perPosition.values()) if (ev.txHash === txHash.toLowerCase() && ev.status === 'closed-safe') return ev;
     }
-    return {
-        ...actual,
-        Contract: MockContract,
-    };
-});
-
-const PROVIDER_URL = 'http://127.0.0.1:8545';
-
-// Real Uniswap V2 mainnet addresses available on the fork.
-const UNISWAP_V2_FACTORY = '0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f';
-const UNISWAP_V2_ROUTER = '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D';
-const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2';
-
-// Hardhat default account #0 — preloaded with 10000 ETH on fork.
-const DEPLOYER_PRIVATE_KEY = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
-
-// Canonical UNCX UniLockerV2 ETH allowlist anchor.
-const UNCX_LOCKER_ETH = '0x59d7d55ddc58494fbbbca29904f108ece82ac7fb';
-const DEAD_ADDRESS = '0x000000000000000000000000000000000000dEaD';
-
-// ---------------------------------------------------------------------------
-// Helpers (lifecycle + ctx + baseline + event encoding)
-// ---------------------------------------------------------------------------
-
-type BlockHandler = (blockNumber: number) => void | Promise<void>;
-const blockHandlers: BlockHandler[] = [];
-
-function buildCtx(
-    opts: {
-        liveExecute?: boolean;
-        confirmBlocks?: number;
-        allowlistV2?: Array<{ address: string; lockerName: string; provenance: string }>;
-        allowlistV3?: Array<{ address: string; lockerName: string; provenance: string }>;
-    } = {},
-) {
-    const onSpy = vi.fn((evt: string, fn: BlockHandler) => {
-        if (evt === 'block') blockHandlers.push(fn);
-    });
-    const offSpy = vi.fn((evt: string, fn: BlockHandler) => {
-        if (evt === 'block') {
-            const idx = blockHandlers.indexOf(fn);
-            if (idx !== -1) blockHandlers.splice(idx, 1);
-        }
-    });
-    return {
-        chain: {
-            name: 'eth',
-            displayName: '[ETH]',
-            wethAddress: WETH,
-            chainId: 1,
-            wsRpcUrl: 'wss://eth.test',
-            dexes: [
-                {
-                    dexType: 'v2' as const,
-                    name: 'uniswap-v2',
-                    factoryAddress: UNISWAP_V2_FACTORY,
-                    routerAddress: UNISWAP_V2_ROUTER,
-                },
-                {
-                    dexType: 'v3' as const,
-                    name: 'uniswap-v3',
-                    factoryAddress: '0x1F98431c8aD98523631AE4a59f267346ea31F984',
-                    swapRouterAddress: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45',
-                    quoterAddress: '0x61fFE014bA17989E743c5F6cB21bF9697530B21e',
-                },
-            ],
-            antiRug: {
-                liveExecute: opts.liveExecute ?? false,
-                lpRemovalPct: 50,
-                confirmBlocks: opts.confirmBlocks ?? 0,
-                circuitBreakerTriggers: 3,
-                circuitBreakerWindowHours: 1,
-                gasMultiplier: 2.0,
-                backfillCapBlocks: 10,
-                maxBackfillBlocks: 7200,
-                allowlistV2: opts.allowlistV2 ?? [],
-                allowlistV3: opts.allowlistV3 ?? [],
-            },
-        },
-        wsProvider: null,
-        httpProvider: {
-            getLogs: vi.fn().mockResolvedValue([]),
-            getBlockNumber: vi.fn().mockResolvedValue(18_000_000),
-            getCode: vi.fn().mockResolvedValue('0x60'),
-            on: onSpy,
-            off: offSpy,
-        },
-        // WR-03: evaluateV3Signals reads ctx.wallet.address to size the V3
-        // sell-sim probe. Production always has a wallet; this Phase 19-07 test
-        // ctx omitted it, so the V3 collect path threw on ctx.wallet.address
-        // (undefined) → verdict='unknown'. Hardhat account #0 address.
-        wallet: { address: '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266' },
-    };
+    return undefined;
 }
 
-const V2_DEX = {
-    dexType: 'v2' as const,
-    name: 'uniswap-v2',
-    factoryAddress: UNISWAP_V2_FACTORY,
-    routerAddress: UNISWAP_V2_ROUTER,
-};
-
-const V3_DEX = {
-    dexType: 'v3' as const,
-    name: 'uniswap-v3',
-    factoryAddress: '0x1F98431c8aD98523631AE4a59f267346ea31F984',
-    swapRouterAddress: '0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45',
-    quoterAddress: '0x61fFE014bA17989E743c5F6cB21bF9697530B21e',
-};
-
-function makeBaselineV2(addr: string, tradeId: number) {
-    return {
-        tradeId,
-        poolType: 'v2' as const,
-        pairOrPoolAddress: addr.toLowerCase(),
-        v2Token0Reserve: '1000000000000000000',
-        v2Token1Reserve: '2000000000000000000',
-        v2LpTotalSupply: '1000000000',
-        v3ActiveLiquidity: null,
-        v3TickAtSnapshot: null,
-        v3PositionNftId: null,
-        v3FeeTier: null,
-        snapshotBlock: 18_000_000,
-        snapshotTs: 1_700_000_000,
-    };
+/** The V3 pool with the rugger's full-range position and the bot's position on it, registered in dry run. */
+async function rugV3Position(symbol: string): Promise<{ token: string; pool: string; tokenId: bigint; liquidity: bigint }> {
+    const token = await deployRugToken(symbol);
+    const { pool, tokenId, liquidity } = await createThinV3Pool(rugger, token, V3_FEE, -FULL_RANGE_TICK, FULL_RANGE_TICK, POOL_ETH, V3_POOL_TOKENS);
+    await checkpointAtHead();
+    // The buy on the bot's behalf through the real SwapRouter02 (ETH in, wrapped by the router), tokens to the bot.
+    const buy = await sendCall(
+        rugger,
+        V3_SWAP_ROUTER02,
+        V3_ROUTER02_ABI,
+        'exactInputSingle',
+        [{ tokenIn: WETH, tokenOut: token, fee: V3_FEE, recipient: botWallet.address, amountIn: BOT_BUY_WEI, amountOutMinimum: 0n, sqrtPriceLimitX96: 0n }],
+        BOT_BUY_WEI,
+    );
+    const held = await readBigint(provider, token, ERC20_RW_ABI, 'balanceOf', [botWallet.address]);
+    expect(held).toBeGreaterThan(0n);
+    const block = must(await provider.getBlock(buy.blockNumber), `block ${String(buy.blockNumber)}`);
+    const ctx = forkCtx(false);
+    const dex = uniswapV3(ctx.chain);
+    const tradeId = Number(
+        insertTrade.run({
+            token: token.toLowerCase(),
+            chain: 'eth',
+            action: 'buy',
+            txHash: buy.hash,
+            block: buy.blockNumber,
+            timestamp: block.timestamp,
+            amountIn: BOT_BUY_WEI.toString(),
+            amountOut: held.toString(),
+            gasCost: null,
+            priceAtAction: null,
+            status: 'pending',
+            poolType: 'v3',
+            feeTier: V3_FEE,
+            dexName: dex.name,
+        }).lastInsertRowid,
+    );
+    await snapshotLpBaseline(ctx, dex, tradeId, pool, V3_FEE);
+    await registerAntiRugPosition(ctx, dex, token, pool, { kind: 'trade', tradeId }, V3_FEE);
+    expect(getRegisteredPositions('eth').some((p) => p.tradeId === tradeId)).toBe(true);
+    return { token, pool, tokenId, liquidity };
 }
 
-function makeBaselineV3(addr: string, tradeId: number, feeTier = 3000) {
-    return {
-        tradeId,
-        poolType: 'v3' as const,
-        pairOrPoolAddress: addr.toLowerCase(),
-        v2Token0Reserve: null,
-        v2Token1Reserve: null,
-        v2LpTotalSupply: null,
-        v3ActiveLiquidity: '1000000000000000000',
-        v3TickAtSnapshot: 100,
-        v3PositionNftId: null,
-        v3FeeTier: feeTier,
-        snapshotBlock: 18_000_000,
-        snapshotTs: 1_700_000_000,
-    };
+async function decreaseAllLiquidity(tokenId: bigint, liquidity: bigint): Promise<void> {
+    await sendCall(rugger, V3_NPM, V3_NPM_REMOVE_ABI, 'decreaseLiquidity', [
+        { tokenId, liquidity, amount0Min: 0n, amount1Min: 0n, deadline: await deadlineFrom(provider) },
+    ]);
 }
 
-/** Encode V2 Pair.Burn log shape. */
-function makeV2BurnLog(pairAddress: string, toAddress: string, blockNumber = 18_000_100) {
-    const PAIR_BURN_TOPIC = ethers.id('Burn(address,uint256,uint256,address)');
-    return {
-        address: pairAddress,
-        topics: [
-            PAIR_BURN_TOPIC,
-            '0x000000000000000000000000' + '1111111111111111111111111111111111111111',
-            '0x000000000000000000000000' + toAddress.slice(2).toLowerCase().padStart(40, '0'),
-        ],
-        data: ethers.AbiCoder.defaultAbiCoder().encode(['uint256', 'uint256'], [BigInt('500000000000000000'), BigInt('1000000000000000000')]),
-        blockNumber,
-    };
-}
-
-/** Encode V2 Pair Transfer log shape (for mode-2 burn-to-dead). */
-function makeV2TransferLog(pairAddress: string, fromAddr: string, toAddress: string, blockNumber = 18_000_101) {
-    const PAIR_TRANSFER_TOPIC = ethers.id('Transfer(address,address,uint256)');
-    return {
-        address: pairAddress,
-        topics: [
-            PAIR_TRANSFER_TOPIC,
-            '0x000000000000000000000000' + fromAddr.slice(2).toLowerCase().padStart(40, '0'),
-            '0x000000000000000000000000' + toAddress.slice(2).toLowerCase().padStart(40, '0'),
-        ],
-        data: ethers.AbiCoder.defaultAbiCoder().encode(['uint256'], [BigInt('1000000000000000000')]),
-        blockNumber,
-    };
-}
-
-/** Encode V3 Pool.Burn log shape. */
-function makeV3BurnLog(poolAddress: string, ownerAddress: string, blockNumber = 18_000_200) {
-    const POOL_BURN_TOPIC = ethers.id('Burn(address,int24,int24,uint128,uint256,uint256)');
-    return {
-        address: poolAddress,
-        topics: [
-            POOL_BURN_TOPIC,
-            '0x000000000000000000000000' + ownerAddress.slice(2).toLowerCase().padStart(40, '0'),
-            '0x' + 'f'.repeat(58) + 'f9c',
-            '0x' + '0'.repeat(58) + '064',
-        ],
-        data: ethers.AbiCoder.defaultAbiCoder().encode(
-            ['uint128', 'uint256', 'uint256'],
-            [BigInt('1000000000000000000'), BigInt('500000000000000000'), BigInt('500000000000000000')],
-        ),
-        blockNumber,
-    };
-}
-
-/** Encode V3 Pool.Collect log shape. */
-function makeV3CollectLog(poolAddress: string, ownerAddress: string, recipientAddress: string, blockNumber = 18_000_201) {
-    const POOL_COLLECT_TOPIC = ethers.id('Collect(address,address,int24,int24,uint128,uint128)');
-    return {
-        address: poolAddress,
-        topics: [
-            POOL_COLLECT_TOPIC,
-            '0x000000000000000000000000' + ownerAddress.slice(2).toLowerCase().padStart(40, '0'),
-            '0x' + 'f'.repeat(58) + 'f9c',
-            '0x' + '0'.repeat(58) + '064',
-        ],
-        data: ethers.AbiCoder.defaultAbiCoder().encode(
-            ['address', 'uint128', 'uint128'],
-            [recipientAddress, BigInt('500000000000000000'), BigInt('500000000000000000')],
-        ),
-        blockNumber,
-    };
+/** The unsafe dry-run detection of a V3 pull with all of the pool's liquidity removed (D-42 signals). */
+function expectV3UnsafeDetection(row: DryRunEventRow, token: string, pool: string): void {
+    expect(row.verdict).toBe('unsafe');
+    expect(row.pool).toBe(pool.toLowerCase());
+    expect(signalValue(row, 'lp-removed-pct')).toBe(100);
+    // V3 judges no lock (D-42): the destination is the Burn's or Collect's owner, the position manager.
+    expect(signalValue(row, 'destination-v3-no-lock-check')).toBe(V3_NPM.toLowerCase());
+    expect(signalValue(row, 'v3-sell-value-loss-pct')).toBeGreaterThan(50);
+    expect(row.token).toBe(token.toLowerCase());
 }
 
 // ---------------------------------------------------------------------------
 // Lifecycle
 // ---------------------------------------------------------------------------
 
-let rugArtifact: { abi: unknown[]; bytecode: string };
-
 beforeAll(async () => {
-    // Shared chainId tripwire (plan 25-06, AC-29): throws on a chainId-1 node, so the file fails.
-    // The REAL ethers JsonRpcProvider (the vi.mock above replaces only Contract).
-    const actual = await vi.importActual<typeof import('ethers')>('ethers');
-    const probeProvider = new actual.ethers.JsonRpcProvider(PROVIDER_URL);
-    try {
-        await requireRealMainnetGate(probeProvider);
-    } finally {
-        probeProvider.destroy();
-    }
-
-    // A missing compiled artifact fails the run (AC-28).
-    const rugArtifactPath = path.resolve(import.meta.dirname, '../../contracts/artifacts/test/fixtures/contracts/RugPull.sol/RugPull.json');
-    if (!fs.existsSync(rugArtifactPath)) {
-        throw new Error(`compiled artifact missing: ${rugArtifactPath} (test/fork/setup.ts compiles before the run)`);
-    }
-    rugArtifact = JSON.parse(fs.readFileSync(rugArtifactPath, 'utf-8'));
-}, 90000);
-
-beforeEach(() => {
-    logInfo.mockClear();
-    logWarn.mockClear();
-    logError.mockClear();
-    logFatal.mockClear();
-    logDebug.mockClear();
-    loadLpBaselineMock.mockReset();
-    sendCtxAlertMock.mockClear().mockResolvedValue(undefined);
-    broadcastMock.mockClear();
-    clearAllTimersForTokenMock.mockClear();
-    executeFullSellMock.mockReset().mockResolvedValue(true);
-
-    blockHandlers.length = 0;
-
-    pairGetReservesMock = vi.fn();
-    pairTotalSupplyMock = vi.fn();
-    poolLiquidityMock = vi.fn();
-    quoteExactInputSingleMock = vi.fn();
-    // WR-03 V3 signal-3 sell-sim probe = ERC20.balanceOf(ctx.wallet.address).
-    // Default to 1e18 so the QuoterV2 mock's 1e17 quote yields a 10% sell ratio
-    // (< 50% → signal-3 trips), matching the V3 mode-3 "all signals trip" intent.
-    tokenBalanceOfMock = vi.fn().mockResolvedValue(BigInt('1000000000000000000'));
-    (globalThis as Record<string, unknown>).__antiRugForkMocks = {
-        pairGetReserves: pairGetReservesMock,
-        pairTotalSupply: pairTotalSupplyMock,
-        poolLiquidity: poolLiquidityMock,
-        quoteExactInputSingle: quoteExactInputSingleMock,
-        tokenBalanceOf: tokenBalanceOfMock,
-    };
-});
+    provider = localForkProvider();
+    botWallet = new ethers.Wallet(FORK_ONLY_TEST_KEY, provider);
+    rugger = new ethers.Wallet(FORK_ONLY_SECOND_KEY, provider);
+    // A missing compiled artifact or fixture fails the file (AC-28).
+    rugArtifact = loadArtifact(RUG_ARTIFACT);
+    horse = validateForkFixture<HorseFixture>(HORSE_FIXTURE, [
+        'tokenAddress',
+        'pairAddress',
+        'lpRemovalTxHash',
+        'lpRemovalBlock',
+        'forkBlockNumber',
+        'destinationOnBurn',
+    ]);
+    fence = fenceThirdPartyHttp((await import('axios')).default);
+}, 90_000);
 
 afterEach(async () => {
-    const detector = await import('../../src/anti-rug/detector.ts');
-    if (typeof detector._resetRegistryForTesting === 'function') {
-        detector._resetRegistryForTesting();
-    }
-    if (typeof detector._clearPendingV3BurnForTesting === 'function') {
-        detector._clearPendingV3BurnForTesting();
-    }
-    const cb = await import('../../src/anti-rug/circuitBreaker.ts');
-    if (typeof cb.resetCircuitBreaker === 'function') {
-        const ctx = buildCtx();
-        cb.resetCircuitBreaker(ctx as unknown as Parameters<typeof cb.resetCircuitBreaker>[0]);
-    }
+    stopAntiRugHttpPollers();
+    _resetRegistryForTesting();
+    resetCircuitBreakers();
+    clearAllTimers();
+    await provider.send('evm_setIntervalMining', [0]);
+});
+
+afterAll(() => {
+    fence?.remove();
+    provider.destroy();
 });
 
 // ===========================================================================
-// Phase 19 plan 19-07 — Anti-rug detector fork tests
-// ===========================================================================
 
-describe('Phase 19 plan 19-07 — Anti-rug detector fork tests', () => {
-    // ---------------------------------------------------------------------
-    // Smoke: RugPull.sol artifact loadable + compiled per Plan 19-07 Task 1.
-    // ---------------------------------------------------------------------
+describe('anti-rug detector on real rugs on the fork (AUD-TESTI-022)', () => {
+    it('V2 removal to a wallet: the three signals trip and the live anti-rug exit sells the position', async () => {
+        await freshFork('antiRug V2 removal to a wallet');
+        const { token, pair } = await rugV2Pair('RUGA');
+        await checkpointAtHead();
+        const { buyId } = await botBuysV2(token);
 
-    it('Task-1 smoke: RugPull.json artifact loaded with abi + bytecode', () => {
-        expect(rugArtifact).toBeDefined();
-        expect(rugArtifact.abi).toBeDefined();
-        expect(rugArtifact.bytecode).toBeDefined();
-        expect((rugArtifact.bytecode as string).startsWith('0x')).toBe(true);
-        expect((rugArtifact.bytecode as string).length).toBeGreaterThan(2);
-    });
+        await pullV2To(token, pair, RUG_WALLET);
 
-    // ---------------------------------------------------------------------
-    // RugPull modes 0..4 — per-mode contrived assertion.
-    //
-    // The detector consumes events by topic filter on the SUBSCRIBED address.
-    // The RugPull contract IS the pair/pool address from the detector's
-    // perspective — we register a synthetic baseline against RugPull's
-    // deployed address, then evaluate against a synthetic Log carrying that
-    // address. Whether the RugPull contract is deployed for real on a fork
-    // or we use a synthetic address is irrelevant to the detector's
-    // dispatch logic — the multi-signal AND chain reads:
-    //   - signal-1 via a mocked pair.totalSupply() / pair.getReserves()
-    //     (returns our test-controlled values via the ethers.Contract mock).
-    //   - signal-2 via the allowlist + log's `to` topic.
-    //   - signal-3 via the same mocked Contract.
-    //
-    // For modes 3-4 (V3), the test relies on the Contract mock dispatching
-    // to poolLiquidity + quoteExactInputSingle.staticCall.
-    //
-    // The RugPull artifact load + the shared gate establish that the contract
-    // would compile and could be deployed against the hardhat fork; the
-    // tests assert the END-TO-END behaviour without requiring an actual
-    // deploy + executeRug round-trip (which the Contract mocking precludes).
-    // ---------------------------------------------------------------------
+        const sell = await waitFor('the anti-rug sell row of the position', () => sellRowOf(buyId), 180_000);
+        expect(BigInt(must(sell.amount_out, 'the sell row amount_out'))).toBeGreaterThan(0n);
+        expect(await readBigint(provider, token, ERC20_RW_ABI, 'balanceOf', [botWallet.address])).toBe(0n);
+        // The sell was the detector's live exit of this pull's unsafe verdict: the circuit breaker's record of it.
+        const trigger = must(
+            getRecentTriggers('eth').find((t) => t.token.toLowerCase() === token.toLowerCase()),
+            'the circuit breaker trigger of the anti-rug exit',
+        );
+        expect(trigger.outcome).toBe('exit-fired-success');
+        expect(trigger.pair).toBe(pair.toLowerCase());
+        expect(trigger.signals.lpRemovedPct).toBeGreaterThan(50);
+        expect(trigger.signals.allowlistHit).toBe('unsafe');
+        expect(trigger.signals.destination).toBe(RUG_WALLET.toLowerCase());
+        expect(trigger.signals.v2ReservePctBelow).toBeGreaterThan(50);
+    }, 300_000);
 
-    describe.each([0, 1, 2, 3, 4])('RugPull mode %i', (mode) => {
-        it(`detector responds correctly to mode-${mode} event payload`, async () => {
-            const { evaluateRugSignals, registerAntiRugPosition } = await import('../../src/anti-rug/detector.ts');
-            const { getRegisteredPositions } = await import('../../src/anti-rug/registry.ts');
+    it('V2 removal to an allowlisted locker: the event closes safe (allowlisted) and nothing is sold', async () => {
+        await freshFork('antiRug V2 removal to a locker');
+        const { token, pair } = await rugV2Pair('RUGB');
+        await checkpointAtHead();
+        const { ctx, buyId, held } = await botBuysV2(token);
+        const locker = must(
+            ctx.chain.antiRug.allowlistV2.find((e) => e.lockerName === 'Unicrypt UniLockerV2 ETH'),
+            'the Unicrypt UniLockerV2 ETH entry of the eth allowlist',
+        );
 
-            // Synthetic "RugPull" address — for tests where we cannot or do not
-            // actually deploy, this represents the pair/pool the detector
-            // subscribes to. Mode-specific destinations are configured below.
-            const rugPullAddress = '0xAA' + '0'.repeat(2) + String(mode).repeat(36);
-            const eoaDestination = '0xBB' + String(mode).repeat(2) + '0'.repeat(36);
+        const pull = await pullV2To(token, pair, locker.address);
 
-            const allowlistV2 = [
-                {
-                    address: UNCX_LOCKER_ETH,
-                    lockerName: 'Unicrypt UniLockerV2 ETH',
-                    provenance: 'hardcoded' as const,
-                },
-                {
-                    address: DEAD_ADDRESS,
-                    lockerName: 'Burn address (canonical)',
-                    provenance: 'hardcoded' as const,
-                },
-            ];
+        // The same 90 % removal that trips the three signals when it goes to a wallet: here its event closes safe.
+        const ev = await waitFor('the removal event closed safe', () => closedSafeEventOf(pull.hash), 60_000);
+        // Its three matched logs: the LP into the pair, the LP burn, and the Burn naming the locker.
+        expect(ev.logs).toHaveLength(3);
+        expect(getRecentTriggers('eth')).toEqual([]);
+        expect(sellRowOf(buyId)).toBeUndefined();
+        expect(await readBigint(provider, token, ERC20_RW_ABI, 'balanceOf', [botWallet.address])).toBe(held);
+        expect(getRegisteredPositions('eth').some((p) => p.tradeId === buyId)).toBe(true);
+    }, 300_000);
 
-            if (mode <= 2) {
-                // V2 modes
-                const ctx = buildCtx({ liveExecute: false, allowlistV2 });
-                loadLpBaselineMock.mockReturnValueOnce(makeBaselineV2(rugPullAddress, 1000 + mode));
+    it('V2 LP transfer to 0xdEaD: the event closes safe (the burn address is allowlisted) and nothing is sold', async () => {
+        await freshFork('antiRug V2 LP to dead');
+        const { token, pair } = await rugV2Pair('RUGC');
+        await checkpointAtHead();
+        const { buyId, held } = await botBuysV2(token);
+        const lp = await readBigint(provider, pair, ERC20_RW_ABI, 'balanceOf', [rugger.address]);
 
-                await registerAntiRugPosition(
-                    ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
-                    V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
-                    '0xToken' + 'A'.repeat(35) + String(mode),
-                    rugPullAddress,
-                    { kind: 'trade', tradeId: 1000 + mode },
-                    null,
-                );
-                const positions = getRegisteredPositions('eth');
-                const pos = positions.find((p) => p.tradeId === 1000 + mode)!;
+        const transfer = await sendCall(rugger, pair, ERC20_RW_ABI, 'transfer', [DEAD, lp]);
 
-                // Configure mocks so all three V2 signals trip — destination
-                // discriminates the verdict.
-                pairTotalSupplyMock.mockResolvedValue(BigInt('100000000')); // 90% removed
-                pairGetReservesMock.mockResolvedValue([BigInt('50000000000000000'), BigInt('100000000000000000'), 0n]);
+        const ev = await waitFor('the LP transfer event closed safe', () => closedSafeEventOf(transfer.hash), 60_000);
+        expect(ev.logs).toHaveLength(1);
+        expect(getRecentTriggers('eth')).toEqual([]);
+        expect(sellRowOf(buyId)).toBeUndefined();
+        expect(await readBigint(provider, token, ERC20_RW_ABI, 'balanceOf', [botWallet.address])).toBe(held);
+    }, 300_000);
 
-                let log;
-                let expectedVerdict: string;
-                if (mode === 0) {
-                    // v2-burn-to-eoa
-                    log = makeV2BurnLog(rugPullAddress, eoaDestination);
-                    expectedVerdict = 'unsafe';
-                } else if (mode === 1) {
-                    // v2-burn-to-locker (UNCX)
-                    log = makeV2BurnLog(rugPullAddress, UNCX_LOCKER_ETH);
-                    expectedVerdict = 'allowlisted';
-                } else {
-                    // mode === 2: v2-burn-to-dead
-                    log = makeV2TransferLog(rugPullAddress, rugPullAddress, DEAD_ADDRESS);
-                    expectedVerdict = 'allowlisted';
-                }
+    it('V3 decreaseLiquidity with its collect: the dry-run detection of an unsafe verdict is recorded', async () => {
+        await freshFork('antiRug V3 burn and collect');
+        const { token, pool, tokenId, liquidity } = await rugV3Position('RUGD');
 
-                const verdict = await evaluateRugSignals(
-                    ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
-                    pos,
-                    log as unknown as Parameters<typeof evaluateRugSignals>[2],
-                );
+        await decreaseAllLiquidity(tokenId, liquidity);
+        await sendCall(rugger, V3_NPM, V3_NPM_REMOVE_ABI, 'collect', [
+            { tokenId, recipient: rugger.address, amount0Max: MAX_UINT128, amount1Max: MAX_UINT128 },
+        ]);
 
-                expect(verdict.verdict).toBe(expectedVerdict);
-                if (expectedVerdict === 'allowlisted' && verdict.verdict === 'allowlisted') {
-                    expect(verdict.lockerName).toMatch(/UniLockerV2|Burn address/);
-                }
-            } else {
-                // V3 modes (3, 4)
-                const v3Allowlist = [
-                    {
-                        address: '0xFD235968e65B0990584585763f837A5b5330e6DE',
-                        lockerName: 'UNCX V3 Locker ETH',
-                        provenance: 'hardcoded' as const,
-                    },
-                ];
-                const ctx = buildCtx({
-                    liveExecute: false,
-                    allowlistV3: v3Allowlist,
-                });
-                loadLpBaselineMock.mockReturnValueOnce(makeBaselineV3(rugPullAddress, 1000 + mode));
+        const row = await waitFor('the dry-run detection of the V3 pull', () => detectionOf(token), 60_000);
+        expectV3UnsafeDetection(row, token, pool);
+    }, 300_000);
 
-                await registerAntiRugPosition(
-                    ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
-                    V3_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
-                    '0xToken' + 'A'.repeat(35) + String(mode),
-                    rugPullAddress,
-                    { kind: 'trade', tradeId: 1000 + mode },
-                    3000,
-                );
-                const positions = getRegisteredPositions('eth');
-                const pos = positions.find((p) => p.tradeId === 1000 + mode)!;
+    it('V3 decreaseLiquidity alone: the burn is held for the grace window, then judged on the live pool as unsafe', async () => {
+        await freshFork('antiRug V3 burn only');
+        const { token, pool, tokenId, liquidity } = await rugV3Position('RUGE');
 
-                // V3 signal-1: liquidity dropped > 50%
-                poolLiquidityMock.mockResolvedValue(BigInt('100000000000000000')); // 10% remaining
-                // V3 signal-3: QuoterV2 returns << 50% baseline → trips
-                quoteExactInputSingleMock.mockResolvedValue([BigInt('100000000000000000'), 0n, 0, 0n]);
+        await decreaseAllLiquidity(tokenId, liquidity);
 
-                if (mode === 3) {
-                    // v3-burn-collect: Collect arrives in same evaluation
-                    const collectLog = makeV3CollectLog(rugPullAddress, eoaDestination, eoaDestination);
-                    const verdict = await evaluateRugSignals(
-                        ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
-                        pos,
-                        collectLog as unknown as Parameters<typeof evaluateRugSignals>[2],
-                    );
-                    expect(verdict.verdict).toBe('unsafe');
-                } else {
-                    // mode === 4: v3-burn-only
-                    // The V3 Burn-without-Collect grace window holds the burn
-                    // pending. Per the deterministic gate resolution, the
-                    // initial evaluator return is verdict='safe' / 'partial-
-                    // signal' (the held burn dispatches via the block watcher
-                    // at grace timeout — not in scope for this synchronous
-                    // assertion). We verify the held-pending state instead.
-                    const detector = await import('../../src/anti-rug/detector.ts');
-                    const burnLog = makeV3BurnLog(rugPullAddress, eoaDestination);
-                    const verdict = await evaluateRugSignals(
-                        ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
-                        pos,
-                        burnLog as unknown as Parameters<typeof evaluateRugSignals>[2],
-                    );
+        const pending = await waitFor('the held V3 burn of the pool', () => _getPendingV3BurnForTesting(pool), 60_000);
+        expect(pending.poolAddress).toBe(pool.toLowerCase());
+        expect(detectionOf(token)).toBeUndefined();
+        // Past the grace window (V3_BURN_GRACE_BLOCKS, 5) with no collect.
+        for (let i = 0; i < 6; i++) await provider.send('evm_mine', []);
 
-                    // Initial verdict is the placeholder 'safe'/'partial-signal'
-                    // (the held burn fires asynchronously via the grace-timeout
-                    // block watcher).
-                    expect(verdict.verdict).toBe('safe');
+        const row = await waitFor('the dry-run detection after the grace window', () => detectionOf(token), 90_000);
+        expectV3UnsafeDetection(row, token, pool);
+    }, 300_000);
 
-                    // Held entry exists.
-                    if (typeof detector._getPendingV3BurnForTesting === 'function') {
-                        const pending = detector._getPendingV3BurnForTesting(rugPullAddress);
-                        expect(pending).toBeDefined();
-                    }
-                }
-            }
-        }, 30000);
-    });
+    it('HORSE: the replayed mainnet removal is read from the fork and recorded as an unsafe dry-run detection', async () => {
+        // Read the real removal at its own block, then pin the block before it.
+        await pinFork(provider, horse.lpRemovalBlock, 'antiRug HORSE (read the removal)');
+        const removal = await readRemoteTx(provider, horse.lpRemovalTxHash, 'antiRug HORSE');
+        await pinFork(provider, horse.forkBlockNumber, 'antiRug HORSE');
+        await prepareFork(provider, botWallet);
 
-    // ---------------------------------------------------------------------
-    // HORSE V2 mainnet fork replay — eth-v2-horse.json
-    // ---------------------------------------------------------------------
+        // The bot's position on the HORSE pair, written with the bot's own statements; its baseline read here,
+        // before the removal. (The bot holds no HORSE: the V2 signals read the pair, not the wallet.)
+        const ctx = forkCtx(false);
+        const dex = uniswapV2(ctx.chain);
+        const tradeId = Number(
+            insertTrade.run({
+                token: horse.tokenAddress.toLowerCase(),
+                chain: 'eth',
+                action: 'buy',
+                txHash: null,
+                block: horse.forkBlockNumber,
+                timestamp: Math.floor(Date.now() / 1000),
+                amountIn: BOT_BUY_WEI.toString(),
+                amountOut: null,
+                gasCost: null,
+                priceAtAction: null,
+                status: 'pending',
+                poolType: 'v2',
+                feeTier: null,
+                dexName: dex.name,
+            }).lastInsertRowid,
+        );
+        await snapshotLpBaseline(ctx, dex, tradeId, horse.pairAddress, null);
+        // The poller reads from this block on: the replay's blocks, whichever replay mode runs (a block-prefix
+        // replay rewinds the fork to here first).
+        await checkpointAtHead();
 
-    describe('eth-v2-horse mainnet fork replay', () => {
-        const fixturePath = path.resolve(import.meta.dirname, 'fixtures/rugs/eth-v2-horse.json');
+        const replay = await replayTx(provider, removal, { zeroMinsFallback: true, blockPrefixFallback: true });
+        await registerAntiRugPosition(ctx, dex, horse.tokenAddress, horse.pairAddress, { kind: 'trade', tradeId }, null);
 
-        it('HORSE V2 rug fixture: forkBlockNumber resolved → multi-signal unsafe; missing addresses → skipped per Wave-1 follow-up', async () => {
-            // Phase 24 plan 24-04 (AC-52): every condition that used to skip this replay and report
-            // green now fails it by name. An unusable or chainId-1 node already failed beforeAll's
-            // shared gate (plan 25-06).
-            if (!fs.existsSync(fixturePath)) {
-                throw new Error(`HORSE replay cannot run: fixture not found: ${fixturePath}`);
-            }
-            const fixture = JSON.parse(fs.readFileSync(fixturePath, 'utf-8'));
-
-            // Wave-1 backfill gate: tokenAddress + destinationOnBurn are
-            // resolved at fork-test run time via provider.getTransactionReceipt
-            // when ALLOW_REAL_MAINNET=1 AND an archive RPC URL is set.
-            // The default fixture ships with both fields null. If the operator
-            // runs against an archive RPC, the test resolves them; otherwise
-            // it skips gracefully (matches Phase 18 D-FIXTURE null-block-pin
-            // precedent).
-            const hasArchiveRpc = hasForkRpcUrl();
-            if (!hasArchiveRpc) {
-                throw new Error('HORSE replay cannot run: ETH_FORK_RPC_URL is not set in the shell (an archive RPC URL is required)');
-            }
-
-            const actual = await vi.importActual<typeof import('ethers')>('ethers');
-            const provider = new actual.ethers.JsonRpcProvider(PROVIDER_URL);
-
-            // Re-pin fork to forkBlockNumber per the fixture.
-            try {
-                await provider.send('hardhat_reset', [
-                    {
-                        forking: {
-                            jsonRpcUrl: resolveForkRpcUrl(),
-                            blockNumber: fixture.forkBlockNumber,
-                        },
-                    },
-                ]);
-            } catch (e) {
-                throw new Error(
-                    `HORSE replay cannot run: hardhat_reset to block ${String(fixture.forkBlockNumber)} failed (archive RPC required): ${redactForkError(e, resolveForkRpcUrl())}`,
-                );
-            }
-
-            // Resolve token address + destination via the LP-removal tx receipt.
-            const receipt = await provider.getTransactionReceipt(fixture.lpRemovalTxHash);
-            expect(receipt).toBeTruthy();
-
-            // Per the V2 Pair.Burn payload, the destination is in topic[2]
-            // (the second indexed field). Find the Burn log emitted by the
-            // pair contract.
-            const PAIR_BURN_TOPIC = actual.ethers.id('Burn(address,uint256,uint256,address)');
-            const burnLog = receipt!.logs.find((l) => l.address.toLowerCase() === fixture.pairAddress.toLowerCase() && l.topics[0] === PAIR_BURN_TOPIC);
-            expect(burnLog).toBeDefined();
-            // destination is the lowercased 20-byte tail of topic[2]
-            const resolvedDestination = '0x' + burnLog!.topics[2].slice(26).toLowerCase();
-            expect(resolvedDestination).toMatch(/33b03a$/i);
-
-            // Synthesize a baseline + position and assert the evaluator
-            // verdict against the captured Burn log.
-            const { evaluateRugSignals, registerAntiRugPosition } = await import('../../src/anti-rug/detector.ts');
-            const { getRegisteredPositions } = await import('../../src/anti-rug/registry.ts');
-
-            const ctx = buildCtx({
-                liveExecute: false,
-                allowlistV2: [
-                    {
-                        address: UNCX_LOCKER_ETH,
-                        lockerName: 'Unicrypt UniLockerV2 ETH',
-                        provenance: 'hardcoded',
-                    },
-                    {
-                        address: DEAD_ADDRESS,
-                        lockerName: 'Burn address (canonical)',
-                        provenance: 'hardcoded',
-                    },
-                ],
-            });
-            loadLpBaselineMock.mockReturnValueOnce(makeBaselineV2(fixture.pairAddress, 19_07_001));
-
-            await registerAntiRugPosition(
-                ctx as unknown as Parameters<typeof registerAntiRugPosition>[0],
-                V2_DEX as unknown as Parameters<typeof registerAntiRugPosition>[1],
-                'WAVE-1-RESOLVED-TOKEN-PLACEHOLDER',
-                fixture.pairAddress,
-                { kind: 'trade', tradeId: 19_07_001 },
-                null,
-            );
-            const positions = getRegisteredPositions('eth');
-            const pos = positions[0];
-
-            // After LP removal, supply + reserves drained → all 3 signals trip.
-            pairTotalSupplyMock.mockResolvedValue(BigInt('1000000')); // 99.9% removed
-            pairGetReservesMock.mockResolvedValue([
-                BigInt('1000000000000000'), // 0.1% reserves remaining
-                BigInt('2000000000000000'),
-                0n,
-            ]);
-
-            const syntheticLog = makeV2BurnLog(fixture.pairAddress, resolvedDestination, fixture.lpRemovalBlock);
-
-            const verdict = await evaluateRugSignals(
-                ctx as unknown as Parameters<typeof evaluateRugSignals>[0],
-                pos,
-                syntheticLog as unknown as Parameters<typeof evaluateRugSignals>[2],
-            );
-
-            expect(verdict.verdict).toBe('unsafe');
-            if (verdict.verdict === 'unsafe') {
-                expect(verdict.signals.lpRemovedPct).toBeGreaterThan(99);
-                expect(verdict.signals.allowlistHit).toBe('unsafe');
-            }
-        }, 90000);
-    });
+        const row = await waitFor('the dry-run detection of the HORSE removal', () => detectionOf(horse.tokenAddress), 90_000);
+        expect(row.verdict).toBe('unsafe');
+        expect(row.pool).toBe(horse.pairAddress.toLowerCase());
+        expect(row.trade_id).toBe(tradeId);
+        expect(row.block).toBe(replay.receipt.blockNumber);
+        expect(signalValue(row, 'lp-removed-pct')).toBeGreaterThan(99);
+        expect(signalValue(row, 'destination-not-allowlisted')).toBe(horse.destinationOnBurn.toLowerCase());
+        expect(signalValue(row, 'v2-reserve-pct-below')).toBeGreaterThan(99);
+    }, 600_000);
 });

@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { assertNodeFloor, isAtNodeFloor, NODE_FLOOR_MAJOR, nodeFloorRefusal, nodeMajor } from '../../scripts/lib/nodeFloor.ts';
+import { must } from '../helpers/must.ts';
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '..', '..');
 
@@ -43,7 +44,7 @@ describe('Node floor helper (scripts/lib/nodeFloor.ts)', () => {
         const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { engines?: { node?: string } };
         const floor = /^>=(\d+)\.\d+\.\d+$/.exec(pkg.engines?.node ?? '');
         expect(floor, `engines.node is ${JSON.stringify(pkg.engines?.node)}`).not.toBeNull();
-        expect(Number(floor![1])).toBe(NODE_FLOOR_MAJOR);
+        expect(Number(must(floor, 'the engines.node floor')[1])).toBe(NODE_FLOOR_MAJOR);
         expect(NODE_FLOOR_MAJOR).toBe(26);
     });
 
@@ -59,10 +60,12 @@ describe('Node floor helper (scripts/lib/nodeFloor.ts)', () => {
 
     it('assertNodeFloor returns on the running Node (at or above the floor) without exiting', () => {
         expect(isAtNodeFloor(process.versions.node), `this suite runs on Node ${process.version}`).toBe(true);
-        const exit = vi.spyOn(process, 'exit').mockImplementation((() => {
+        const exit = vi.spyOn(process, 'exit').mockImplementation((): never => {
             throw new Error('process.exit called');
-        }) as never);
-        expect(() => assertNodeFloor('nodeFloor.test', { code: 'X', exitCode: 2 })).not.toThrow();
+        });
+        expect(() => {
+            assertNodeFloor('nodeFloor.test', { code: 'X', exitCode: 2 });
+        }).not.toThrow();
         expect(exit).not.toHaveBeenCalled();
     });
 });

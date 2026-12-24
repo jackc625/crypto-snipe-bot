@@ -1,6 +1,7 @@
 import { Contract } from 'ethers';
 import type { ChainContext, DexConfigV3 } from '../chain/index.ts';
-import { V3_SWAP_ROUTER_ABI } from '../infra/abis.ts';
+import { ERC20_ABI, V3_SWAP_ROUTER_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import type { SellLockHeld } from '../infra/concurrency/exitManager.ts';
 import { withNonceLock, type NonceLockOptions } from '../infra/concurrency/nonceAuthority.ts';
 import type { PositionRef } from '../chain/positionRef.ts';
@@ -59,7 +60,14 @@ export async function executePublicFallbackSellV3(
 
     // Approval (nonce-locked, public and capped, D-92). The private leg of this exit approved the same
     // spender, so it is usually in place; it fires only when the allowance is short.
-    const currentAllowance: bigint = await token.allowance(ctx.wallet.address, dex.swapRouterAddress);
+    const currentAllowance = await readContract(ctx, {
+        address: tokenAddress,
+        abi: ERC20_ABI,
+        fn: 'allowance',
+        args: [ctx.wallet.address, dex.swapRouterAddress],
+        runner: ctx.wallet,
+        role: 'held',
+    });
     if (currentAllowance < heldBalance) {
         await withNonceLock(ctx.chain.name, ctx.wallet.address, (held) => approveFallbackV3(ctx, run, sellLock, held, token, currentAllowance), {
             ...nonceLockOptsForExit(reason, 'approve', lockOpts.ticket),

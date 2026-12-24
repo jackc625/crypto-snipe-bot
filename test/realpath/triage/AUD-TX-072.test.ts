@@ -24,14 +24,15 @@ import { MaxUint256 } from 'ethers';
 import { encodeResult } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { knownBug } from '../harness/knownBug.ts';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { probeWalletLock } from './fixtures/AUD-TX-002-lock.ts';
 import { answerSends, blocksUntil, broadcastAndSettle, passthroughBuy, type SendFate } from './fixtures/AUD-TX-072-sends.ts';
+import { must } from '../../helpers/must.ts';
 
 const nodeError = (message: string, code = -32000): SendFate => ({ error: { code, message } });
-const baseWorld = async (): Promise<Scenario<'v2'>> => (await createScenario({ chain: 'base', dexType: 'v2' })) as Scenario<'v2'>;
+const baseWorld = async (): Promise<Scenario<'v2'>> => await createScenario({ chain: 'base', dexType: 'v2' });
 
 /** The first send of a passthrough buy gets `fate`: 'thrown' if the buy threw it as a refusal, 'settled' if it went on to settle it. */
 async function firstSendSeenAs(fate: SendFate): Promise<'thrown' | 'settled'> {
@@ -101,7 +102,7 @@ describe('AUD-TX-072: an error after which the node may hold the transaction is 
         await stepUntilTrue(() => sends.length > 0, { what: 'the buy reaching the node', maxSteps: 20_000 });
         const probe = await probeWalletLock(sc);
         await stepFor(10_000, 50);
-        const { hash } = sends[0];
+        const { hash } = must(sends[0], 'the first send');
         const nonce = sc.node.minedCount(sc.wallet.address);
         expect(sc.node.statusOf(hash)).toBe('accepted');
         knownBug(ctx, 'AUD-TX-072', {
@@ -125,7 +126,7 @@ describe('AUD-TX-072: an error after which the node may hold the transaction is 
             await stepUntilTrue(() => sends.length > 0, { what: 'the buy reaching the node', maxSteps: 20_000 });
             const probe = await probeWalletLock(sc);
             await stepFor(10_000, 50);
-            const { hash } = sends[0];
+            const { hash } = must(sends[0], 'the first send');
             const nonce = sc.node.minedCount(sc.wallet.address);
             expect({ fired: blockRead.fired, status: sc.node.statusOf(hash) }).toEqual({ fired: 1, status: 'accepted' });
             knownBug(ctx, 'AUD-TX-072', {
@@ -150,7 +151,7 @@ describe('AUD-TX-072: an error after which the node may hold the transaction is 
             sc.node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
             const sends = answerSends(sc, (_raw, i) => (i === 0 ? { taken: true, lost: 'reset' } : 'pass'));
             let value: unknown;
-            sc.graph.exitEngine
+            const sellDone = sc.graph.exitEngine
                 .executeFullSell(sc.ctx, sc.dex, sc.token, sc.feeTier, 'stop-loss', { kind: 'trade', tradeId }, 'AUD-TX-072')
                 .then((v) => (value = v));
             await stepUntilTrue(() => sends.length > 0, { what: 'the sell reaching the node', maxSteps: 20_000 });
@@ -158,7 +159,7 @@ describe('AUD-TX-072: an error after which the node may hold the transaction is 
             const probe = await probeWalletLock(sc);
             await stepFor(20_000, 50);
             const nonce = sc.node.minedCount(sc.wallet.address);
-            expect(sc.node.statusOf(sends[0].hash)).toBe('accepted');
+            expect(sc.node.statusOf(must(sends[0], 'sends[0]').hash)).toBe('accepted');
             knownBug(ctx, 'AUD-TX-072', {
                 claim: 'fallback-sell-socket-reset-releases-lock',
                 correct: { lockReleasedWhileNonceOpen: false, sellSucceeded: true },
@@ -169,6 +170,7 @@ describe('AUD-TX-072: an error after which the node may hold the transaction is 
                 actualPlain:
                     'Every broadcast error of the fallback sell is a refusal: the exit fails and the next op of the wallet gets the lock while the sell is in the pool',
             });
+            await stepUntil(sellDone, { maxSteps: 1_000 });
         },
     );
 

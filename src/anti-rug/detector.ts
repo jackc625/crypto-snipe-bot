@@ -87,7 +87,7 @@ import { registerSingleton } from '../infra/singleton.ts';
 import { clear } from '../infra/timers.ts';
 // Plan 25-17 (CLEAN-03, R4): the position registry and the per-position state its teardown clears
 // live in the registry state leaf, which the exit engine imports instead of this module (cycle 1).
-import { bindAntiRugArm, positionRegistry, _resetRegistryStateForTesting, type RegisteredPosition } from './registry.ts';
+import { bindAntiRugArm, positionRegistry, _resetRegistryStateForTesting, offBlockListener, type RegisteredPosition } from './registry.ts';
 import { log, alertQuietly } from './detectorLog.ts';
 import { chainState, ensureChainState, antiRugHealth, broadcastAntiRugHealth, socketHandle } from './chainState.ts';
 import { pendingV3Burn, pendingGates } from './eventState.ts';
@@ -146,7 +146,7 @@ export function _resetRegistryForTesting(): void {
     chainState.clear();
     pendingV3Burn.clear();
     v3NoLockSuppressionLogged.clear();
-    for (const t of rugEventTickers.values()) t.provider.off('block', t.handler);
+    for (const [chain, t] of rugEventTickers) offBlockListener(t.provider, t.handler, chain, 'antirug.rug-events.ticker-off-failed');
     rugEventTickers.clear();
     // Plan 25-17 (CLEAN-03): the registry, the rug events and the pending escapes (with their block
     // listeners) live in ./registry; this stays the full anti-rug reset.

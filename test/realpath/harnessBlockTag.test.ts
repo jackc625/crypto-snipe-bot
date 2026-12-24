@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { JsonRpcProvider, Network } from 'ethers';
 import { FakeNode, harnessState, installSeams, labelAddress } from './harness/chain.ts';
 import { stepUntil, useFixedClock } from './harness/world.ts';
+import { must } from '../helpers/must.ts';
 
 const RPC = 'http://127.0.0.1:18545/harness-blocktag';
 const WALLET = labelAddress('harness-blocktag.wallet');
@@ -58,7 +59,10 @@ describe('HARNESS-SELFTEST failNext and hold blockTag narrowing (plan 24-31)', (
         await expect(stepUntil(provider.getTransactionCount(WALLET, 2))).rejects.toThrow(/injected fault on eth_getTransactionCount/);
         expect(fault.fired).toBe(1);
         // The call reached the node with its numbered tag.
-        const last = node.callLog.filter((c) => c.method === 'eth_getTransactionCount').at(-1)!;
+        const last = must(
+            node.callLog.filter((c) => c.method === 'eth_getTransactionCount').at(-1),
+            "node.callLog.filter((c) => c.method === 'eth_getTransactionCount')....",
+        );
         expect(last.blockTag).toBe('0x2');
         await expect(stepUntil(provider.getTransactionCount(WALLET, 1))).rejects.toThrow(/injected fault on eth_getTransactionCount/);
         expect(fault.fired).toBe(2);
@@ -76,7 +80,10 @@ describe('HARNESS-SELFTEST failNext and hold blockTag narrowing (plan 24-31)', (
         const pending = provider.getBalance(WALLET, 1);
         await stepUntil(
             new Promise<void>((resolve) => {
-                const tick = (): void => (hold.parkedNow === 1 ? resolve() : void setTimeout(tick, 10));
+                const tick = (): void => {
+                    if (hold.parkedNow === 1) resolve();
+                    else setTimeout(tick, 10);
+                };
                 tick();
             }),
         );

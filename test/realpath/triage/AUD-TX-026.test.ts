@@ -65,6 +65,8 @@ import { loadRepoModules, moduleExporting } from '../../helpers/sourceGraph.ts';
 import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { newCaseId } from './fixtures/crashRun.ts';
+import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const FIXTURE = path.join(REPO_ROOT, 'test', 'realpath', 'triage', 'fixtures', 'processLockChild.ts');
 const CHILD_TIMEOUT_MS = 60_000;
@@ -111,7 +113,9 @@ interface Identity {
 
 function tempDir(prefix: string): string {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
-    harnessState().disposers.push(async () => fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    });
     return d;
 }
 
@@ -149,7 +153,9 @@ function expectRailed(runId: string): void {
 function runChild(id: Identity, args: string[], label: string): CliResult {
     const runId = newCaseId('tx-026', label);
     const r = spawnRailedChild(process.execPath, [FIXTURE, ...args], childOpts(id, runId));
-    onTestFailed(() => console.error(`[AUD-TX-026 ${label}] status ${String(r.status)}\n${r.stdout}\n--- stderr ---\n${r.stderr.slice(-4000)}`));
+    onTestFailed(() => {
+        console.error(`[AUD-TX-026 ${label}] status ${String(r.status)}\n${r.stdout}\n--- stderr ---\n${r.stderr.slice(-4000)}`);
+    });
     expectRailed(runId);
     return r;
 }
@@ -169,7 +175,11 @@ async function startHolder(id: Identity, address: string, label: string): Promis
     let running = true;
     child.stdout?.on('data', (c: Buffer) => (stdout += c.toString('utf8')));
     child.stderr?.on('data', (c: Buffer) => (stderr += c.toString('utf8')));
-    const ended = new Promise<void>((resolve) => child.once('close', () => resolve()));
+    const ended = new Promise<void>((resolve) =>
+        child.once('close', () => {
+            resolve();
+        }),
+    );
     void ended.then(() => {
         running = false;
     });
@@ -179,10 +189,12 @@ async function startHolder(id: Identity, address: string, label: string): Promis
     };
     harnessState().disposers.push(kill);
     const out = (): string => `${stdout}\n--- stderr ---\n${stderr}`;
-    onTestFailed(() => console.error(`[AUD-TX-026 ${label}] ${out().slice(-4000)}`));
+    onTestFailed(() => {
+        console.error(`[AUD-TX-026 ${label}] ${out().slice(-4000)}`);
+    });
     const deadline = REAL_DATE_NOW() + CHILD_TIMEOUT_MS;
     while (lineAfter(stdout, 'ACQUIRED') === undefined) {
-        if (!running) throw new Error(`holder ${label} ended before ACQUIRED:\n${out()}`);
+        if (!readNow(() => running)) throw new Error(`holder ${label} ended before ACQUIRED:\n${out()}`);
         if (REAL_DATE_NOW() > deadline) throw new Error(`holder ${label} printed no ACQUIRED within ${CHILD_TIMEOUT_MS} ms:\n${out()}`);
         await realSleep(20);
     }
@@ -237,11 +249,12 @@ describe('AUD-TX-026: the process lock follows the OS user home folder', () => {
             // closes-finding: AUD-TX-026
             fixedBug(ctx, 'AUD-TX-026', {
                 claim: 'second-process-not-refused',
+                // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 correct: { bAcquired: false, bRefusedWith: 'PROCESS_LOCK_HELD' as string | null },
                 actual: { bAcquired: lineAfter(second.stdout, 'ACQUIRED') !== undefined, bRefusedWith: refused === undefined ? null : refused.split(' ')[0] },
             });
             // The holder holds the machine-wide file, and B exited 1 on the refusal.
-            expect(lineAfter(holder.out(), 'ACQUIRED')).toBe(path.join(MACHINE_LOCK_DIR as string, `${ADDRESS}.lock`));
+            expect(lineAfter(holder.out(), 'ACQUIRED')).toBe(path.join(must(MACHINE_LOCK_DIR, 'the machine-wide lock folder'), `${ADDRESS}.lock`));
             expect(second.status).toBe(1);
             await holder.kill();
         },
@@ -264,6 +277,7 @@ describe('AUD-TX-026: the process lock follows the OS user home folder', () => {
             // closes-finding: AUD-TX-026
             fixedBug(ctx, 'AUD-TX-026', {
                 claim: 'killed-holder-lock-reacquired',
+                // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 correct: { acquired: true, lockPath: path.join(MACHINE_LOCK_DIR as string, `${ADDRESS}.lock`) as string | null, sameFileAsKilledHolder: true },
                 actual: { acquired: lockPath !== null, lockPath, sameFileAsKilledHolder: lockPath !== null && lockPath === heldPath },
             });
@@ -333,7 +347,7 @@ describe('AUD-TX-026: the process lock follows the OS user home folder', () => {
         { timeout: 120_000 },
         () => {
             const id = identity('unwritable');
-            const lockFile = path.join(MACHINE_LOCK_DIR as string, `${ADDRESS}.lock`);
+            const lockFile = path.join(must(MACHINE_LOCK_DIR, 'the machine-wide lock folder'), `${ADDRESS}.lock`);
             // The lock file exists (a child took the lock and exited), then it is made read-only.
             const first = runChild(id, ['try', ADDRESS], 'try-create');
             expect(lineAfter(first.stdout, 'ACQUIRED')).toBe(lockFile);
@@ -344,7 +358,9 @@ describe('AUD-TX-026: the process lock follows the OS user home folder', () => {
                 restored = true;
                 fs.chmodSync(lockFile, 0o644);
             };
-            harnessState().disposers.push(async () => restore());
+            harnessState().disposers.push(async () => {
+                restore();
+            });
             const refusedRun = runChild(id, ['try', ADDRESS], 'try-unwritable');
             const line = lineAfter(refusedRun.stdout, 'REFUSED') ?? '';
             expect(refusedRun.status, 'the start is refused').toBe(1);
@@ -361,7 +377,7 @@ describe('AUD-TX-026: the process lock follows the OS user home folder', () => {
 
     it('A6: the machine-wide lock folder exists and this account can write it on this platform', { timeout: 60_000 }, () => {
         expect(MACHINE_LOCK_DIR, `D-07 defines a machine-wide lock folder for platform ${process.platform}`).toBeDefined();
-        const dir = MACHINE_LOCK_DIR as string;
+        const dir = must(MACHINE_LOCK_DIR, 'the machine-wide lock folder');
         const r = runChild(identity('a6'), ['try', ADDRESS], 'try-a6');
         expect(lineAfter(r.stdout, 'ACQUIRED'), `assumption A6: a child can take a lock in ${dir}: ${r.stdout}`).toBe(path.join(dir, `${ADDRESS}.lock`));
         expect(fs.existsSync(dir), `assumption A6: the machine-wide lock folder ${dir} exists after a child acquired there`).toBe(true);

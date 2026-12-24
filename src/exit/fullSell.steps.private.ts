@@ -1,4 +1,6 @@
 import type { Contract, TransactionRequest } from 'ethers';
+import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { readEnvNumber, settingsEnv } from '../config/envNumber.ts';
 import type { ChainContext } from '../chain/index.ts';
 import { ExitAbort } from './exitBudget.ts';
@@ -43,7 +45,9 @@ export async function sellPrivately(
             ? {
                   ticket,
                   antiRug: () => ({ attempts: privateAttemptBudget('anti-rug'), gasMultiplier: ctx.chain.antiRug.gasMultiplier }),
-                  onAntiRugAttempt: () => markAntiRugAttempt(ctx.chain.name, tokenAddress),
+                  onAntiRugAttempt: () => {
+                      markAntiRugAttempt(ctx.chain.name, tokenAddress);
+                  },
               }
             : undefined;
     // AUD-TX-010 (OD-55, D-17): the sell is priced on its leg (the anti-rug leg for an anti-rug exit).
@@ -104,7 +108,9 @@ export async function sellPrivately(
         upgrade,
         exitLegForReason(run.reason),
         privateSellSignedHook({ onSigned: pRec.onSigned, markSigned, budget }),
-        (prior) => pRec.contest(prior),
+        (prior) => {
+            pRec.contest(prior);
+        },
         async (missed) => {
             let recon: ReconcileOutcome | null = null;
             if (missed.lastSignedHash && missed.lastNonce != null) {
@@ -152,7 +158,17 @@ export async function sellPrivately(
                     missed.lastLenderHashes !== undefined && missed.lastLenderHashes.length > 0 ? { lenderHashes: missed.lastLenderHashes } : {},
                 );
             }
-            const held: bigint = recon?.outcome === 'included' ? -1n : await token.balanceOf(ctx.wallet.address);
+            const held: bigint =
+                recon?.outcome === 'included'
+                    ? -1n
+                    : await readContract(ctx, {
+                          address: tokenAddress,
+                          abi: ERC20_ABI,
+                          fn: 'balanceOf',
+                          args: [ctx.wallet.address],
+                          runner: ctx.wallet,
+                          role: 'held',
+                      });
             guard = { recon, held };
         },
     );

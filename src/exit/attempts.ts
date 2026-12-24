@@ -109,7 +109,10 @@ export async function decideExitAttempt(ctx: ChainContext, row: UnresolvedExitAt
             decided.push({ reason: 'window-passed', head });
         }
         // Every own nonce is decided: the last one's outcome, with each nonce's when the attempt spans several.
-        const last = decided[decided.length - 1];
+        // Plan 28-12 (AC-13): each own nonce above either returned or added its outcome, so the list is not empty; were
+        // it, the throw takes the inconclusive path below (left open, re-checked), never a not-landed without a reason.
+        const last = decided.at(-1);
+        if (last === undefined) throw new Error('exit attempt: no own nonce was decided');
         return done('not-landed', decided.length === 1 ? last : { ...last, perNonce: decided });
     } catch (err) {
         ctx.log.warn(
@@ -127,18 +130,20 @@ export function watchExitAttempt(ctx: ChainContext, id: number): void {
     const tick = (): void => {
         once(
             'exit.attempt-watch',
-            ctx.chain.blockTimeMs ?? 12_000,
+            ctx.chain.blockTimeMs,
             () => {
                 void (async () => {
                     const row = selectUnresolvedExitAttempts().find((r) => r.id === id);
                     if (!row) {
                         watchedExitAttempts.delete(id);
-                        return void forgetExitAttemptState(id);
+                        forgetExitAttemptState(id);
+                        return;
                     }
                     const d = await decideExitAttempt(ctx, row);
                     if (d.kind === 'resolved') {
                         watchedExitAttempts.delete(id);
-                        return void forgetExitAttemptState(id);
+                        forgetExitAttemptState(id);
+                        return;
                     }
                     tick();
                 })().catch((err: unknown) => {

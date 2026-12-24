@@ -3,6 +3,7 @@
 // Used by the positions API route and any other consumer needing enriched position data.
 
 import type { ChainContext } from '../../chain/index.ts';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import { getPnL, getExitState } from '../../infra/db/index.ts';
 import { queryPrice, exitConfig, lastExitQuote } from '../../exit/exitEngine.ts';
 import type { ExitLastQuote, ExitStateRow } from '../../exit/exitEngine.ts';
@@ -74,6 +75,17 @@ export interface LivePriceOptions {
     reuseExitQuotes?: boolean;
 }
 
+/**
+ * Plan 28-11 (QUAL-01): a stored JSON list of numbers (exit_state's partial_tiers_completed index list and
+ * volatility_samples, NOT NULL DEFAULT '[]', written by the bot from number arrays). Anything else throws, so
+ * the caller's existing catch shows the empty list, as it does for text that is not JSON.
+ */
+function numberList(text: string): number[] {
+    const parsed: unknown = JSON.parse(text);
+    if (!Array.isArray(parsed) || !parsed.every((v): v is number => typeof v === 'number')) throw new TypeError('not a JSON list of numbers');
+    return parsed;
+}
+
 /** The value in wei of `held` raw token units at the exit monitor's probe price, as an integer, or null when not finite. */
 function probeValueWei(q: ExitLastQuote, held: bigint): bigint | null {
     const wei = (q.pricePerToken * Number(held)) / 10 ** q.decimals;
@@ -124,7 +136,7 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[], opt
             let exitStatus: string | null = null;
             let exitFailureCount = 0;
 
-            if (tradeId !== null) {
+            if (mayBeMissing(tradeId) !== null) {
                 const row = getExitState.get(tradeId) as (ExitStateRow & { exit_status?: string | null; exit_failure_count?: number }) | undefined;
                 if (row) {
                     exitStatus = row.exit_status ?? null;
@@ -136,7 +148,7 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[], opt
                     try {
                         partialTiersCompleted =
                             r14.tiers_legacy === 1 || !r14.partial_tiers_completed_targets
-                                ? JSON.parse(row.partial_tiers_completed)
+                                ? numberList(row.partial_tiers_completed)
                                 : (JSON.parse(r14.partial_tiers_completed_targets) as unknown[]).map((t) => Number(t));
                     } catch {
                         /* empty */
@@ -144,7 +156,7 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[], opt
 
                     let volatilitySamples: number[] = [];
                     try {
-                        volatilitySamples = JSON.parse(row.volatility_samples);
+                        volatilitySamples = numberList(row.volatility_samples);
                     } catch {
                         /* empty */
                     }
@@ -177,7 +189,7 @@ export async function buildPositionsWithLivePrices(contexts: ChainContext[], opt
             // that integer as text, and only the ETH figures (currentPrice, unrealizedPnl) are numbers.
             let quotedWei: bigint | null = null;
             let valueReason: LivePosition['valueReason'] = null;
-            const held = trade.held_token_units === null || trade.held_token_units === undefined ? null : BigInt(trade.held_token_units);
+            const held = trade.held_token_units == null ? null : BigInt(trade.held_token_units);
             if (held === null) {
                 valueReason = 'position-amount-unknown';
             } else if (held === 0n) {

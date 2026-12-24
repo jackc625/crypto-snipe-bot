@@ -82,8 +82,9 @@ import {
     settleApproveAtBuy,
     waitAntiRugArmed,
 } from './fixtures/AUD-EXIT-002-position.ts';
-import { driveExits, installSellPath, sellRouterOf, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
+import { driveExits, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { REVERT_EMPTY } from '../harness/chain.ts';
+import { must } from '../../helpers/must.ts';
 
 const PAIR_EVENTS = new Interface([
     'event Sync(uint112 reserve0, uint112 reserve1)',
@@ -101,10 +102,7 @@ function stillProtected(sc: Scenario, fromAlert: number): boolean {
     if (sc.graph.exitManager.hasExitMonitorTimer('eth', sc.token)) return true;
     return recordedAlerts()
         .slice(fromAlert)
-        .some(
-            (a) =>
-                UNPROTECTED.test(String(a.message)) && (String(a.message).toLowerCase().includes(sc.token.toLowerCase()) || String(a.message).includes('RPLT')),
-        );
+        .some((a) => UNPROTECTED.test(a.message) && (a.message.toLowerCase().includes(sc.token.toLowerCase()) || a.message.includes('RPLT')));
 }
 
 /** A pool of 1 ETH and 1 quadrillion tokens (a common meme-coin shape), set before the launch. */
@@ -172,7 +170,7 @@ async function snipeAndArm(sc: Scenario, opts: { settleApproveAtBuy?: boolean } 
     const fromLog = recordedLogs().length;
     await waitAntiRugArmed(sc, { approveAtBuy: 'leave' });
     const bought = v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token);
-    const row = buyRow(sc)!;
+    const row = must(buyRow(sc), 'buyRow(sc)');
     expect(row.status).toBe('pending');
     installSellPath(sc, { bought });
     if (opts.settleApproveAtBuy) await settleApproveAtBuy(sc, { fromLog });
@@ -180,10 +178,13 @@ async function snipeAndArm(sc: Scenario, opts: { settleApproveAtBuy?: boolean } 
 }
 
 function exitTriggers(fromLog: number): string[] {
-    return recordedLogs()
-        .slice(fromLog)
-        .filter((l) => /^exit\.trigger\./.test(String(l.obj?.op ?? '')))
-        .map((l) => String(l.obj!.op));
+    return (
+        recordedLogs()
+            .slice(fromLog)
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a log field of any type: String() keeps the text the bot logged
+            .filter((l) => /^exit\.trigger\./.test(String(l.obj?.op ?? '')))
+            .map((l) => String(must(l.obj, 'l.obj').op))
+    );
 }
 
 describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote outputs, not a price (RC-08)', () => {
@@ -229,7 +230,7 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
             // How it behaves now: one stored probe for the entry and every tick, one-thousandth of the held
             // balance, never the buy amount's wei; the decimals (9) stored with it; the entry price is WETH wei
             // per whole token.
-            const stored = exitStateRow(sc, buyRow(sc)!.id)!;
+            const stored = must(exitStateRow(sc, must(buyRow(sc), 'buyRow(sc)').id), 'exitStateRow(sc, buyRow(sc).id)');
             expect(stored.probe_amount_raw).toBe((bought / 1000n).toString());
             expect(stored.token_decimals).toBe(9);
             expect(quotes.length).toBeGreaterThanOrEqual(3);
@@ -249,7 +250,6 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         { timeout: 90_000 },
         async (ctx) => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_SNIPE_AMOUNT: '0.001', PARTIAL_SELL_TARGETS: '2x:25,5x:25' } });
-            const pollMs = sc.graph.exitEngine.exitConfig.pollIntervalMs;
             expect(sc.graph.exitEngine.exitConfig.partialSellTiers).toEqual([
                 { multiple: 2, percent: 25 },
                 { multiple: 5, percent: 25 },
@@ -287,7 +287,7 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
             });
             // How it behaves now: a positive entry price from the D-30 probe, no trailing activation, no
             // partial or full exit for a 1 percent rise, the position still open.
-            const row = exitStateRow(sc, tradeId)!;
+            const row = must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)');
             expect(row.entry_price).toBeGreaterThan(0);
             expect(Number.isFinite(row.entry_price)).toBe(true);
             expect(row.probe_amount_raw).toBe((bought / 1000n).toString());
@@ -295,8 +295,7 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
             expect(opEntries('exit.partial.submitted', fromLog)).toEqual([]);
             expect(sold).toEqual([]);
             expect(exitTriggers(fromLog)).toEqual([]);
-            expect(buyRow(sc)!.status).toBe('pending');
-            void sellRouterOf;
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('pending');
         },
     );
 
@@ -327,12 +326,22 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
             });
             // How it behaves now: a positive, finite entry price; no exit and nothing sent with the pool
             // unchanged; the position still open.
-            const row = exitStateRow(sc, tradeId)!;
+            const row = must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)');
             expect(row.entry_price).toBeGreaterThan(0);
             expect(Number.isFinite(row.entry_price)).toBe(true);
             expect(row.original_token_amount).toBe(bought.toString());
-            expect(sellsSubmitted(sc).filter((x) => sc.node.submitted.indexOf(sc.node.submitted.find((t) => t.hash === x.hash)!) >= fromSubmit)).toEqual([]);
-            expect(buyRow(sc)!.status).toBe('pending');
+            expect(
+                sellsSubmitted(sc).filter(
+                    (x) =>
+                        sc.node.submitted.indexOf(
+                            must(
+                                sc.node.submitted.find((t) => t.hash === x.hash),
+                                'sc.node.submitted.find((t) => t.hash === x.hash)',
+                            ),
+                        ) >= fromSubmit,
+                ),
+            ).toEqual([]);
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('pending');
         },
     );
 
@@ -342,21 +351,21 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         const urgencyMs = sc.graph.exitEngine.exitConfig.urgencyWindowMs;
         expect(urgencyMs).toBe(30 * 60_000);
         const { tradeId } = await snipeAndArm(sc, { settleApproveAtBuy: true });
-        const startedAt = exitStateRow(sc, tradeId)!.urgency_start_ts;
+        const startedAt = must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').urgency_start_ts;
         const fromLog = recordedLogs().length;
         const fromSubmit = node.submitted.length;
         // The node refuses every token -> WETH quote from now on EXCEPT the held-amount sell quote (the
         // amount-in is the held balance, or that balance net of the sell tax the V2 floor assumes: the
         // buy's measured tax, else the chain maximum), so only a sell's D-28 floor can be computed;
         // the price probe (any other amount) has no answer. Every other call is answered.
-        const held = BigInt(exitStateRow(sc, tradeId)!.original_token_amount);
+        const held = BigInt(must(exitStateRow(sc, tradeId), 'exitStateRow(sc, tradeId)').original_token_amount);
         const sellQuoteAmounts = new Set([held, (held * (10_000n - BigInt(sc.ctx.chain.honeypotChecker.maxSellTaxBps))) / 10_000n]);
         const token = sc.token.toLowerCase();
         const weth = sc.weth.toLowerCase();
         const refused = { fired: 0, sellQuotes: 0 };
         node.setRead(sc.dex.routerAddress, 'getAmountsOut(uint256,address[])', ({ args }) => {
             const amountIn = args[0] as bigint;
-            const p = (args[1] as string[]).map((a) => String(a).toLowerCase());
+            const p = (args[1] as string[]).map((a) => a.toLowerCase());
             if (p.length === 2 && p[0] === token && p[1] === weth) {
                 if (!sellQuoteAmounts.has(amountIn)) {
                     refused.fired++;
@@ -383,13 +392,15 @@ describe('AUD-EXIT-003: the exit price signal is a ratio of fixed-probe quote ou
         // quoted the held amount for its D-28 floor and one private sell of the whole position was sent
         // with a floor above 0 and at most that quote.
         expect(new Set(exitTriggers(fromLog))).toEqual(new Set(['exit.trigger.urgency']));
-        expect(String(opEntries('exit.trigger.urgency', fromLog)[0].detail)).toBe('Urgency market sell at 30min deadline | no usable price quote');
+        expect(String(must(opEntries('exit.trigger.urgency', fromLog)[0], "opEntries('exit.trigger.urgency', fromLog)[0]").detail)).toBe(
+            'Urgency market sell at 30min deadline | no usable price quote',
+        );
         expect(refused.sellQuotes).toBeGreaterThanOrEqual(1);
         const sells = sellsSubmitted(sc);
         expect(sells.length).toBeGreaterThanOrEqual(1);
-        expect(sells[0].amountIn).toBe(held);
-        expect(sells[0].minOut).toBeGreaterThan(0n);
-        expect(sells[0].minOut).toBeLessThanOrEqual(v2AmountOut(held, sc.reserves.token, sc.reserves.weth));
+        expect(must(sells[0], 'sells[0]').amountIn).toBe(held);
+        expect(must(sells[0], 'sells[0]').minOut).toBeGreaterThan(0n);
+        expect(must(sells[0], 'sells[0]').minOut).toBeLessThanOrEqual(v2AmountOut(held, sc.reserves.token, sc.reserves.weth));
         expect(node.submitted.length).toBeGreaterThan(fromSubmit);
     });
 });

@@ -47,6 +47,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, expectStillPending, stepUntil, stepUntilTrue } from '../harness/world.ts';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 const WINDOW_MS = 30 * 60_000;
 
@@ -137,6 +138,7 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
             actual: {
                 outerCallSettled: outer.settled(),
                 outerErrorCode: errorCode(outer.error()),
+                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 laterOperationStarted: thirdStartedAt !== null,
             },
         });
@@ -150,7 +152,7 @@ describe('AUD-TX-001: withNonceLock has no owner tracking, so a nested same-wall
         // The refusal is reported: exactly one error line, op nonce.lock.reentrant, naming the holder.
         const problems = recordedLogs().filter((l) => l.level === 'warn' || l.level === 'error' || l.level === 'fatal');
         expect(problems.map((l) => [l.level, l.obj?.op])).toEqual([['error', 'nonce.lock.reentrant']]);
-        expect(problems[0].obj).toMatchObject({ wallet: wallet.toLowerCase(), heldBy: 'unnamed', requestedBy: 'unnamed' });
+        expect(must(problems[0], 'problems[0]').obj).toMatchObject({ wallet: wallet.toLowerCase(), heldBy: 'unnamed', requestedBy: 'unnamed' });
         expect(recordedAlerts()).toEqual([]);
         expect(thirdStartedAt).not.toBeNull();
     });

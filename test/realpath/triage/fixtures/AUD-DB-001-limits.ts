@@ -44,6 +44,7 @@ import { canSnipeNow, tradeRows, type RiskCheckResult } from './AUD-DB-002-risk.
 import { foreignTrade, landNextSell } from './AUD-EXIT-001-sell-path.ts';
 import { buyRow } from './AUD-EXIT-002-position.ts';
 import { settleAntiRugArming } from './AUD-TX-002-lock.ts';
+import { must } from '../../../helpers/must.ts';
 
 export type LoadOutcome = { loaded: true; result: RiskCheckResult } | { loaded: false; error: string };
 
@@ -99,8 +100,8 @@ function validationRefusalOf(e: unknown, variables: readonly string[], logsFrom:
     const lines = recordedLogs().slice(logsFrom);
     const fatal = lines.filter((l) => l.level === 'fatal');
     if (fatal.length !== 1 || lines.at(-1) !== fatal[0]) return null;
-    if (fatal[0].msg !== 'Invalid environment variables') return null;
-    const invalid = fatal[0].obj?.invalid;
+    if (must(fatal[0], 'fatal[0]').msg !== 'Invalid environment variables') return null;
+    const invalid = must(fatal[0], 'fatal[0]').obj?.invalid;
     if (!Array.isArray(invalid) || invalid.length === 0) return null;
     if (!invalid.every((m) => typeof m === 'string' && variables.every((v) => namesVariable(m, v)))) return null;
     return (invalid as string[]).join('; ');
@@ -109,11 +110,16 @@ function validationRefusalOf(e: unknown, variables: readonly string[], logsFrom:
 /** process.exit replaced by a function that throws ExitDuringReload; `exits` lists every code it was called with. */
 function throwOnExit(): { exits: unknown[]; restore: () => void } {
     const exits: unknown[] = [];
-    const spy = vi.spyOn(process, 'exit').mockImplementation(((code?: unknown) => {
+    const spy = vi.spyOn(process, 'exit').mockImplementation((code?: unknown) => {
         exits.push(code);
         throw new ExitDuringReload(code);
-    }) as never);
-    return { exits, restore: () => spy.mockRestore() };
+    });
+    return {
+        exits,
+        restore: () => {
+            spy.mockRestore();
+        },
+    };
 }
 
 /**
@@ -195,7 +201,7 @@ export async function limitPair<F = undefined>(
 
 /** True when the limit was enforced: the graph refused to load naming the variable (reloadAndCheck), or canSnipe refused. */
 export function enforced(o: LoadOutcome): boolean {
-    return !o.loaded || o.result.allowed === false;
+    return !o.loaded || !o.result.allowed;
 }
 
 /** The reason of another rule that refused the run, or null (refusals by `own` or a new reason count as this limit's). */

@@ -95,7 +95,7 @@ describe('AUD-ANTIRUG-021: the V2 LP Transfer destination', () => {
         'lp-transfer-to-used-as-destination: a 95 percent removal whose withdrawal goes to an allowlisted locker is suppressed for its Burn but dispatched through its two LP Transfer logs',
         { timeout: 60_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { STOP_LOSS_PCT: '99' } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { STOP_LOSS_PCT: '99' } });
             await listen(sc);
             await buyAndMine(sc);
             await waitAntiRugArmed(sc);
@@ -108,7 +108,7 @@ describe('AUD-ANTIRUG-021: the V2 LP Transfer destination', () => {
             sc.node.mine();
             await stepFor(12_000);
             const dispatched = opEntries('antirug.dry-run.would-have-sold', fromLog).map((e) =>
-                String((e.signals as { destination?: string } | undefined)?.destination ?? '').toLowerCase(),
+                ((e.signals as { destination?: string } | undefined)?.destination ?? '').toLowerCase(),
             );
             // Reachability: the Burn of this removal reached the evaluation and was judged by its `to`.
             expect(opEntries('antirug.allowlist-hit', fromLog).some((e) => e.destination === UNICRYPT_V2_ETH.toLowerCase())).toBe(true);

@@ -19,7 +19,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "re-audit",
-  "status": "confirmed",
+  "status": "fixed",
   "severity_rationale": "S4 hygiene: it is a static gate against accidental spawns and nothing uses this form. The rails stay in force in workers and railed children either way.",
   "area": "test",
   "slice": "REAUDIT",
@@ -50,5 +50,11 @@
     }
   ],
   "sibling_sites_checked": "Each allow-list entry was assessed: ALLOWED_FILES (test/rails/spawnRailedChild.ts is the railed spawner; test/fork/setup.ts starts Hardhat with buildHardhatChildEnv and has its own AST check in hardhatChildEnv.test.ts; test/rails/selfcheck.cjs has one unrailed child whose arguments are its own literal code and a temp fake root), COMPUTED_REQUIRE_FILES (duplicateLoadProbe.cjs only, limited to a plain require), SAFE_EXEC_RECEIVERS (all database handles or RegExp objects as used today; a variable of that name cannot hold child_process unless a banned-module load already got past the gate).",
-  "recommendation": "Add process.getBuiltinModule to the banned forms in the gate. The .exec carve-out can stay named-receiver because getting a child_process object into one of those names requires a load the gate already flags, once getBuiltinModule is covered."
+  "recommendation": "Add process.getBuiltinModule to the banned forms in the gate. The .exec carve-out can stay named-receiver because getting a child_process object into one of those names requires a load the gate already flags, once getBuiltinModule is covered.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "The spawn-site gate (test/unit/rails/spawnSites.test.ts) flags every use of process.getBuiltinModule; the .exec carve-out stays named-receiver, as recommended.",
+    "fix_commit": "c790ac6b26b5b7a46c1f52914e6f8d68efe283f6"
+  }
 }

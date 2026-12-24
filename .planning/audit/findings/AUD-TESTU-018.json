@@ -37,7 +37,7 @@
     }
   ],
   "sibling_sites_checked": "git grep \"user_version\" over test/unit: db.test.ts:76-81, helpers.smoke.test.ts:32-34 (helper, v4), db/*Migration.test.ts (their own replicas, AUD-TESTU-019). test/helpers/testDb.ts itself is TESTI scope (22-24, RC-28).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -65,5 +65,11 @@
     "exit_state table has expected columns",
     "helpers.smoke.test.ts: createTestDb returns a working in-memory DB"
   ],
-  "escaped_regression": "Add a v8 column that a production query depends on: the helper stays at v4, both version assertions stay green, and every helper-based test keeps running against a schema production no longer has."
+  "escaped_regression": "Add a v8 column that a production query depends on: the helper stays at v4, both version assertions stay green, and every helper-based test keeps running against a schema production no longer has.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/helpers/testDb.ts builds every test database with the production migration (migrateSchema, or its own steps for an older version); db.test.ts and helpers.smoke.test.ts assert user_version equals CURRENT_SCHEMA_VERSION",
+    "fix_commit": "2e71ea3c40e4544a2c8c3597228d60d5bde379d0"
+  }
 }

@@ -5,6 +5,7 @@
 // Case order matters: a successful acquire pins the lock for the rest of this worker's life,
 // so the success case runs last among the lock cases.
 
+import { must } from '../helpers/must.ts';
 import { afterAll, describe, expect, it } from 'vitest';
 import { computeAddress } from 'ethers';
 import * as fs from 'node:fs';
@@ -16,13 +17,14 @@ import { killProcessTree, readSentinels, spawnRailedChild, spawnRailedChildAsync
 import { consoleCallCount, loadRepoModules, moduleExporting, resolveSpecifier, type RepoModule } from '../helpers/sourceGraph.ts';
 import { runMain } from '../../src/app/main.ts';
 import { acquireProcessLock, tryAcquireThenRelease } from '../../src/infra/processLock.ts';
+import { readNow } from '../../src/infra/guardReads.ts';
 
 const CHILD_TEST_TIMEOUT_MS = 120_000;
 const FIXTURE = 'test/integration/fixtures/lockHolder.ts';
 const CHILD_ARGS = [FIXTURE];
 const PIN = Symbol.for('crypto-snipe-bot.processLock');
 
-const KEY = readSentinels().PRIVATE_KEY;
+const KEY = must(readSentinels().PRIVATE_KEY, 'the sentinel PRIVATE_KEY');
 const ADDRESS = computeAddress(KEY).toLowerCase();
 
 const tempDirs: string[] = [];
@@ -37,7 +39,7 @@ afterAll(() => {
     // The pin would otherwise outlive this file in a reused worker and keep the temp file open.
     const pinned = globalThis as unknown as Record<symbol, { db: { close(): void } } | undefined>;
     pinned[PIN]?.db.close();
-    delete pinned[PIN];
+    Reflect.deleteProperty(pinned, PIN);
     for (const d of tempDirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
@@ -82,7 +84,9 @@ function loadedWith(file: string): { status: number | null; output: string; load
 
 function walk(node: ts.Node, visit: (n: ts.Node) => void): void {
     visit(node);
-    ts.forEachChild(node, (c) => walk(c, visit));
+    ts.forEachChild(node, (c) => {
+        walk(c, visit);
+    });
 }
 
 function isIdentifierCall(node: ts.Node, name: string): node is ts.CallExpression {
@@ -95,7 +99,7 @@ function isIdentifierCall(node: ts.Node, name: string): node is ts.CallExpressio
  */
 function isHoldBackLogLevelInit(call: ts.CallExpression): boolean {
     if (!isIdentifierCall(call, 'initConfig') || call.arguments.length !== 1) return false;
-    const [arg] = call.arguments;
+    const arg = must(call.arguments[0], 'the config init argument');
     return (
         ts.isObjectLiteralExpression(arg) &&
         arg.properties.some(
@@ -129,7 +133,9 @@ describe('SAFE-04 boot entry', () => {
                         out += c.toString('utf8');
                         if (out.includes('ACQUIRED')) resolve();
                     });
-                    holder.once('close', () => reject(new Error(`holder exited early: ${out}`)));
+                    holder.once('close', () => {
+                        reject(new Error(`holder exited early: ${out}`));
+                    });
                 });
                 let started = 0;
                 const startBot = (): void => {
@@ -143,7 +149,10 @@ describe('SAFE-04 boot entry', () => {
                 killProcessTree(pid);
                 await new Promise<void>((resolve) => {
                     if (holder.exitCode !== null) resolve();
-                    else holder.once('close', () => resolve());
+                    else
+                        holder.once('close', () => {
+                            resolve();
+                        });
                 });
             }
         },
@@ -222,8 +231,8 @@ describe('SAFE-04 boot entry', () => {
 
     // Plan 23-31: was "(4) src/main.ts imports nothing stateful and loads the bot only inside
     // startBot, after the lock", a parse of src/main.ts by name. "After the lock" is now carried by
-    // test (1), which watches a real second process being refused while the bot starts (GUARD_MUTANTS
-    // row main-starts-before-lock in scripts/red-proof-conversions.ts).
+    // test (1), which watches a real second process being refused while the bot starts (shown RED in
+    // plan 23-31 by the in-memory mutant main-starts-before-lock; that runner was deleted in 28-03).
     it(
         '(4) the boot entry imports nothing stateful and loads the bot only inside startBot',
         () => {
@@ -239,7 +248,7 @@ describe('SAFE-04 boot entry', () => {
             const nodeFloor = moduleExporting(mods, 'BOT_NODE_FLOOR');
 
             // The first statement is a side-effect-only import: the Node floor.
-            const [first] = entry.sf.statements;
+            const first = must(entry.sf.statements[0], 'the first statement of the entry');
             expect(ts.isImportDeclaration(first), first.getText(entry.sf)).toBe(true);
             expect((first as ts.ImportDeclaration).importClause, first.getText(entry.sf)).toBeUndefined();
             expect(resolveSpecifier(entry.file, ((first as ts.ImportDeclaration).moduleSpecifier as ts.StringLiteral).text)).toBe(nodeFloor.file);
@@ -254,17 +263,17 @@ describe('SAFE-04 boot entry', () => {
                     ts.isMetaProperty(s.expression.expression),
             );
             expect(program, 'the entry has an import.meta.main program block').toBeDefined();
-            const tryBlock = (program!.thenStatement as ts.Block).statements[0];
+            const tryBlock = must((must(program, 'the program block').thenStatement as ts.Block).statements[0], 'the first statement of the program block');
             expect(ts.isTryStatement(tryBlock), 'the program block opens with a try').toBe(true);
             const body = (tryBlock as ts.TryStatement).tryBlock.statements;
             const initAt = body.findIndex((s) => ts.isExpressionStatement(s) && ts.isCallExpression(s.expression) && isHoldBackLogLevelInit(s.expression));
             expect(initAt, "the program block's first statement is initConfig({ holdBack: ['LOG_LEVEL'] })").toBe(0);
             let parsedAt = -1;
-            body.forEach((s, i) =>
+            body.forEach((s, i) => {
                 walk(s, (n) => {
                     if (parsedAt === -1 && isIdentifierCall(n, 'parseMainArgs')) parsedAt = i;
-                }),
-            );
+                });
+            });
             expect(parsedAt, 'the command line is parsed after the config init').toBeGreaterThan(initAt);
 
             // A real load of the boot entry brings in exactly the Node floor, the env loader (with its named
@@ -318,7 +327,7 @@ describe('SAFE-04 boot entry', () => {
                         if (ts.isPropertyAccessExpression(n) && n.name.text === 'main' && ts.isMetaProperty(n.expression) && n.expression.name.text === 'meta')
                             reads = true;
                     });
-                    return reads;
+                    return readNow(() => reads);
                 })
                 .map((m) => m.file);
             expect(readers).toEqual([entry.file]);

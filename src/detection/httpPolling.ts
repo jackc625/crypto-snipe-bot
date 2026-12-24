@@ -29,6 +29,13 @@ function boundedKeySet(cap: number): { has(key: string): boolean; add(key: strin
     };
 }
 
+/** Plan 28-11 (QUAL-01): an event's topic; an ABI without the event throws by name (was getEvent(name)!.topicHash). */
+export function eventTopic(iface: ethers.Interface, eventName: string): string {
+    const fragment = iface.getEvent(eventName);
+    if (fragment === null) throw new Error(`the ABI has no ${eventName} event`);
+    return fragment.topicHash;
+}
+
 /**
  * Plan 24-11 Task 8 (AUD-BUY-019, OD-33, D-16): the factory logs of the rescan range behind the head,
  * [head - <PREFIX>_FACTORY_RESCAN_BLOCKS, lastBlock], read with the shared chunked eth_getLogs helper
@@ -51,8 +58,8 @@ async function rescanFactoryLogs(
     // start (floor), so a launch made while the chain was stopped is not bought late.
     const from = Math.max(0, currentBlock - rescan, floor);
     if (lastBlock < from) return [];
-    const iface = new ethers.Interface(abi as string[]);
-    const topic = iface.getEvent(eventName)!.topicHash;
+    const iface = new ethers.Interface(abi);
+    const topic = eventTopic(iface, eventName);
     const logs = await getLogsChunked(ctx.httpProvider, { address: factoryAddress, topics: [topic] }, from, lastBlock, ctx.chain.antiRug.backfillCapBlocks);
     const out: Array<{ args: ReadonlyArray<unknown>; blockNumber: number }> = [];
     for (const log of logs) {
@@ -173,8 +180,9 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
     let rescanFloor = 0;
     let polling = false;
 
-    const dispatch = (args: ReadonlyArray<unknown>, blockNumber: number, from: 'head' | 'rescan'): void =>
+    const dispatch = (args: ReadonlyArray<unknown>, blockNumber: number, from: 'head' | 'rescan'): void => {
         dispatchFactoryEvent(ctx, dex, v3, evaluated, args, blockNumber, from);
+    };
 
     const tick = async (gen: number): Promise<void> => {
         if (polling) {
@@ -217,7 +225,7 @@ function createHttpPoller(ctx: ChainContext, dex: DexConfig): ChainPollerHandle 
                 lastBlock = currentBlock;
                 return;
             }
-            const topic = factory.interface.getEvent(eventName)!.topicHash;
+            const topic = eventTopic(factory.interface, eventName);
             const cap = ctx.chain.antiRug.backfillCapBlocks;
             for (const [from, to] of chunkRanges(before + 1, currentBlock, cap)) {
                 const logs = await getLogsChunked(ctx.httpProvider, { address: dex.factoryAddress, topics: [topic] }, from, to, cap);

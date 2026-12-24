@@ -18,6 +18,7 @@ import { Transaction, toQuantity } from 'ethers';
 import { labelAddress } from '../harness/chain.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { alertsMatching, blocksUntil, broadcastAndSettle, GWEI, ops, queueWaiter, type SendRun } from './fixtures/AUD-TX-072-sends.ts';
+import { must } from '../../helpers/must.ts';
 
 const BOUND_MS = 60_000;
 
@@ -31,7 +32,7 @@ async function minedTakeover(sc: Scenario, afterMined: (takerHash: string) => vo
     await blocksUntil(sc, () => false, 3_000);
     let takerHash = '';
     const taker = await queueWaiter(sc, 'antirug.sell', async () => {
-        const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+        const t = must(settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address), 'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)');
         const r = rec.replacementBid(t.payload.previousBid, t.payload.previousBid, t.payload.ceilings, t.payload.feeMarket, { takeover: true });
         if (r.kind !== 'bid') throw new Error('no valid takeover bid');
         const raw = await sc.ctx.wallet.signTransaction({
@@ -41,7 +42,7 @@ async function minedTakeover(sc: Scenario, afterMined: (takerHash: string) => vo
             gasLimit: 60_000n,
             ...r.bid,
         });
-        takerHash = Transaction.from(raw).hash!;
+        takerHash = must(Transaction.from(raw).hash, 'Transaction.from(raw).hash');
         t.payload.recordSigned(takerHash, t.grant.nonce);
         await sc.ctx.httpProvider.broadcastTransaction(raw);
         sc.node.mine({ include: [takerHash] });
@@ -49,7 +50,7 @@ async function minedTakeover(sc: Scenario, afterMined: (takerHash: string) => vo
         t.grant.settle({ status: 'taken', hash: takerHash });
         return 'taken';
     });
-    await blocksUntil(sc, taker.done, 10_000);
+    await blocksUntil(sc, () => taker.done(), 10_000);
     return { run, takerHash };
 }
 
@@ -129,10 +130,10 @@ describe('AUD-TX-074: an undecided takeover ends only at the attribution deadlin
         blocksBack = true;
         await stepFor(20_000, 50);
         expect(run.value()).toMatchObject({ kind: 'preempted-by-antirug', takeoverHash: takerHash });
-        const [alert] = alertsMatching(/TAKEN OVER BY ANTI-RUG/);
+        const alert = must(alertsMatching(/TAKEN OVER BY ANTI-RUG/)[0], 'the takeover alert');
         const told = /could not be read for (\d+) s/.exec(alert);
         expect(told).not.toBeNull();
-        expect(Number(told![1])).toBeLessThanOrEqual(10);
+        expect(Number(must(told, 'told')[1])).toBeLessThanOrEqual(10);
         expect(ops('tx.preempted.antirug')).toHaveLength(1);
     });
 });

@@ -59,6 +59,7 @@ import { installSellPath } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, opEntries, opLogged, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { settleAntiRugArming } from './fixtures/AUD-TX-002-lock.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { byLength, must } from '../../helpers/must.ts';
 
 const DEAD = '0x000000000000000000000000000000000000dead';
 const V2_PAIR = new Interface([
@@ -87,7 +88,7 @@ async function armedPosition(sc: Scenario<'v2'>): Promise<number> {
     expect(opLogged('exit.monitor.started')).toBe(true);
     installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
     expect(buyRow(sc)?.status).toBe('pending');
-    return buyRow(sc)!.id;
+    return must(buyRow(sc), 'buyRow(sc)').id;
 }
 
 /**
@@ -103,7 +104,7 @@ async function armedPosition(sc: Scenario<'v2'>): Promise<number> {
  */
 async function dropAndReconnect(sc: Scenario): Promise<void> {
     expect(openSockets(sc)).toHaveLength(1);
-    const dropped = openSockets(sc)[0];
+    const dropped = must(openSockets(sc)[0], 'dropped');
     sc.node.dropSocket();
     const reattached = (): boolean =>
         dropped.readyState === FakeWebSocket.CLOSED &&
@@ -151,7 +152,8 @@ describe('AUD-ANTIRUG-001: the anti-rug reconnect and the DEX reconnect loops ea
         await armedPosition(sc);
         expect(covering(sc, sc.pair).map((s) => s.connection.socket)).toEqual([ctxSocket(sc)]);
         await dropAndReconnect(sc);
-        const subs = covering(sc, sc.pair);
+        // Typed by length, so the proof's subs[0] after its length check reads no unchecked index (its text is fixed).
+        const subs = byLength(covering(sc, sc.pair));
 
         // closes-finding: AUD-ANTIRUG-001
         fixedBug(ctx, 'AUD-ANTIRUG-001', {
@@ -188,7 +190,10 @@ describe('AUD-ANTIRUG-001: the anti-rug reconnect and the DEX reconnect loops ea
         await stepFor(5_000);
 
         // One LP transfer on pair A, to an allowlisted locker: the cheapest verdict the evaluator logs.
-        const locker = sc.ctx.chain.antiRug.allowlistV2.map((e) => e.address).find((a) => a.toLowerCase() !== DEAD)!;
+        const locker = must(
+            sc.ctx.chain.antiRug.allowlistV2.map((e) => e.address).find((a) => a.toLowerCase() !== DEAD),
+            'sc.ctx.chain.antiRug.allowlistV2.map((e) => e.address).find((a) => a.toLowerCase() !== DEAD)',
+        );
         const from = recordedLogs().length;
         await lpTransfer(sc)(sc.pair, locker);
         await stepFor(3_000);
@@ -206,7 +211,7 @@ describe('AUD-ANTIRUG-001: the anti-rug reconnect and the DEX reconnect loops ea
         expect(new Set(subs.map((s) => s.connection.socket)).size).toBe(1);
         const onCtx = subs.filter((s) => s.connection.socket === ctxSocket(sc));
         expect(onCtx).toHaveLength(1);
-        expect(JSON.stringify(onCtx[0].filter).toLowerCase()).toContain(b.pair.toLowerCase());
+        expect(JSON.stringify(must(onCtx[0], 'onCtx[0]').filter).toLowerCase()).toContain(b.pair.toLowerCase());
         expect(subs.filter((s) => s.connection.socket !== ctxSocket(sc))).toEqual([]);
     });
 

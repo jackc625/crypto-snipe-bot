@@ -80,7 +80,7 @@ async function post(method: string, raw: string, targetBlock: number): Promise<v
     const resp = await req.send();
     resp.assertOk();
     const json = resp.bodyJson as { error?: { message?: string } };
-    if (json.error) throw new Error(`the relay answered an error to ${method}: ${json.error.message}`);
+    if (json.error) throw new Error(`the relay answered an error to ${method}: ${String(json.error.message)}`);
 }
 
 /** One private attempt as the strategy offers it: simulate, send, then the multi-block fanout repeat. */

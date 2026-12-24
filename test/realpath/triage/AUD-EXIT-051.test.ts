@@ -29,12 +29,13 @@ import { MaxUint256 } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
 import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 /** An unsafe three-signal anti-rug evaluation (the shape src/anti-rug/detector.ts hands triggerAntiRugExit). */
 const RUG = {
@@ -62,7 +63,7 @@ describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes
         "later-nonce-sale-closed-not-landed: A steps aside for B's anti-rug sell and its second attempt lands at the next nonce with its receipt lagging; the attempt is closed not-landed and the sale never recorded",
         { timeout: 600_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) });
             const { node } = sc;
             liveGates(sc, 10);
             const wallet = sc.wallet.address.toLowerCase();
@@ -70,7 +71,7 @@ describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes
             const b = await heldPosition(sc);
             node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
             node.setRead(a.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-            await sc.graph.bot.startDexListener(sc.ctx, a.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, a.dex);
             await stepUntilTrue(() => subscribedTo(sc, a.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             await a.fire();
@@ -88,7 +89,7 @@ describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes
                 what: "A's anti-rug registration",
                 maxVirtualMs: 60_000,
             });
-            const aTradeId = aRow()!.id;
+            const aTradeId = must(aRow(), 'aRow()').id;
 
             const aSells = (): Submitted[] =>
                 node.submitted.filter(
@@ -108,6 +109,8 @@ describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes
                 );
             // A's first attempt (nonce N) is never included; a later attempt of A lands, its receipt withheld.
             let firstNonce: number | null = null;
+            /** firstNonce as set by the submit loop below (a read through a call, so tsc does not narrow it to null). */
+            const firstNonceSeen = (): number | null => firstNonce;
             const hidden = new Set<string>();
             const landIf = (s: Submitted): boolean => !(aSells().includes(s) && s.tx.nonce === firstNonce);
             const hideLater = (): void => {
@@ -125,11 +128,11 @@ describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes
                 what: "A's first private sell attempt",
                 maxVirtualMs: 60_000,
             });
-            const aFirst = aSells()[0];
+            const aFirst = must(aSells()[0], 'aFirst');
             await driveChain(sc, {
                 mode: 'land',
                 landIf,
-                until: () => (hideLater(), node.head >= aFirst.targetBlocks[1]),
+                until: () => (hideLater(), node.head >= must(aFirst.targetBlocks[1], 'aFirst.targetBlocks[1]')),
                 what: "two of A's first attempt's target blocks passing",
                 maxVirtualMs: 60_000,
             });
@@ -157,15 +160,17 @@ describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes
             expect(bMined?.tx.nonce).toBe(firstNonce);
             const aLanded = aSells().find((s) => node.isMined(s.hash));
             expect(aLanded).toBeDefined();
-            expect(aLanded!.tx.nonce).toBe(firstNonce! + 1);
-            expect(hidden.has(aLanded!.hash)).toBe(true);
+            expect(must(aLanded, 'aLanded').tx.nonce).toBe(must(firstNonceSeen(), "A's first attempt nonce") + 1);
+            expect(hidden.has(must(aLanded, 'aLanded').hash)).toBe(true);
             const row = (): AttemptRow =>
                 sc.graph.db
                     .prepare("SELECT id, nonce, state, signed_hashes, outcome_json FROM exit_attempts WHERE trade_id = ? AND kind = 'full' ORDER BY id LIMIT 1")
                     .get(aTradeId) as AttemptRow;
             // The row holds both attempts' hashes and keeps the first attempt's nonce.
             expect(row().nonce).toBe(firstNonce);
-            expect((JSON.parse(row().signed_hashes) as Array<{ hash: string }>).some((h) => h.hash.toLowerCase() === aLanded!.hash.toLowerCase())).toBe(true);
+            expect(
+                (JSON.parse(row().signed_hashes) as Array<{ hash: string }>).some((h) => h.hash.toLowerCase() === must(aLanded, 'aLanded').hash.toLowerCase()),
+            ).toBe(true);
             const closedNotLandedWhileLagging = row().state === 'not-landed';
 
             // The receipt appears (one more lagging read each, then served).
@@ -176,7 +181,7 @@ describe('AUD-EXIT-051: an exit attempt decided from its first nonce only closes
                 (
                     sc.graph.db
                         .prepare("SELECT COUNT(*) AS n FROM trades WHERE action IN ('sell', 'partial_sell') AND lower(tx_hash) = ?")
-                        .get(aLanded!.hash.toLowerCase()) as { n: number }
+                        .get(must(aLanded, 'aLanded').hash.toLowerCase()) as { n: number }
                 ).n === 1;
 
             // closes-finding: AUD-EXIT-051

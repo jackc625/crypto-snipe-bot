@@ -1,7 +1,7 @@
-import { Contract } from 'ethers';
 import { readEnvNumber } from '../config/envNumber.ts';
 import type { ChainContext } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { rebindExitMonitor, clearAllTimersForToken } from '../infra/concurrency/exitManager.ts';
 import { runInTransaction, updateTradeStatus, deleteExitState, resetExitFailures } from '../infra/db/index.ts';
 import type { PrivateSellResult } from '../submission/txManager.ts';
@@ -81,7 +81,7 @@ async function readPositionDecimals(ctx: ChainContext, tokenAddress: string, ref
     const cached = positionDecimals.get(key);
     if (cached !== undefined) return cached;
     try {
-        const raw: unknown = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).decimals();
+        const raw = await readContract(ctx, { address: tokenAddress, abi: ERC20_ABI, fn: 'decimals', args: [], runner: ctx.wallet, role: 'held' });
         const decimals = Number(raw);
         if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) throw new Error(`decimals() answered ${String(raw)}`);
         positionDecimals.set(key, decimals);
@@ -117,7 +117,7 @@ export async function readProbeDecimals(ctx: ChainContext, tokenAddress: string,
     const cached = probeDecimals.get(key);
     if (cached !== undefined) return cached;
     try {
-        const raw: unknown = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).decimals();
+        const raw = await readContract(ctx, { address: tokenAddress, abi: ERC20_ABI, fn: 'decimals', args: [], runner: ctx.wallet, role: 'held' });
         const decimals = Number(raw);
         if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255) throw new Error(`decimals() answered ${String(raw)}`);
         probeDecimals.set(key, decimals);

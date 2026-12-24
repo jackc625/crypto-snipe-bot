@@ -53,13 +53,17 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepUntil, stepUntilTrue } from '../harness/world.ts';
 import { incomingHolder, stepUntilOrFor } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 const ERC20 = new Interface(['function approve(address spender, uint256 amount) returns (bool)']);
 const ROUTER = new Interface([
     'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn, uint256 amountOutMin, address[] path, address to, uint256 deadline)',
 ]);
-const APPROVE = ERC20.getFunction('approve')!.selector;
-const SWAP = ROUTER.getFunction('swapExactTokensForETHSupportingFeeOnTransferTokens')!;
+const APPROVE = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
+const SWAP = must(
+    ROUTER.getFunction('swapExactTokensForETHSupportingFeeOnTransferTokens'),
+    "ROUTER.getFunction('swapExactTokensForETHSupportingFeeOnTransferTokens')",
+);
 
 /** The tokens the other holder has, and what it sends to the bot's wallet. */
 const HOLDER_BALANCE = 1_000_000n * 10n ** 18n;
@@ -95,10 +99,10 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
             // Plan 27-17 (OD-63): the legacy CONFIG module is gone; the router and WETH addresses simulateSell
             // used were the ETH template's Uniswap V2 ones (the legacy module said so), read from the template.
             const { CHAIN_TEMPLATES } = await import('../../../src/chain/index.ts');
-            const uniswapV2 = CHAIN_TEMPLATES.eth.dexes.find((d) => d.name === 'uniswap-v2') as { routerAddress: string };
+            const uniswapV2 = must(CHAIN_TEMPLATES.eth, 'CHAIN_TEMPLATES.eth').dexes.find((d) => d.name === 'uniswap-v2') as { routerAddress: string };
             // The ETH scenario's V2 router is the legacy routerAddress simulateSell uses.
             expect(getAddress(sc.dex.routerAddress)).toBe(getAddress(uniswapV2.routerAddress));
-            expect(getAddress(sc.weth)).toBe(getAddress(CHAIN_TEMPLATES.eth.wethAddress));
+            expect(getAddress(sc.weth)).toBe(getAddress(must(CHAIN_TEMPLATES.eth, 'CHAIN_TEMPLATES.eth').wethAddress));
             const router = getAddress(uniswapV2.routerAddress);
             const wallet = sc.wallet.address.toLowerCase();
             const fromWallet = (from: number): Submitted[] => sc.node.submitted.slice(from).filter((s) => s.tx.from?.toLowerCase() === wallet);
@@ -151,12 +155,10 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
             const tokenSafety = (await import('../../../src/safety/tokenSafety.ts')) as unknown as Record<string, unknown>;
             const simulateSell = tokenSafety.simulateSell as SimulateSell | undefined;
             let settled = false;
-            let returned: boolean | undefined;
             let signedWhileNonceLockHeld = 0;
             if (typeof simulateSell === 'function') {
                 const call = simulateSell(sc.token, sc.wallet).then((v) => {
                     settled = true;
-                    returned = v;
                     return v;
                 });
                 await stepUntilOrFor(() => settled, WINDOW_MS);
@@ -204,7 +206,7 @@ describe('AUD-BUY-007: the dead simulateSell signs a real approve of the whole b
                 const named = (n: ts.Node & { name?: ts.Node }): string | null =>
                     n.name && ts.isIdentifier(n.name) && NAMES.has(n.name.text) ? n.name.text : null;
                 if (ts.isFunctionDeclaration(node) || ts.isVariableDeclaration(node) || ts.isMethodDeclaration(node)) {
-                    const n = named(node as ts.Node & { name?: ts.Node });
+                    const n = named(node);
                     if (n) declarations.push(`${mod.file}:${n}`);
                 }
                 if (ts.isImportSpecifier(node) && NAMES.has((node.propertyName ?? node.name).text))

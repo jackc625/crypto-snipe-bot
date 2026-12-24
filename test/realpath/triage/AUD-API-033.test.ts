@@ -33,6 +33,7 @@ import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { secondPendingRow } from './fixtures/AUD-API-019-job.ts';
 import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { must } from '../../helpers/must.ts';
 
 type Point = { time: number; value: number };
 
@@ -70,7 +71,7 @@ function partialSell(sc: Scenario, buyId: number, n: number): void {
 
 /** Open positions in ETH (the real snipe) and in BNB (an open bsc row), each with a partial sell, and the logged-in dashboard. */
 async function twoCurrencies(): Promise<{ get: (p: string) => Promise<Record<string, unknown>>; expectedSeries: Record<string, Point[]> }> {
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } });
     const pos = await heldPosition(sc);
     const bsc = secondPendingRow(sc, pos.tradeId);
     sc.graph.db.prepare("UPDATE trades SET chain = 'bsc' WHERE id = ?").run(bsc);
@@ -88,7 +89,7 @@ async function twoCurrencies(): Promise<{ get: (p: string) => Promise<Record<str
     }
     // Setup facts: one sell event in each currency.
     expect(Object.keys(expectedSeries).sort()).toEqual(['BNB', 'ETH']);
-    expect([expectedSeries.BNB.length, expectedSeries.ETH.length]).toEqual([1, 1]);
+    expect([must(expectedSeries.BNB, 'expectedSeries.BNB').length, must(expectedSeries.ETH, 'expectedSeries.ETH').length]).toEqual([1, 1]);
     const { dash, cookie } = await openDashboard(sc);
     const get = async (p: string): Promise<Record<string, unknown>> => {
         const r = await stepUntil(dash.request('GET', p, { cookie }));
@@ -119,6 +120,7 @@ describe('AUD-API-033: the Total P&L card and the P&L series add ETH and BNB', (
                 claim: 'total-pnl-card-sums-currencies',
                 correct: { currencies: { bsc: 'BNB', eth: 'ETH' }, cardSumsAcrossCurrencies: false },
                 actual: {
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     currencies: Object.fromEntries(positions.map((p) => [String(p.chain), typeof p.currency === 'string' ? p.currency : null]).sort()),
                     cardSumsAcrossCurrencies: sumsPnl || !cardPerCurrency,
                 },

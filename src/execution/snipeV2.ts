@@ -45,7 +45,7 @@ async function snipeNewPair(
     token1: string,
     pairAddress: string,
     attempt: BuyAttempt,
-): Promise<'skipped-transient' | void> {
+): Promise<'skipped-transient' | undefined> {
     // Plan 24-11 Task 7 (AUD-BUY-027, OD-30, D-14): only a wrapped-native pair is judged and bought.
     if (skipIfNotWrappedNative(ctx, token0, token1, { pair: pairAddress, dex: dex.name, route: 'v2' })) return;
 
@@ -67,7 +67,7 @@ async function snipeNewPair(
     if (!reserved.reservation) {
         const riskResult = reserved.result;
         ctx.log.warn({ token: targetToken, reason: riskResult.reason, details: riskResult.details }, 'Risk check failed, skipping snipe');
-        await sendCtxAlert(ctx, `*Risk: ${riskResult.details}* -- skipping \`${targetToken}\``);
+        await sendCtxAlert(ctx, `*Risk: ${String(riskResult.details)}* -- skipping \`${targetToken}\``);
         return 'skipped-transient';
     }
     attempt.reservation = reserved.reservation;
@@ -111,7 +111,7 @@ async function snipeNewPair(
 
     const dexRouter = new Contract(dex.routerAddress, ROUTER_ABI, ctx.wallet);
 
-    const minOut = await snipeFloorV2(ctx, dexRouter, amountIn, path, targetToken);
+    const minOut = await snipeFloorV2(ctx, dex.routerAddress, amountIn, path, targetToken);
     if (minOut === null) return;
 
     // Phase 20 / OPS-LIVE-08 D-KILLSWITCH-CP2 — post-bundle-build, pre-submit.

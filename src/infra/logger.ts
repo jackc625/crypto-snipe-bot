@@ -11,9 +11,11 @@
 // AlreadyInitializedError. LOG_LEVEL comes from the caller (each entry passes today's source, D-03 hold-back
 // unchanged; OD-10 stays Phase 29).
 import pino from 'pino';
+import { mayBeMissing } from './guardReads.ts';
 import { AlreadyInitializedError, NotInitializedError } from '../config/initErrors.ts';
 
-let destination: pino.DestinationStream | null = null;
+/** The connected output; sonic-boom (stdout) has flush, a plain stream may not. */
+let destination: (pino.DestinationStream & { flush?: (cb: (err?: Error) => void) => void }) | null = null;
 
 /** The root's output: forwards each line to the destination initLogger connects, and refuses before it. */
 const output = {
@@ -22,7 +24,7 @@ const output = {
         destination.write(line);
     },
     flush(cb?: (err?: Error) => void): void {
-        const d = destination as (pino.DestinationStream & { flush?: (cb: (err?: Error) => void) => void }) | null;
+        const d = destination;
         if (d !== null && typeof d.flush === 'function') d.flush(cb ?? (() => undefined));
         else cb?.();
     },
@@ -43,7 +45,7 @@ export const logger = pino(
 function stdoutDestination(): pino.DestinationStream {
     const out = process.stdout;
     if (out.write !== (out.constructor as { prototype: { write: unknown } }).prototype.write) return out;
-    return pino.destination(out.fd || 1);
+    return pino.destination(mayBeMissing(out.fd) || 1);
 }
 
 /** Set the level (unset or empty: 'info', as before) and connect stdout. Once per process. */

@@ -32,14 +32,15 @@
 import { describe, expect, it } from 'vitest';
 import { harnessState } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
+import { createScenario, createTempDbFile, restartGraph, stepFor, stepUntil } from '../harness/world.ts';
 import { LOOPBACK_DASHBOARD_ENV, startDashboard, type Dashboard } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { buyRow, listen, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The real dashboard over `contexts` on this scenario's graph, logged in. */
 async function dashboardOver(contexts: unknown[]): Promise<{ dash: Dashboard; cookie: string }> {
     const { startApiServer } = await import('../../../src/api/server.ts');
-    const dash = await startDashboard(startApiServer as never, contexts);
+    const dash = await startDashboard(startApiServer, contexts);
     const cookie = await stepUntil(dash.login());
     return { dash, cookie };
 }
@@ -53,12 +54,12 @@ async function shown(dash: Dashboard, cookie: string): Promise<Array<[string, st
 
 describe('AUD-API-028: the dashboard Stop does not survive a restart, and a pause that rejects answers 500', () => {
     it('stop-lost-on-restart: a chain stopped from the dashboard buys again after a restart on the same database', { timeout: 180_000 }, async (ctx) => {
-        const sc = (await createScenario({
+        const sc = await createScenario({
             chain: 'eth',
             dexType: 'v2',
             db: { file: createTempDbFile() },
             overrides: { ...LOOPBACK_DASHBOARD_ENV },
-        })) as Scenario<'v2'>;
+        });
         const before = await dashboardOver([sc.ctx]);
         const stop = await stepUntil(before.dash.request('POST', '/api/chains/eth/stop', { cookie: before.cookie }));
         expect(stop.status).toBe(200);
@@ -81,14 +82,14 @@ describe('AUD-API-028: the dashboard Stop does not survive a restart, and a paus
         // The restored stop is logged once, naming the chain.
         const restored = opEntries('chain.stop.restored');
         expect(restored).toHaveLength(1);
-        expect((restored[0].chains as Array<{ chain: string }>).map((c) => c.chain)).toEqual(['eth']);
+        expect((must(restored[0], 'restored[0]').chains as Array<{ chain: string }>).map((c) => c.chain)).toEqual(['eth']);
     });
 
     it(
         'pause-reject-500: when pausing the DEX listeners rejects, Stop answers 500 with the chain stopped and broadcasts nothing',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const standInOwner = {
                 pause: (): Promise<void> => Promise.reject(new Error('stand-in: pausing the DEX subscribers failed')),
                 resume: (): Promise<void> => Promise.resolve(),

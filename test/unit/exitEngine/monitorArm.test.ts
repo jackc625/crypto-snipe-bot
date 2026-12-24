@@ -40,8 +40,8 @@ describe('exit monitor re-arm (plan 27-10 R1)', () => {
         const arm = await freshArm();
         const resumed = Promise.resolve();
         const started = Promise.resolve();
-        const resumeExitMonitor = vi.fn((..._args: unknown[]) => resumed);
-        const startExitMonitor = vi.fn((..._args: unknown[]) => started);
+        const resumeExitMonitor = vi.fn<(...args: unknown[]) => Promise<void>>(() => resumed);
+        const startExitMonitor = vi.fn<(...args: unknown[]) => Promise<void>>(() => started);
         arm.bindExitMonitorArm({ resumeExitMonitor, startExitMonitor });
         const resumeArgs = RESUME_ARGS as unknown as Parameters<typeof arm.armResumeExitMonitor>;
         const startArgs = START_ARGS as unknown as Parameters<typeof arm.armStartExitMonitor>;

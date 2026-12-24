@@ -30,7 +30,7 @@
     }
   ],
   "sibling_sites_checked": "Every realpath and unit case that builds a path from REPO_ROOT, process.cwd() or a relative name and expects the temp-folder guard to refuse it: git grep -n 'refused-' and 'REPO_ROOT' over test/realpath and test/unit; only harnessRestart.test.ts:129 assumes the checkout is outside the temp folder. The other examples of the same case (the os.tmpdir()/.. escape, the relative name, which is refused as relative wherever the checkout lies, os.tmpdir() itself and ':memory:') do not depend on where the checkout lies. The guard (test/realpath/harness/world.ts) is correct either way.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -56,6 +56,12 @@
     "test/realpath/harnessRestart.test.ts \"a database file outside the OS temp folder is refused before any src/ import, and no file is created for it\" (fails in a temp-folder checkout)",
     "the next case of the same file in that run (the first one's leftover, AUD-TESTI-029)"
   ],
-  "owner_phase": "29",
-  "found_phase": "24"
+  "owner_phase": "28",
+  "found_phase": "24",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/realpath/harnessRestart.test.ts builds its absolute outside-temp example in a fixed folder at the root of the temp folder's drive, not the checkout",
+    "fix_commit": "7ab5109bba388cd4032cf8b41e01170bdb78fa6a"
+  }
 }

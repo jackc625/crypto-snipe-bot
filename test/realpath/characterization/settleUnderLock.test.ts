@@ -33,6 +33,7 @@ import { Interface, Transaction, Wallet, parseEther, type TransactionResponse } 
 import { REVERT_EMPTY, labelAddress } from '../harness/chain.ts';
 import { failAlerts, recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 type TxSettleModule = typeof import('../../../src/submission/txSettle.ts');
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
@@ -56,7 +57,7 @@ async function graphModules(): Promise<{ settle: TxSettleModule; lock: NonceAuth
 
 interface Run {
     sent: TransactionResponse;
-    done(): boolean;
+    done: () => boolean;
     value(): unknown;
 }
 
@@ -89,7 +90,7 @@ async function sendAndSettle(
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -121,12 +122,12 @@ function walletSends(sc: Scenario): Transaction[] {
 function ops(op: string): Array<Record<string, unknown>> {
     return recordedLogs()
         .filter((l) => l.obj?.op === op)
-        .map((l) => l.obj!);
+        .map((l) => must(l.obj, 'l.obj'));
 }
 
 function alertsMatching(re: RegExp): string[] {
     return recordedAlerts()
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => re.test(m));
 }
 
@@ -136,7 +137,7 @@ async function queueWaiter(
     op: string,
     body: () => Promise<unknown> = async () => 'ran',
     signal?: AbortSignal,
-): Promise<{ started(): boolean; done(): boolean; value(): unknown }> {
+): Promise<{ started(): boolean; done: () => boolean; value(): unknown }> {
     const { lock } = await graphModules();
     let started = false;
     let done = false;
@@ -154,7 +155,7 @@ async function queueWaiter(
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -174,7 +175,7 @@ async function signTakeover(
     const r = rec.replacementBid(t.payload.previousBid, market, t.payload.ceilings, t.payload.feeMarket, { takeover: true });
     if (r.kind !== 'bid') throw new Error(`signTakeover: no valid takeover bid (${r.field})`);
     const raw = await sc.ctx.wallet.signTransaction({ chainId: sc.ctx.chain.chainId, nonce: t.grant.nonce, gasLimit: 60_000n, ...tx, ...r.bid });
-    return { raw, hash: Transaction.from(raw).hash! };
+    return { raw, hash: must(Transaction.from(raw).hash, 'Transaction.from(raw).hash') };
 }
 
 /**
@@ -207,10 +208,10 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             expect(fail.unobserved).toBe(0);
             const failed = ops('tx.settle.alert-failed');
             expect(failed).toHaveLength(1);
-            expect(String((failed[0].err as Error).message)).toBe('characterization: the alert channel refused');
+            expect(String((must(failed[0], 'failed[0]').err as { message?: unknown }).message)).toBe('characterization: the alert channel refused');
             fail.restore();
-            const repl = walletSends(sc)[1];
-            sc.node.mine({ include: [repl.hash!] });
+            const repl = must(walletSends(sc)[1], 'walletSends(sc)[1]');
+            sc.node.mine({ include: [must(repl.hash, 'repl.hash')] });
             await blocksUntil(sc, run.done, 30_000);
             expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash, replaced: true });
         },
@@ -269,7 +270,10 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             await blocksUntil(sc, () => false, 3_000);
             let takerHash = '';
             const taker = await queueWaiter(sc, 'antirug.sell', async () => {
-                const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+                const t = must(
+                    settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address),
+                    'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)',
+                );
                 const s = await signTakeover(sc, t, { to: labelAddress('char-settle.antirug'), data: '0x', value: 0n });
                 await sc.ctx.httpProvider.broadcastTransaction(s.raw);
                 takerHash = s.hash;
@@ -325,7 +329,10 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             let withdrawn = '';
             const lastTargetBlock = sc.node.head + 1_000;
             const taker = await queueWaiter(sc, 'antirug.sell', async () => {
-                const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+                const t = must(
+                    settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address),
+                    'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)',
+                );
                 const a = await signTakeover(sc, t, { to: labelAddress('char-settle.antirug'), data: '0x', value: 0n });
                 t.payload.recordSigned(a.hash, t.grant.nonce, { lastTargetBlock });
                 // An unknown hash: nothing to take back.
@@ -377,7 +384,10 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             expect(lock.getStuckWallets()[0]).toMatchObject({ nonce: run.sent.nonce, takeoverBlocked: false });
             let takerHash = '';
             const taker = await queueWaiter(sc, 'antirug.approve', async () => {
-                const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+                const t = must(
+                    settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address),
+                    'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)',
+                );
                 // Priced for the 150 gwei base fee, under the anti-rug ceiling.
                 const s = await signTakeover(sc, t, ours, { maxFeePerGas: 300n * GWEI, maxPriorityFeePerGas: 3n * GWEI });
                 t.payload.recordSigned(s.hash, t.grant.nonce);
@@ -422,7 +432,10 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             sc.node.mine({ include: [], baseFeePerGas: 400n * GWEI });
             let recorded = '';
             const waiter = await queueWaiter(sc, 'antirug.sell', async () => {
-                const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+                const t = must(
+                    settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address),
+                    'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)',
+                );
                 const s = await signTakeover(sc, t, { to: labelAddress('char-settle.antirug'), data: '0x', value: 0n });
                 // Recorded, never sent: the grant comes back unsettled.
                 t.payload.recordSigned(s.hash, t.grant.nonce, { token });
@@ -477,9 +490,9 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             expect(waiter.value()).toBe('unused');
             // Back from the unused grant, the settle replaces its transaction at the lower price; that replacement mines.
             await blocksUntil(sc, () => walletSends(sc).length === 2, 30_000);
-            const repl = walletSends(sc)[1];
-            expect(repl.gasPrice! * 8n).toBeGreaterThanOrEqual(run.sent.gasPrice! * 9n);
-            sc.node.mine({ include: [repl.hash!] });
+            const repl = must(walletSends(sc)[1], 'walletSends(sc)[1]');
+            expect(must(repl.gasPrice, 'repl.gasPrice') * 8n).toBeGreaterThanOrEqual(must(run.sent.gasPrice, 'run.sent.gasPrice') * 9n);
+            sc.node.mine({ include: [must(repl.hash, 'repl.hash')] });
             await blocksUntil(sc, run.done, 30_000);
             expect(run.value()).toMatchObject({ kind: 'mined', hash: repl.hash, replaced: true });
         },
@@ -571,7 +584,7 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             const firstReplace = recordedLogs().findIndex((l) => l.obj?.op === 'tx.replaced.stuck');
             expect(firstReplace === -1 || firstReplace > lendAt).toBe(true);
             await blocksUntil(sc, () => walletSends(sc).length === 2, 30_000);
-            sc.node.mine({ include: [walletSends(sc)[1].hash!] });
+            sc.node.mine({ include: [must(must(walletSends(sc)[1], 'walletSends(sc)[1]').hash, 'walletSends(sc)[1].hash')] });
             await blocksUntil(sc, run.done, 30_000);
             expect(run.value()).toMatchObject({ kind: 'mined', replaced: true });
         },
@@ -627,7 +640,7 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             await blocksUntil(sc, w2.done, 30_000);
             expect(w2.value()).toBe('w2-ran');
             expect(ops('tx.takeover.lend')).toHaveLength(1);
-            sc.node.mine({ include: [walletSends(sc)[1].hash!] });
+            sc.node.mine({ include: [must(must(walletSends(sc)[1], 'walletSends(sc)[1]').hash, 'walletSends(sc)[1].hash')] });
             await blocksUntil(sc, run.done, 30_000);
             expect(run.value()).toMatchObject({ kind: 'mined', replaced: true });
         },
@@ -645,7 +658,10 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             let takerHash = '';
             let hidden: { readonly hidden: number } | undefined;
             const taker = await queueWaiter(sc, 'antirug.sell', async () => {
-                const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+                const t = must(
+                    settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address),
+                    'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)',
+                );
                 const s = await signTakeover(
                     sc,
                     t,
@@ -662,7 +678,7 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             });
             await parkScanRead(sc, () => (hidden?.hidden ?? 0) >= 2);
             await blocksUntil(sc, () => taker.done() && run.done(), 30_000, 150n);
-            expect(hidden!.hidden).toBe(2);
+            expect(must(hidden, 'hidden').hidden).toBe(2);
             expect(run.value()).toMatchObject({ kind: 'preempted-by-antirug', takeoverHash: takerHash, takenBy: 'antirug.sell' });
             expect(alertsMatching(/TAKEN OVER BY ANTI-RUG/)).toHaveLength(1);
             expect(lock.getStuckWallets()).toEqual([]);
@@ -682,7 +698,10 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             let takerHash = '';
             let hidden: { readonly hidden: number } | undefined;
             const taker = await queueWaiter(sc, 'antirug.sell', async () => {
-                const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+                const t = must(
+                    settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address),
+                    'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)',
+                );
                 const s = await signTakeover(sc, t, { to: labelAddress('char-settle.antirug'), data: '0x', value: 0n });
                 t.payload.recordSigned(s.hash, t.grant.nonce);
                 await sc.ctx.httpProvider.broadcastTransaction(s.raw);
@@ -695,7 +714,7 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             });
             await parkScanRead(sc, () => (hidden?.hidden ?? 0) >= 2);
             await blocksUntil(sc, () => taker.done() && run.done(), 30_000);
-            expect(hidden!.hidden).toBe(2);
+            expect(must(hidden, 'hidden').hidden).toBe(2);
             const v = run.value() as { kind: string; takeoverHash?: string };
             // Finding AUD-TX-068, alias F27-TX-001 (OD-83): the next check decides the takeover.
             expect({ kind: v.kind, takenOverAlerts: alertsMatching(/TAKEN OVER BY ANTI-RUG/).length }).toStrictEqual({
@@ -724,7 +743,7 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
                 maxFeePerGas: 60n * GWEI,
                 maxPriorityFeePerGas: 6n * GWEI,
             });
-            const priorHash = Transaction.from(priorRaw).hash!;
+            const priorHash = must(Transaction.from(priorRaw).hash, 'Transaction.from(priorRaw).hash');
             const run = await sendAndSettle(sc, { maxFee: 40n, tip: 3n }, { priorHashes: [priorHash] }, 'antirug-sell');
             sc.node.neverMine(run.sent.hash);
             // The prior hash mines while the settle's nonce read is parked, so that same check sees the nonce consumed.
@@ -778,7 +797,10 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             let takerHash = '';
             let txFault: { readonly fired: number } | undefined;
             const taker = await queueWaiter(sc, 'antirug.sell', async () => {
-                const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+                const t = must(
+                    settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address),
+                    'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)',
+                );
                 const s = await signTakeover(sc, t, { to: labelAddress('char-settle.antirug'), data: '0x', value: 0n });
                 t.payload.recordSigned(s.hash, t.grant.nonce);
                 await sc.ctx.httpProvider.broadcastTransaction(s.raw);
@@ -789,7 +811,7 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
                 return 'taken';
             });
             await blocksUntil(sc, () => taker.done() && run.done(), 30_000);
-            expect(txFault!.fired).toBe(1);
+            expect(must(txFault, 'txFault').fired).toBe(1);
             expect(ops('tx.settle.read-failed').map((o) => o.what)).toEqual([`transaction ${takerHash}`]);
             expect(run.value()).toMatchObject({ kind: 'preempted-by-antirug', takeoverHash: takerHash });
             expect(alertsMatching(/TAKEN OVER BY ANTI-RUG/)).toHaveLength(1);
@@ -849,7 +871,7 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             expect(run.value()).toMatchObject({ kind: 'nonce-consumed', nonce: run.sent.nonce, hash: null, receipt: null });
             const consumed = ops('tx.settle.nonce-consumed');
             expect(consumed).toHaveLength(1);
-            expect(consumed[0].attribution).toBeUndefined();
+            expect(must(consumed[0], 'consumed[0]').attribution).toBeUndefined();
         },
     );
     it(
@@ -865,7 +887,10 @@ describe('settleUnderLock characterization (27-24, AC-16)', () => {
             let takerHash = '';
             let minedIn = 0;
             const taker = await queueWaiter(sc, 'antirug.sell', async () => {
-                const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+                const t = must(
+                    settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address),
+                    'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)',
+                );
                 const s = await signTakeover(sc, t, { to: labelAddress('char-settle.antirug'), data: '0x', value: 0n });
                 t.payload.recordSigned(s.hash, t.grant.nonce);
                 sc.node.acceptRelayTransaction(s.raw, 'bloxroute');

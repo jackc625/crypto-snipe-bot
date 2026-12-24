@@ -1,11 +1,19 @@
 // test/unit/db.test.ts
 // Unit tests for SQLite storage layer (TEST-02).
-// Uses in-memory SQLite via createTestDb() for isolation -- zero disk I/O.
+// The schema cases use in-memory SQLite via createTestDb() (built by the production migration) for isolation.
+//
+// Phase 28 plan 28-29 (AUD-TESTU-017, AUD-TESTU-018): the P&L cases run the real readers on positions the bot's own
+// write paths store in the file's temporary database; the test database is the production migration's, at
+// CURRENT_SCHEMA_VERSION.
 
-import { describe, it, expect } from 'vitest';
+import { beforeEach, describe, it, expect } from 'vitest';
 import { createTestDb } from '../helpers/testDb.ts';
-import { normalizeLegacyMainnetRows, makeIsTokenSnipedStmt } from '../../src/infra/db/index.ts';
+import { must } from '../helpers/must.ts';
+import { clearPositions, tokenAddress, writeBuy, writeSell } from '../helpers/riskRows.ts';
+import * as dbModule from '../../src/infra/db/index.ts';
+import { normalizeLegacyMainnetRows, makeIsTokenSnipedStmt, getPnL } from '../../src/infra/db/index.ts';
 import { CURRENT_SCHEMA_VERSION } from '../../src/infra/db/dbSchema.ts';
+import { dailyRealizedLossWei, pnlEvents } from '../../src/risk/riskManager.ts';
 
 describe('SQLite storage (TEST-02)', () => {
     describe('concurrent writes', () => {
@@ -51,7 +59,9 @@ describe('SQLite storage (TEST-02)', () => {
                 insertInvalid.run('0xtokenB'); // Should fail CHECK constraint
             });
 
-            expect(() => insertBoth()).toThrow();
+            expect(() => {
+                insertBoth();
+            }).toThrow();
 
             const count = db.prepare('SELECT COUNT(*) as c FROM trades').get() as { c: number };
             expect(count.c).toBe(0); // Rolled back
@@ -161,413 +171,133 @@ describe('SQLite storage (TEST-02)', () => {
     });
 
     describe('P&L with partial sells (Phase 10)', () => {
-        // SQL for the rewritten getPnLQuery (GROUP BY aggregation, D-01/D-02/D-03)
-        const GET_PNL_SQL = `
-            SELECT
-                b.id          AS buy_id,
-                b.token,
-                b.chain,
-                b.amount_in   AS buy_cost,
-                b.gas_cost    AS buy_gas,
-                COALESCE(SUM(CAST(COALESCE(s.amount_out, '0') AS REAL)), 0) AS sell_revenue,
-                COALESCE(SUM(CAST(COALESCE(s.gas_cost, '0') AS REAL)), 0)   AS sell_gas,
-                COALESCE(SUM(CAST(COALESCE(s.amount_out, '0') AS REAL)), 0)
-                    - CAST(b.amount_in AS REAL)
-                    - CAST(COALESCE(b.gas_cost, '0') AS REAL)
-                    - COALESCE(SUM(CAST(COALESCE(s.gas_cost, '0') AS REAL)), 0)
-                    AS realized_pnl,
-                b.timestamp   AS buy_time,
-                MAX(s.timestamp) AS sell_time,
-                COUNT(s.id)   AS sell_count,
-                b.pool_type,
-                b.fee_tier,
-                b.dex_name,
-                b.status      AS buy_status
-            FROM trades b
-            LEFT JOIN trades s ON b.token = s.token
-                               AND b.chain = s.chain
-                               AND s.action IN ('sell', 'partial_sell')
-                               AND s.timestamp >= b.timestamp
-            WHERE b.action = 'buy'
-              AND (? IS NULL OR b.token = ?)
-              AND (? IS NULL OR b.chain = ?)
-              AND (? IS NULL OR b.timestamp >= ?)
-              AND (? IS NULL OR b.timestamp <= ?)
-            GROUP BY b.id
-            ORDER BY b.timestamp DESC
-        `;
+        // Phase 28 plan 28-29 (AUD-TESTU-017): the copies of the P&L, exposure and daily-loss SQL are gone. Each
+        // position is written into the file's temporary database (test/rails/initSetup.ts) by the bot's own write
+        // paths, in wei (test/helpers/riskRows.ts), and the cases run the real readers: getPnL (the per-position
+        // P&L), dailyRealizedLossWei and pnlEvents (the cost-basis daily loss and the dashboard series). The
+        // exposure and the daily loss of a losing partial sell are the real-path tests named in 28-PRUNE-LIST.md.
+        const now = 1700000000;
+        const ETH = 10n ** 18n;
+        /** `n` hundred-thousandths of a whole ETH, in wei (0.0005 ETH is 50). */
+        const e5 = (n: number): bigint => (BigInt(n) * ETH) / 100_000n;
 
-        // SQL for getTotalExposure with partial sell subtraction (D-04)
-        const GET_TOTAL_EXPOSURE_SQL = `
-            SELECT COALESCE(SUM(
-                CAST(b.amount_in AS REAL)
-                - COALESCE((
-                    SELECT SUM(CAST(COALESCE(ps.amount_out, '0') AS REAL))
-                    FROM trades ps
-                    WHERE ps.token = b.token
-                      AND ps.chain = b.chain
-                      AND ps.action = 'partial_sell'
-                ), 0)
-            ), 0) AS total
-            FROM trades b
-            WHERE b.status = 'pending' AND b.action = 'buy'
-        `;
+        beforeEach(() => {
+            clearPositions(dbModule);
+        });
 
-        // SQL for getDeployedCapitalByChain with partial sell subtraction (D-04)
-        const GET_DEPLOYED_BY_CHAIN_SQL = `
-            SELECT COALESCE(SUM(
-                CAST(b.amount_in AS REAL)
-                - COALESCE((
-                    SELECT SUM(CAST(COALESCE(ps.amount_out, '0') AS REAL))
-                    FROM trades ps
-                    WHERE ps.token = b.token
-                      AND ps.chain = b.chain
-                      AND ps.action = 'partial_sell'
-                ), 0)
-            ), 0) AS deployed
-            FROM trades b
-            WHERE b.status = 'pending' AND b.action = 'buy' AND b.chain = ?
-        `;
+        /** A bought position of 100 token units, its cost and buy gas in hundred-thousandths of an ETH; returns the buy row id. */
+        function buy(token: string, at: number, cost: number, gas: number): number {
+            return writeBuy(dbModule, { token, chain: 'eth', costWei: e5(cost), gasWei: e5(gas), units: 100n, timestamp: at });
+        }
 
-        // SQL for getDailyRealizedLoss with partial_sell events (D-05)
-        const GET_DAILY_LOSS_SQL = `
-            SELECT COALESCE(SUM(
-                CAST(COALESCE(s.amount_out, '0') AS REAL)
-                - CAST(b.amount_in AS REAL)
-                - CAST(COALESCE(b.gas_cost, '0') AS REAL)
-                - CAST(COALESCE(s.gas_cost, '0') AS REAL)
-            ), 0) AS total_loss
-            FROM trades b
-            INNER JOIN trades s ON b.token = s.token AND b.chain = s.chain AND s.action IN ('sell', 'partial_sell') AND s.timestamp >= b.timestamp
-            WHERE b.action = 'buy'
-              AND b.chain = ?
-              AND s.timestamp >= ?
-              AND (
-                  CAST(COALESCE(s.amount_out, '0') AS REAL)
-                  - CAST(b.amount_in AS REAL)
-                  - CAST(COALESCE(b.gas_cost, '0') AS REAL)
-                  - CAST(COALESCE(s.gas_cost, '0') AS REAL)
-              ) < 0
-        `;
+        /** A landed sell-side row of `units` of the position's 100, its proceeds and gas in hundred-thousandths of an ETH. */
+        function sell(buyId: number, token: string, action: 'sell' | 'partial_sell', at: number, units: bigint, proceeds: number, gas: number): void {
+            writeSell(dbModule, { buyId, token, chain: 'eth', action, units, proceedsWei: e5(proceeds), gasWei: e5(gas), timestamp: at });
+        }
 
-        // SQL for getPnLChartData per-event query (D-07)
-        const GET_PNL_CHART_DATA_SQL = `
-            SELECT
-                s.timestamp   AS sell_time,
-                s.token,
-                s.chain,
-                s.action      AS sell_action,
-                CAST(COALESCE(s.amount_out, '0') AS REAL) AS sell_revenue,
-                CAST(COALESCE(s.gas_cost, '0') AS REAL)   AS sell_gas,
-                CAST(b.amount_in AS REAL)                  AS buy_cost,
-                CAST(COALESCE(b.gas_cost, '0') AS REAL)   AS buy_gas,
-                (SELECT COUNT(*) FROM trades t
-                 WHERE t.token = b.token AND t.chain = b.chain
-                   AND t.action IN ('sell', 'partial_sell')
-                   AND t.timestamp >= b.timestamp) AS total_sells
-            FROM trades s
-            INNER JOIN trades b ON s.token = b.token
-                                AND s.chain = b.chain
-                                AND b.action = 'buy'
-                                AND s.timestamp >= b.timestamp
-            WHERE s.action IN ('sell', 'partial_sell')
-              AND (? IS NULL OR s.timestamp >= ?)
-            ORDER BY s.timestamp ASC
-        `;
-
-        // Helper to insert a trade row
-        function insertTrade(
-            db: ReturnType<typeof createTestDb>,
-            data: {
-                token: string;
-                chain: string;
-                action: string;
-                timestamp: number;
-                amount_in?: string;
-                amount_out?: string;
-                gas_cost?: string;
-                status?: string;
-                pool_type?: string;
-                fee_tier?: number | null;
-                dex_name?: string | null;
-            },
-        ) {
-            db.prepare(
-                `
-                INSERT INTO trades (token, chain, action, timestamp, amount_in, amount_out, gas_cost, status, pool_type, fee_tier, dex_name)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            `,
-            ).run(
-                data.token,
-                data.chain,
-                data.action,
-                data.timestamp,
-                data.amount_in ?? null,
-                data.amount_out ?? null,
-                data.gas_cost ?? null,
-                data.status ?? 'pending',
-                data.pool_type ?? 'v2',
-                data.fee_tier ?? null,
-                data.dex_name ?? null,
-            );
+        /** A buy of 0.1 ETH (gas 0.001) sold in 2 partial sells and a final sell (proceeds 0.03, 0.04 and 0.05). */
+        function writeThreeSells(token: string): void {
+            const id = buy(token, now, 10_000, 100);
+            sell(id, token, 'partial_sell', now + 100, 30n, 3_000, 50);
+            sell(id, token, 'partial_sell', now + 200, 30n, 4_000, 50);
+            sell(id, token, 'sell', now + 300, 40n, 5_000, 100);
         }
 
         it('getPnL aggregates partial_sell + sell into one row per buy', () => {
-            const db = createTestDb();
-            const now = 1700000000;
-
             // 1 buy + 2 partial_sell + 1 sell for same token/chain
-            insertTrade(db, { token: '0xabc', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'sold' });
-            insertTrade(db, {
-                token: '0xabc',
-                chain: 'eth',
-                action: 'partial_sell',
-                timestamp: now + 100,
-                amount_out: '0.03',
-                gas_cost: '0.0005',
-                status: 'sold',
-            });
-            insertTrade(db, {
-                token: '0xabc',
-                chain: 'eth',
-                action: 'partial_sell',
-                timestamp: now + 200,
-                amount_out: '0.04',
-                gas_cost: '0.0005',
-                status: 'sold',
-            });
-            insertTrade(db, { token: '0xabc', chain: 'eth', action: 'sell', timestamp: now + 300, amount_out: '0.05', gas_cost: '0.001', status: 'sold' });
+            writeThreeSells(tokenAddress(0xabc));
 
-            const stmt = db.prepare(GET_PNL_SQL);
-            const rows = stmt.all(null, null, null, null, null, null, null, null) as any[];
+            const rows = getPnL();
 
             expect(rows).toHaveLength(1);
-            expect(rows[0].sell_revenue).toBeCloseTo(0.12, 6); // 0.03 + 0.04 + 0.05
-            expect(rows[0].sell_count).toBe(3);
-            expect(rows[0].sell_time).toBe(now + 300);
-            expect(rows[0].buy_status).toBe('sold');
-            db.close();
+            const row = must(rows[0], 'the position row');
+            expect(row.sell_revenue_wei).toBe(e5(12_000).toString()); // 0.03 + 0.04 + 0.05
+            expect(row.sell_revenue).toBeCloseTo(0.12, 6);
+            expect(row.sell_count).toBe(3);
+            expect(row.sell_time).toBe(now + 300);
+            expect(row.buy_status).toBe('sold');
         });
 
         it('getPnL returns sell_count = 0 for buy with no sells', () => {
-            const db = createTestDb();
-            const now = 1700000000;
+            buy(tokenAddress(0xdef), now, 5_000, 100);
 
-            insertTrade(db, { token: '0xdef', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.05', gas_cost: '0.001', status: 'pending' });
-
-            const stmt = db.prepare(GET_PNL_SQL);
-            const rows = stmt.all(null, null, null, null, null, null, null, null) as any[];
+            const rows = getPnL();
 
             expect(rows).toHaveLength(1);
-            expect(rows[0].sell_count).toBe(0);
-            expect(rows[0].sell_revenue).toBe(0);
+            const row = must(rows[0], 'the position row');
+            expect(row.sell_count).toBe(0);
+            expect(row.sell_revenue).toBe(0);
             // realized_pnl = 0 - 0.05 - 0.001 - 0 = -0.051
-            expect(rows[0].realized_pnl).toBeCloseTo(-0.051, 6);
-            db.close();
+            expect(row.realized_pnl_wei).toBe((-e5(5_100)).toString());
+            expect(row.realized_pnl).toBeCloseTo(-0.051, 6);
         });
 
         it('getPnL shows partial realized P&L for open position with partial sells (D-03)', () => {
-            const db = createTestDb();
-            const now = 1700000000;
+            const token = tokenAddress(0x9e1);
+            const id = buy(token, now, 10_000, 100);
+            sell(id, token, 'partial_sell', now + 50, 30n, 6_000, 50);
 
-            insertTrade(db, { token: '0xghi', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'pending' });
-            insertTrade(db, {
-                token: '0xghi',
-                chain: 'eth',
-                action: 'partial_sell',
-                timestamp: now + 50,
-                amount_out: '0.06',
-                gas_cost: '0.0005',
-                status: 'sold',
-            });
-
-            const stmt = db.prepare(GET_PNL_SQL);
-            const rows = stmt.all(null, null, null, null, null, null, null, null) as any[];
+            const rows = getPnL();
 
             expect(rows).toHaveLength(1);
-            expect(rows[0].sell_revenue).toBeCloseTo(0.06, 6);
-            expect(rows[0].sell_count).toBe(1);
-            expect(rows[0].buy_status).toBe('pending');
+            const row = must(rows[0], 'the position row');
+            expect(row.sell_revenue).toBeCloseTo(0.06, 6);
+            expect(row.sell_count).toBe(1);
+            expect(row.buy_status).toBe('pending');
             // realized_pnl = 0.06 - 0.1 - 0.001 - 0.0005 = -0.0415
-            expect(rows[0].realized_pnl).toBeCloseTo(-0.0415, 4);
-            db.close();
-        });
-
-        it('getTotalExposure subtracts partial sell proceeds (D-04)', () => {
-            const db = createTestDb();
-            const now = 1700000000;
-
-            // buy 0.1, partial_sell returns 0.03 => net exposure = 0.07
-            insertTrade(db, { token: '0xjkl', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', status: 'pending' });
-            insertTrade(db, { token: '0xjkl', chain: 'eth', action: 'partial_sell', timestamp: now + 50, amount_out: '0.03', status: 'sold' });
-
-            const stmt = db.prepare(GET_TOTAL_EXPOSURE_SQL);
-            const result = stmt.get() as { total: number };
-
-            expect(result.total).toBeCloseTo(0.07, 6);
-            db.close();
-        });
-
-        it('getDeployedCapitalByChain subtracts partial sell proceeds (D-04)', () => {
-            const db = createTestDb();
-            const now = 1700000000;
-
-            // buy 0.1 on eth, partial_sell returns 0.04 => deployed on eth = 0.06
-            insertTrade(db, { token: '0xmno', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', status: 'pending' });
-            insertTrade(db, { token: '0xmno', chain: 'eth', action: 'partial_sell', timestamp: now + 50, amount_out: '0.04', status: 'sold' });
-
-            const stmt = db.prepare(GET_DEPLOYED_BY_CHAIN_SQL);
-            const result = stmt.get('eth') as { deployed: number };
-
-            expect(result.deployed).toBeCloseTo(0.06, 6);
-            db.close();
-        });
-
-        it('getDailyRealizedLoss includes partial_sell events (D-05)', () => {
-            const db = createTestDb();
-            const now = 1700000000;
-
-            // buy for 0.1, partial_sell returns only 0.02 (a loss)
-            // P&L = 0.02 - 0.1 - 0.001 - 0.0005 = -0.0815 (loss)
-            insertTrade(db, { token: '0xpqr', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'pending' });
-            insertTrade(db, {
-                token: '0xpqr',
-                chain: 'eth',
-                action: 'partial_sell',
-                timestamp: now + 50,
-                amount_out: '0.02',
-                gas_cost: '0.0005',
-                status: 'sold',
-            });
-
-            const stmt = db.prepare(GET_DAILY_LOSS_SQL);
-            const result = stmt.get('eth', now - 1) as { total_loss: number };
-
-            // Should be negative (a loss)
-            expect(result.total_loss).toBeLessThan(0);
-            // Exact: 0.02 - 0.1 - 0.001 - 0.0005 = -0.0815
-            expect(result.total_loss).toBeCloseTo(-0.0815, 4);
-            db.close();
+            expect(row.realized_pnl_wei).toBe((-e5(4_150)).toString());
+            expect(row.realized_pnl).toBeCloseTo(-0.0415, 4);
         });
 
         it('getDailyRealizedLoss: partial sell profit offsets later loss (D-05)', () => {
-            const db = createTestDb();
-            const now = 1700000000;
+            const token = tokenAddress(0x57);
+            // buy for 0.1, gas 0.001, 100 token units
+            const id = buy(token, now, 10_000, 100);
+            // partial_sell of half at profit: returns 0.15, gas 0.001
+            // cost-basis P&L = 0.15 - 0.05 - 0.0005 - 0.001 = 0.0985 (profit, not counted in loss)
+            sell(id, token, 'partial_sell', now + 50, 50n, 15_000, 100);
+            // final sell of the other half at loss: returns 0.01, gas 0.001
+            // cost-basis P&L = 0.01 - 0.05 - 0.0005 - 0.001 = -0.0415 (loss, counted)
+            sell(id, token, 'sell', now + 100, 50n, 1_000, 100);
 
-            // buy for 0.1, gas 0.001
-            insertTrade(db, { token: '0xstu', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'sold' });
-            // partial_sell at profit: returns 0.15, gas 0.001
-            // P&L = 0.15 - 0.1 - 0.001 - 0.001 = 0.048 (profit, not counted in loss)
-            insertTrade(db, {
-                token: '0xstu',
-                chain: 'eth',
-                action: 'partial_sell',
-                timestamp: now + 50,
-                amount_out: '0.15',
-                gas_cost: '0.001',
-                status: 'sold',
-            });
-            // final sell at loss: returns 0.01, gas 0.001
-            // P&L = 0.01 - 0.1 - 0.001 - 0.001 = -0.092 (loss, counted)
-            insertTrade(db, { token: '0xstu', chain: 'eth', action: 'sell', timestamp: now + 100, amount_out: '0.01', gas_cost: '0.001', status: 'sold' });
-
-            const stmt = db.prepare(GET_DAILY_LOSS_SQL);
-            const result = stmt.get('eth', now - 1) as { total_loss: number };
-
-            // Only the losing sell event counts (the profitable partial_sell is filtered by the < 0 condition)
-            // total_loss = -0.092
-            expect(result.total_loss).toBeCloseTo(-0.092, 4);
-            db.close();
+            // Only the losing sell event counts (a profitable row does not offset a losing one): -0.0415
+            expect(dailyRealizedLossWei('eth', now - 1)).toBe(-e5(4_150));
         });
 
         it('getPnLChartData returns per-event rows sorted by timestamp (D-07)', () => {
-            const db = createTestDb();
-            const now = 1700000000;
-
             // 1 buy + 2 partial_sell + 1 sell
-            insertTrade(db, { token: '0xvwx', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'sold' });
-            insertTrade(db, {
-                token: '0xvwx',
-                chain: 'eth',
-                action: 'partial_sell',
-                timestamp: now + 100,
-                amount_out: '0.03',
-                gas_cost: '0.0005',
-                status: 'sold',
-            });
-            insertTrade(db, {
-                token: '0xvwx',
-                chain: 'eth',
-                action: 'partial_sell',
-                timestamp: now + 200,
-                amount_out: '0.04',
-                gas_cost: '0.0005',
-                status: 'sold',
-            });
-            insertTrade(db, { token: '0xvwx', chain: 'eth', action: 'sell', timestamp: now + 300, amount_out: '0.05', gas_cost: '0.001', status: 'sold' });
+            writeThreeSells(tokenAddress(0x5c));
 
-            const stmt = db.prepare(GET_PNL_CHART_DATA_SQL);
-            const rows = stmt.all(null, null) as any[];
+            const events = pnlEvents();
 
-            expect(rows).toHaveLength(3); // 2 partial_sell + 1 sell
-            // Sorted ascending by timestamp
-            expect(rows[0].sell_time).toBe(now + 100);
-            expect(rows[1].sell_time).toBe(now + 200);
-            expect(rows[2].sell_time).toBe(now + 300);
-            // Each row has buy_cost and total_sells for pro-rating
-            expect(rows[0].buy_cost).toBeCloseTo(0.1, 6);
-            expect(rows[0].total_sells).toBe(3);
-            // Verify sell_action labels
-            expect(rows[0].sell_action).toBe('partial_sell');
-            expect(rows[2].sell_action).toBe('sell');
-            db.close();
+            expect(events).toHaveLength(3); // 2 partial_sell + 1 sell
+            // Sorted ascending by timestamp, with each sell's action
+            expect(events.map((e) => e.sellTime)).toEqual([now + 100, now + 200, now + 300]);
+            expect(events.map((e) => e.action)).toEqual(['partial_sell', 'partial_sell', 'sell']);
+            // Each event's cost-basis P&L: proceeds - its share of the 0.1 cost and 0.001 buy gas (30, 30 and the
+            // remaining 40 of 100 units) - its own gas: -0.0008, 0.0092, 0.0086.
+            expect(events.map((e) => e.pnlWei)).toEqual([-e5(80), e5(920), e5(860)]);
         });
 
         it('getPnL does not cross-match sells across different buys of same token', () => {
-            const db = createTestDb();
-            const now = 1700000000;
+            const token = tokenAddress(0x5a3e);
+            // Buy #1 and its sell
+            const buy1 = buy(token, now, 10_000, 100);
+            sell(buy1, token, 'sell', now + 100, 100n, 15_000, 100);
+            // Buy #2 of the same token (later) and its sell
+            const buy2 = buy(token, now + 200, 20_000, 200);
+            sell(buy2, token, 'sell', now + 300, 100n, 18_000, 200);
 
-            // Buy #1 of 0xsame token
-            insertTrade(db, { token: '0xsame', chain: 'eth', action: 'buy', timestamp: now, amount_in: '0.1', gas_cost: '0.001', status: 'sold' });
-            // Sell for buy #1
-            insertTrade(db, { token: '0xsame', chain: 'eth', action: 'sell', timestamp: now + 100, amount_out: '0.15', gas_cost: '0.001', status: 'sold' });
+            const rows = getPnL();
 
-            // Buy #2 of same token (later)
-            insertTrade(db, { token: '0xsame', chain: 'eth', action: 'buy', timestamp: now + 200, amount_in: '0.2', gas_cost: '0.002', status: 'sold' });
-            // Sell for buy #2
-            insertTrade(db, { token: '0xsame', chain: 'eth', action: 'sell', timestamp: now + 300, amount_out: '0.18', gas_cost: '0.002', status: 'sold' });
-
-            const stmt = db.prepare(GET_PNL_SQL);
-            const rows = stmt.all(null, null, null, null, null, null, null, null) as any[];
-
-            expect(rows).toHaveLength(2);
-
-            // Rows are ordered DESC by buy_time
-            const buy2 = rows[0]; // Most recent buy first
-            const buy1 = rows[1]; // Older buy second
-
-            // Buy #1: sell_revenue should include both sells (sell at +100 and sell at +300 are both >= buy timestamp)
-            // Actually with timestamp ordering: buy1 at `now`, sells at now+100 and now+300 are both >= now
-            // So buy1 sees 2 sells: 0.15 + 0.18 = 0.33
-            // Buy #2 at now+200, sells >= now+200: only sell at now+300 = 0.18
-            // Wait -- this means buy1 matches BOTH sells. This is the known cross-match issue.
-            // The JOIN condition `s.timestamp >= b.timestamp` scopes to "after this buy"
-            // but buy1 still sees sell from buy2 since it's after buy1's timestamp.
-            //
-            // This is expected behavior per Pitfall 5 in research:
-            // "adding s.timestamp >= b.timestamp helps scope sell rows to their corresponding buy"
-            // but doesn't fully solve cross-matching for same-token re-buys.
-            // The bot prevents re-buying via isTokenSniped, making this edge case unlikely in practice.
-            //
-            // Test verifies we get 2 rows (one per buy) - the GROUP BY works correctly.
-            // Buy2 only sees sell at +300 (the one after its timestamp)
-            expect(buy2.sell_count).toBe(1);
-            expect(buy2.sell_revenue).toBeCloseTo(0.18, 6);
-
-            // Buy1 sees both sells (both are after its timestamp)
-            expect(buy1.sell_count).toBe(2);
-            expect(buy1.sell_revenue).toBeCloseTo(0.33, 6); // 0.15 + 0.18
-            db.close();
+            // One row per buy, most recent buy first; each buy sees only its own sell (the sell row names its buy,
+            // buy_trade_id, schema version 11; the old timestamp join matched buy #2's sell to buy #1 too).
+            expect(rows.map((r) => r.buy_id)).toEqual([buy2, buy1]);
+            const [second, first] = rows;
+            expect(must(second, 'buy #2 row').sell_count).toBe(1);
+            expect(must(second, 'buy #2 row').sell_revenue).toBeCloseTo(0.18, 6);
+            expect(must(first, 'buy #1 row').sell_count).toBe(1);
+            expect(must(first, 'buy #1 row').sell_revenue).toBeCloseTo(0.15, 6);
         });
     });
 });
@@ -583,8 +313,7 @@ describe('legacy chain identifier normalization (Phase 15, CHAIN-02, mainnet →
         normalizeLegacyMainnetRows(db);
 
         const row = db.prepare(`SELECT chain FROM trades WHERE token = ?`).get('0xaaa0000000000000000000000000000000000001') as { chain: string } | undefined;
-        expect(row).toBeDefined();
-        expect(row!.chain).toBe('eth');
+        expect(must(row, 'the normalized row').chain).toBe('eth');
         db.close();
     });
 
@@ -596,10 +325,12 @@ describe('legacy chain identifier normalization (Phase 15, CHAIN-02, mainnet →
         );
 
         normalizeLegacyMainnetRows(db);
-        expect(() => normalizeLegacyMainnetRows(db)).not.toThrow();
+        expect(() => {
+            normalizeLegacyMainnetRows(db);
+        }).not.toThrow();
 
         const row = db.prepare(`SELECT chain FROM trades WHERE token = ?`).get('0xaaa0000000000000000000000000000000000002') as { chain: string } | undefined;
-        expect(row!.chain).toBe('eth');
+        expect(must(row, 'the normalized row').chain).toBe('eth');
         db.close();
     });
 
@@ -633,8 +364,7 @@ describe('legacy chain identifier normalization (Phase 15, CHAIN-02, mainnet →
         const db = createTestDb();
         const columns = db.prepare(`PRAGMA table_info('trades')`).all() as Array<{ name: string; dflt_value: string | null }>;
         const chainCol = columns.find((c) => c.name === 'chain');
-        expect(chainCol).toBeDefined();
-        expect(chainCol!.dflt_value).toBe("'eth'");
+        expect(must(chainCol, 'the chain column').dflt_value).toBe("'eth'");
         db.close();
     });
 });
@@ -773,7 +503,9 @@ describe('Phase 3 harm-prevention: SQLite atomicity prevents partial-row commits
             insertInvalid.run('0xharm-prev-B'); // CHECK constraint violation
         });
 
-        expect(() => insertBoth()).toThrow();
+        expect(() => {
+            insertBoth();
+        }).toThrow();
 
         // D-04 observable effect: zero rows committed (NOT one — proves atomicity)
         const count = db.prepare('SELECT COUNT(*) as c FROM trades').get() as { c: number };

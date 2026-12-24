@@ -25,15 +25,16 @@
 
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, type Scenario } from '../harness/world.ts';
+import { createScenario } from '../harness/world.ts';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { UNKNOWN_PAUSE_HEADING, pauseBannerVariant, pauseStateFromRest } from '../../../dashboard/src/lib/pauseState.ts';
 import { callsOf, dashboardSource, importsOf, variableInit } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { must } from '../../helpers/must.ts';
 
 describe("AUD-DASH-014: the dashboard discards GET /pause's fail-closed 503", () => {
     it('pause-503-discarded: a 503 paused true / pausedBy unknown answer is not applied, so no banner shows', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         const { dash, cookie } = await openDashboard(sc);
 
         sc.graph.db.exec('ALTER TABLE pause_state RENAME TO pause_state_away');
@@ -52,7 +53,8 @@ describe("AUD-DASH-014: the dashboard discards GET /pause's fail-closed 503", ()
         const refresh = variableInit(hook, 'refreshFromRest');
         expect(refresh, 'useWebSocket refreshFromRest').not.toBeNull();
         // The hook hands the pause answer to the pure module and sets what it returns.
-        const hookUsesModule = importsOf(hook, 'pauseStateFromRest').includes('../lib/pauseState') && callsOf(refresh!, 'pauseStateFromRest').length === 1;
+        const hookUsesModule =
+            importsOf(hook, 'pauseStateFromRest').includes('../lib/pauseState') && callsOf(must(refresh, 'refresh'), 'pauseStateFromRest').length === 1;
         const state = pauseStateFromRest({ status: reply.status, body: reply.body });
         const applied = hookUsesModule && state !== null ? { paused: state.paused, pausedBy: state.pausedBy } : null;
         const banner = dashboardSource('components/PauseBanner.tsx');

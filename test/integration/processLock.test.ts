@@ -14,6 +14,7 @@ import * as path from 'node:path';
 import { killProcessTree, readSentinels, REPO_ROOT, spawnRailedChild, spawnRailedChildAsync, type SpawnRailedOptions } from '../rails/spawnRailedChild.ts';
 import { defaultLockDir, tryAcquireThenRelease } from '../../src/infra/processLock.ts';
 import { loadRepoModules, modulesExporting, reachable } from '../helpers/sourceGraph.ts';
+import { must } from '../helpers/must.ts';
 
 const TEST_TIMEOUT_MS = 120_000;
 const LONG_TEST_TIMEOUT_MS = 300_000;
@@ -22,7 +23,7 @@ const ROUNDS = 10;
 const CONTENDERS = 6;
 const FIXTURE = 'test/integration/fixtures/lockHolder.ts';
 
-const ADDRESS = computeAddress(readSentinels().PRIVATE_KEY).toLowerCase();
+const ADDRESS = computeAddress(must(readSentinels().PRIVATE_KEY, 'the sentinel PRIVATE_KEY')).toLowerCase();
 // AC-23d takes the machine-wide default lock (D-07), shared by every run on this machine: it uses
 // its own random wallet per run, never the sentinel wallet, so two runs never contend for one file.
 const DEFAULT_LOCK_ADDRESS = `0x${randomBytes(20).toString('hex')}`;
@@ -191,15 +192,16 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
                 fs.writeFileSync(holdUntil, 'release');
                 await Promise.all(procs.map((p) => p.exited));
 
-                const released = roundWinners[0].ms('RELEASED');
+                const winner = must(roundWinners[0], 'the round winner');
+                const released = winner.ms('RELEASED');
                 for (const p of procs) expect(p.ms('ATTEMPT')).toBeLessThan(released);
-                intervals.push({ acquired: roundWinners[0].ms('ACQUIRED'), released });
+                intervals.push({ acquired: winner.ms('ACQUIRED'), released });
             }
 
             intervals.sort((x, y) => x.acquired - y.acquired);
             let overlaps = 0;
             for (let i = 1; i < intervals.length; i++) {
-                if (intervals[i].acquired < intervals[i - 1].released) overlaps += 1;
+                if (must(intervals[i], 'an interval').acquired < must(intervals[i - 1], 'the interval before it').released) overlaps += 1;
             }
             console.log(`[AC-23c] rounds=${ROUNDS} winners=${winners} ready=${readyLines} attempts=${attemptLines} overlaps=${overlaps}`);
             expect(winners).toBe(ROUNDS);
@@ -232,7 +234,7 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
             for (const script of scripts) {
                 const r = spawnRailedChild(process.execPath, script, { homeOverride: home, timeoutMs: 110_000 });
                 const output = `${r.stdout}${r.stderr}`;
-                expect(r.status, `${script[0]}: ${output}`).not.toBeNull();
+                expect(r.status, `${String(script[0])}: ${output}`).not.toBeNull();
                 if (script[0] === 'scripts/preflight.ts') {
                     expect(r.status, script[0]).toBeLessThan(2);
                     // It reached its report: the exit code alone would also fit a child that ran nothing.
@@ -268,8 +270,8 @@ describe('SAFE-04 single-instance process lock (real holder processes)', () => {
         const npmScripts = (JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { scripts: Record<string, string> }).scripts;
         const commands = ['preflight', 'pause', 'resume'].map((name) => {
             const runs = [...mods.keys()].filter((file) => file.startsWith('scripts/') && (npmScripts[name] ?? '').split(/\s+/).includes(file));
-            expect(runs, `npm run ${name}: ${npmScripts[name]}`).toHaveLength(1);
-            return runs[0];
+            expect(runs, `npm run ${name}: ${String(npmScripts[name])}`).toHaveLength(1);
+            return must(runs[0], `the script npm run ${name} runs`);
         });
         const forbidden = [...modulesExporting(mods, 'acquireProcessLock'), ...modulesExporting(mods, 'runMain')].map((m) => m.file);
         expect(forbidden, 'the lock module and the boot entry are each found once').toHaveLength(2);

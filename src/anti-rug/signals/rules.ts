@@ -1,4 +1,3 @@
-import { Contract } from 'ethers';
 import type { Log } from 'ethers';
 import type { ChainContext } from '../../chain/index.ts';
 import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } from '../events.ts';
@@ -6,6 +5,7 @@ import { positionLogFields } from '../../chain/positionRef.ts';
 import { isAddressAllowlisted } from '../allowlist.ts';
 import type { RugSignals } from '../types.ts';
 import { PAIR_ABI, V3_POOL_ABI, V3_QUOTER_V2_ABI, ERC20_ABI } from '../../infra/abis.ts';
+import { readContract } from '../../infra/contractRead.ts';
 import type { RegisteredPosition } from '../registry.ts';
 import { log } from '../detectorLog.ts';
 
@@ -74,28 +74,32 @@ export function decodeDestination(logEvent: Log): string | null {
     if (topic0 === PAIR_BURN_TOPIC) {
         // V2 Pair.Burn(address indexed sender, uint256 amount0, uint256 amount1, address indexed to)
         // `to` is the SECOND indexed param → topics[2].
-        if (logEvent.topics.length < 3) return null;
-        return '0x' + logEvent.topics[2].slice(26).toLowerCase();
+        const indexed = logEvent.topics[2];
+        if (indexed === undefined) return null;
+        return '0x' + indexed.slice(26).toLowerCase();
     }
     if (topic0 === PAIR_TRANSFER_TOPIC) {
         // V2 Pair Transfer(address indexed from, address indexed to, uint256 value)
         // `to` is the SECOND indexed param → topics[2].
-        if (logEvent.topics.length < 3) return null;
-        return '0x' + logEvent.topics[2].slice(26).toLowerCase();
+        const indexed = logEvent.topics[2];
+        if (indexed === undefined) return null;
+        return '0x' + indexed.slice(26).toLowerCase();
     }
     if (topic0 === POOL_BURN_TOPIC) {
         // V3 Pool.Burn(address indexed owner, int24 indexed tickLower, ...)
         // `owner` is the FIRST indexed param → topics[1].
-        if (logEvent.topics.length < 2) return null;
-        return '0x' + logEvent.topics[1].slice(26).toLowerCase();
+        const indexed = logEvent.topics[1];
+        if (indexed === undefined) return null;
+        return '0x' + indexed.slice(26).toLowerCase();
     }
     if (topic0 === POOL_COLLECT_TOPIC) {
         // V3 Pool.Collect(address indexed owner, address recipient, ...)
         // Per D-V3-ALLOWLIST, we use `owner` (topics[1]) on Collect — the
         // recipient field is data-only and the V3 Locker ecosystem uses owner
         // identity as the allowlist anchor.
-        if (logEvent.topics.length < 2) return null;
-        return '0x' + logEvent.topics[1].slice(26).toLowerCase();
+        const indexed = logEvent.topics[1];
+        if (indexed === undefined) return null;
+        return '0x' + indexed.slice(26).toLowerCase();
     }
     return null;
 }
@@ -121,8 +125,9 @@ export async function evaluateV2Signals(
         throw new Error('V2 baseline fields missing — cannot evaluate signals');
     }
 
-    const pair = new Contract(position.pairOrPoolAddress, PAIR_ABI, ctx.httpProvider);
-    const [reserves, totalSupply] = await Promise.all([pair.getReserves(), pair.totalSupply()]);
+    // Plan 28-07 (QUAL-03): the pair of a held token, read through readContract (role held).
+    const pair = { address: position.pairOrPoolAddress, abi: PAIR_ABI, args: [], runner: ctx.httpProvider, role: 'held' } as const;
+    const [reserves, totalSupply] = await Promise.all([readContract(ctx, { ...pair, fn: 'getReserves' }), readContract(ctx, { ...pair, fn: 'totalSupply' })]);
 
     const baselineSupply = BigInt(position.baseline.v2LpTotalSupply);
     const baselineReserve0 = BigInt(position.baseline.v2Token0Reserve);
@@ -242,8 +247,15 @@ export async function evaluateV3Signals(
         throw new Error('V3 baseline v3ActiveLiquidity missing — cannot evaluate signals');
     }
 
-    const pool = new Contract(position.pairOrPoolAddress, V3_POOL_ABI, ctx.httpProvider);
-    const liquidity = await pool.liquidity();
+    // Plan 28-07 (QUAL-03): the pool of a held token, read through readContract (role held).
+    const liquidity = await readContract(ctx, {
+        address: position.pairOrPoolAddress,
+        abi: V3_POOL_ABI,
+        fn: 'liquidity',
+        args: [],
+        runner: ctx.httpProvider,
+        role: 'held',
+    });
 
     const baselineLiquidity = BigInt(position.baseline.v3ActiveLiquidity);
     const currentLiquidity = BigInt(liquidity.toString());
@@ -278,10 +290,22 @@ export async function evaluateV3Signals(
             throw new Error('V3 evaluation requires V3 DexConfig');
         }
         const quoterAddress = v3Dex.quoterAddress;
-        const quoter = new Contract(quoterAddress, V3_QUOTER_V2_ABI, ctx.httpProvider);
+        // Plan 28-07 (QUAL-03): the quotes through readContract, role shared (a quoter read).
+        const quoter = { address: quoterAddress, abi: V3_QUOTER_V2_ABI, fn: 'quoteExactInputSingle', runner: ctx.httpProvider, role: 'shared' } as const;
         // WR-03: the amount sold is the bot's actual token balance (what executeFullSell would swap).
-        const tokenContract = new Contract(position.tokenAddress, ERC20_ABI, ctx.httpProvider);
-        const heldAmount = BigInt((await tokenContract.balanceOf(ctx.wallet.address)).toString());
+        // Plan 28-07 (QUAL-03): the held token's balance through readContract, role held.
+        const heldAmount = BigInt(
+            (
+                await readContract(ctx, {
+                    address: position.tokenAddress,
+                    abi: ERC20_ABI,
+                    fn: 'balanceOf',
+                    args: [ctx.wallet.address],
+                    runner: ctx.httpProvider,
+                    role: 'held',
+                })
+            ).toString(),
+        );
         if (heldAmount === 0n) {
             // Nothing held: no sale to lose value on.
             sellSimSlippagePct = 0;
@@ -289,12 +313,9 @@ export async function evaluateV3Signals(
         } else {
             const fee = position.feeTier ?? position.baseline.v3FeeTier ?? 3000;
             const quote = async (amountIn: bigint): Promise<bigint> => {
-                const result = await quoter.quoteExactInputSingle.staticCall({
-                    tokenIn: position.tokenAddress,
-                    tokenOut: ctx.chain.wethAddress,
-                    amountIn,
-                    fee,
-                    sqrtPriceLimitX96: 0n,
+                const result = await readContract(ctx, {
+                    ...quoter,
+                    args: [{ tokenIn: position.tokenAddress, tokenOut: ctx.chain.wethAddress, amountIn, fee, sqrtPriceLimitX96: 0n }],
                 });
                 return BigInt(result[0].toString());
             };
@@ -340,7 +361,8 @@ export async function evaluateV3Signals(
     const signals: RugSignals = {
         lpRemovedPct,
         destination: destination.toLowerCase(),
-        allowlistHit: allowlistHit ? 'safe' : 'unsafe',
+        // V3 counts no allowlist hit (allowlistHit is the constant false above), so the record says 'unsafe'.
+        allowlistHit: 'unsafe',
         sellSimSlippagePct,
         v2ReservePctBelow: null,
     };

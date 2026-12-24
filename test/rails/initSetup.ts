@@ -55,7 +55,9 @@ const INIT_MODULES: readonly InitModule[] = [
         load: () => import('../../src/config/loadEnv.ts'),
         init: 'initConfig',
         initialized: 'isConfigInitialized',
-        run: (mod) => (mod.initConfig as (o: Record<string, never>) => void)({}),
+        run: (mod) => {
+            (mod.initConfig as (o: Record<string, never>) => void)({});
+        },
     },
     {
         // D-15: the level the logger read from LOG_LEVEL when it loaded. First: the database's init can log.
@@ -64,7 +66,9 @@ const INIT_MODULES: readonly InitModule[] = [
         load: () => import('../../src/infra/logger.ts'),
         init: 'initLogger',
         initialized: 'isLoggerInitialized',
-        run: (mod) => (mod.initLogger as (o: { level: string | undefined }) => void)({ level: process.env.LOG_LEVEL }),
+        run: (mod) => {
+            (mod.initLogger as (o: { level: string | undefined }) => void)({ level: process.env.LOG_LEVEL });
+        },
     },
     {
         // D-08, D-16: the path the database module computed when it loaded: DB_PATH, or under Vitest a fresh temp
@@ -74,7 +78,9 @@ const INIT_MODULES: readonly InitModule[] = [
         load: () => import('../../src/infra/db/index.ts'),
         init: 'initDb',
         initialized: 'isDbInitialized',
-        run: (mod) => (mod.initDb as (o: { path: string | undefined; vitest: boolean }) => void)({ path: process.env.DB_PATH, vitest: !!process.env.VITEST }),
+        run: (mod) => {
+            (mod.initDb as (o: { path: string | undefined; vitest: boolean }) => void)({ path: process.env.DB_PATH, vitest: !!process.env.VITEST });
+        },
     },
     {
         // Plan 27-19 (D-08): the risk limits the risk gate read from process.env when it loaded.
@@ -83,7 +89,9 @@ const INIT_MODULES: readonly InitModule[] = [
         load: () => import('../../src/risk/riskConfig.ts'),
         init: 'initRiskConfig',
         initialized: 'isRiskConfigInitialized',
-        run: (mod) => (mod.initRiskConfig as () => void)(),
+        run: (mod) => {
+            (mod.initRiskConfig as () => void)();
+        },
     },
     {
         // Plan 27-19 (D-08, D-16): the exit config the exit module built from process.env when it loaded.
@@ -92,7 +100,9 @@ const INIT_MODULES: readonly InitModule[] = [
         load: () => import('../../src/exit/config.ts'),
         init: 'initExitConfig',
         initialized: 'isExitConfigInitialized',
-        run: (mod) => (mod.initExitConfig as () => void)(),
+        run: (mod) => {
+            (mod.initExitConfig as () => void)();
+        },
     },
     {
         // Plan 27-19 (D-08): the API's package version and session sweep, which its modules set up when they loaded.
@@ -101,7 +111,9 @@ const INIT_MODULES: readonly InitModule[] = [
         load: () => import('../../src/api/init.ts'),
         init: 'initApi',
         initialized: 'isApiInitialized',
-        run: (mod) => (mod.initApi as () => void)(),
+        run: (mod) => {
+            (mod.initApi as () => void)();
+        },
     },
 ];
 

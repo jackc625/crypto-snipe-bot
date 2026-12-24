@@ -25,6 +25,8 @@ import { recordedAlerts } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { ROUTER_ABI } from '../../../src/infra/abis.ts';
+import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const GWEI = 1_000_000_000n;
 const OTHER = labelAddress('aud-tx-046.other-tool-target');
@@ -47,7 +49,7 @@ describe("AUD-TX-046: the shared helper's alerts are a no-op at every strategy",
         'landed-not-ours-never-alerted: a BSC buy whose nonce another transaction of the wallet consumed alerts the operator',
         { timeout: 300_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
             const { node } = sc;
             const { withNonceLock } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
             const { sendTxWithRetry } = await import('../../../src/submission/txManager.ts');
@@ -63,13 +65,13 @@ describe("AUD-TX-046: the shared helper's alerts are a no-op at every strategy",
                     done = true;
                     value = v;
                 },
-                (e) => {
+                (e: unknown) => {
                     done = true;
                     value = e;
                 },
             );
             await stepUntilTrue(() => node.submitted.length > 0, { what: 'the relay accepting the first attempt', maxSteps: 20_000 });
-            const nonce = node.submitted[0].tx.nonce;
+            const nonce = must(node.submitted[0], 'node.submitted[0]').tx.nonce;
             const raw = await sc.ctx.wallet.signTransaction({
                 type: 0,
                 chainId: BigInt(sc.ctx.chain.chainId),
@@ -83,7 +85,7 @@ describe("AUD-TX-046: the shared helper's alerts are a no-op at every strategy",
             node.mine({ include: [node.addForeignTransaction(raw)] });
             const end = Date.now() + 3 * 60_000;
             let next = Date.now() + 3_000;
-            while (!done && Date.now() < end) {
+            while (!readNow(() => done) && Date.now() < end) {
                 await stepFor(250, 50);
                 if (Date.now() >= next) {
                     node.mine({ include: [] });
@@ -91,13 +93,14 @@ describe("AUD-TX-046: the shared helper's alerts are a no-op at every strategy",
                 }
             }
             const alerted = recordedAlerts()
-                .map((a) => String(a.message))
+                .map((a) => a.message)
                 .filter((m) => m.includes('was consumed by a different tx'));
 
             // closes-finding: AUD-TX-046
             fixedBug(ctx, 'AUD-TX-046', {
                 claim: 'landed-not-ours-never-alerted',
                 correct: { sendFailed: true, landedNotOursAlerted: true },
+                // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                 actual: { sendFailed: done && value instanceof Error, landedNotOursAlerted: alerted.length > 0 },
             });
         },

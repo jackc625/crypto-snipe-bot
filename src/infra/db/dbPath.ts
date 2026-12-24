@@ -307,7 +307,8 @@ export function assertDbOpenable(p: string, probe: DbProbe, opts: OpenableCheckO
             throw refusal('DB_REFUSED_EMPTY', `DB_REFUSED_EMPTY: database at ${abs} is 0 bytes; refusing to create a schema at boot (${initHint})`);
         }
         if (probe.userVersion === 0) {
-            const held = (probe.schemaObjectCount ?? 0) > 0 ? `, and it holds ${probe.schemaObjectCount} schema objects so it must not be replaced` : '';
+            const schemaObjects = probe.schemaObjectCount ?? 0;
+            const held = schemaObjects > 0 ? `, and it holds ${schemaObjects} schema objects so it must not be replaced` : '';
             throw refusal('DB_REFUSED_UNINITIALISED', `DB_REFUSED_UNINITIALISED: database at ${abs} has user_version 0${held} (${initHint})`);
         }
     }

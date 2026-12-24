@@ -19,7 +19,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "rails-discovery",
-  "status": "confirmed",
+  "status": "wont-fix",
   "severity_rationale": "S4, equal to the estimate: the check is a pre-spawn convenience; the child rails are the enforcement.",
   "area": "test",
   "slice": "TESTQ",
@@ -43,5 +43,11 @@
     }
   ],
   "sibling_sites_checked": "The child still gets the preload, so the data and .env blocks fire in the child at the setup layer regardless of how the path is spelled.",
-  "recommendation": "Leave unless the rail rewrite happens."
+  "recommendation": "Leave unless the rail rewrite happens.",
+  "triage": {
+    "outcome": "operator-wont-fix",
+    "phase": "28",
+    "note": "This check is only a convenience before the start. The real protection of your data and `.env` runs inside the started program and works however the path is written.",
+    "ruling": ".planning/phases/28-lint-zero-real-path-test-quality/28-CONTEXT.md D-25"
+  }
 }

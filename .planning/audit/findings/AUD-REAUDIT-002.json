@@ -64,7 +64,7 @@
     {
       "type": "code",
       "ref": "scripts/nac01-exact-value-check.ts:68@db68184d5c1292b05640e5bfcb7a94462c3def7f",
-      "note": "refuses any Node other than ABI 127"
+      "note": "refuses any Node other than ABI 127; scripts/nac01-exact-value-check.ts was deleted in Phase 28 plan 28-03 (operator answer, AC-40) and is readable at f71004cc93d9a62ba9e917f707c4fdde75d2be7f"
     },
     {
       "type": "code",

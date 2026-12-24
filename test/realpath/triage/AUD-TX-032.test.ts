@@ -48,12 +48,13 @@ import { MaxUint256, Wallet, getAddress } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { decodeSellRaw, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { opEntries, opLogged, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
 import { liveGates, liveOverrides } from './fixtures/AUD-ANTIRUG-003-live.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 /** An unsafe three-signal anti-rug evaluation (the shape src/anti-rug/detector.ts hands triggerAntiRugExit). */
 const RUG = {
@@ -78,7 +79,7 @@ describe('AUD-TX-032: a routine sell escalation that steps aside for an anti-rug
         "antirug-sell-waits-routine-next-attempt: an anti-rug exit queued behind another position's routine private sell is signed at the routine attempt boundary, before its next attempt, and succeeds",
         { timeout: 300_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: liveOverrides(10) });
             const { node } = sc;
             liveGates(sc, 10);
             const wallet = sc.wallet.address.toLowerCase();
@@ -88,7 +89,7 @@ describe('AUD-TX-032: a routine sell escalation that steps aside for an anti-rug
             node.setRead(sc.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
             // B: sniped 31 s later (past SNIPE_COOLDOWN_MS), landed and armed, its router allowance in place.
             node.setRead(b.token, 'allowance(address,address)', encodeResult(['uint256'], [MaxUint256]));
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the second listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             await b.fire();
@@ -106,7 +107,7 @@ describe('AUD-TX-032: a routine sell escalation that steps aside for an anti-rug
                 what: "B's anti-rug registration",
                 maxVirtualMs: 60_000,
             });
-            const bTradeId = bRow()!.id;
+            const bTradeId = must(bRow(), 'bRow()').id;
 
             // B's routine stop-loss exit: its private sell bundles are never included.
             const bSells = (): Submitted[] =>
@@ -130,7 +131,7 @@ describe('AUD-TX-032: a routine sell escalation that steps aside for an anti-rug
                 what: "B's first private sell attempt",
                 maxVirtualMs: 60_000,
             });
-            const bFirst = bSells()[0];
+            const bFirst = must(bSells()[0], 'bFirst');
             expect(bFirst.route).toBe('bundle');
             // Setup fact: B's first attempt holds the wallet's next nonce.
             expect(node.minedCount(sc.wallet.address)).toBe(bFirst.tx.nonce);
@@ -138,7 +139,7 @@ describe('AUD-TX-032: a routine sell escalation that steps aside for an anti-rug
             await driveChain(sc, {
                 mode: 'land',
                 landIf: (s) => !bSells().includes(s),
-                until: () => node.head >= bFirst.targetBlocks[1],
+                until: () => node.head >= must(bFirst.targetBlocks[1], 'bFirst.targetBlocks[1]'),
                 what: "two of B's first attempt's target blocks passing",
                 maxVirtualMs: 60_000,
             });
@@ -200,13 +201,18 @@ describe("AUD-TX-032 plain cases: the exit run hold on the graph's own nonce loc
     function gate(): { wait: () => Promise<void>; open(): void } {
         let open!: () => void;
         const p = new Promise<void>((r) => (open = r));
-        return { wait: () => p, open: () => open() };
+        return {
+            wait: () => p,
+            open: () => {
+                open();
+            },
+        };
     }
     function logsOf(op: string, from: number): Array<Record<string, unknown>> {
         return recordedLogs()
             .slice(from)
             .filter((l) => l.obj?.op === op)
-            .map((l) => l.obj!);
+            .map((l) => must(l.obj, 'l.obj'));
     }
     type Api = Awaited<ReturnType<typeof api>>;
     /**
@@ -225,7 +231,7 @@ describe("AUD-TX-032 plain cases: the exit run hold on the graph's own nonce loc
             wallet,
             async () => {
                 await go.wait();
-                await m.currentNonceLockScope('eth', wallet)!.stepAside();
+                await must(m.currentNonceLockScope('eth', wallet), "m.currentNonceLockScope('eth', wallet)").stepAside();
                 at = Date.now();
                 order.push('routine-resumed');
             },
@@ -262,15 +268,15 @@ describe("AUD-TX-032 plain cases: the exit run hold on the graph's own nonce loc
                 watchdog.abort(new Error('watchdog'));
                 await stepFor(20, 1);
                 expect(h.resumedAt()).not.toBeNull();
-                expect(h.resumedAt()! - t0).toBeLessThan(abortAt + 50);
+                expect(must(h.resumedAt(), 'h.resumedAt()') - t0).toBeLessThan(abortAt + 50);
                 expect(logsOf('nonce.lock.run-hold.ended', logFrom).map((e) => e.cause)).toEqual(['aborted']);
             } else {
                 await stepFor(WATCHDOG_MS - 100, 50);
                 expect(h.resumedAt()).toBeNull();
                 await stepFor(200, 1);
                 expect(h.resumedAt()).not.toBeNull();
-                expect(h.resumedAt()! - t0).toBeGreaterThanOrEqual(WATCHDOG_MS);
-                expect(h.resumedAt()! - t0).toBeLessThan(WATCHDOG_MS + 100);
+                expect(must(h.resumedAt(), 'h.resumedAt()') - t0).toBeGreaterThanOrEqual(WATCHDOG_MS);
+                expect(must(h.resumedAt(), 'h.resumedAt()') - t0).toBeLessThan(WATCHDOG_MS + 100);
                 expect(logsOf('nonce.lock.run-hold.ended', logFrom).map((e) => e.cause)).toEqual(['bound']);
             }
             await h.done;
@@ -330,7 +336,7 @@ describe("AUD-TX-032 plain cases: the exit run hold on the graph's own nonce loc
         expect(h.resumedAt()).not.toBeNull();
         await h.done;
         expect(order).toEqual(['priority-op', 'routine-resumed']);
-        expect(h.resumedAt()! - doneAt).toBeLessThan(20);
+        expect(must(h.resumedAt(), 'h.resumedAt()') - doneAt).toBeLessThan(20);
         expect(logsOf('nonce.lock.run-hold', logFrom)).toEqual([]);
     });
 });

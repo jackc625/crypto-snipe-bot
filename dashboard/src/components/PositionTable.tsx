@@ -72,9 +72,23 @@ export function PositionTable({ positions, onForceSell, onAntiRugBadgeClick }: P
                 key={rowKey(pos, index)}
                 position={pos}
                 expanded={expandedRow === rowKey(pos, index)}
-                onToggle={() => toggleRow(rowKey(pos, index))}
-                onForceSell={tradeId !== null ? () => onForceSell(tradeId, pos.token, pos.chain) : undefined}
-                onAntiRugBadgeClick={onAntiRugBadgeClick && tradeId !== null ? () => onAntiRugBadgeClick(tradeId, pos.token, pos.chain) : undefined}
+                onToggle={() => {
+                  toggleRow(rowKey(pos, index));
+                }}
+                onForceSell={
+                  tradeId !== null
+                    ? () => {
+                        onForceSell(tradeId, pos.token, pos.chain);
+                      }
+                    : undefined
+                }
+                onAntiRugBadgeClick={
+                  onAntiRugBadgeClick && tradeId !== null
+                    ? () => {
+                        onAntiRugBadgeClick(tradeId, pos.token, pos.chain);
+                      }
+                    : undefined
+                }
                 exitMode={getExitMode(pos)}
                 timeHeld={getTimeHeld(pos)}
               />
@@ -97,7 +111,10 @@ interface PositionRowProps {
   timeHeld: string;
 }
 
-const antiRugTooltips: Record<string, (chain: string) => string> = {
+/** Plan 28-12 (QUAL-07): the tooltip per anti-rug state; 'unmonitored' is always there (the fallback for any other state). */
+type AntiRugTooltipTable = Record<string, (chain: string) => string> & { unmonitored: (chain: string) => string };
+
+const antiRugTooltips: AntiRugTooltipTable = {
   live: (chain) => `Anti-rug monitor is live on ${chain.toUpperCase()}. A confirmed rug signal will trigger an exit through executeFullSell.`,
   'dry-run': (chain) => `Anti-rug monitor is in dry-run on ${chain.toUpperCase()}. Detections are logged but no exit is fired.`,
   'would-have-sold': () => `Dry-run detected a confirmed rug signal. Click for evidence.`,
@@ -126,7 +143,7 @@ function antiRugTooltipFor(state: string, chain: string, success?: boolean): str
       return `Anti-rug exit FAILED on ${chain.toUpperCase()}. executeFullSell returned false — the position is still open and a trigger slot was consumed. Click for tx artifacts.`;
     }
   }
-  const fn = antiRugTooltips[state] ?? antiRugTooltips['unmonitored'];
+  const fn = antiRugTooltips[state] ?? antiRugTooltips.unmonitored;
   return fn(chain);
 }
 
@@ -206,11 +223,7 @@ function PositionRow({ position, expanded, onToggle, onForceSell, onAntiRugBadge
               </div>
               <div>
                 <p className="text-xs text-text-muted">Volatility</p>
-                <p className="mt-0.5 font-mono">
-                  {pos.exitState && pos.exitState.volatilitySamples.length > 0
-                    ? pos.exitState.volatilitySamples[pos.exitState.volatilitySamples.length - 1].toFixed(4)
-                    : '--'}
-                </p>
+                <p className="mt-0.5 font-mono">{pos.exitState?.volatilitySamples.at(-1)?.toFixed(4) ?? '--'}</p>
               </div>
               <div>
                 <p className="text-xs text-text-muted">Urgency</p>

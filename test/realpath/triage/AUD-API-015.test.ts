@@ -26,11 +26,12 @@
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { buyRow, subscribedTo } from './fixtures/AUD-EXIT-002-position.ts';
 import { driveChain, heldPosition, openDashboard, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { LOOPBACK_DASHBOARD_ENV, type DashboardReply } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
 describe('AUD-API-015: Emergency Sell All keeps buying', () => {
     it(
@@ -39,9 +40,9 @@ describe('AUD-API-015: Emergency Sell All keeps buying', () => {
         async (ctx) => {
             const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const { node } = sc;
-            const b = secondLaunch(sc as Scenario<'v2'>);
+            const b = secondLaunch(sc);
             const pos = await heldPosition(sc);
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
             // The per-chain snipe cooldown passes, so B qualifies when it launches.
             await stepFor(31_000, 100);
@@ -56,6 +57,8 @@ describe('AUD-API-015: Emergency Sell All keeps buying', () => {
             const fromSubmit = node.submitted.length;
             const fromLog = recordedLogs().length;
             let reply: DashboardReply | null = null;
+            /** reply as set by the request's then (a read through a call, so tsc does not narrow it to null). */
+            const replyNow = (): DashboardReply | null => reply;
             void dash.request('POST', '/api/controls/emergency-sell', { cookie, json: {} }).then((r) => (reply = r));
             await driveChain(sc, {
                 mode: 'miss',
@@ -101,8 +104,8 @@ describe('AUD-API-015: Emergency Sell All keeps buying', () => {
                 .map((l) => l.obj?.op);
             expect(ops.indexOf('operator.emergency.paused')).toBeGreaterThanOrEqual(0);
             expect(ops.indexOf('operator.emergency.paused')).toBeLessThan(ops.indexOf('exit.full.submitted'));
-            expect((reply! as DashboardReply).body).toEqual(expect.objectContaining({ jobId: expect.any(String), paused: true }));
-            expect(reply!.status).toBe(200);
+            expect(must(replyNow(), 'the emergency-sell reply').body).toEqual(expect.objectContaining({ jobId: expect.any(String) as unknown, paused: true }));
+            expect(must(replyNow(), 'the emergency-sell reply').status).toBe(200);
             expect(pos.tradeId).toBeGreaterThan(0);
         },
     );

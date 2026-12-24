@@ -1,8 +1,8 @@
-import { Contract } from 'ethers';
 import { sendCtxAlert } from '../infra/notifier.ts';
 import { updateTradeStatusById } from '../infra/db/index.ts';
 import type { BroadcastHandle, FinalityHandler } from '../submission/mev/types.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { stopMonitoringReorgedBuy } from '../exit/exitEngine.ts';
 import type { ChainContext } from '../chain/index.ts';
 import { FloorRefused } from '../submission/minOut.ts';
@@ -94,7 +94,14 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
         const tradeId = await Promise.race([
             bound,
             new Promise<null>((resolve) => {
-                once('buy.finality-row-wait', 120_000, () => resolve(null), { unref: true });
+                once(
+                    'buy.finality-row-wait',
+                    120_000,
+                    () => {
+                        resolve(null);
+                    },
+                    { unref: true },
+                );
             }),
         ]);
         if (tradeId === null) {
@@ -111,7 +118,6 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
             );
             return;
         }
-        const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
         const end = Date.now() + BUY_REORG_WATCH_MAX_MS;
         let pendingAlerted = false;
         for (;;) {
@@ -128,7 +134,14 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
                     );
                 return;
             }
-            const balance: bigint = await token.balanceOf(ctx.wallet.address);
+            const balance = await readContract(ctx, {
+                address: tokenAddress,
+                abi: ERC20_ABI,
+                fn: 'balanceOf',
+                args: [ctx.wallet.address],
+                runner: ctx.wallet,
+                role: 'held',
+            });
             if (balance > baselineBalance) {
                 ctx.log.warn(
                     { token: tokenAddress, tradeId, hash: info.hash, balance: balance.toString(), op: 'mev.inclusion.reorged-held' },
@@ -168,7 +181,7 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
                     `*[REORG]* \`${tokenAddress}\` buy was reorged out of the chain; it could still land, so the position stays pending and monitored while the bot re-checks each block.`,
                 );
             }
-            await sleepMs(ctx.chain.blockTimeMs ?? 12_000);
+            await sleepMs(ctx.chain.blockTimeMs);
         }
     };
     return {
@@ -176,8 +189,12 @@ export function buyFinalityWatch(ctx: ChainContext, tokenAddress: string, deadli
         setDeadline: (sec: number) => {
             if (sec > deadlineSec) deadlineSec = sec;
         },
-        bind: (tradeId: number) => settle(tradeId),
-        unbind: () => settle(null),
+        bind: (tradeId: number) => {
+            settle(tradeId);
+        },
+        unbind: () => {
+            settle(null);
+        },
     };
 }
 

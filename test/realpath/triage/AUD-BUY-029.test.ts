@@ -20,9 +20,10 @@ import { describe, expect, it } from 'vitest';
 import { parseEther } from 'ethers';
 import { encodeResult, type Submitted } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { createScenario, stepUntilTrue } from '../harness/world.ts';
 import { opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { missBundlesUntil } from './fixtures/AUD-TX-002-lock.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 10n ** 9n;
 
@@ -31,10 +32,10 @@ describe("AUD-BUY-029: the deliberate public buy pays the node's priority fee, o
         "deliberate-public-buy-default-fees: with the node suggesting a 50 gwei priority fee, the deliberate buy's public leg pays at most the buy leg's 25 gwei tip ceiling within the 100 gwei total ceiling",
         { timeout: 60_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
-            const tipCeiling = BigInt(process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI!) * GWEI;
-            const totalCeiling = BigInt(process.env.ETH_MAX_GAS_PRICE_GWEI!) * GWEI;
+            const tipCeiling = BigInt(must(process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI, 'process.env.MEV_BUY_MAX_PRIORITY_FEE_GWEI')) * GWEI;
+            const totalCeiling = BigInt(must(process.env.ETH_MAX_GAS_PRICE_GWEI, 'process.env.ETH_MAX_GAS_PRICE_GWEI')) * GWEI;
             // Setup facts: the suggested tip is above the tip ceiling, and 2 x base + tip under the total one.
             node.setFees({ maxPriorityFeePerGas: 50n * GWEI });
             expect(tipCeiling).toBe(25n * GWEI);
@@ -50,7 +51,7 @@ describe("AUD-BUY-029: the deliberate public buy pays the node's priority fee, o
             );
             await missBundlesUntil(sc, { until: () => publicSends().length > 0 || settled, what: 'the deliberate buy reaching its public send' });
             expect(publicSends().length).toBe(1);
-            const tx = publicSends()[0].tx;
+            const tx = must(publicSends()[0], 'publicSends()[0]').tx;
             const tip = tx.maxPriorityFeePerGas ?? tx.gasPrice ?? 0n;
             const total = tx.maxFeePerGas ?? tx.gasPrice ?? 0n;
 
@@ -68,7 +69,7 @@ describe("AUD-BUY-029: the deliberate public buy pays the node's priority fee, o
                 expect.objectContaining({ leg: 'buy', suggestedTipWei: (50n * GWEI).toString(), tipCeilingWei: tipCeiling.toString() }),
             ]);
             // Let the buy land and be armed before teardown.
-            node.mine({ include: [publicSends()[0].hash] });
+            node.mine({ include: [must(publicSends()[0], 'publicSends()[0]').hash] });
             node.mine({ include: [] });
             node.mine({ include: [] });
             await stepUntilTrue(() => settled, { what: 'the deliberate buy ending', maxSteps: 20_000 });

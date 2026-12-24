@@ -79,11 +79,13 @@ import * as cp from 'child_process';
 import { createHash, randomBytes } from 'crypto';
 import Database from 'better-sqlite3';
 import { ethers } from 'ethers';
+import { must } from './lib/must.ts';
 import { migrateSchema, CURRENT_SCHEMA_VERSION, normalizeLegacyMainnetRowsOn } from '../src/infra/db/dbSchema.ts';
 import { runUpgradeTransaction } from '../src/infra/db/dbUpgrade.ts';
 import { assertDbOpenable, type DbProbe, type OpenableCheckOptions } from '../src/infra/db/dbPath.ts';
 import { isSecretSettingName, readEnvText } from '../src/config/envNumber.ts';
 import { initLogger } from '../src/infra/logger.ts';
+import { mayBeMissing, readNow } from '../src/infra/guardReads.ts';
 
 class UsageError extends Error {}
 
@@ -151,6 +153,8 @@ export interface R9Facts {
 }
 
 const INTEGER_TEXT = /^(0|[1-9][0-9]*)$/;
+/** A SQLite cell (text, integer, bigint, blob or NULL) as String() writes it, for messages and parsing. */
+const cellText = (v: unknown): string => String(v);
 
 /** The wei facts of R9Facts (schema 10): BigInt over the rows, with the version's unit rule for buy amounts. */
 function weiFacts(
@@ -230,7 +234,7 @@ function weiFacts(
         Object.fromEntries(
             Object.keys(m)
                 .sort()
-                .map((k) => [k, m[k].toString()]),
+                .map((k) => [k, must(m[k], `the ${k} total`).toString()]),
         );
     return {
         wei_exposure_total: open.total.toString(),
@@ -296,7 +300,9 @@ function linkFacts(db: Database.Database): LinkFacts | null {
         landed_buys: buys.length,
         landed_buys_with_total: buys.filter((b) => b.position_token_units !== null).length,
         landed_buys_without_total_ids: buys.filter((b) => b.position_token_units === null).map((b) => b.id),
-        buys_without_gas: Number((db.prepare("SELECT COUNT(*) AS v FROM trades WHERE action = 'buy' AND buy_gas_wei IS NULL").get() as { v: number }).v),
+        buys_without_gas: Number(
+            (db.prepare("SELECT COUNT(*) AS v FROM trades WHERE action = 'buy' AND buy_gas_wei IS NULL").get() as { v: number | bigint }).v,
+        ),
     };
 }
 
@@ -316,7 +322,7 @@ const hasColumn = (db: Database.Database, t: string, c: string) =>
  * held (status 'pending'), and the exit_state rows (D-30).
  */
 export function R9_PRE_FACTS(db: Database.Database): R9Facts {
-    const n = (sql: string, ...args: unknown[]) => Number((db.prepare(sql).get(...args) as Record<string, number> | undefined)?.v ?? 0);
+    const n = (sql: string, ...args: unknown[]) => Number((db.prepare(sql).get(...args) as Record<string, number | bigint> | undefined)?.v ?? 0);
     const exposureSql = `COALESCE(SUM(CAST(b.amount_in AS REAL) - COALESCE((SELECT SUM(CAST(COALESCE(ps.amount_out, '0') AS REAL)) FROM trades ps WHERE ps.token = b.token AND ps.chain = b.chain AND ps.action = 'partial_sell'), 0)), 0)`;
     const chains = (db.prepare('SELECT DISTINCT chain FROM trades ORDER BY chain').all() as { chain: string }[]).map((r) => r.chain);
     const exposure_by_chain: Record<string, number> = {};
@@ -380,7 +386,9 @@ export function R9_PRE_FACTS(db: Database.Database): R9Facts {
  * outside the schema steps. The caller keeps the unfolded hashes for the report.
  */
 export function foldedPreFacts(db: Database.Database, ownerWallet?: string): { facts: R9Facts; mainnetRows: number; tables: TableFactsMap } {
-    const mainnetRows = hasTable(db, 'trades') ? Number((db.prepare(`SELECT COUNT(*) AS v FROM trades WHERE chain = 'mainnet'`).get() as { v: number }).v) : 0;
+    const mainnetRows = hasTable(db, 'trades')
+        ? Number((db.prepare(`SELECT COUNT(*) AS v FROM trades WHERE chain = 'mainnet'`).get() as { v: number | bigint }).v)
+        : 0;
     db.exec('BEGIN');
     try {
         if (mainnetRows > 0) normalizeLegacyMainnetRowsOn(db);
@@ -454,7 +462,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
     9: (db, pre) => {
         const failures: string[] = [];
         if (!hasColumn(db, 'trades', 'close_kind')) return ['trades has no close_kind column after the version 9 step'];
-        const withKind = Number((db.prepare('SELECT COUNT(*) AS v FROM trades WHERE close_kind IS NOT NULL').get() as { v: number }).v);
+        const withKind = Number((db.prepare('SELECT COUNT(*) AS v FROM trades WHERE close_kind IS NOT NULL').get() as { v: number | bigint }).v);
         if (withKind !== 0) failures.push(`${withKind} trades row(s) have a close_kind after the version 9 step, which writes none`);
         const stillFailed = (
             db
@@ -484,7 +492,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
             failures.push('the pre-migration rows were not captured');
         } else {
             const statusById = new Map(
-                (db.prepare('SELECT id, status FROM trades').all() as { id: number; status: unknown }[]).map((r) => [Number(r.id), r.status]),
+                (db.prepare('SELECT id, status FROM trades').all() as { id: number | bigint; status: unknown }[]).map((r) => [Number(r.id), r.status]),
             );
             const wrong: string[] = [];
             for (const r of captured.trades) {
@@ -561,7 +569,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
             failures.push('the pre-migration rows were not captured');
         } else {
             const amountById = new Map(
-                (db.prepare('SELECT id, amount_in FROM trades').all() as { id: number; amount_in: unknown }[]).map((r) => [Number(r.id), r.amount_in]),
+                (db.prepare('SELECT id, amount_in FROM trades').all() as { id: number | bigint; amount_in: unknown }[]).map((r) => [Number(r.id), r.amount_in]),
             );
             const wrong: string[] = [];
             for (const r of captured.trades) {
@@ -572,7 +580,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                 else if (captured.version >= 10) want = r.amount_in;
                 else {
                     try {
-                        want = ethers.parseEther(String(r.amount_in)).toString();
+                        want = ethers.parseEther(cellText(r.amount_in)).toString();
                     } catch {
                         continue; // an amount the rule cannot read is reported above (unreadable_amount_rows)
                     }
@@ -625,16 +633,16 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                             statusOf(Number(b.id)) !== 'failed',
                     )
                     .sort((a, b) => Number(b.timestamp) - Number(a.timestamp) || Number(b.id) - Number(a.id));
-                want = candidates.length ? Number(candidates[0].id) : null;
+                want = candidates.length ? Number(must(candidates[0], 'the latest candidate buy').id) : null;
             }
             expectedLink.set(id, want);
             const got = postById.get(id)?.buy_trade_id ?? null;
-            if (got !== want) failures.push(`sell-side row ${id}: buy_trade_id ${got}, expected ${want}`);
-            if (got !== null && statusOf(Number(got)) === 'failed') failures.push(`sell-side row ${id} is linked to failed buy ${got}`);
+            if (got !== want) failures.push(`sell-side row ${id}: buy_trade_id ${cellText(got)}, expected ${String(want)}`);
+            if (got !== null && statusOf(Number(got)) === 'failed') failures.push(`sell-side row ${id} is linked to failed buy ${cellText(got)}`);
         }
         for (const b of buys) {
             const id = Number(b.id);
-            let want: string | null = b.position_token_units === undefined || b.position_token_units === null ? null : String(b.position_token_units);
+            let want: string | null = b.position_token_units === undefined || b.position_token_units === null ? null : cellText(b.position_token_units);
             if (want === null && statusOf(id) !== 'failed') {
                 const original = captured.exitOriginal.get(id);
                 if (original !== undefined && INTEGER_TEXT.test(original) && BigInt(original) > 0n) {
@@ -648,7 +656,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                 }
             }
             const got = postById.get(id)?.position_token_units ?? null;
-            if (got !== want) failures.push(`buy row ${id}: position_token_units ${got}, expected ${want}`);
+            if (got !== want) failures.push(`buy row ${id}: position_token_units ${cellText(got)}, expected ${String(want)}`);
         }
         // The three version 11 columns are judged by the recompute above (a copy built at the current
         // schema and set back to an older user_version already has them, NULL).
@@ -660,13 +668,13 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         for (const r of captured.trades) {
             const p = postById.get(Number(r.id));
             if (!p) {
-                failures.push(`trades row ${r.id} is missing after the version 11 step`);
+                failures.push(`trades row ${cellText(r.id)} is missing after the version 11 step`);
                 continue;
             }
             for (const [k, v] of Object.entries(r))
-                if (!ownedEarlier.has(k) && p[k] !== v) failures.push(`trades row ${r.id}: column ${k} changed across the version 11 step`);
+                if (!ownedEarlier.has(k) && p[k] !== v) failures.push(`trades row ${cellText(r.id)}: column ${k} changed across the version 11 step`);
             if ((r.buy_gas_wei === undefined || r.buy_gas_wei === null) && p.buy_gas_wei !== null)
-                failures.push(`trades row ${r.id}: buy_gas_wei ${String(p.buy_gas_wei)} after the version 11 step, which records no gas`);
+                failures.push(`trades row ${cellText(r.id)}: buy_gas_wei ${cellText(p.buy_gas_wei)} after the version 11 step, which records no gas`);
         }
         if (captured.version >= 10) {
             const after = R9_PRE_FACTS(db);
@@ -688,7 +696,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         const cols = (db.prepare("SELECT name FROM pragma_table_info('buy_intents') ORDER BY cid").all() as { name: string }[]).map((r) => r.name);
         if (JSON.stringify(cols) !== JSON.stringify(BUY_INTENT_COLUMNS))
             failures.push(`buy_intents has the columns ${JSON.stringify(cols)}, not ${JSON.stringify(BUY_INTENT_COLUMNS)}`);
-        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM buy_intents').get() as { v: number }).v);
+        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM buy_intents').get() as { v: number | bigint }).v);
         if (rows !== 0) failures.push(`buy_intents holds ${rows} row(s) after the version 12 step, which writes none`);
         const captured = PRE_ROWS.get(pre);
         if (!captured) return [...failures, 'the pre-migration version was not captured'];
@@ -753,7 +761,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         }
         if (captured.version < 13) {
             const nullBaseline = Number(
-                (db.prepare('SELECT COUNT(*) AS v FROM exit_state WHERE entry_price IS NULL OR high_water_mark IS NULL').get() as { v: number }).v,
+                (db.prepare('SELECT COUNT(*) AS v FROM exit_state WHERE entry_price IS NULL OR high_water_mark IS NULL').get() as { v: number | bigint }).v,
             );
             if (nullBaseline !== 0)
                 failures.push(
@@ -818,7 +826,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
                     failures.push(
                         `exit_state row ${String(old.trade_id)} has partial_tiers_completed_targets ${JSON.stringify(now.partial_tiers_completed_targets)}, expected NULL for a copied row`,
                     );
-                const legacy = String(old.partial_tiers_completed ?? '[]').trim() !== '[]';
+                const legacy = cellText(old.partial_tiers_completed ?? '[]').trim() !== '[]';
                 if (Number(now.tiers_legacy) !== (legacy ? 1 : 0))
                     failures.push(
                         `exit_state row ${String(old.trade_id)} has tiers_legacy ${String(now.tiers_legacy)}, expected ${legacy ? 1 : 0} for the legacy list ${JSON.stringify(old.partial_tiers_completed)}`,
@@ -848,10 +856,9 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         const cols = (db.prepare("SELECT name FROM pragma_table_info('exit_attempts') ORDER BY cid").all() as { name: string }[]).map((r) => r.name);
         if (JSON.stringify(cols) !== JSON.stringify(EXIT_ATTEMPT_COLUMNS))
             failures.push(`exit_attempts has the columns ${JSON.stringify(cols)}, not ${JSON.stringify(EXIT_ATTEMPT_COLUMNS)}`);
-        const sql = String((db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'exit_attempts'").get() as { sql: string }).sql).replace(
-            /\s+/g,
-            ' ',
-        );
+        const sql = String(
+            (db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'exit_attempts'").get() as { sql: string | null }).sql,
+        ).replace(/\s+/g, ' ');
         for (const want of [
             "CHECK(kind IN ('full', 'partial', 'fallback', 'antirug'))",
             'CHECK((trade_id IS NULL) <> (intent_id IS NULL))',
@@ -860,7 +867,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         ]) {
             if (!sql.includes(want)) failures.push(`exit_attempts is missing ${want}`);
         }
-        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM exit_attempts').get() as { v: number }).v);
+        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM exit_attempts').get() as { v: number | bigint }).v);
         if (rows !== 0) failures.push(`exit_attempts holds ${rows} row(s) after the version 15 step, which writes none`);
         const captured = PRE_ROWS.get(pre);
         if (!captured) return [...failures, 'the pre-migration version was not captured'];
@@ -894,7 +901,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         const got = JSON.stringify(cols.map((c) => [c.name, c.type, c.nn, c.d, c.pk]));
         if (got !== JSON.stringify(ANTIRUG_BREAKER_COLUMNS))
             failures.push(`antirug_breaker has the columns ${got}, not ${JSON.stringify(ANTIRUG_BREAKER_COLUMNS)}`);
-        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM antirug_breaker').get() as { v: number }).v);
+        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM antirug_breaker').get() as { v: number | bigint }).v);
         if (rows !== 0) failures.push(`antirug_breaker holds ${rows} row(s) after the version 16 step, which records no trip`);
         const captured = PRE_ROWS.get(pre);
         if (!captured) return [...failures, 'the pre-migration version was not captured'];
@@ -933,7 +940,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         ).map((r) => r.name);
         if (JSON.stringify(indexes) !== JSON.stringify(ANTIRUG_DRYRUN_INDEXES))
             failures.push(`antirug_dryrun_events has the indexes ${JSON.stringify(indexes)}, not ${JSON.stringify(ANTIRUG_DRYRUN_INDEXES)}`);
-        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM antirug_dryrun_events').get() as { v: number }).v);
+        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM antirug_dryrun_events').get() as { v: number | bigint }).v);
         if (rows !== 0) failures.push(`antirug_dryrun_events holds ${rows} row(s) after the version 17 step, which records no detection`);
         const captured = PRE_ROWS.get(pre);
         if (!captured) return [...failures, 'the pre-migration version was not captured'];
@@ -967,7 +974,7 @@ export const R9_ASSERTIONS: Record<number, (db: Database.Database, pre: R9Facts,
         }[];
         const got = JSON.stringify(cols.map((c) => [c.name, c.type, c.nn, c.d, c.pk]));
         if (got !== JSON.stringify(CHAIN_STOP_COLUMNS)) failures.push(`chain_stop has the columns ${got}, not ${JSON.stringify(CHAIN_STOP_COLUMNS)}`);
-        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM chain_stop').get() as { v: number }).v);
+        const rows = Number((db.prepare('SELECT COUNT(*) AS v FROM chain_stop').get() as { v: number | bigint }).v);
         if (rows !== 0) failures.push(`chain_stop holds ${rows} row(s) after the version 18 step, which stops no chain`);
         const captured = PRE_ROWS.get(pre);
         if (!captured) return [...failures, 'the pre-migration version was not captured'];
@@ -1079,7 +1086,7 @@ const EXIT_STATE_V14_NEW = ['partial_tiers_completed_targets', 'tiers_legacy'];
  */
 export function tiersLegacyFacts(db: Database.Database): { tiers_legacy_rows: number; tiers_legacy_held: number } | null {
     if (!hasColumn(db, 'exit_state', 'tiers_legacy')) return null;
-    const n = (sql: string) => Number((db.prepare(sql).get() as { v: number }).v);
+    const n = (sql: string) => Number((db.prepare(sql).get() as { v: number | bigint }).v);
     return {
         tiers_legacy_rows: n('SELECT COUNT(*) AS v FROM exit_state WHERE tiers_legacy = 1'),
         tiers_legacy_held: n("SELECT COUNT(*) AS v FROM exit_state e JOIN trades t ON t.id = e.trade_id WHERE e.tiers_legacy = 1 AND t.status = 'pending'"),
@@ -1093,7 +1100,7 @@ export function tiersLegacyFacts(db: Database.Database): { tiers_legacy_rows: nu
  */
 export function exitStateProbeFacts(db: Database.Database): { rows: number; rows_without_probe: number; rows_without_sell_tax: number } | null {
     if (!EXIT_STATE_V13_NEW.every((c) => hasColumn(db, 'exit_state', c))) return null;
-    const n = (sql: string) => Number((db.prepare(sql).get() as { v: number }).v);
+    const n = (sql: string) => Number((db.prepare(sql).get() as { v: number | bigint }).v);
     return {
         rows: n('SELECT COUNT(*) AS v FROM exit_state'),
         rows_without_probe: n('SELECT COUNT(*) AS v FROM exit_state WHERE probe_amount_raw IS NULL OR token_decimals IS NULL'),
@@ -1168,7 +1175,7 @@ export function tableFacts(db: Database.Database): TableFactsMap {
         const rows = db.prepare(`SELECT * FROM "${t.replace(/"/g, '""')}" ORDER BY rowid`).all();
         const h = createHash('sha256');
         for (const r of rows)
-            h.update(JSON.stringify(r, (_k, v) => (typeof v === 'bigint' ? v.toString() : Buffer.isBuffer(v) ? v.toString('hex') : v)) + '\n');
+            h.update(JSON.stringify(r, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : Buffer.isBuffer(v) ? v.toString('hex') : v)) + '\n');
         out[t] = { rows: rows.length, sha256: h.digest('hex') };
     }
     return out;
@@ -1239,8 +1246,8 @@ function realVerify(folder: string): { ok: boolean; detail: string } {
         windowsHide: true,
         maxBuffer: 64 * 1024 * 1024,
     });
-    const last = `${r.stdout ?? ''}${r.stderr ?? ''}`.trim().split(/\r?\n/).pop() ?? '';
-    return { ok: r.status === 0, detail: `backup-state.ts --verify exit ${r.status}: ${last}` };
+    const last = `${mayBeMissing(r.stdout) ?? ''}${mayBeMissing(r.stderr) ?? ''}`.trim().split(/\r?\n/).pop() ?? '';
+    return { ok: r.status === 0, detail: `backup-state.ts --verify exit ${String(r.status)}: ${last}` };
 }
 
 /**
@@ -1408,7 +1415,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
         // changes trades) declares it changes.
         const declared = new Set<string>(range.flatMap((x) => R9_TABLES_CHANGED_BY[x] ?? []));
         if (legacy.jsonImported > 0) declared.add('trades');
-        const span = range.length ? `${range[0]}..${range[range.length - 1]}` : 'the (empty) range';
+        const span = range.length ? `${String(range[0])}..${String(range[range.length - 1])}` : 'the (empty) range';
         for (const [t, a] of Object.entries(expectedTables)) {
             const b = postTables[t];
             if (b && !declared.has(t) && b.sha256 !== a.sha256)
@@ -1440,7 +1447,7 @@ export function runR9(backupFolder: string, expectVersion: number, hooks: R9Hook
                 exists: true,
                 size: Number(st.size),
                 userVersion: Number(ro.pragma('user_version', { simple: true })),
-                schemaObjectCount: Number((ro.prepare('SELECT count(*) AS c FROM sqlite_master').get() as { c: number }).c),
+                schemaObjectCount: Number((ro.prepare('SELECT count(*) AS c FROM sqlite_master').get() as { c: number | bigint }).c),
                 identity: { dev: st.dev, ino: st.ino },
                 pendingLegacy: null,
             };
@@ -1585,7 +1592,7 @@ export async function runPreflightRehearsal(
         const userVersion = Number(held.pragma('user_version', { simple: true }));
         report.userVersion = userVersion;
         report.legacy_mainnet_rows = hasTable(held, 'trades')
-            ? Number((held.prepare(`SELECT COUNT(*) AS c FROM trades WHERE chain = 'mainnet'`).get() as { c: number }).c)
+            ? Number((held.prepare(`SELECT COUNT(*) AS c FROM trades WHERE chain = 'mainnet'`).get() as { c: number | bigint }).c)
             : 0;
         const versionBefore = held.pragma('data_version', { simple: true });
         const hashBefore = mainPlusWal();
@@ -1620,7 +1627,7 @@ export async function runPreflightRehearsal(
         ) {
             failures.push(`no pending-upgrade NOTE naming schema ${userVersion} → ${CURRENT_SCHEMA_VERSION} in the preflight output`);
         }
-        if ((report.legacy_mainnet_rows ?? 0) > 0 && !report.pendingNotes.some((n) => n.includes('legacy data pending'))) {
+        if (report.legacy_mainnet_rows > 0 && !report.pendingNotes.some((n) => n.includes('legacy data pending'))) {
             failures.push(`the copy holds ${report.legacy_mainnet_rows} 'mainnet' trades row(s) but no NOTE names the legacy item`);
         }
         if (report.pendingNotes.length > 0 && !report.pendingNotes.every((n) => n.includes('run npm run db:upgrade')))
@@ -1635,7 +1642,7 @@ export async function runPreflightRehearsal(
         report.copyUnchanged = versionAfter === versionBefore && mainPlusWal() === hashBefore;
         if (!report.copyUnchanged) failures.push('the preflight run changed the copy (its data_version or main-plus-WAL bytes): it applied something (AC-74)');
         log(
-            `rehearsal: copy at schema ${userVersion}, preflight exit ${String(run.status)}, ${report.pendingNotes.length} pending note(s), copy unchanged ${report.copyUnchanged}`,
+            `rehearsal: copy at schema ${userVersion}, preflight exit ${String(run.status)}, ${report.pendingNotes.length} pending note(s), copy unchanged ${String(report.copyUnchanged)}`,
         );
     } catch (e) {
         failures.push(`the rehearsal stopped: ${e instanceof Error ? e.message : String(e)}`);
@@ -1655,7 +1662,7 @@ export async function runPreflightRehearsal(
 function defaultBackup(): string {
     const abs = path.join(REPO_ROOT, ...BASELINE_REL.split('/'));
     if (!fs.existsSync(abs)) throw new UsageError(`${BASELINE_REL} is missing; give --backup <folder> (plan 24-02 Task 11 writes the baseline)`);
-    const m = JSON.parse(fs.readFileSync(abs, 'utf8')).manifest;
+    const m = (JSON.parse(fs.readFileSync(abs, 'utf8')) as { manifest?: unknown }).manifest;
     if (typeof m !== 'string' || !m) throw new UsageError(`${BASELINE_REL} has no manifest`);
     return path.dirname(m);
 }
@@ -1668,7 +1675,7 @@ async function cli(argv: string[]): Promise<number> {
         const g: Record<string, string> = {};
         const rest = argv.filter((a) => a !== '--preflight-rehearsal');
         for (let i = 0; i < rest.length; i++) {
-            const a = rest[i];
+            const a = must(rest[i], `argument ${i}`);
             if (!['--backup', '--out'].includes(a)) throw new UsageError(`unknown argument ${a} with --preflight-rehearsal (${usage})`);
             const val = rest[++i];
             if (val === undefined) throw new UsageError(`${a} needs a value`);
@@ -1677,7 +1684,7 @@ async function cli(argv: string[]): Promise<number> {
         const r = await runPreflightRehearsal(path.resolve(g.backup ?? defaultBackup()));
         for (const x of r.failures) console.log(`REHEARSAL FAIL: ${x}`);
         console.log(
-            `REHEARSAL ${r.result.toUpperCase()} copy at schema ${String(r.userVersion)} (this build ${CURRENT_SCHEMA_VERSION}); 'mainnet' rows ${String(r.legacy_mainnet_rows)}; preflight exit ${String(r.preflightExit)}; pending notes ${r.pendingNotes.length}; copy unchanged ${String(r.copyUnchanged)}; secret values seen ${r.secretValuesSeen}; work folder removed ${r.work_folder_removed}`,
+            `REHEARSAL ${r.result.toUpperCase()} copy at schema ${String(r.userVersion)} (this build ${CURRENT_SCHEMA_VERSION}); 'mainnet' rows ${String(r.legacy_mainnet_rows)}; preflight exit ${String(r.preflightExit)}; pending notes ${r.pendingNotes.length}; copy unchanged ${String(r.copyUnchanged)}; secret values seen ${r.secretValuesSeen}; work folder removed ${String(r.work_folder_removed)}`,
         );
         for (const note of r.pendingNotes) console.log(`  NOTE ${note}`);
         if (g.out) {
@@ -1688,7 +1695,7 @@ async function cli(argv: string[]): Promise<number> {
     }
     const f: Record<string, string> = {};
     for (let i = 0; i < argv.length; i++) {
-        const a = argv[i];
+        const a = must(argv[i], `argument ${i}`);
         if (!['--backup', '--expect-version', '--out'].includes(a)) throw new UsageError(`unknown argument ${a} (${usage})`);
         const val = argv[++i];
         if (val === undefined) throw new UsageError(`${a} needs a value`);
@@ -1701,7 +1708,7 @@ async function cli(argv: string[]): Promise<number> {
     const r = runR9(backup, N);
     for (const x of r.failures) console.log(`R9 FAIL: ${x}`);
     console.log(
-        `R9 ${r.result.toUpperCase()} schema ${r.pre_user_version} -> ${r.user_version} (expect ${N}); tables ${Object.keys(r.tables).length}, rows equal ${r.row_counts_equal}, risk facts equal ${r.risk_facts.equal}, kill switch unchanged ${r.kill_switch_unchanged}, second migration unchanged ${r.second_migration_unchanged}, older build ${r.older_build_check ?? (r.older_build_refused ? 'refused' : 'NOT refused')}; trades rows with no dex_name ${r.missing_dex_name} (${r.missing_dex_name_held} still held); open positions ${r.open_positions}; work folder removed ${r.work_folder_removed}`,
+        `R9 ${r.result.toUpperCase()} schema ${String(r.pre_user_version)} -> ${String(r.user_version)} (expect ${N}); tables ${Object.keys(r.tables).length}, rows equal ${String(r.row_counts_equal)}, risk facts equal ${String(r.risk_facts.equal)}, kill switch unchanged ${String(r.kill_switch_unchanged)}, second migration unchanged ${String(r.second_migration_unchanged)}, older build ${r.older_build_check ?? (r.older_build_refused ? 'refused' : 'NOT refused')}; trades rows with no dex_name ${String(r.missing_dex_name)} (${String(r.missing_dex_name_held)} still held); open positions ${String(r.open_positions)}; work folder removed ${String(r.work_folder_removed)}`,
     );
     if (f.out) {
         fs.mkdirSync(path.dirname(path.resolve(f.out)), { recursive: true });
@@ -1821,7 +1828,10 @@ async function selfTest(): Promise<number> {
             );
             rec(
                 'an unverified backup is refused, and nothing is copied (R9 empty edge, AC-56)',
-                r.result === 'fail' && r.failures[0].includes('the backup is not verified') && !leftovers(b.root).length && r.pre_user_version === null,
+                r.result === 'fail' &&
+                    must(r.failures[0], 'the first failure').includes('the backup is not verified') &&
+                    !leftovers(b.root).length &&
+                    r.pre_user_version === null,
                 JSON.stringify(r.failures),
             );
         }
@@ -2069,7 +2079,7 @@ async function selfTest(): Promise<number> {
             const r = runR9(b.folder, CURRENT_SCHEMA_VERSION, { allowTempRoot: true, verifyBackup: ok }, quiet);
             rec(
                 'R9_ASSERTIONS[12] passes a version 12 step that adds an empty buy_intents table and changes no other table',
-                r.result === 'pass' && r.versions_asserted.includes(12) && r.tables.buy_intents?.post_rows === 0 && r.tables.buy_intents?.pre_rows === -1,
+                r.result === 'pass' && r.versions_asserted.includes(12) && r.tables.buy_intents?.post_rows === 0 && r.tables.buy_intents.pre_rows === -1,
                 JSON.stringify(r.failures),
             );
             // The entry is live: a step that writes an intent row, or that changes another table, fails it.
@@ -2239,7 +2249,7 @@ async function selfTest(): Promise<number> {
             rec(
                 "WR-56: R9 runs db:upgrade's sequence (the steps inside the exclusive transaction, then the 'mainnet' rewrite) and judges the risk facts with the rewrite folded in",
                 r.result === 'pass' &&
-                    inTx === true &&
+                    readNow(() => inTx) === true &&
                     r.legacy_mainnet_rows === 2 &&
                     r.legacy_upgrade?.mainnet_normalized === 2 &&
                     r.second_migration_unchanged === true,
@@ -2273,8 +2283,8 @@ async function selfTest(): Promise<number> {
                     r.userVersion === 7 &&
                     r.legacy_mainnet_rows === 1 &&
                     r.pendingNotes.length === 1 &&
-                    r.pendingNotes[0].includes(`schema upgrade pending: 7 \u2192 ${CURRENT_SCHEMA_VERSION}`) &&
-                    r.pendingNotes[0].includes("legacy data pending: 1 trades row(s) stamped chain 'mainnet'") &&
+                    must(r.pendingNotes[0], 'the one pending note').includes(`schema upgrade pending: 7 \u2192 ${CURRENT_SCHEMA_VERSION}`) &&
+                    must(r.pendingNotes[0], 'the one pending note').includes("legacy data pending: 1 trades row(s) stamped chain 'mainnet'") &&
                     r.copyUnchanged === true &&
                     r.secretValuesSeen === 0 &&
                     (r.preflightExit === 0 || r.preflightExit === 1) &&

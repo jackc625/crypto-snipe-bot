@@ -38,7 +38,7 @@
     }
   ],
   "sibling_sites_checked": "All 23 fork files for cases that import no src code or assert only on test-local values: snipeLifecycle (all seven), the three export-sanity cases, realMainnetGate.fork.test.ts FORK_ONLY_TEST_KEY constant case.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,5 +61,11 @@
   "affected_cases": [
     "Snipe Lifecycle on Forked Mainnet (TEST-05) cases",
     "drives the REAL handler (not a manual swap) — handler-export sanity"
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/fork/snipeLifecycle.test.ts deleted (fe11501a); the typeof cases of captureRehearsal, deliberateBuyReplay and realLaunchReplay dropped (rows in 28-PRUNE-LIST.md); run proof: the 28-56 operator fork run; a failure there reopens it",
+    "fix_commit": "613c6bb6a0eefbb4d1571223b0e0f44fd8a36cee"
+  }
 }

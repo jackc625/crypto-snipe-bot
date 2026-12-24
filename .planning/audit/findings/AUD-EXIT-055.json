@@ -1,0 +1,63 @@
+{
+  "id": "AUD-EXIT-055",
+  "title": "The finality repair of a sell recorded from chain truth removes the sale row of a reorged-out sell that can still land, and reports a final sell as reorged out with its row removed",
+  "kind": "finding",
+  "area": "src",
+  "slice": "EXIT",
+  "severity": "S3",
+  "capital_impact": "none",
+  "classes": [
+    "C13"
+  ],
+  "files": [
+    "src/exit/attemptRecord.steps.ts"
+  ],
+  "evidence": [
+    {
+      "type": "code",
+      "ref": "src/exit/attemptRecord.steps.ts:75-91@38a4042018eef7cef1f3604ccaddbb696250d3c8",
+      "note": "when the re-check finds the wallet holding the token, closeRecordedSale's onFinality marks the exit attempt reorged-out and sends 'The sell can no longer land: its trade row N is removed' for every outcome, and deletes the row at once unless the outcome is final; it never reads whether the sell can still land"
+    },
+    {
+      "type": "code",
+      "ref": "src/exit/fullSell.steps.ts:165-257@38a4042018eef7cef1f3604ccaddbb696250d3c8",
+      "note": "the live path keeps the row while the sell can still land (reorgedSellState, settleReorgedSell; AUD-TX-031) and restores a final held position with no removal note and no reorged-out mark"
+    },
+    {
+      "type": "command",
+      "ref": "test/realpath/triage/AUD-EXIT-055.test.ts (28-52, Node 26.15.0, the realpath harness)",
+      "note": "a public fallback sell recorded at the restart is reorged out inside its 600 s swap deadline: its row is deleted at once and the sell lands again with no row (knownBug row-removed-while-it-can-land); a final one with tokens another holder sent is marked reorged-out and reported removed while its row stays (knownBug final-sale-called-removed)"
+    }
+  ],
+  "sibling_sites_checked": "The live full sell (fullSell.steps.ts sellFinalityHandler) and the live partial sell (partialSell.steps.ts repairPartialAfterReorg) both wait until the sell can no longer land before they remove its row; only the chain-truth recorder does not.",
+  "status": "confirmed",
+  "origin": "independent",
+  "rc": [],
+  "research_suggested_severity": null,
+  "severity_rationale": "S3, capital none, graded by the 28-52 executor under the operator's standing instruction not to interrupt for grading. No sell is lost or sent twice: the position is restored and monitored. It needs a sell recorded after a restart (or an inconclusive run) and a reorg, or an incoming transfer, before the confirmation depth. Then the records are wrong: a sale that lands again has no row, so its proceeds are missing from the P&L and the daily-loss figure, or a final sale is reported as undone.",
+  "duplicate_of": null,
+  "related": [
+    "AUD-EXIT-053",
+    "AUD-TX-031",
+    "AUD-EXIT-020"
+  ],
+  "tags": [
+    "phase-28"
+  ],
+  "escalation_ref": null,
+  "od_ref": null,
+  "recommendation": "Phase 29: use the live path's repair in closeRecordedSale: on reorged-out keep the row until reorgedSellState or settleReorgedSell says cannot-land, then remove it and mark the attempt; on final restore the position with no removal note and leave the attempt landed. The two knownBug claims in test/realpath/triage/AUD-EXIT-055.test.ts assert that.",
+  "reported_by": [
+    "claude (28-52 executor)"
+  ],
+  "found_date": "2026-12-22",
+  "audited_sha": "38a4042018eef7cef1f3604ccaddbb696250d3c8",
+  "owner_phase": "29",
+  "found_phase": "28",
+  "triage": {
+    "outcome": "confirmed",
+    "phase": "24",
+    "note": "Registered in Phase 28 (28-52, NAC-7); knownBugs row-removed-while-it-can-land and final-sale-called-removed in test/realpath/triage/AUD-EXIT-055.test.ts; phase \"24\" is the confirmed-record form check.ts accepts without a Phase 23 run-evidence tuple (as AUD-API-042); owner phase 29",
+    "test_id": "AUD-EXIT-055"
+  }
+}

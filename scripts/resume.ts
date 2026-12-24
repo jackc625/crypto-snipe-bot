@@ -87,12 +87,12 @@ async function main(): Promise<void> {
  * error code — the apiKey is NEVER included (T-20-05). Sibling of pause.ts.
  */
 function unwrapConnectionCause(err: unknown): { code: string; detail: string } | null {
-    const e = err as { code?: string; message?: string; errors?: unknown[] };
+    const e = err as { code?: string; message?: string; errors?: unknown[] } | null | undefined;
     const hasErrors = Array.isArray(e?.errors) && e.errors.length > 0;
     const isRefused = e?.code === 'ECONNREFUSED' || hasErrors;
     if (!isRefused) return null;
 
-    const cause = hasErrors ? (e.errors as Array<{ code?: string; message?: string }>).find((c) => c && c.message) : undefined;
+    const cause = hasErrors ? (e.errors as Array<{ code?: string; message?: string } | null | undefined>).find((c) => c && c.message) : undefined;
     const code = cause?.code || e.code || 'ECONNREFUSED';
     const detail = cause?.message || e.message || code;
     return { code, detail };
@@ -105,7 +105,7 @@ export function runCli(): void {
     // Plan 27-18 (D-15): the entry initializes the logger before the first line can be logged, at the level
     // the logger read from LOG_LEVEL when it loaded before.
     initLogger({ level: readEnvText('LOG_LEVEL') });
-    main().catch((err) => {
+    main().catch((err: unknown) => {
         const conn = unwrapConnectionCause(err);
         if (conn) {
             const url = resolveDashboardUrl();

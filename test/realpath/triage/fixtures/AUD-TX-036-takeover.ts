@@ -25,6 +25,7 @@ import { installSellPath } from './AUD-EXIT-001-sell-path.ts';
 import { secondV2Launch, type SecondV2Launch } from './AUD-TX-002-two-tokens.ts';
 import { secondLaunch, type SecondLaunch } from './AUD-TX-003-second-launch.ts';
 import { missBundlesUntil } from './AUD-TX-002-lock.ts';
+import { must } from '../../../helpers/must.ts';
 
 function walletPublicSends(sc: Scenario, fromSubmit = 0): Submitted[] {
     const w = sc.wallet.address.toLowerCase();
@@ -42,7 +43,7 @@ export function deliberateTokenB(sc: Scenario<'v2'>): SecondLaunch {
     sc.node.setRead(b.dex.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [b.pair]));
     sc.node.setRead(b.dex.routerAddress, 'swapExactETHForTokensSupportingFeeOnTransferTokens(uint256,address[],address,uint256)', ({ args, value }) => {
         const p = args[1] as string[];
-        if (p.length !== 2 || p[0].toLowerCase() !== sc.weth.toLowerCase() || p[1].toLowerCase() !== b.token.toLowerCase())
+        if (p.length !== 2 || must(p[0], 'p[0]').toLowerCase() !== sc.weth.toLowerCase() || must(p[1], 'p[1]').toLowerCase() !== b.token.toLowerCase())
             return revertReason('UniswapV2Router: INVALID_PATH');
         if ((args[3] as bigint) < BigInt(Math.floor(Date.now() / 1000))) return revertReason('UniswapV2Router: EXPIRED');
         const out = (value * 997n * b.reserves.token) / (b.reserves.weth * 1000n + value * 997n);
@@ -69,8 +70,8 @@ export async function deliberatePublicSent(
     );
     await missBundlesUntil(sc, { until: () => walletPublicSends(sc).length > 0 || settled, what: 'the deliberate buy reaching its public send' });
     const sends = walletPublicSends(sc);
-    if (sends.length !== 1) throw new Error(`deliberatePublicSent: expected one public send, got ${sends.length} (settled ${settled})`);
-    return { buy, publicSend: sends[0], settled: () => settled };
+    if (sends.length !== 1) throw new Error(`deliberatePublicSent: expected one public send, got ${sends.length} (settled ${String(settled)})`);
+    return { buy, publicSend: must(sends[0], 'the one public send'), settled: () => settled };
 }
 
 export type TakeoverChain = 'base' | 'bsc';
@@ -164,7 +165,7 @@ export async function heldTAndSettlingU(chain: TakeoverChain, overrides: Record<
     await waitAntiRugArmed(sc);
     const row = buyRow(sc);
     if (!row || row.status !== 'pending') throw new Error(`heldTAndSettlingU: no pending buy row for T (${JSON.stringify(row)})`);
-    installSellPath(sc, { bought: v3AmountOut(tBuy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+    installSellPath(sc, { bought: v3AmountOut(tBuy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
     // T's approve(spender, amount) answers true to an eth_call, as a real ERC-20 does (a takeover
     // approval is simulated through the chain strategy before it is signed).
     sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
@@ -175,7 +176,7 @@ export async function heldTAndSettlingU(chain: TakeoverChain, overrides: Record<
     const from = sc.node.submitted.length;
     await u.fire();
     await stepUntilTrue(() => uBuySends(sc, u, from).length === 1, { what: 'the bot sending its snipe buy of U (passthrough)', maxSteps: 20_000 });
-    const buy = uBuySends(sc, u, from)[0];
+    const buy = must(uBuySends(sc, u, from)[0], 'buy');
     expect(buy.route).toBe('public');
     // Setup fact, true under the bug and every fix: the held buy holds the wallet's next nonce.
     expect(sc.node.minedCount(sc.wallet.address)).toBe(buy.tx.nonce);
@@ -245,10 +246,10 @@ export async function driveEth(
         // Only the wallet's next nonce can be included (a transaction behind a held one stays pending, as
         // at a real node); of several at that nonce, the newest.
         const nextPublic = waiting.filter((s) => s.route === 'public' && !opts.held.has(s.hash) && s.tx.nonce === used);
-        const publicTxs = nextPublic.length > 0 ? [nextPublic[nextPublic.length - 1].hash] : [];
+        const publicTxs = nextPublic.length > 0 ? [must(nextPublic[nextPublic.length - 1], 'nextPublic[nextPublic.length - 1]').hash] : [];
         const bundled = waiting.filter((s) => s.route === 'bundle');
         for (const s of bundled) if (!slotStart.has(s.hash)) slotStart.set(s.hash, Date.now());
-        const due = bundled.filter((s) => Date.now() - slotStart.get(s.hash)! >= ETH_BLOCK_MS);
+        const due = bundled.filter((s) => Date.now() - must(slotStart.get(s.hash), 'slotStart.get(s.hash)') >= ETH_BLOCK_MS);
         if (publicTxs.length > 0) {
             node.mine({ include: publicTxs });
             lastBlockAt = Date.now();
@@ -272,7 +273,7 @@ export interface DeliberateWorld {
     tradeId: number;
     heldBuyHash: string;
     buy: Promise<string | null>;
-    buyResult(): string | null | 'threw' | undefined;
+    buyResult(): string | null | undefined;
     publicSend: Submitted;
     stuckNonce: number;
     held: Set<string>;
@@ -302,7 +303,7 @@ export async function heldTAndDeliberatePublic(overrides: Record<string, string>
     // cooldown among them; past SNIPE_COOLDOWN_MS (30 s in test/.env.test) since T's buy (setup only).
     await driveEth(sc, { forMs: 31_000, held: new Set(), mode: 'land' });
     const { buy, publicSend } = await deliberatePublicSent(sc, deliberateTokenB(sc));
-    let buyResult: string | null | 'threw' | undefined;
+    let buyResult: string | null | undefined;
     buy.then(
         (v) => (buyResult = v),
         () => (buyResult = 'threw'),
@@ -384,7 +385,7 @@ export async function heldT(chain: TakeoverChain, overrides: Record<string, stri
     await waitAntiRugArmed(sc);
     const row = buyRow(sc);
     if (!row || row.status !== 'pending') throw new Error(`heldT: no pending buy row for T (${JSON.stringify(row)})`);
-    installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, sc.feeTier!) });
+    installSellPath(sc, { bought: v3AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token, must(sc.feeTier, 'sc.feeTier')) });
     // T's approve answers true to an eth_call, as a real ERC-20 does (a takeover approval is simulated first).
     sc.node.setRead(sc.token, 'approve(address,uint256)', encodeResult(['bool'], [true]));
     return { sc, tradeId: row.id };
@@ -414,7 +415,11 @@ export async function heldU(sc: Scenario<'v3'>): Promise<{ u: SecondV2Launch; tr
     await driveWallet(sc, {
         forMs: 90_000,
         held: new Set(),
-        until: () => rowOf() !== undefined && subscribedTo(sc, u.pair) && opEntries('exit.monitor.started').length >= 2 && approveAtBuyEnded(rowOf()!.id),
+        until: () =>
+            rowOf() !== undefined &&
+            subscribedTo(sc, u.pair) &&
+            opEntries('exit.monitor.started').length >= 2 &&
+            approveAtBuyEnded(must(rowOf(), 'rowOf()').id),
     });
     const row = rowOf();
     if (!row || row.status !== 'pending' || !subscribedTo(sc, u.pair)) throw new Error(`heldU: U not bought and armed (${JSON.stringify(row)})`);
@@ -485,7 +490,7 @@ export async function dispatchExit(
     const alertFrom = recordedAlerts().length;
     const fromBroadcast = harnessState().broadcasts.length;
     let result: boolean | 'threw' | undefined;
-    triggerAntiRugExit(sc.ctx, dex as Scenario['dex'], token, feeTier, { kind: 'trade', tradeId }, RUG).then(
+    triggerAntiRugExit(sc.ctx, dex, token, feeTier, { kind: 'trade', tradeId }, RUG).then(
         (v) => (result = v),
         () => (result = 'threw'),
     );

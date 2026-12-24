@@ -88,7 +88,7 @@ interface BootOutcome {
 async function bootAsMain(sc: Scenario): Promise<BootOutcome> {
     const sigintBefore = process.listeners('SIGINT');
     const sigtermBefore = process.listeners('SIGTERM');
-    const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     const stderr: string[] = [];
     const exits: number[] = [];
     const fromLog = recordedLogs().length;
@@ -96,7 +96,9 @@ async function bootAsMain(sc: Scenario): Promise<BootOutcome> {
     try {
         const started = observeStart(
             () => sc.graph.bot.startMultiChainBot(),
-            (err) => escalateStartupFailure(err, { stderr: { write: (t: string) => void stderr.push(t) }, exit: (code: number) => void exits.push(code) }),
+            (err) => {
+                escalateStartupFailure(err, { stderr: { write: (t: string) => void stderr.push(t) }, exit: (code: number) => void exits.push(code) });
+            },
         );
         await stepUntil(started, { maxSteps: 20_000 });
         await stepFor(40_000);
@@ -115,7 +117,7 @@ async function bootAsMain(sc: Scenario): Promise<BootOutcome> {
 function notArmedAlerts(from: number, needle: string): number {
     return recordedAlerts()
         .slice(from)
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => m.includes('[ANTI-RUG NOT ARMED]') && m.toLowerCase().includes(needle.toLowerCase())).length;
 }
 

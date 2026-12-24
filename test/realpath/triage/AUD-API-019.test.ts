@@ -27,17 +27,18 @@
 
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, type Scenario } from '../harness/world.ts';
+import { createScenario } from '../harness/world.ts';
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { openEmergencyDash, positionOf } from './fixtures/AUD-API-004-emergency.ts';
 import { clearBlocked, driveFor, jobOf, markBlocked, pressed, secondPendingRow } from './fixtures/AUD-API-019-job.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
+import { must } from '../../helpers/must.ts';
 
 const BROKEN_KEY = 'MEV_CONFIRM_WINDOW_MS';
 
 /** The part of a job reason before its first colon ("position error", "job error", a whole blocked reason). */
 function reasonKind(reason: string | null | undefined): string | null {
-    return reason === null || reason === undefined ? null : reason.split(':')[0];
+    return reason === null || reason === undefined ? null : must(reason.split(':')[0], "reason.split(':')[0]");
 }
 
 describe('AUD-API-019: one throwing position aborts Emergency Sell All and leaves a zombie running job', () => {
@@ -45,7 +46,7 @@ describe('AUD-API-019: one throwing position aborts Emergency Sell All and leave
         'throwing-position-aborts-job: a position whose sell setup throws stops every later position and leaves the job running for every later press',
         { timeout: 240_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const a = await heldPosition(sc);
             const b = secondPendingRow(sc, a.tradeId);
             await markBlocked(sc);
@@ -62,7 +63,7 @@ describe('AUD-API-019: one throwing position aborts Emergency Sell All and leave
                 await clearBlocked(sc);
                 await driveFor(sc, 2_500, 'the job retrying its blocked rows with the key malformed');
             } finally {
-                if (saved === undefined) delete process.env[BROKEN_KEY];
+                if (saved === undefined) Reflect.deleteProperty(process.env, BROKEN_KEY);
                 else process.env[BROKEN_KEY] = saved;
             }
             await driveFor(sc, 3_000, 'three seconds after the key is restored');

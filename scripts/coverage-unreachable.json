@@ -1,0 +1,1947 @@
+[
+    {
+        "key": "src/execution/affordabilityGate.ts#enforceEntryExitAffordability#result.reason ?? 'unaffordable'#1",
+        "reason": "the affordability check always names a reason when it refuses (src/risk/affordability.ts:214-252) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/armPosition.ts#approveAtBuy#if (result.kind === 'sent-public')#0",
+        "reason": "approve-at-buy never passes publicSettle 'caller', the only way to get 'sent-public' (src/execution/armPosition.ts:121, src/submission/privateApproval.ts:222)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/buyFinality.ts#skipBuyNoFloor#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/buyFinality.ts#emitSnipeFailClean#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/buyRecord.ts#writeLandedBuy#intentId !== null ? insertTradeAndLinkIntent(intentId, row, also) : insertTradeInTransaction(row, also)#1",
+        "reason": "every caller passes the intent id its own in-lock insert returned (src/execution/snipeV2.steps.ts:277, snipeV3.steps.ts:340, deliberateRecord.ts:33)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/buyState.ts#reportBuyPreempted#cause.takeoverHash ?? null#1",
+        "reason": "every 'nonce-takeover' error carries the takeover hash (bloxroute.steps.ts:441, passthrough.steps.ts:239, deliberateBuy.steps.publicleg.ts:323)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/buyState.ts#holdWhileBuyCanLand#if (row.nonce === null)#0",
+        "reason": "a signed intent always has a nonce: the only writer of 'signed' sets both (src/infra/db/buyIntents.ts:151)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/closedRecords.ts#startClosedRecordWriter#if (closedWriters.has(row.id))#0",
+        "reason": "a closed intent gets one writer: at boot for old ones (closedRecords.ts:84), at its close for this process's own (intentArm.ts:403)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/closedRecords.ts#closedRecordsFromChain#row.resolution_reason ?? ''#1",
+        "reason": "the rows are selected by resolution_reason LIKE 'closed-before-row:%', so it is never null (src/infra/db/buyIntents.ts:261)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/closedRecords.ts#closedRecordsFromChain#row.pool_type ?? 'v2'#1",
+        "reason": "every intent insert stores the pool type (submitBuy.ts:164, deliberateBuy.steps.ts:175)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.publicleg.ts#deliberatePublicLeg#reCheck.reason ?? 'unaffordable'#1",
+        "reason": "the affordability check always names a reason when it refuses (src/risk/affordability.ts:214-252) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.publicleg.ts#deliberatePublicLeg#run.intentId !== null ? getBuyIntent.get(run.intentId) : undefined#1",
+        "reason": "the public leg runs only after the private leg set the intent id (deliberateBuy.ts:143) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.publicleg.ts#deliberatePublicLeg#intentAtPublic ? ownIntentHashes(intentAtPublic) : []#1",
+        "reason": "the intent row is gone only if someone deletes it by hand (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.publicleg.ts#deliberatePublicLeg#if (pubTradeId !== null)#1",
+        "reason": "recording a deliberate buy returns a row id or throws, never null (deliberateRecord.ts:117-157) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.publicleg.ts#deliberatePublicLeg#mayBeMissing(mined.receipt) ?? null#1",
+        "reason": "a mined settle answer always carries its receipt (type SettleOutcome, src/submission/settleTakeover.ts:144) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.publicleg.ts#publicLegFloor#Array.isArray(amountsOut) ? amountsOut.length : 'n/a'#1",
+        "reason": "ethers decodes getAmountsOut into an array or throws first (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.publicleg.ts#publicLegFloor#err instanceof FloorRefused ? err.code : 'quote-zero'#1",
+        "reason": "the floor helpers throw only FloorRefused (src/submission/minOut.ts:31-64) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.publicleg.ts#publicLegLanded#if (settledBuy.kind !== 'mined')#0",
+        "reason": "the deliberate public leg passes no upgrade signal, so only 'mined' is left here (deliberateBuy.steps.publicleg.ts:290-375) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.ts#privateLegFloor#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.ts#intentHook#if (id === null)#0",
+        "reason": "the intent row is written inside the lock before the first signature (deliberateBuy.steps.ts:170) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.ts#reconcilePrivateLeg#recon.hash ?? priv.lastSignedHash#1",
+        "reason": "an 'included' answer always carries its hash (src/submission/mev/inclusion.ts:193) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.ts#reconcilePrivateLeg#if (lateTradeId !== null)#1",
+        "reason": "recording a deliberate buy returns a row id or throws, never null (deliberateRecord.ts:117-157) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.steps.ts#reconcilePrivateLeg#recon.receipt ?? null#1",
+        "reason": "an 'included' answer always carries its receipt (src/submission/mev/inclusion.ts:193) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateBuy.ts#deliberateBuyBody#if (privTradeId !== null)#1",
+        "reason": "recording a deliberate buy returns a row id or throws, never null (deliberateRecord.ts:117-157) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#releaseDeliberateHold#if (!verdict)#0",
+        "reason": "the only caller always passes its verdict (deliberateConfirm.ts:327-329, 391)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#confirmDeliberateBuy#verdict ? null : deliberateHeldReason(ctx, instruction.token)#1",
+        "reason": "the only caller always passes its verdict (deliberateConfirm.ts:327-329, 391)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#confirmDeliberateBuy#if (held)#0",
+        "reason": "the only caller always passes its verdict (deliberateConfirm.ts:327-329, 391)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#confirmDeliberateBuy#verdict ?? (held ? { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail } : { passed: true, refusals: evaluateDeliberateBuyGuards(ctx, instruction, { state: deliberateGuardState(ctx) }), claim: null, reservation: null })#1",
+        "reason": "the only caller always passes its verdict (deliberateConfirm.ts:327-329, 391)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#confirmDeliberateBuy#held ? { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail } : { passed: true, refusals: evaluateDeliberateBuyGuards(ctx, instruction, { state: deliberateGuardState(ctx) }), claim: null, reservation: null }#0",
+        "reason": "the only caller always passes its verdict (deliberateConfirm.ts:327-329, 391)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#confirmDeliberateBuy#held ? { passed: false, refusals: ['held'], claim: null, reservation: null, heldDetail: held.detail } : { passed: true, refusals: evaluateDeliberateBuyGuards(ctx, instruction, { state: deliberateGuardState(ctx) }), claim: null, reservation: null }#1",
+        "reason": "the only caller always passes its verdict (deliberateConfirm.ts:327-329, 391)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#confirmDeliberateBuy#v.heldDetail ?? 'the chain still holds this token'#1",
+        "reason": "a 'held' refusal always carries its detail (deliberateConfirm.ts:128)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#confirmDeliberateBuy#DELIBERATE_GUARD_TEXT[guard] ?? guard#1",
+        "reason": "every guard name has a text in the same file (deliberateConfirm.ts:153, src/risk/riskManager.ts:467)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#confirmDeliberateBuy#DELIBERATE_GUARD_TEXT[guard] ?? guard [2]#1",
+        "reason": "every guard name has a text in the same file (deliberateConfirm.ts:153, src/risk/riskManager.ts:467)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#runDeliberateBuy#if (!dex)#0",
+        "reason": "every chain template has V2 DEXes (src/chain/templates.ts:17-212)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#runDeliberateBuy#ctx.chain.explorerUrl ? `${ctx.chain.explorerUrl}/tx/${txHash}` : txHash#1",
+        "reason": "every chain template has an explorer address (src/chain/templates.ts:40-229)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateConfirm.ts#runDeliberateBuy#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateExecute.ts#settleDeliberateIntent#if (!row || !(UNRESOLVED_INTENT_STATES as readonly string[]).includes(row.state))#0",
+        "reason": "nothing resolves a deliberate buy's intent before this point: its watcher starts only here (deliberateExecute.ts:91-165)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateExecute.ts#deliberateOutcomeAfterError#if (!row)#0",
+        "reason": "the intent row is gone only if someone deletes it by hand",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateExecute.ts#deliberateOutcomeAfterError#if (unresolved)#1",
+        "reason": "nothing resolves a deliberate buy's intent before this point: its watcher starts only here (deliberateExecute.ts:91-165)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateExecute.ts#deliberateOutcomeAfterError#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateExecute.ts#deliberateOutcomeAfterError#getBuyIntent.get(id) ?? row#1",
+        "reason": "the intent row is gone only if someone deletes it by hand",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateExecute.ts#deliberateOutcomeAfterError#if (!unresolved)#0",
+        "reason": "nothing resolves a deliberate buy's intent before this point: its watcher starts only here (deliberateExecute.ts:91-165)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateExecute.ts#deliberateOutcomeAfterError#err instanceof Error ? err.message : String(err) [2]#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateExecute.ts#deliberateOutcomeAfterError#trade?.tx_hash ?? null#1",
+        "reason": "the recovered trade row was written with its hash a moment before (intentArm.ts:101)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateExecute.ts#deliberateOutcomeAfterError#getBuyIntent.get(id) ?? row [2]#1",
+        "reason": "the intent row is gone only if someone deletes it by hand",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateExecute.ts#deliberateOutcomeAfterError#own.at(-1)?.hash ?? null#1",
+        "reason": "this answer comes only for a signed intent, which has at least one hash (buyIntents.ts:151)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/deliberateRecord.ts#recordDeliberateBuy#mayBeMissing(txHash) ?? 'mev_bundle'#1",
+        "reason": "every send returns a real hash or throws (type Promise<string>, src/submission/txManager.ts:87) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/intentArm.ts#recordLandedIntent#landed.balance?.toString() ?? null#1",
+        "reason": "a held-without-receipt buy is always reported with its balance (src/execution/intents.ts:76)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/intentArm.ts#recordLandedIntent#landed.balance?.toString() ?? 'some'#1",
+        "reason": "a held-without-receipt buy is always reported with its balance (src/execution/intents.ts:76)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/intentArm.ts#onIntentPositionClosed#if (!row || !armed)#0",
+        "reason": "the arming record is stored before the close hook is registered (intentArm.ts:262-265)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/intentCommon.ts#aboveDust#if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255)#0",
+        "reason": "decimals() is read as uint8, so the answer is always 0 to 255 (src/infra/abis.ts:32)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/intentCommon.ts#recoveredTradeRow#row.pool_type ?? 'v2'#1",
+        "reason": "every intent insert stores the pool type (submitBuy.ts:164, deliberateBuy.steps.ts:175)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/intents.steps.ts#receiptDecision#t.takeover?.by ?? null#1",
+        "reason": "every takeover hash is stored with who took it (src/submission/txSettle.steps.replace.ts:311) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/intents.ts#decideIntent#if (intentNonce === null)#0",
+        "reason": "a signed intent always has a nonce (src/infra/db/buyIntents.ts:151) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/intents.ts#decideIntent#hashes.at(-1)?.hash ?? null#1",
+        "reason": "the buy's own hash is always stored before any takeover or cancel hash (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/intents.ts#decideIntent#lastHash ?? 'unconfirmed'#1",
+        "reason": "the buy's own hash is always stored before any takeover or cancel hash (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/intents.ts#watchIntent#if (watchedIntents.has(id))#0",
+        "reason": "each intent is handed to the watcher once: from the boot list, or by its own buy's outcome (intents.ts:148, snipeOutcome.ts:130-140, deliberateExecute.ts)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/snipeOutcome.ts#signedAttempts#row ? ownIntentHashes(row).length : 0#1",
+        "reason": "the intent row is gone only if someone deletes it by hand",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/snipeOutcome.ts#settleSnipeAfterError#o.err instanceof Error ? o.err.message : String(o.err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/snipeV2.steps.ts#recordAndArmSnipeV2#mayBeMissing(realHash) ?? 'mev_bundle'#1",
+        "reason": "every send returns a real hash or throws (type Promise<string>, src/submission/txManager.ts:87) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/snipeV3.steps.ts#recordAndArmSnipeV3#mayBeMissing(realHash) ?? 'mev_bundle'#1",
+        "reason": "every send returns a real hash or throws (type Promise<string>, src/submission/txManager.ts:87) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/submitBuy.ts#capBuyGasLimit#if (tx.gasLimit === undefined || tx.gasLimit === null)#0",
+        "reason": "the wallet's populateTransaction always fills the gas limit (snipeV2.ts:183, snipeV3.ts:197)",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/submitBuy.ts#takeoverAppendFailed#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/execution/submitBuy.ts#submitBuyTx#e instanceof Error ? e.message : String(e)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/attemptRecord.steps.ts#attemptTargets#row.tier_target ? JSON.parse(row.tier_target) : []#1",
+        "reason": "a partial attempt always stores its targets as a JSON list (src/exit/partialSell.steps.sell.ts:183)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/attemptRecord.steps.ts#attemptTargets#Array.isArray(v) ? v.map((x) => String(x)) : []#1",
+        "reason": "a partial attempt always stores its targets as a JSON list (src/exit/partialSell.steps.sell.ts:183)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/attemptRecord.steps.ts#closeRecordedSale#(await ctx.httpProvider.getTransaction(hash))?.nonce ?? row.nonce ?? 0#2",
+        "reason": "an exit attempt that landed always has a nonce (src/exit/attemptRecorder.ts:204-220)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/attemptRecord.steps.ts#onFinality#removable ? `The sell can no longer land: ${removedRowText(removable)}` : ''#1",
+        "reason": "the row is the sell row this same recovery just wrote (src/exit/attemptRecord.ts), so it can be removed",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/attemptRecorder.ts#ExitAttemptRecorder.record#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/attempts.ts#decideExitAttempt#t.takeover?.by ?? null#1",
+        "reason": "every takeover hash is stored with who took it (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/attempts.ts#decideExitAttempt#if (row.nonce === null)#0",
+        "reason": "an exit attempt row always has a nonce (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/attempts.ts#decideExitAttempt#if (last === undefined)#0",
+        "reason": "each own nonce either returned or added its outcome in the loop above (attempts.ts:82-110)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/attempts.ts#watchExitAttempt#if (watchedExitAttempts.has(id))#0",
+        "reason": "each attempt is handed to the watcher once: at the boot or at the end of its own exit (attempts.ts:193, fullSell.ts:378, partialSell.ts:107)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/config.ts#trailingMaxChecked#if (problem !== null)#0",
+        "reason": "the boot's settings check refuses the same pair first (src/config/schema/rules.ts:97)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/exitBudget.ts#attachTicket#if (ticket === null)#1",
+        "reason": "each budget belongs to one sell, which attaches its ticket once (src/api/emergencyJob.ts:215, fullSell.ts:94)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.approval.ts#privateSellMinOut#if (run.routineFloor === null)#0",
+        "reason": "a routine sell takes its floor before it is built, or ends (fullSell.ts:341) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.fallback.ts#guardOrFallback#guard ?? { recon: null, held: await readContract(ctx, { address: tokenAddress, abi: ERC20_ABI, fn: 'balanceOf', args: [ctx.wallet.address], runner: ctx.wallet, role: 'held', }), }#1",
+        "reason": "the no-double-sell guard answer is set for every private sell that did not land (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.fallback.ts#guardOrFallback#recon.hash ?? priv.lastSignedHash ?? null#1",
+        "reason": "an 'included' answer always carries its hash (src/submission/mev/inclusion.ts:193) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.fallback.ts#guardOrFallback#recon.hash ?? priv.lastSignedHash ?? null#2",
+        "reason": "an 'included' answer always carries its hash (src/submission/mev/inclusion.ts:193) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.private.ts#sellPrivately#missed.lastTargetPlannedAt ?? Date.now()#1",
+        "reason": "the last target block and its planned time are always set together (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.record.ts#recordSell#if (ins?.lastInsertRowid !== undefined)#1",
+        "reason": "better-sqlite3 always returns lastInsertRowid for an insert (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.record.ts#recordSell#writeErr instanceof Error ? writeErr.message : String(writeErr)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.record.ts#recordSell#sellRowid === undefined ? null : Number(sellRowid)#0",
+        "reason": "better-sqlite3 always returns lastInsertRowid for an insert (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.ts#finishClose#if (ref.kind === 'trade')#1",
+        "reason": "only a trade position sets closePending; an intent position closes at once (fullSell.steps.record.ts:159) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.ts#exitAfterError#e instanceof Error ? e.message : String(e)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.ts#exitAfterError#e instanceof Error ? e.message : String(e) [2]#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.ts#sellFinalityHandler#run.sellDeadlineSec ?? Math.floor(Date.now() / 1000) + PUBLIC_SELL_DEADLINE_SEC#1",
+        "reason": "the sell deadline is always set before the finality handler can run (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.steps.ts#sellFinalityHandler#if (!later)#0",
+        "reason": "the sell row is gone only if someone deletes it by hand (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.ts#executeFullSell#if (report)#0",
+        "reason": "only the dashboard's sells pass a report, never an anti-rug exit (exitTrigger.ts:263)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.ts#executeFullSell#done ? null : 'the in-flight exit it upgraded left the position held'#0",
+        "reason": "only the dashboard's sells pass a report, never an anti-rug exit (exitTrigger.ts:263)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.ts#executeFullSell#done ? null : 'the in-flight exit it upgraded left the position held'#1",
+        "reason": "only the dashboard's sells pass a report, never an anti-rug exit (exitTrigger.ts:263)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.ts#executeFullSell#sellLockHolder(ctx.chain.name, tokenAddress) ?? 'another'#1",
+        "reason": "the sell lock was found held in the same step, so it has a holder (fullSell.ts:113-140)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.ts#executeFullSell#if (report) [3]#0",
+        "reason": "the exit worker passes a monitor and no report, the dashboard a report and no monitor (worker.ts:130, controls.steps.ts:123, emergencyJob.ts:220)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.ts#executeFullSell#if (report) [4]#0",
+        "reason": "only dashboard sells pass a report, and they skip the routine pause (fullSell.ts:171)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.ts#executeFullSell#if (report && report.sold === null)#0",
+        "reason": "every way to end unsold goes through nonClosing, which fills the report (fullSell.steps.ts:78-83)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.ts#executeFullSell#report.reason ?? 'not sold (see the log)'#0",
+        "reason": "every way to end unsold goes through nonClosing, which fills the report (fullSell.steps.ts:78-83)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.ts#executeFullSell#report.reason ?? 'not sold (see the log)'#1",
+        "reason": "every way to end unsold goes through nonClosing, which fills the report (fullSell.steps.ts:78-83)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/fullSell.ts#fullSellLocked#asUnknown(dex.dexType) === 'v3' ? ', no fee tier' : ''#1",
+        "reason": "a DEX is V2 or V3 (type DexConfig); the V3 without a fee tier is covered (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/nonClosing.ts#nonClosingAlertText#switch (why)#5",
+        "reason": "this outcome never counts as a failure, and only counted ones get this text (fullSell.steps.record.ts:227)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/nonClosing.ts#nonClosingAlertText#switch (why)#7",
+        "reason": "this outcome never counts as a failure, and only counted ones get this text (fullSell.steps.ts:226)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/nonClosing.ts#rearmPollOrAlert#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#recordPartial#if (txHash)#1",
+        "reason": "a private send returns a hash or throws, so a partial sell always has one here (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#recordPartial#txHash || null#1",
+        "reason": "a private send returns a hash or throws, so a partial sell always has one here (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#recordPartial#if (txHash) [2]#1",
+        "reason": "a private send returns a hash or throws, so a partial sell always has one here (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#recordPartial#if (ins?.lastInsertRowid !== undefined)#0",
+        "reason": "better-sqlite3 always returns lastInsertRowid for an insert (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#recordPartial#if (ins?.lastInsertRowid !== undefined)#1",
+        "reason": "better-sqlite3 always returns lastInsertRowid for an insert (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#recordPartial#writeErr instanceof Error ? writeErr.message : String(writeErr)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#recordPartial#txHash ? recordLandedExitSell(pRec.id, partialRow, () => { if (!monitorClosed(state)) persistMonitorState({ ...state, completedTierIndices: marked }); }) : { rowId: Number(insertTrade.run(partialRow).lastInsertRowid) }#1",
+        "reason": "a private send returns a hash or throws, so a partial sell always has one here (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#recordPartial#if (!monitorClosed(state))#1",
+        "reason": "nothing can close the monitor while the partial sell holds the sell lock (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#recordPartial#if (!txHash)#0",
+        "reason": "a private send returns a hash or throws, so a partial sell always has one here (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#closeAfterPartial#if (txHash)#1",
+        "reason": "a private send returns a hash or throws, so a partial sell always has one here (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.record.ts#closeAfterPartial#tier ? sum + tier.percent : sum#1",
+        "reason": "completed tier numbers always name configured tiers (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.sell.ts#partialSellAllowed#if (monitorClosed(state))#0",
+        "reason": "the poll checks for a closed monitor in the same step before it (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.sell.ts#floorAndApprove#if (dex.dexType === 'v2')#1",
+        "reason": "a DEX is V2 or V3 (type DexConfig), and V3 without a fee tier is refused earlier (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.sell.ts#submitPartial#if (takeover !== null)#0",
+        "reason": "a partial sell holds a lent nonce only once promoted, and a promoted one returns before this line (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.sell.ts#submitPartial#takeover !== null ? 'antirug-sell' : 'sell'#0",
+        "reason": "a partial sell holds a lent nonce only once promoted, and a promoted one returns before this line (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.sell.ts#submitPartial#takeover !== null ? { takeover: takeoverInput(takeover, tokenAddress) } : {}#0",
+        "reason": "a partial sell holds a lent nonce only once promoted, and a promoted one returns before this line (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.ts#repairPartialAfterReorg#run.partialDeadlineSec ?? Math.floor(Date.now() / 1000) + SELL_TX_DEADLINE_SEC#1",
+        "reason": "the partial sell's deadline is always set before a reorg repair can run (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.ts#repairPartialAfterReorg#if (r)#1",
+        "reason": "ethers' 250 ms request cache returns the receipt that was just read (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.ts#repairPartialAfterReorg#r?.blockNumber ?? null#1",
+        "reason": "ethers' 250 ms request cache returns the receipt that was just read (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.ts#repairPartialAfterReorg#if (!row)#0",
+        "reason": "the partial sell's row is gone only if someone deletes it by hand (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.steps.ts#repairPartialAfterReorg#if (run.partialRec?.id != null)#1",
+        "reason": "the attempt row is always written before the first send (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.ts#executePartialSell#if (partialRec !== null && e.outcome.cancelledHashes.some((h) => partialRec.owns(h)))#0",
+        "reason": "this takeover error is thrown only by approvals, which end before the partial attempt exists (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/partialSell.ts#executePartialSell#partialRec !== null && e.outcome.cancelledHashes.some((h) => partialRec.owns(h))#1",
+        "reason": "this takeover error is thrown only by approvals, which end before the partial attempt exists (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/pollStrategy.steps.ts#formatExitReason#switch (reason)#3",
+        "reason": "the three callers pass only the three reasons above it (pollStrategy.steps.ts:29, 66, 90)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/pollStrategy.ts#rebaselineLegacyState#if (ref.kind === 'trade')#1",
+        "reason": "old states come only from the database, which holds trade positions only (monitor.ts:219-223)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/pollStrategy.ts#pollExitStrategy#if (monitorClosed(state))#0",
+        "reason": "every close stops the poll in the same step (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/pollStrategy.ts#pollExitStrategy#if (state.probeAmountRaw === undefined)#0",
+        "reason": "every monitor gets a probe amount before its first poll (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/pollStrategy.ts#pollExitStrategy#state.probeAmountRaw ?? probeAmountFor(state.originalTokenAmount)#1",
+        "reason": "every monitor gets a probe amount before its first poll (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/pollStrategy.ts#pollExitStrategy#if (decimals !== null)#1",
+        "reason": "a price exists only when the decimals are known (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/positionMemory.ts#readPositionDecimals#if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255)#0",
+        "reason": "decimals() is read as uint8, so the answer is always 0 to 255 (src/infra/abis.ts:32)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/positionMemory.ts#readProbeDecimals#if (!Number.isInteger(decimals) || decimals < 0 || decimals > 255)#0",
+        "reason": "decimals() is read as uint8, so the answer is always 0 to 255 (src/infra/abis.ts:32)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/positionMemory.ts#rebindExitPosition#if (from.kind === 'intent')#1",
+        "reason": "the only caller moves an intent position (intentArm.ts:290)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/pricing.ts#probePricePerToken#if (probeAmountRaw <= 0n)#0",
+        "reason": "every caller passes a probe of at least 1 (probeAmountFor, pricing.ts:77)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/publicFallbackV2.steps.ts#floorFor#if (e instanceof FloorRefused)#1",
+        "reason": "the floor helpers throw only FloorRefused (src/submission/minOut.ts:31-64) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/publicFallbackV2.steps.ts#swapFallbackV2#if (!ctx.wallet.provider)#0",
+        "reason": "every chain's wallet is built with its provider (src/chain/context.ts) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/publicFallbackV2.ts#executePublicFallbackSell#onSent: () => void = () => undefined#0",
+        "reason": "the only caller always passes this function (fullSell.steps.fallback.ts) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/publicFallbackV3.steps.ts#floorFor#if (e instanceof FloorRefused)#1",
+        "reason": "the floor helpers throw only FloorRefused (src/submission/minOut.ts:31-64) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/publicFallbackV3.steps.ts#swapFallbackV3#if (!ctx.wallet.provider)#0",
+        "reason": "every chain's wallet is built with its provider (src/chain/context.ts) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/reorg.ts#sellRowForRemoval#if (!row)#0",
+        "reason": "the sell row is gone only if someone deletes it by hand",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/reorg.ts#sellRowForRemoval#if (row.action !== 'sell' && row.action !== 'partial_sell')#0",
+        "reason": "the callers pass the id of the sell row their own exit wrote",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/reorg.ts#sellRowForRemoval#if (getExitState.get(rowId) || getLpBaseline.get(rowId))#0",
+        "reason": "exit_state and lp_baseline are keyed by buy rows, and the callers pass a sell row",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/reorg.ts#sellRowForRemoval#row ?? null#0",
+        "reason": "runs only after one of the three refusals above, none of which can happen",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/reorg.ts#sellRowForRemoval#row ?? null#1",
+        "reason": "runs only after one of the three refusals above, none of which can happen",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/reorg.ts#deleteRemovedSellRow#if (res.changes !== 1)#0",
+        "reason": "the row was read by the same repair, and only a person deletes such a row",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/reorg.ts#restoreHeldAfterReorg#if (!row)#0",
+        "reason": "the buy row is gone only if someone deletes it by hand",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/reorg.ts#restoreHeldAfterReorg#row.pool_type ?? 'v2'#1",
+        "reason": "trades.pool_type has the default 'v2' and is always written (src/infra/db/dbSchema.steps.ts:76)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/reorg.ts#restoreHeldAfterReorg#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/sellFloor.ts#routineSellFloor#if (e instanceof FloorRefused)#1",
+        "reason": "the floor helpers throw only FloorRefused (src/submission/minOut.ts:31-64)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/sellTx.ts#sendAsTakeover#if (t === null)#0",
+        "reason": "both callers ask only when a lent nonce exists (publicFallbackV2.steps.ts:125, publicFallbackV3.steps.ts:119)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/sellTx.ts#settleExitSend#switch (outcome.kind)#5",
+        "reason": "this settle is given no earlier hashes, the only way to lose such a race (sellTx.ts:281)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/worker.ts#reasonRank#switch (reason)#4",
+        "reason": "every exit reason has its own case (type ExitReason)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/worker.ts#ExitWorker.drain#if (next === undefined)#0",
+        "reason": "the loop condition just found the queue not empty (worker.ts:213)",
+        "status": "approved"
+    },
+    {
+        "key": "src/exit/worker.ts#ExitWorker.drain#if (this.queue.length > 0)#0",
+        "reason": "the loop ends only on an empty queue, and nothing waits before this line (worker.ts:213-262)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/detector.ts#_resetRegistryForTesting#if (state.disconnectTimer)#0",
+        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/detector.ts#_resetRegistryForTesting#if (state.disconnectTimer)#1",
+        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/detector.ts#_resetRegistryForTesting#if (state.httpPollTimer)#0",
+        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/detector.ts#_resetRegistryForTesting#if (state.httpPollTimer)#1",
+        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/detector.ts#registerAntiRugPosition#memoryBaseline ? { ...memoryBaseline, tradeId: 0 } : null#1",
+        "reason": "an intent position is registered only with a baseline in hand (intentArm.ts:278)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/detector.ts#startChainAntiRugListener#ctx.wsOwner ?? null#1",
+        "reason": "a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/detector.ts#startChainAntiRugListener#if (owner)#1",
+        "reason": "a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/registry.ts#rebindAntiRugPosition#if (tradeId !== null)#1",
+        "reason": "the only caller passes a trade id (intentArm.ts:292)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#advanceCheckpointFromLive#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#advanceCheckpointFromLive#err instanceof Error ? err.message : String(err) [2]#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#rugLogsCovered#owner?.current ?? null#1",
+        "reason": "a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#rugLogsCovered#rugSocket(provider)?.destroyed ?? true#1",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#onRugLogsUncovered#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#onRugLogsUncovered#err instanceof Error ? err.message : String(err) [2]#0",
+        "reason": "the re-subscription catches every node error itself (subscription.ts:156-171, 206-209)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#onRugLogsUncovered#err instanceof Error ? err.message : String(err) [2]#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#gapClosed#ctx.wsOwner?.reconnecting ?? false#1",
+        "reason": "a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#runBackfill#stored ?? lastSeen#1",
+        "reason": "the start block comes from the stored checkpoint, so that checkpoint exists here (backfill.ts:190)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#runBackfill#stored ?? lastSeen [2]#1",
+        "reason": "the start block comes from the stored checkpoint, so that checkpoint exists here (backfill.ts:190)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/backfill.ts#backfillFailed#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/chainState.ts#antiRugHealth#if (!state)#0",
+        "reason": "the state is created before the health reader is registered (detector.ts:375, httpPoll.ts:49)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/chainState.ts#antiRugHealth#ctx.wsOwner ?? null#1",
+        "reason": "a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/chainState.ts#rugSocket#typeof sp.send === 'function' && typeof sp._register === 'function' && typeof sp._wrapLog === 'function' ? (sp as RugSocketProvider) : null#1",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/chainState.ts#rugSubscriptionLive#if (!sub || state.subscribedOn !== provider || !state.activeFilter)#0",
+        "reason": "the caller checked the same fields one step before (chainState.ts:173)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/chainState.ts#rugSubscriptionLive#if (sub.id !== null)#1",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/chainState.ts#rugSubscriptionLive#rugSocket(provider)?.destroyed ?? false#1",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/chainState.ts#rugSubscriptionLive#if (typeof counter !== 'function')#0",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/chainState.ts#rugSubscriptionLive#if (typeof counter !== 'function')#1",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/checkpoints.ts#fullyEvaluatedThrough#if (p.eventBlock !== undefined)#1",
+        "reason": "an escape always starts from a log, which has a block number (evaluate.ts, confirmGate.ts:132)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/circuitBreaker.ts#hydrate#if (Array.isArray(parsed))#1",
+        "reason": "only the bot writes this column, always a JSON list (circuitBreaker.ts, persistTrip)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/circuitBreaker.ts#incrementCircuitBreaker#trippedAtMs.get(chain) ?? now#1",
+        "reason": "a trip's time and events are stored together with the trip in the same step (circuitBreaker.ts:131-145, 226-232)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/circuitBreaker.ts#getCircuitBreakerTrip#trippedAtMs.get(chainName) ?? null#1",
+        "reason": "a trip's time and events are stored together with the trip in the same step (circuitBreaker.ts:131-145, 226-232)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/circuitBreaker.ts#getCircuitBreakerTrip#recentTriggerEvents.get(chainName) ?? []#1",
+        "reason": "a trip's time and events are stored together with the trip in the same step (circuitBreaker.ts:131-145, 226-232)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/circuitBreaker.ts#restoreCircuitBreakers#at === undefined || !Number.isFinite(at) ? 'an unknown time' : new Date(at).toISOString()#0",
+        "reason": "the stored trip time is always a number the bot wrote (circuitBreaker.ts, persistTrip)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/circuitBreaker.ts#restoreCircuitBreakers#recentTriggerEvents.get(chain) ?? []#1",
+        "reason": "a trip's time and events are stored together with the trip in the same step (circuitBreaker.ts:131-145, 226-232)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/circuitBreaker.ts#restoreCircuitBreakers#at ?? null#1",
+        "reason": "a trip's time and events are stored together with the trip in the same step (circuitBreaker.ts:131-145, 226-232)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/circuitBreaker.ts#restoreCircuitBreakers#at ?? null [2]#1",
+        "reason": "a trip's time and events are stored together with the trip in the same step (circuitBreaker.ts:131-145, 226-232)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/detectorLog.ts#alertQuietly#err instanceof Error ? err.message : String(err)#0",
+        "reason": "the alert sender catches its own failures (src/infra/notifier.ts:121-203)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/detectorLog.ts#alertQuietly#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/dispatch.ts#dispatchEvent#if (!perChain)#0",
+        "reason": "logs arrive only after a first registration, and the chain's map is never removed (detector.ts:247)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/dryRunOutcomes.ts#firedSignals#if (s.destination)#1",
+        "reason": "an unsafe verdict always has a destination address (rules.ts:72-105)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/dryRunOutcomes.ts#firedSignals#s.allowlistHit === 'unsafe' ? 'destination-not-allowlisted' : `destination-${s.allowlistHit}`#1",
+        "reason": "an unsafe V2 verdict means the destination is not on the allowlist (rules.ts:155-175)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/dryRunOutcomes.ts#probePrice#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/dryRunOutcomes.ts#recordDryRunDetection#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/dryRunOutcomes.ts#positionNow#if (!facts)#0",
+        "reason": "the buy row is gone only if someone deletes it by hand",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/dryRunOutcomes.ts#recordDryRunOutcomes#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/escape.ts#attemptAntiRugEscape#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/escape.ts#onEscapeBlock#if (!perChain)#0",
+        "reason": "the block listener is removed in the same step the last pending escape goes (registry.ts:199-206)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/escape.ts#onEscapeBlock#if (!isRegistered(position))#0",
+        "reason": "closing a position removes its pending escape in the same step (registry.ts:236)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/escape.ts#logEscapeTickerFailed#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/escape.ts#_getPendingEscapeForTesting#pendingEscapes.get(chain)?.values() ?? []#1",
+        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/escape.ts#_getPendingEscapeForTesting#if (positionKey(p.position.ref) === key)#1",
+        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/eventState.ts#v3PositionKey#t[1] ?? ''#1",
+        "reason": "a pool's Burn and Collect logs always carry three indexed values (Uniswap V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/eventState.ts#v3PositionKey#t[2] ?? ''#1",
+        "reason": "a pool's Burn and Collect logs always carry three indexed values (Uniswap V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/eventState.ts#v3PositionKey#t[3] ?? ''#1",
+        "reason": "a pool's Burn and Collect logs always carry three indexed values (Uniswap V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/eventState.ts#release#if (ev.status === 'unsafe')#1",
+        "reason": "only an evaluation that took the event gives it back (evaluate.ts:149, 233)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/eventState.ts#holdForGate#if (eventBlock === undefined)#0",
+        "reason": "a gate always gets the block number of its log (evaluate.ts:113-122, 200-209)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/eventState.ts#_getPendingV3BurnForTesting#if (p.poolAddress === pool && (!found || p.burnBlockNumber >= found.burnBlockNumber))#1",
+        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/eventState.ts#_getPendingV3BurnForTesting#p.poolAddress === pool && (!found || p.burnBlockNumber >= found.burnBlockNumber)#2",
+        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/events.ts#rugEventIdOf#log.transactionHash ? log.transactionHash.toLowerCase().slice(0, 18) : `${(log.blockHash ?? 'unknown').toLowerCase().slice(0, 18)}#${String(log.index ?? '?')}`#1",
+        "reason": "ethers logs always carry their transaction hash (type Log)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/events.ts#rugEventIdOf#log.blockHash ?? 'unknown'#0",
+        "reason": "ethers logs always carry their transaction hash (type Log)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/events.ts#rugEventIdOf#log.blockHash ?? 'unknown'#1",
+        "reason": "ethers logs always carry their transaction hash (type Log)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/events.ts#rugEventIdOf#log.index ?? '?'#0",
+        "reason": "ethers logs always carry their transaction hash (type Log)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/events.ts#rugEventIdOf#log.index ?? '?'#1",
+        "reason": "ethers logs always carry their transaction hash (type Log)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/exitTrigger.steps.ts#formatReasonDetail#signals.sellSimSlippagePct ?? signals.v2ReservePctBelow ?? 'n/a'#2",
+        "reason": "an unsafe verdict carries the V2 or the V3 loss percentage (rules.ts:169, 285)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/exitTrigger.ts#dispatchAntiRugExit#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/httpPoll.ts#startHttpPollingAntiRug#if (!state)#0",
+        "reason": "the caller creates the state first (detector.ts:336-362)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/httpPoll.ts#startHttpPollingAntiRug#persistedCheckpoint(chainName) ?? 0#1",
+        "reason": "the poller stores a checkpoint before its first poll (httpPoll.ts:73-85)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/httpPoll.ts#startHttpPollingAntiRug#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/httpPoll.ts#noteHttpPollResult#err instanceof Error ? err.message : String(err)#0",
+        "reason": "every step inside catches its own errors (httpPoll.ts:186-211)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/httpPoll.ts#noteHttpPollResult#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/lifecycle.ts#onAntiRugLifecycle#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/lifecycle.ts#onAntiRugLifecycle#if (event.lastPongAt !== undefined)#1",
+        "reason": "every heartbeat carries its last answer time (src/infra/providers/wsHealth.ts:81)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/rugEvents.ts#rugEventFor#mayBeMissing(logEvent.transactionHash) ?? ''#1",
+        "reason": "ethers logs always carry their transaction hash (type Log)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/rugEvents.ts#closeCompleteRugEvents#mayBeMissing(p.burnEvent.transactionHash) ?? ''#1",
+        "reason": "ethers logs always carry their transaction hash (type Log)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/rugEvents.ts#retryRugEvent#err instanceof Error ? err.message : String(err)#0",
+        "reason": "the evaluators catch every error and answer 'unknown', so a retry never throws (evaluate.ts:131, 218)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/rugEvents.ts#retryRugEvent#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/rugEvents.ts#retryRugEvent#if (ev.status === 'open')#0",
+        "reason": "the evaluators catch every error and answer 'unknown', so a retry never throws (evaluate.ts:131, 218)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/rugEvents.ts#retryRugEvent#if (ev.status === 'open')#1",
+        "reason": "the evaluators catch every error and answer 'unknown', so a retry never throws (evaluate.ts:131, 218)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/rugEvents.ts#logTickerFailed#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#refreshRugLogSubscription#ctx.wsOwner ?? null#1",
+        "reason": "a chain with a WebSocket always has its connection owner (src/chain/context.ts:16-30)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#subscribeRugLogs#if (!sp)#0",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#subscribeRugLogs#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#_handleMessage#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#dropRugSubscription#if (!sub)#0",
+        "reason": "a provider is marked subscribed only together with its subscription (subscription.ts:99-102)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#dropRugSubscription#if (sp && sub.id !== null)#1",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#dropRugSubscription#if (filter && dispatcher)#0",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#dropRugSubscription#if (filter && dispatcher)#1",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#dropRugSubscription#filter && dispatcher#0",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#dropRugSubscription#filter && dispatcher#1",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#dropRugSubscription#err instanceof Error ? err.message : String(err)#0",
+        "reason": "a real ethers WebSocket provider always has these parts; the branch is for stand-ins in tests",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/subscription.ts#dropRugSubscription#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/confirmGate.steps.ts#reReadFailed#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/confirmGate.steps.ts#reReadFailed#err instanceof Error ? err.message : String(err) [2]#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/confirmGate.ts#blockListenerFailed#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/evaluate.ts#evaluateV2MultiSignal#if (!destination)#0",
+        "reason": "the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/evaluate.ts#evaluateV2MultiSignal#sig.lockerName ?? ''#1",
+        "reason": "every allowlist entry has a name (src/anti-rug/allowlist.ts:72-76)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/evaluate.ts#evaluateV2MultiSignal#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/evaluate.ts#evaluateV3MultiSignal#if (!destination)#0",
+        "reason": "the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/evaluate.ts#evaluateV3MultiSignal#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/evaluate.ts#evaluateRugSignals#decodeDestination(logEvent) ?? ''#1",
+        "reason": "the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/evaluate.ts#evaluateRugSignals#if (topic0 === POOL_COLLECT_TOPIC)#1",
+        "reason": "the subscription asks only for these four events (subscription.ts, httpPoll.ts:128)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/rules.ts#decodeDestination#if (indexed === undefined)#0",
+        "reason": "the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/rules.ts#decodeDestination#if (indexed === undefined) [2]#0",
+        "reason": "the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/rules.ts#decodeDestination#if (indexed === undefined) [3]#0",
+        "reason": "the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/rules.ts#decodeDestination#if (topic0 === POOL_COLLECT_TOPIC)#1",
+        "reason": "the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/rules.ts#decodeDestination#if (indexed === undefined) [4]#0",
+        "reason": "the subscription asks only for these four events, and each always carries its indexed address (Uniswap V2 pair and V3 pool code)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/rules.ts#evaluateV2Signals#if (!position.baseline.v2LpTotalSupply || !position.baseline.v2Token0Reserve)#0",
+        "reason": "a V2 baseline is stored with its supply and reserve or not at all (src/anti-rug/lpBaseline.ts:131-140)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/rules.ts#evaluateV3Signals#if (!position.baseline.v3ActiveLiquidity)#0",
+        "reason": "a V3 baseline is stored with its liquidity or not at all (src/anti-rug/lpBaseline.ts:149-155)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/rules.ts#evaluateV3Signals#if (v3Dex.dexType !== 'v3')#0",
+        "reason": "a V3 position is registered with its V3 DEX (detector.ts:241)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/rules.ts#evaluateV3Signals#position.feeTier ?? position.baseline.v3FeeTier ?? 3000#2",
+        "reason": "a V3 baseline always stores the fee tier (src/anti-rug/lpBaseline.ts:149-155)",
+        "status": "approved"
+    },
+    {
+        "key": "src/anti-rug/signals/rules.ts#evaluateV3Signals#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#dispose#if (i < 0)#0",
+        "reason": "one exit per token waits at a time (the sell lock), so the list holds only its own wait",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#dispose#if (current.length === 0)#1",
+        "reason": "one exit per token waits at a time (the sell lock), so the list holds only its own wait",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#markAntiRugAttempt#if (entry)#1",
+        "reason": "the exit that calls this holds the sell lock (fullSell.steps.private.ts:42-49)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#rebindExitMonitor#if (previous && previous !== interval)#0",
+        "reason": "the trade id was created in the same step, so no monitor exists under it yet (intentArm.ts:109-119)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#rebindExitMonitor#previous && previous !== interval#1",
+        "reason": "the trade id was created in the same step, so no monitor exists under it yet (intentArm.ts:109-119)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#clearExitMonitor#if (!positions || !interval)#0",
+        "reason": "nothing in the bot calls this function (clearExitMonitor)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#clearExitMonitor#if (!positions || !interval)#1",
+        "reason": "nothing in the bot calls this function (clearExitMonitor)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#clearExitMonitor#!positions || !interval#0",
+        "reason": "nothing in the bot calls this function (clearExitMonitor)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#clearExitMonitor#!positions || !interval#1",
+        "reason": "nothing in the bot calls this function (clearExitMonitor)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#clearExitMonitor#if (positions.size === 0)#0",
+        "reason": "nothing in the bot calls this function (clearExitMonitor)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/exitManager.ts#clearExitMonitor#if (positions.size === 0)#1",
+        "reason": "nothing in the bot calls this function (clearExitMonitor)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#finish#if (t.finished)#0",
+        "reason": "each exit run finishes its ticket once (fullSell.ts:185, 216, 264; partialSell.ts:111)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#promote#if (!lock)#0",
+        "reason": "checks that the caller still holds the lock; every caller is the holder at that moment (nonceAuthority.ts, one synchronous step)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#release#if (!lock || lock.holder !== holder)#0",
+        "reason": "checks that the caller still holds the lock; every caller is the holder at that moment (nonceAuthority.ts, one synchronous step)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#release#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#holdForRun#run.priorityAt ?? Date.now()#1",
+        "reason": "a priority request sets this time before it gets the lock (nonceAuthority.ts:469)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#endRunHold#if (!lock)#0",
+        "reason": "checks that the caller still holds the lock; every caller is the holder at that moment (nonceAuthority.ts, one synchronous step)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#endRunHold#if (h === undefined)#0",
+        "reason": "checks that the caller still holds the lock; every caller is the holder at that moment (nonceAuthority.ts, one synchronous step)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#endRunHold#if (h.timer !== null)#1",
+        "reason": "a hold always gets its timer when it is created (nonceAuthority.ts:254)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#finishTakerTurn#if (!lock || lock.holder !== taker || g === null)#0",
+        "reason": "checks that the caller still holds the lock; every caller is the holder at that moment (nonceAuthority.ts, one synchronous step)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#settle#if (g.result === null)#1",
+        "reason": "each takeover path settles the lent nonce once and then drops it (flashbots.ts:107-136, bloxroute.ts:120-138, passthrough.ts:127)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#withNonceLock#opts.op ?? 'unnamed'#1",
+        "reason": "every caller names its op (src/exit/sellPolicy.ts:58-68)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#_resetNonceChainsForTesting#if (h.timer !== null)#0",
+        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceAuthority.ts#_resetNonceChainsForTesting#if (h.timer !== null)#1",
+        "reason": "only a test hook runs this code; no bot code calls it (names ending in ForTesting)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceLockQueue.ts#promotedOp#op.startsWith('antirug.') ? op : `antirug.${op}`#1",
+        "reason": "only exit.sell and exit.approve tickets are ever promoted (src/exit/sellPolicy.ts:58-68)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceLockQueue.ts#abortReason#if (r instanceof Error)#1",
+        "reason": "every abort in the bot gives an Error as its reason (src/app/exitWatchdog.ts:76, src/infra/withTimeout.ts:51)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceLockQueue.ts#abortReason#r === undefined ? 'aborted' : reasonText(r)#0",
+        "reason": "every abort in the bot gives an Error as its reason (src/app/exitWatchdog.ts:76, src/infra/withTimeout.ts:51)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceLockQueue.ts#abortReason#r === undefined ? 'aborted' : reasonText(r)#1",
+        "reason": "every abort in the bot gives an Error as its reason (src/app/exitWatchdog.ts:76, src/infra/withTimeout.ts:51)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceLockQueue.ts#end#if (w.timer !== null)#1",
+        "reason": "only the lending holder waits without a timer, and nothing can end its wait (nonceAuthority.ts:321, no signal)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceLockQueue.ts#armTimer#if (w.state !== 'queued')#0",
+        "reason": "leaving the queue clears the timer and the abort listener in the same step",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceLockQueue.ts#onAbort#if (w.state !== 'queued')#0",
+        "reason": "leaving the queue clears the timer and the abort listener in the same step",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceLockQueue.ts#enqueue#if (ticket?.promoted && lane === 'routine')#0",
+        "reason": "a promoted ticket always asks in the priority lane (nonceAuthority.ts:448-449)",
+        "status": "approved"
+    },
+    {
+        "key": "src/infra/concurrency/nonceLockTypes.ts#NonceLockError.constructor#fields.chain ?? null#1",
+        "reason": "every caller passes the chain (idsOf)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/privateApproval.ts#approvePrivatelyLocked#if (currentNonceLockScope(ctx.chain.name, ctx.wallet.address) === null)#0",
+        "reason": "every caller holds the wallet lock (sellTx.ts:381, privateApproval.ts:267)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/privateApproval.ts#approvePrivatelyLocked#opts.currentAllowance === undefined ? 'unknown' : opts.currentAllowance.toString()#0",
+        "reason": "a lent nonce reaches only exit approvals, which pass the allowance they read (sellTx.ts:381-385)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/privateApproval.ts#sendOneApproval#switch (outcome.kind)#4",
+        "reason": "this settle is given no upgrade signal and no earlier hashes, so no other outcome exists",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/receiptDecoder.ts#argText#if (value === undefined || value === null)#0",
+        "reason": "ethers decodes these log values with a fixed signature, so they are present and text",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/receiptDecoder.ts#argLower#if (typeof value !== 'string')#0",
+        "reason": "ethers decodes these log values with a fixed signature, so they are present and text",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txManager.ts#createMevStrategy#switch (chain.mevStrategy)#3",
+        "reason": "every MEV strategy has its own case (type mevStrategy)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txManager.ts#sendTxWithRetry#if (asUnknown(providerOrCtx) === null || typeof providerOrCtx !== 'object' || !('chain' in providerOrCtx) || !('httpProvider' in providerOrCtx))#0",
+        "reason": "every caller passes its chain context (type ChainContext)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txManager.ts#escalatePrivateSell#e instanceof Error ? e.message : String(e)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txManager.ts#escalatePrivateBuy#isRefusal: (e: unknown) => boolean = () => false#0",
+        "reason": "the only caller passes this check (deliberateBuy.steps.ts:188)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txManager.ts#escalatePrivateBuy#e instanceof Error ? e.message : String(e)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.replace.ts#higherBid#if (!('gasPrice' in a) && !('gasPrice' in b))#1",
+        "reason": "a chain has one fee market, so the two bids never mix (bids.ts, one feeMarket per settle)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.replace.ts#nodeErrorText#typeof text === 'string' && text !== '' ? text : String(err)#1",
+        "reason": "every Error carries a message",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.replace.ts#signReplacement#if (!known)#1",
+        "reason": "every replacement raises a fee, so its hash is new (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.replace.ts#signReplacement#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.replace.ts#sendReplacement#if (scope === null || !scope.isActive())#0",
+        "reason": "a replacement is sent only while this settle holds the lock (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.replace.ts#quoteTakeover#if (c === undefined)#0",
+        "reason": "the anti-rug gas ceilings are checked at the start (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.replace.ts#takeoverRecordFailed#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.replace.ts#withdrawSigned#if (gone === undefined)#0",
+        "reason": "the removed entry was found one line before (txSettle.steps.replace.ts:315)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.replace.ts#armWaits#if (st.upgradeWait === u)#1",
+        "reason": "the wait is replaced only by its own handler (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.replace.ts#armWaits#if (st.yieldWait === w)#1",
+        "reason": "the wait is replaced only by its own handler (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.ts#sameAddr#b ?? ''#1",
+        "reason": "the bot's own transactions always have a recipient",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.ts#bidOf#sent.type === 2 || (sent.maxFeePerGas != null && sent.gasPrice == null)#2",
+        "reason": "ethers fills the fee fields of the transaction's own type",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.ts#bidOf#sent.maxFeePerGas ?? 0n#1",
+        "reason": "ethers fills the fee fields of the transaction's own type",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.ts#bidOf#sent.maxPriorityFeePerGas ?? 0n#1",
+        "reason": "ethers fills the fee fields of the transaction's own type",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.ts#bidOf#sent.gasPrice ?? 0n#1",
+        "reason": "ethers fills the fee fields of the transaction's own type",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.ts#settleAlert#if (ctx.chain.displayName)#1",
+        "reason": "every chain has a display name (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.steps.ts#markStuck#st.hashes.at(-1) ?? st.sent.hash#1",
+        "reason": "the list starts with the sent hash and only grows (txSettle.ts:86-120)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.ts#settleUnderLock#ctx.log ?? log#1",
+        "reason": "every caller passes its log (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.ts#settleUnderLock#scope?.op ?? 'unlocked'#1",
+        "reason": "every settle runs inside the wallet lock (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/txSettle.ts#settleUnderLock#t.r.field === 'maxPriorityFeePerGas' ? 'MEV_SELL_MAX_PRIORITY_FEE_GWEI' : t.knob#0",
+        "reason": "the takeover's tip can always reach the needed value (fee math) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#if (isError(err, 'TRANSACTION_REPLACED'))#0",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#if (isError(err, 'TRANSACTION_REPLACED'))#1",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#mayBeMissing(err.hash) ?? receipt?.hash ?? mayBeMissing(err.replacement)?.hash ?? null#0",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#mayBeMissing(err.hash) ?? receipt?.hash ?? mayBeMissing(err.replacement)?.hash ?? null#1",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#mayBeMissing(err.hash) ?? receipt?.hash ?? mayBeMissing(err.replacement)?.hash ?? null#2",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#mayBeMissing(err.hash) ?? receipt?.hash ?? mayBeMissing(err.replacement)?.hash ?? null#3",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#if (err.reason === 'repriced' && receipt && hash)#0",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#if (err.reason === 'repriced' && receipt && hash)#1",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#err.reason === 'repriced' && receipt && hash#0",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#err.reason === 'repriced' && receipt && hash#1",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#err.reason === 'repriced' && receipt && hash#2",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#if (receipt.status === 1)#0",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#if (receipt.status === 1)#1",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#if (receipt.status === 0)#0",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#if (receipt.status === 0)#1",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#if (isError(err, 'CALL_EXCEPTION'))#0",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#if (isError(err, 'CALL_EXCEPTION'))#1",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#(err as { receipt?: TransactionReceipt | null }).receipt ?? null#0",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#(err as { receipt?: TransactionReceipt | null }).receipt ?? null#1",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#receipt?.hash ?? null#0",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#classifyWaitError#receipt?.hash ?? null#1",
+        "reason": "nothing in the bot calls this function (classifyWaitError)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#attemptBid#a.tipCapWei ?? ('maxPriorityFeePerGas' in market ? market.maxPriorityFeePerGas : 0n)#1",
+        "reason": "every attempt carries its tip cap and the name of its setting (reconciliation.steps.attempt.ts:80-83)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#attemptBid#'maxPriorityFeePerGas' in market ? market.maxPriorityFeePerGas : 0n#0",
+        "reason": "every attempt carries its tip cap and the name of its setting (reconciliation.steps.attempt.ts:80-83)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#attemptBid#'maxPriorityFeePerGas' in market ? market.maxPriorityFeePerGas : 0n#1",
+        "reason": "every attempt carries its tip cap and the name of its setting (reconciliation.steps.attempt.ts:80-83)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#attemptBid#a.tipCapKnob ?? 'the tip ceiling'#1",
+        "reason": "every attempt carries its tip cap and the name of its setting (reconciliation.steps.attempt.ts:80-83)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bids.ts#freshNonce#if (typeof raw.send !== 'function')#0",
+        "reason": "the bot's provider always has send (type JsonRpcProvider)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxroute.steps.ts#openBloxrouteRun#applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n#1",
+        "reason": "the gas multiplier answers null only for a missing fee, and the base fee is always there (gasMath.ts, applyGasMultiplier) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxroute.steps.ts#takeoverGasPrice#if (r.kind === 'bid')#1",
+        "reason": "a lender lends only after the same fee check passed with the same limits (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxroute.steps.ts#relaySignedTx#if (run.relayed.at(-1)?.hash === signedTxHash)#1",
+        "reason": "this attempt's hash is always the last relayed one here (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxroute.steps.ts#cancelOpenNonce#currentNonceLockScope(chain.name, wallet.address)?.op ?? 'unlocked'#1",
+        "reason": "the cancel runs only inside the wallet lock (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxroute.steps.ts#cancelOutcome#switch (settled.kind)#5",
+        "reason": "this settle passes no upgrade signal (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxroute.steps.ts#cancelOutcome#if (settled.hash.toLowerCase() === last.hash.toLowerCase()) [2]#1",
+        "reason": "a zero-value transfer to the own wallet cannot revert (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxroute.ts#BloxrouteMevStrategy.constructor#mevConfig.endpoint || 'https://api.blxrbdn.com'#1",
+        "reason": "the chain template always sets the endpoint (src/chain/templates.ts:108)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxroute.ts#BloxrouteMevStrategy.settleOpenNonce#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxroute.ts#BloxrouteMevStrategy.settleOpenNonce#if (scope === null)#0",
+        "reason": "a bloXroute send ends only inside the wallet lock (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxrouteCancel.ts#cancelOnSigned#broadcast.leg ?? 'buy'#1",
+        "reason": "every send names its leg (src/execution/submitBuy.ts:126, src/submission/txManager.ts:240, 394)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/bloxrouteCancel.ts#cancelOnSigned#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/flashbots.steps.ts#openFlashbotsRun#applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n#1",
+        "reason": "the gas multiplier answers null only for a missing fee, and the base fee is always there (gasMath.ts, applyGasMultiplier) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/flashbots.steps.ts#signedTxOf#if (tx === undefined)#0",
+        "reason": "the Flashbots library signs exactly the one transaction it is given",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/flashbots.steps.ts#acceptSentBundle#if (first === undefined || !realHash)#0",
+        "reason": "the Flashbots library computes each hash itself from the signed bytes (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/flashbots.steps.ts#acceptSentBundle#mayBeMissing(first.nonce) ?? a.nonce#1",
+        "reason": "the Flashbots library always reads the nonce from the signed transaction (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/flashbots.steps.ts#decideAttemptBundle#decided?.receipt?.blockNumber ?? targetBlock#1",
+        "reason": "an 'included' or 'reverted' answer always carries its receipt (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/flashbots.steps.ts#raceTakeoverBundle#result.waitUntilCannotLand ? result.waitUntilCannotLand().then(() => { ended = true; }) : Promise.resolve()#1",
+        "reason": "every Flashbots attempt result carries this wait (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/gasMath.ts#latestFeeMarket#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/gasMath.ts#latestFeeMarket#err instanceof Error ? err.message : String(err) [2]#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/gasMath.ts#exitL1FeeWei#err instanceof Error ? ((err as { shortMessage?: string }).shortMessage ?? err.message) : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/gasMath.ts#computePublicExitReserveWei#applyGasMultiplier(baseFeeWei, SELL_GAS_BASEFEE_BUFFER) ?? baseFeeWei#1",
+        "reason": "the gas multiplier answers null only for a missing fee, and the base fee is always there (gasMath.ts, applyGasMultiplier)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/gasMath.ts#computePublicExitReserveWei#applyGasMultiplier(l1FeeWei, SELL_GAS_BASEFEE_BUFFER) ?? l1FeeWei#1",
+        "reason": "the gas multiplier answers null only for a missing fee, and the base fee is always there (gasMath.ts, applyGasMultiplier)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/inclusion.ts#run#if (!mayBeMissing(base))#0",
+        "reason": "the loop above ends only with a receipt found (inclusion.ts:47-60)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/inclusion.ts#startInclusionRecheck#err instanceof Error ? err.message : String(err)#1",
+        "reason": "a thrown value that is not an Error: src/, ethers, better-sqlite3 and Node throw only Errors",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/passthrough.steps.ts#signAndBroadcast#if (!sendProvider)#0",
+        "reason": "every chain's wallet is built with its provider (src/chain/context.ts) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/passthrough.steps.ts#settledResult#if (settled.kind === 'antirug-takeover-due')#0",
+        "reason": "the passthrough settle passes no upgrade signal (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/passthrough.ts#PassthroughMevStrategy.sendTransaction#applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n#1",
+        "reason": "the gas multiplier answers null only for a missing fee, and the base fee is always there (gasMath.ts, applyGasMultiplier) (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/reconcileConfig.ts#specDefault#if (typeof d !== 'number')#0",
+        "reason": "the three settings read here have number defaults in the same table",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/reconcileConfig.ts#buildReconcileConfig#reconcileChain?.name ?? '(none)'#1",
+        "reason": "every caller passes its chain, which has a name",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/reconciliation.steps.attempt.ts#belowBumpError#broadcast?.finality?.alert ?? alert#1",
+        "reason": "every send that gets here has a finality alert (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/reconciliation.steps.attempt.ts#lostRace#if (run.lostRaceResigned)#0",
+        "reason": "a lost race drops the takeover, so a second one cannot happen (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/reconciliation.steps.attempt.ts#exhaustedError#if (cfg.maxRetries < 0)#1",
+        "reason": "the last attempt always returns or throws inside the loop, so only a budget of 0 gets here (reconciliation.ts:271-281)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/reconciliation.steps.ts#stepAsideOrEnd#if (broadcast && broadcast.signedTxHash === hash)#1",
+        "reason": "the hash was written to the handle a moment before (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/reconciliation.ts#submitWithReconciliation#alert: (msg: string) => Promise<void> = async () => {}#0",
+        "reason": "all three strategies pass their own alert (approved in Phase 27)",
+        "status": "approved"
+    },
+    {
+        "key": "src/submission/mev/takeoverBid.ts#takeoverBidOrThrow#if (r.kind === 'bid')#1",
+        "reason": "a lender lends only after the same fee check passed with the same limits",
+        "status": "approved"
+    }
+]

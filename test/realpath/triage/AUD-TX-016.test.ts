@@ -28,6 +28,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { v2Dex } from '../harness/v2Dex.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 1_000_000_000n;
 const ESTIMATE = 200_000n;
@@ -95,8 +96,8 @@ describe('AUD-TX-016: the tip escalation step and floor are Ethereum values on e
         // The buy went out once, on the public route Base uses, as an EIP-1559 transaction whose fee
         // cap is the real base fee doubled plus that tip, far under 1 gwei.
         expect(node.submitted).toHaveLength(1);
-        expect(first!.type).toBe(2);
-        expect(first!.maxFeePerGas).toBe(2n * BASE_BASE_FEE + BASE_FLOOR_WEI);
-        expect(first!.maxFeePerGas! < GWEI).toBe(true);
+        expect(must(first, 'first').type).toBe(2);
+        expect(must(first, 'first').maxFeePerGas).toBe(2n * BASE_BASE_FEE + BASE_FLOOR_WEI);
+        expect(must(must(first, 'first').maxFeePerGas, 'first.maxFeePerGas') < GWEI).toBe(true);
     });
 });

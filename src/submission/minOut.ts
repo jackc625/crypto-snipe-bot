@@ -43,6 +43,17 @@ export function floorFromQuote(quoteOut: bigint, slippageBps: number): bigint {
 }
 
 /**
+ * Plan 28-12 (QUAL-07, AC-13): the amount out of a V2 getAmountsOut answer (its second element) as a floor
+ * quote. An answer without it refuses the floor with the 'quote-zero' refusal floorFromQuote gave the missing
+ * element, same text; never a default.
+ */
+export function v2QuoteOut(amounts: readonly bigint[]): bigint {
+    const out = amounts[1];
+    if (out === undefined) throw new FloorRefused('quote-zero', `no floor: the quote is ${String(out)} (it must be above 0)`);
+    return out;
+}
+
+/**
  * A slippage percent as integer basis points, rounded to the nearest bp (0.125% -> 13 bps).
  * Refuses (FloorRefused 'slippage-out-of-range') a value that is not a finite number.
  */

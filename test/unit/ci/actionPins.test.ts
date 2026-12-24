@@ -15,6 +15,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { scanWorkflowText, workflowFiles } from '../../../scripts/check-action-pins.ts';
+import { must } from '../../helpers/must.ts';
 
 const WORKFLOWS = path.resolve(import.meta.dirname, '..', '..', '..', '.github', 'workflows');
 const TEST_YML = path.join(WORKFLOWS, 'test.yml');
@@ -31,9 +32,9 @@ function jobBlock(text: string, name: string): string[] {
     const start = lines.findIndex((l) => l === `  ${name}:`);
     if (start < 0) throw new Error(`job ${name} not found`);
     const out: string[] = [];
-    for (let i = start + 1; i < lines.length; i++) {
-        if (/^ {0,2}\S/.test(lines[i])) break;
-        out.push(lines[i]);
+    for (const line of lines.slice(start + 1)) {
+        if (/^ {0,2}\S/.test(line)) break;
+        out.push(line);
     }
     return out;
 }
@@ -92,7 +93,7 @@ describe('AC-53, AC-54, NAC-14: test.yml permissions and blocking steps', () => 
         const at = code.indexOf('permissions:');
         expect(at, 'a top-level permissions: block').toBeGreaterThan(-1);
         const block: string[] = [];
-        for (let i = at + 1; i < code.length && /^ {2}\S/.test(code[i]); i++) block.push(code[i].trim());
+        for (let i = at + 1; i < code.length && /^ {2}\S/.test(must(code[i], 'code line i')); i++) block.push(must(code[i], 'code line i').trim());
         expect(block).toEqual(['contents: read']);
     });
 
@@ -103,7 +104,7 @@ describe('AC-53, AC-54, NAC-14: test.yml permissions and blocking steps', () => 
         const at = job.findIndex((l) => /^ {4}permissions:\s*$/.test(l));
         expect(at).toBeGreaterThan(-1);
         const scopes: string[] = [];
-        for (let i = at + 1; i < job.length && /^ {6}\S/.test(job[i]); i++) scopes.push(job[i].trim());
+        for (let i = at + 1; i < job.length && /^ {6}\S/.test(must(job[i], 'job line i')); i++) scopes.push(must(job[i], 'job line i').trim());
         expect(scopes.sort()).toEqual(['contents: read', 'pull-requests: read']);
     });
 

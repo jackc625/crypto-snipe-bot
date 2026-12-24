@@ -50,7 +50,7 @@
     }
   ],
   "sibling_sites_checked": "All 27 integration and 23 fork files of the slice, read in full at the base SHA (fork files not executed), against the evidence of every registered S0/S1 money-path finding read from the register (findings JSON only, no SUMMARY or VERIFICATION doc). Unit tests are TESTU scope (22-23).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -362,5 +362,11 @@
       ],
       "status": "not caught"
     }
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "the five fork files the map names are rewritten (antiRugDetector e5b98c5d, deliberateBuyReplay 417b681f, realLaunchReplay 8e79b225, captureRehearsal 613c6bb6, exitStatePersistence abd17570); run proof: the 28-56 operator fork run; a failure there reopens it",
+    "fix_commit": "abd17570274d7841b904e075baffe4f191977204"
+  }
 }

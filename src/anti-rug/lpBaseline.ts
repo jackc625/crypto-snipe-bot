@@ -49,9 +49,9 @@
 //   - .planning/phases/19-anti-rug-runtime-monitoring/19-01-SUMMARY.md
 //       (upsertLpBaseline / getLpBaseline / deleteLpBaseline shapes)
 
-import { Contract } from 'ethers';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { PAIR_ABI, V3_POOL_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { upsertLpBaseline, getLpBaseline, deleteLpBaseline } from '../infra/db/index.ts';
 import type { LpBaselineRow } from './types.ts';
 import { logger } from '../infra/logger.ts';
@@ -121,8 +121,12 @@ export async function readLpBaseline(ctx: ChainContext, dex: DexConfig, pairOrPo
     const lcAddress = pairOrPoolAddress.toLowerCase();
 
     if (dex.dexType === 'v2') {
-        const pair = new Contract(pairOrPoolAddress, PAIR_ABI, ctx.httpProvider);
-        const [reserves, totalSupply] = await Promise.all([pair.getReserves(), pair.totalSupply()]);
+        // Plan 28-07 (QUAL-03): the pair of a held token, read through readContract (role held).
+        const pair = { address: pairOrPoolAddress, abi: PAIR_ABI, args: [], runner: ctx.httpProvider, role: 'held' } as const;
+        const [reserves, totalSupply] = await Promise.all([
+            readContract(ctx, { ...pair, fn: 'getReserves' }),
+            readContract(ctx, { ...pair, fn: 'totalSupply' }),
+        ]);
         return {
             poolType: 'v2',
             pairOrPoolAddress: lcAddress,
@@ -138,8 +142,9 @@ export async function readLpBaseline(ctx: ChainContext, dex: DexConfig, pairOrPo
         };
     }
     // V3 path
-    const pool = new Contract(pairOrPoolAddress, V3_POOL_ABI, ctx.httpProvider);
-    const [liquidity, slot0] = await Promise.all([pool.liquidity(), pool.slot0()]);
+    // Plan 28-07 (QUAL-03): the pool of a held token, read through readContract (role held).
+    const pool = { address: pairOrPoolAddress, abi: V3_POOL_ABI, args: [], runner: ctx.httpProvider, role: 'held' } as const;
+    const [liquidity, slot0] = await Promise.all([readContract(ctx, { ...pool, fn: 'liquidity' }), readContract(ctx, { ...pool, fn: 'slot0' })]);
     return {
         poolType: 'v3',
         pairOrPoolAddress: lcAddress,

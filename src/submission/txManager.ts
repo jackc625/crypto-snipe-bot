@@ -9,6 +9,7 @@
 // zero live callers, so per D-ROLLBACK (no legacy fallback paths) it was a
 // re-introduction hazard and removed entirely.
 import type { TransactionRequest, JsonRpcProvider, Wallet } from 'ethers';
+import { asUnknown } from '../infra/guardReads.ts';
 import type { MevStrategy, BroadcastHandle, FinalityHandler, TakeoverInput } from './mev/types.ts';
 import { BuyGasAboveMaxError, EscalationUpgradedError } from './mev/types.ts';
 import { sendCtxAlert } from '../infra/notifier.ts';
@@ -41,7 +42,7 @@ export function createMevStrategy(chain: ChainConfig): MevStrategy {
         default: {
             // Exhaustive check -- TypeScript will error if a new MevStrategyType is added
             const _exhaustive: never = chain.mevStrategy;
-            throw new Error(`Unknown MEV strategy: ${_exhaustive}`);
+            throw new Error(`Unknown MEV strategy: ${String(_exhaustive)}`);
         }
     }
 }
@@ -86,7 +87,7 @@ export async function sendTxWithRetry(
 ): Promise<string> {
     // Duck-type check for ChainContext. The legacy single-chain Flashbots path
     // was deleted (D-DELETE-LEGACY); a non-ChainContext arg is now a caller bug.
-    if (providerOrCtx === null || typeof providerOrCtx !== 'object' || !('chain' in providerOrCtx) || !('httpProvider' in providerOrCtx)) {
+    if (asUnknown(providerOrCtx) === null || typeof providerOrCtx !== 'object' || !('chain' in providerOrCtx) || !('httpProvider' in providerOrCtx)) {
         throw new Error('sendTxWithRetry requires a ChainContext as the 2nd argument (the legacy provider+wallet overload was removed in Phase 21.1).');
     }
 
@@ -94,7 +95,7 @@ export async function sendTxWithRetry(
     // `_useFlashbots` arg slot is unused (the dispatcher picks the strategy via
     // ctx.chain.mevStrategy); the `gasMultiplier` slot is the Phase 19 /
     // D-RACE-TELEMETRY hook for elevating anti-rug exit gas.
-    const ctx = providerOrCtx as ChainContext;
+    const ctx = providerOrCtx;
     // WR-04 (21.2-13): honor an EXPLICIT numeric retry budget — including 0 (and a
     // negative, which the sell ladder uses to mean "zero private attempts → go
     // straight to the public fallback"). The old `… || 3` treated 0 as falsy and
@@ -125,8 +126,8 @@ export async function sendTxWithRetry(
     // through its own closure, so a rebuild changes the deadline only.
     if (handle.rebuild === undefined) handle.rebuild = txBuilder;
     handle.finality = {
-        depth: ctx.chain.confirmDepth ?? 3,
-        blockTimeMs: ctx.chain.blockTimeMs ?? 12_000,
+        depth: ctx.chain.confirmDepth,
+        blockTimeMs: ctx.chain.blockTimeMs,
         alert: (msg: string) => sendCtxAlert(ctx, msg),
     };
     return strategy.sendTransaction(tx, ctx.wallet, ctx.httpProvider, retries, gasMultiplier, handle);

@@ -9,6 +9,7 @@
 // Nothing is mocked.
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { must } from '../../helpers/must.ts';
 import { withNonceLock, createNonceLockTicket, _resetNonceChainsForTesting, type NonceLockHeld } from '../../../src/infra/concurrency/nonceAuthority.ts';
 import {
     tryAcquireSellLock,
@@ -102,10 +103,12 @@ describe('acquiring the sell lock yields a SellLockHeld, or null when another ex
         expect(releaseSellLock('eth', TOKEN)).toBe('handed-off');
         expect(await upgrade).toBe(true);
         expect(received).toHaveLength(1);
-        const [h] = received;
+        const h = must(received[0], 'the handed-off sell lock');
         expect(needsSellLock(h.held)).toBe(`eth:${TOKEN.toLowerCase()}`);
         expect(h.held).not.toBe(first);
         // The handoff ended, so its release (chained after the result) frees the lock.
-        await vi.waitFor(() => expect(tryAcquireSellLock('eth', TOKEN)).not.toBeNull());
+        await vi.waitFor(() => {
+            expect(tryAcquireSellLock('eth', TOKEN)).not.toBeNull();
+        });
     });
 });

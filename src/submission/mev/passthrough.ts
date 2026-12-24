@@ -100,9 +100,9 @@ export class PassthroughMevStrategy implements MevStrategy {
         // to >= 0 so a scaledGasPrice <= baseFee contributes no negative floor.
         let chainPriorityWei: bigint;
         if (feeData !== null) {
-            chainPriorityWei = (applyGasMultiplier(feeData.maxPriorityFeePerGas, gasMultiplier) ?? 0n) as bigint;
+            chainPriorityWei = applyGasMultiplier(feeData.maxPriorityFeePerGas, gasMultiplier) ?? 0n;
         } else {
-            const scaledGasPrice = (applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n) as bigint;
+            const scaledGasPrice = applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n;
             const legacyFloor = scaledGasPrice - baseFeeWei;
             chainPriorityWei = legacyFloor > 0n ? legacyFloor : 0n;
         }

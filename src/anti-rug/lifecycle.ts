@@ -34,7 +34,9 @@ export async function ensureAntiRugWsSubscriber(ctx: ChainContext, owner: ChainW
                 void dropRugSubscription(ctx.chain.name, provider, state);
             };
         },
-        onLifecycle: (event) => onAntiRugLifecycle(ctx, state, event),
+        onLifecycle: (event) => {
+            onAntiRugLifecycle(ctx, state, event);
+        },
     };
     await owner.register(subscriber);
 }

@@ -30,12 +30,13 @@ import { exposureCardText } from '../../../dashboard/src/lib/currencyFigures.ts'
 import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
 import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { secondPendingRow } from './fixtures/AUD-API-019-job.ts';
+import { must } from '../../helpers/must.ts';
 
 const OVERVIEW = path.resolve(import.meta.dirname, '..', '..', '..', 'dashboard', 'src', 'pages', 'Overview.tsx');
 
 /** A scenario with deployed capital in ETH (the real snipe) and in BNB (an open bsc row), and the logged-in dashboard. */
 async function twoCurrencies(): Promise<{ sc: Scenario<'v2'>; get: (p: string) => Promise<Record<string, unknown>>; byCurrency: Record<string, number> }> {
-    const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } })) as Scenario<'v2'>;
+    const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...(await dashboardOverrides()) } });
     const pos = await heldPosition(sc);
     const bsc = secondPendingRow(sc, pos.tradeId);
     sc.graph.db.prepare("UPDATE trades SET chain = 'bsc' WHERE id = ?").run(bsc);
@@ -84,7 +85,9 @@ describe('AUD-API-027: the published exposure adds ETH and BNB', () => {
             // The card's text for the route's real answer: each currency on its own, never their sum; and the card takes it
             // from the pure module.
             expect(exposure.total).toBeUndefined();
-            expect(exposureCardText(exposure.byCurrency as Record<string, number>)).toBe(`${byCurrency.BNB.toFixed(4)} BNB · ${byCurrency.ETH.toFixed(4)} ETH`);
+            expect(exposureCardText(exposure.byCurrency as Record<string, number>)).toBe(
+                `${must(byCurrency.BNB, 'byCurrency.BNB').toFixed(4)} BNB · ${must(byCurrency.ETH, 'byCurrency.ETH').toFixed(4)} ETH`,
+            );
             expect(overview).toMatch(/totalExposure: exposureCardText\(exposure\?\.byCurrency\)/);
         },
     );

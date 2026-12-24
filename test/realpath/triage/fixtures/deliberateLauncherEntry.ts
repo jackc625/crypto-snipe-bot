@@ -21,6 +21,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
+import { must } from '../../../helpers/must.ts';
 
 function fail(reason: string): never {
     fs.writeSync(1, `LAUNCHER_ENTRY_ERROR ${reason}\n`);
@@ -30,7 +31,11 @@ function fail(reason: string): never {
 async function run(): Promise<void> {
     const args = process.argv.slice(2);
     if (args.length !== 4) fail(`expected <preload> <chain> <tokenAddress> <amountEth>, got ${args.length} arguments`);
-    const [preload, chain, token, amount] = args;
+    // Four arguments (checked above).
+    const preload = must(args[0], 'the preload argument');
+    const chain = must(args[1], 'the chain argument');
+    const token = must(args[2], 'the token argument');
+    const amount = must(args[3], 'the amount argument');
     const tmp = fs.realpathSync.native(os.tmpdir());
     const rel = path.relative(tmp, path.resolve(preload));
     if (!path.isAbsolute(preload) || rel === '' || rel.startsWith('..') || path.isAbsolute(rel) || !preload.endsWith('.cjs'))
@@ -47,13 +52,13 @@ async function run(): Promise<void> {
     if (!fs.existsSync(launcher)) fail(`no launcher at ${launcher}`);
     const resolved = fileURLToPath(import.meta.resolve('../../../../scripts/deliberate-buy.ts'));
     if (path.resolve(resolved) !== launcher) fail(`scripts/deliberate-buy resolved to ${resolved}, not ${launcher}`);
-    process.argv = [process.argv[0], launcher, chain, token, amount];
+    process.argv = [must(process.argv[0], 'process.argv[0]'), launcher, chain, token, amount];
     // The real launcher, started the way its main guard starts it.
     const { runCli } = await import('../../../../scripts/deliberate-buy.ts');
     runCli();
 }
 
-void run().catch((e) => {
+void run().catch((e: unknown) => {
     console.error(e);
     process.exit(1);
 });

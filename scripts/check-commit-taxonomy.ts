@@ -85,6 +85,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as cp from 'child_process';
+import { must } from './lib/must.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 /** A bad argument, or a history the check cannot judge. Exit 2. */
 class UsageError extends Error {}
@@ -136,8 +138,8 @@ interface GitResult {
 
 function gitRun(root: string, args: string[], env: NodeJS.ProcessEnv, input?: string): GitResult {
     const r = cp.spawnSync('git', ['-C', root, ...args], { env, input, windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
-    if (r.error) throw new UsageError(`git ${args[0]} could not run: ${r.error.message}`);
-    return { status: r.status ?? -1, stdout: r.stdout ?? Buffer.alloc(0), stderr: (r.stderr ?? Buffer.alloc(0)).toString('utf8') };
+    if (r.error) throw new UsageError(`git ${String(args[0])} could not run: ${r.error.message}`);
+    return { status: r.status ?? -1, stdout: mayBeMissing(r.stdout) ?? Buffer.alloc(0), stderr: (mayBeMissing(r.stderr) ?? Buffer.alloc(0)).toString('utf8') };
 }
 
 /** Run git and return stdout; any non-zero exit is a broken scan (exit 2), never a pass. */
@@ -189,7 +191,7 @@ function diffEntries(root: string, shas: string[], env: NodeJS.ProcessEnv): Map<
     const order: string[] = [];
     let cur: Entry[] | null = null;
     for (let i = 0; i < f.length;) {
-        const x = f[i].replace(/^\n+/, '');
+        const x = must(f[i], `diff-tree field ${i}`).replace(/^\n+/, '');
         if (SHA_RE.test(x)) {
             if (out.has(x)) throw new UsageError(`git diff-tree --stdin printed ${short(x)} twice`);
             cur = [];
@@ -278,9 +280,11 @@ export interface Judgement {
 const short = (sha: string) => sha.slice(0, 12);
 /** Untrusted text for one output line: JSON-quoted (control characters escaped), capped. */
 const quote = (s: string, max = 100) => JSON.stringify(s.length > max ? `${s.slice(0, max)}...` : s);
-const subjectOf = (message: string) => message.split('\n')[0].replace(/\r$/, '');
+const subjectOf = (message: string) => must(message.split('\n')[0], 'the first line of a commit message').replace(/\r$/, '');
 /** Where a cited ID's register record lives (the ID has already matched CITED_ID_RE). */
 const idPath = (id: string) => (id.startsWith('OD-') ? `${DECISIONS_DIR}${id}.json` : `${FINDINGS_DIR}${id}.json`);
+/** The IDs a message cites, in order (CITED_ID_RE's one group takes part in every match). */
+const citedIds = (message: string): string[] => [...message.matchAll(CITED_ID_RE)].map((m) => must(m[1], 'the ID group of a CITED_ID_RE match'));
 
 /** How one protected entry of a judged commit reads. */
 type EntryKind = 'new' | 'changed' | 'removed' | 're-added' | 'added-on-two-lines';
@@ -319,7 +323,7 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
         if (!t) continue;
         const parts = t.split(' ');
         for (const s of parts) if (!SHA_RE.test(s)) throw new UsageError(`git rev-list --parents printed ${quote(t)}`);
-        graph.set(parts[0], parts.slice(1));
+        graph.set(must(parts[0], `the commit id of rev-list line ${quote(t)}`), parts.slice(1));
     }
     for (const [c, ps] of graph)
         for (const p of ps) if (!graph.has(p)) throw new UsageError(`history incomplete: parent ${short(p)} of ${short(c)} is missing`);
@@ -420,7 +424,7 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     for (const c of [...judged, ...mergeOwn.keys()]) {
         const msg = messages.get(c) ?? '';
         if (!BEHAVIOR_SUBJECT_RE.test(subjectOf(msg))) continue;
-        for (const m of msg.matchAll(CITED_ID_RE)) want.push(`${c}:${idPath(m[1])}`);
+        for (const id of citedIds(msg)) want.push(`${c}:${idPath(id)}`);
     }
     // Plan 24-20: each judged non-merge behavior: commit's `Ratifies: <sha>` lines, and the IDs the
     // ratified commit cites, looked up in the ratified commit's own tree (AC-41 at its own time).
@@ -452,10 +456,10 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
         ratifies.set(c, rs);
         for (const r of rs) {
             if (!judgedSet.has(r)) continue;
-            for (const m of (messages.get(r) ?? '').matchAll(CITED_ID_RE)) want.push(`${r}:${idPath(m[1])}`);
+            for (const id of citedIds(messages.get(r) ?? '')) want.push(`${r}:${idPath(id)}`);
             // Plan 24-28 (D-499): the ratifier's own IDs in the ratified commit's tree, for a
             // ratified commit that cites none.
-            for (const m of msg.matchAll(CITED_ID_RE)) want.push(`${r}:${idPath(m[1])}`);
+            for (const id of citedIds(msg)) want.push(`${r}:${idPath(id)}`);
         }
     }
     const uniqueWant = [...new Set(want)];
@@ -469,7 +473,7 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
         if (lines.length !== uniqueWant.length)
             throw new UsageError(`git cat-file --batch-check answered ${lines.length} line(s) for ${uniqueWant.length} lookup(s)`);
         uniqueWant.forEach((q, i) => {
-            const l = lines[i].replace(/\r$/, '');
+            const l = must(lines[i], `cat-file --batch-check answer ${i}`).replace(/\r$/, '');
             if (l === `${q} missing`) lookups.set(q, false);
             else if (/^[0-9a-f]{40} blob \d+$/.test(l)) lookups.set(q, true);
             else throw new UsageError(`git cat-file --batch-check printed ${quote(l)} for ${quote(q)}`);
@@ -478,7 +482,7 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     const violations: Violation[] = [];
     /** A behavior: commit must cite at least one ID, and each must be in its own tree (AC-41). */
     const judgeIds = (c: string, subject: string, msg: string): void => {
-        const ids = [...new Set([...msg.matchAll(CITED_ID_RE)].map((m) => m[1]))];
+        const ids = [...new Set(citedIds(msg))];
         if (!ids.length)
             violations.push({
                 sha: c,
@@ -569,7 +573,7 @@ export function judgeHistory(root: string, env: NodeJS.ProcessEnv = readGitEnv()
     const ratified: Ratification[] = [];
     const withdrawn = new Set<string>();
     const invalid: Violation[] = [];
-    const citedIn = (sha: string) => [...new Set([...(messages.get(sha) ?? '').matchAll(CITED_ID_RE)].map((m) => m[1]))];
+    const citedIn = (sha: string) => [...new Set(citedIds(messages.get(sha) ?? ''))];
     for (const [c, rs] of ratifies) {
         const subject = subjectOf(messages.get(c) ?? '');
         for (const r of rs) {
@@ -777,7 +781,7 @@ const OD_REAL = 'OD-5';
  * commit, which would fail if it were judged), then the first recording commit with two
  * scenarios, the env snapshot and the folder's .gitattributes.
  */
-function sharedRepo(): { fx: Fixture; pre: string[]; first: string } {
+function sharedRepo(): { fx: Fixture; pre: [string, string]; first: string } {
     const fx = new Fixture('shared', false);
     fx.put(`${FINDINGS_DIR}${AUD_REAL}.json`, `{"id":"${AUD_REAL}"}\n`);
     fx.put(`${DECISIONS_DIR}${OD_REAL}.json`, `{"id":"${OD_REAL}"}\n`);
@@ -806,9 +810,13 @@ function selfTestCases(): CaseOutcome[] {
 
     const { fx, pre, first } = sharedRepo();
     let n = 0;
-    const start = (at = first) => fx.reset(`case-${++n}`, at);
+    const start = (at = first): void => {
+        fx.reset(`case-${++n}`, at);
+    };
     const judge = () => judgeHistory(fx.dir, fx.env);
-    const edit = (rel: string, tail: string) => fx.put(rel, `${fx.read(rel).toString('utf8')}${tail}\n`);
+    const edit = (rel: string, tail: string): void => {
+        fx.put(rel, `${fx.read(rel).toString('utf8')}${tail}\n`);
+    };
     try {
         caseRun('AC-44-clean-history-passes-and-names-the-first-recording-commit', () => {
             start();
@@ -955,7 +963,7 @@ function selfTestCases(): CaseOutcome[] {
                 codes: ['ratification-invalid', 'ratification-invalid', 'ratification-invalid'],
                 shas: [c1, c2, c4],
                 extra: (j) =>
-                    j.ratified.length === 1 && j.ratified[0].sha === r
+                    j.ratified.length === 1 && must(j.ratified[0], 'the first ratification').sha === r
                         ? null
                         : `expected exactly one ratification (of ${short(r)}), got ${JSON.stringify(j.ratified)}`,
             });
@@ -974,7 +982,7 @@ function selfTestCases(): CaseOutcome[] {
                 extra: (j) =>
                     j.ratified.length !== 0
                         ? 'a non-behavior commit ratified'
-                        : j.violations[1].message.includes('not behavior:')
+                        : must(j.violations[1], 'the second violation').message.includes('not behavior:')
                           ? null
                           : 'the reason does not name the non-behavior subject',
             });
@@ -991,7 +999,7 @@ function selfTestCases(): CaseOutcome[] {
                 codes: ['protected-change-not-behavior', 'ratification-invalid'],
                 shas: [r, c],
                 extra: (j) =>
-                    j.ratified.length === 0 && j.violations[1].message.includes('malformed line')
+                    j.ratified.length === 0 && must(j.violations[1], 'the second violation').message.includes('malformed line')
                         ? null
                         : 'expected no ratification and a malformed-line reason',
             });
@@ -1007,7 +1015,7 @@ function selfTestCases(): CaseOutcome[] {
                 codes: ['protected-change-not-behavior', 'ratification-invalid'],
                 shas: [r, c],
                 extra: (j) =>
-                    j.ratified.length === 0 && j.violations[1].message.includes('malformed line')
+                    j.ratified.length === 0 && must(j.violations[1], 'the second violation').message.includes('malformed line')
                         ? null
                         : 'expected no ratification and a malformed-line reason',
             });
@@ -1028,7 +1036,7 @@ function selfTestCases(): CaseOutcome[] {
                 shas: [r, c],
                 merges: 1,
                 extra: (j) =>
-                    j.ratified.length === 0 && j.violations[1].message.includes('is not an ancestor of this commit')
+                    j.ratified.length === 0 && must(j.violations[1], 'the second violation').message.includes('is not an ancestor of this commit')
                         ? null
                         : 'expected no ratification and a not-an-ancestor reason',
             });
@@ -1050,7 +1058,7 @@ function selfTestCases(): CaseOutcome[] {
                 shas: [r, m],
                 merges: 1,
                 extra: (j) =>
-                    j.ratified.length === 0 && j.violations[1].message.includes('on a merge commit')
+                    j.ratified.length === 0 && must(j.violations[1], 'the second violation').message.includes('on a merge commit')
                         ? null
                         : 'expected no ratification and an on-a-merge reason',
             });
@@ -1097,7 +1105,7 @@ function selfTestCases(): CaseOutcome[] {
                 codes: ['behavior-without-id', 'ratification-invalid'],
                 shas: [r, c],
                 extra: (j) =>
-                    j.ratified.length === 0 && j.violations[1].message.includes("both commits' own trees")
+                    j.ratified.length === 0 && must(j.violations[1], 'the second violation').message.includes("both commits' own trees")
                         ? null
                         : 'expected no ratification and a both-trees reason',
             });
@@ -1181,7 +1189,10 @@ function selfTestCases(): CaseOutcome[] {
                 codes: ['ratification-invalid'],
                 shas: [c2],
                 extra: (j) =>
-                    j.ratified.length === 3 && j.ratified[2].sha === r3 && j.ratified[2].by === c2 && j.violations[0].message.includes('already ratified')
+                    j.ratified.length === 3 &&
+                    must(j.ratified[2], 'the third ratification').sha === r3 &&
+                    must(j.ratified[2], 'the third ratification').by === c2 &&
+                    must(j.violations[0], 'the first violation').message.includes('already ratified')
                         ? null
                         : `expected three ratifications (the last of ${short(r3)} by ${short(c2)}) and an already-ratified reason, got ${JSON.stringify(j.ratified)}`,
             });
@@ -1283,7 +1294,7 @@ function selfTestCases(): CaseOutcome[] {
             return checkJudgement('AC-39-deleting-a-recording-fails-unless-behavior', judge(), {
                 codes: ['protected-change-not-behavior'],
                 shas: [c],
-                extra: (j) => (/removes/.test(j.violations[0].message) ? null : 'the violation should say it removes the file'),
+                extra: (j) => (/removes/.test(must(j.violations[0], 'the first violation').message) ? null : 'the violation should say it removes the file'),
             });
         });
 
@@ -1305,7 +1316,7 @@ function selfTestCases(): CaseOutcome[] {
             return checkJudgement('T-23-41-delete-then-a-later-re-add-of-the-same-path-fails', judge(), {
                 codes: ['protected-change-not-behavior'],
                 shas: [c],
-                extra: (j) => (/re-adds/.test(j.violations[0].message) ? null : 'the violation should say it re-adds the path'),
+                extra: (j) => (/re-adds/.test(must(j.violations[0], 'the first violation').message) ? null : 'the violation should say it re-adds the path'),
             });
         });
 
@@ -1318,7 +1329,7 @@ function selfTestCases(): CaseOutcome[] {
                 codes: ['protected-change-not-behavior'],
                 shas: [c],
                 extra: (j) =>
-                    !/removes "test\/realpath\/recordings\/a\.jsonl"/.test(j.violations[0].message)
+                    !/removes "test\/realpath\/recordings\/a\.jsonl"/.test(must(j.violations[0], 'the first violation').message)
                         ? 'the violation should name the removed old path'
                         : j.added !== 1
                           ? `the new path should count as one add (got ${j.added})`
@@ -1443,7 +1454,10 @@ function selfTestCases(): CaseOutcome[] {
                 shas: [side],
                 merges: 1,
                 judgedMerges: 0,
-                extra: (j) => (/another line of history/.test(j.violations[0].message) ? null : 'the violation should say another line adds the path'),
+                extra: (j) =>
+                    /another line of history/.test(must(j.violations[0], 'the first violation').message)
+                        ? null
+                        : 'the violation should say another line adds the path',
             });
         });
 
@@ -1540,7 +1554,7 @@ function selfTestCases(): CaseOutcome[] {
                 codes: ['protected-change-not-behavior'],
                 shas: [c],
                 extra: (j) =>
-                    /re-adds "test\/realpath\/RECORDINGS\/a\.jsonl"/.test(j.violations[0].message)
+                    /re-adds "test\/realpath\/RECORDINGS\/a\.jsonl"/.test(must(j.violations[0], 'the first violation').message)
                         ? null
                         : 'the violation should name the variant path as a re-add',
             });
@@ -1588,7 +1602,11 @@ function selfTestCases(): CaseOutcome[] {
             const blob = lf.git('cat-file', '-p', `HEAD:${REC}a.jsonl`);
             const clean = judgeHistory(lf.dir, lf.env);
             if (working.includes(0x0d) || blob.includes('\r'))
-                return { name, ok: false, detail: `expected LF only (working copy CR ${working.includes(0x0d)}, blob CR ${blob.includes('\r')})` };
+                return {
+                    name,
+                    ok: false,
+                    detail: `expected LF only (working copy CR ${String(working.includes(0x0d))}, blob CR ${String(blob.includes('\r'))})`,
+                };
             if (clean.violations.length || clean.touching !== 0)
                 return {
                     name,

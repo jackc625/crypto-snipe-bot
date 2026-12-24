@@ -3,272 +3,166 @@
 //
 // Both CLIs wrap dashboard endpoints (POST /api/auth/login → POST /api/controls/
 // {pause,resume}) using DASHBOARD_API_KEY from .env. Both scripts NEVER log the
-// apiKey value (T-20-05 mitigation — verified via static grep).
+// apiKey value (T-20-05 mitigation).
 //
-// Test strategy: hybrid (written before Phase 26, when each child took ~2-4s
-// to start on Windows, too slow to run 5 of them within a single test file's 15s
-// vitest budget)
+// Phase 28 plan 28-25 (TEST-06, D-07; AUD-TESTI-014, AUD-TESTI-015): every case runs the real script as a
+// railed child (test/rails/spawnRailedChild.ts through fixtures/cliDefaultUrl.ts runCliScript). The pause and
+// resume cases dial a dashboard on loopback built of the bot's own login route, auth middleware and control
+// routes, on the file's temporary database (test/rails/initSetup.ts); the case reads the script's own output
+// lines, the requests the dashboard received (login first, then the action carrying the session cookie the
+// login set) and the pause row. Before 28-25 those cases re-implemented the script's HTTP calls with axios in
+// the test, over mocked pause statements (AUD-TESTI-014). DASHBOARD_API_KEY is set with vi.stubEnv and
+// restored after each case (AUD-TESTI-015). The pause_state_change broadcast of both routes is
+// test/realpath/wiring/pauseFlow.test.ts (28-PRUNE-LIST.md).
 //
-//   * Tests 1, 2, 5: in-process simulation — stand up the production /api/auth/
-//     login + /api/controls/{pause,resume} surface against an ephemeral express
-//     port + invoke axios with the same login-then-action shape the CLI uses.
-//     This proves the END-TO-END auth + cookie-forward + db.setPauseState +
-//     broadcast(pause_state_change) flow that the CLI exercises.
-//   * Test 3 (cookie forwarding): same in-process axios pattern — proves the
-//     login-cookie-forward semantics by inspecting the actual HTTP traffic.
-//   * Test 4 (missing DASHBOARD_API_KEY → exit 1): direct subprocess spawn —
-//     this test is fast because the script exits IMMEDIATELY on env check,
-//     before any network call. Single subprocess invocation stays within budget.
-//   * T-20-05 and 20-09 (plan 23-31, CHAR-06): each script runs as a railed
-//     child against a closed loopback port or a loopback dashboard that refuses
-//     the login; the tests check the key value never reaches either output
-//     stream, an empty key refuses even with --api-key on the command line, and
-//     the address the script dials. These used to be greps of the scripts' text.
+//   * T-20-05 and 20-09 (plan 23-31, CHAR-06): each script runs against a closed loopback port or a
+//     loopback dashboard that refuses the login; the tests check the key value never reaches either output
+//     stream, an empty key refuses even with --api-key on the command line, and the address the script
+//     dials. These used to be greps of the scripts' text.
+//
+// Nothing here is mocked.
 
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import * as http from 'node:http';
 import * as net from 'node:net';
-import axios from 'axios';
-import { spawnRailedChild } from '../rails/spawnRailedChild.ts';
-import { CLI_TEST_TIMEOUT_MS, closedPort, dialed, runCliScript, runDefaultUrlCase, type CliScript } from './fixtures/cliDefaultUrl.ts';
-
-// Hoisted module-scope spies. vitest.config.ts has mockReset:true which wipes
-// vi.fn() impls between tests — Plan 20-04 cascade-fix precedent.
-const setPauseStateRunSpy = vi.fn();
-const clearPauseStateRunSpy = vi.fn();
-const getPauseStateGetSpy = vi.fn();
-const broadcastSpy = vi.fn();
-
-vi.mock('../../src/infra/db/index.ts', () => ({
-    // Plan 27-18 (D-16): the routes reach the connection through requireDb() (the former db export).
-    requireDb: () => ({
-        prepare: vi.fn().mockReturnValue({ get: vi.fn(), all: vi.fn(), run: vi.fn() }),
-    }),
-    setPauseState: { run: setPauseStateRunSpy },
-    clearPauseState: { run: clearPauseStateRunSpy },
-    getPauseState: { get: getPauseStateGetSpy },
-    forceWalCheckpoint: vi.fn(),
-}));
-
-vi.mock('../../src/infra/broadcast.ts', () => ({
-    broadcast: broadcastSpy,
-    addClient: vi.fn(),
-    getClientCount: vi.fn().mockReturnValue(0),
-}));
-
-vi.mock('../../src/infra/concurrency/exitManager.ts', () => ({
-    // Phase 24 plan 24-05 (AUD-EXIT-014): the same-token anti-rug upgrade (no routine exit to upgrade here).
-    requestAntiRugUpgrade: () => null,
-    markAntiRugAttempt: () => {},
-    clearAllTimersForToken: vi.fn(),
-}));
-
-vi.mock('../../src/exit/exitEngine.ts', () => ({
-    reconcileExitAttempts: vi.fn(async () => undefined), // plan 24-17 Task 10 (AUD-EXIT-017, D-36)
-    executeFullSell: vi.fn(),
-    exitConfig: {
-        trailingStopPct: 15,
-        stopLossPct: 25,
-        partialSellTiers: [],
-        urgencyWindowMs: 1800000,
-    },
-}));
-
-vi.mock('../../src/infra/logger.ts', () => ({
-    logger: {
-        child: () => ({
-            info: vi.fn(),
-            warn: vi.fn(),
-            error: vi.fn(),
-            debug: vi.fn(),
-            fatal: vi.fn(),
-            child: () => ({
-                info: vi.fn(),
-                warn: vi.fn(),
-                error: vi.fn(),
-                debug: vi.fn(),
-                fatal: vi.fn(),
-            }),
-        }),
-    },
-}));
+import express from 'express';
+import cookieParser from 'cookie-parser';
+import { CLI_TEST_TIMEOUT_MS, closedPort, dialed, runCliScript, runDefaultUrlCase, type CliRun, type CliScript } from './fixtures/cliDefaultUrl.ts';
+import { authMiddleware } from '../../src/api/middleware/auth.ts';
+import { authRoutes } from '../../src/api/routes/auth.ts';
+import { controlRoutes } from '../../src/api/routes/controls.ts';
+import { clearPauseState, getPauseState, setPauseState } from '../../src/infra/db/index.ts';
+import { must } from '../helpers/must.ts';
 
 // ---------------------------------------------------------------------------
-// Tests 1, 2, 3, 5 — in-process simulation of the CLI's HTTP flow
+// The pause and resume scripts against the bot's own dashboard routes
 // ---------------------------------------------------------------------------
 
-describe('npm run pause / resume CLI HTTP flow (OPS-LIVE-11)', () => {
-    let server: import('http').Server;
+const DASHBOARD_API_KEY = 'cli-test-api-key-1234567890';
+
+interface PauseRow {
+    paused: number;
+    paused_at: number | null;
+    paused_by: string | null;
+    reason: string | null;
+}
+
+/** A request the dashboard received: method, path, the session cookie it carried, and the cookie a login set. */
+interface Seen {
+    method: string;
+    path: string;
+    cookie: string | null;
+    setSession: string | null;
+}
+
+function sessionOf(header: string | string[] | number | undefined): string | null {
+    const all = Array.isArray(header) ? header : typeof header === 'string' ? [header] : [];
+    return all.map((c) => c.split(';')[0] ?? '').find((c) => c.startsWith('session=')) ?? null;
+}
+
+/** The message of each JSON log line a script printed, in order (pino writes one JSON object per line). */
+function logMessages(r: CliRun): Array<{ msg: string; fields: Record<string, unknown> }> {
+    const out: Array<{ msg: string; fields: Record<string, unknown> }> = [];
+    for (const line of r.output.split(/\r?\n/)) {
+        if (!line.startsWith('{')) continue;
+        const fields = JSON.parse(line) as Record<string, unknown>;
+        if (typeof fields.msg === 'string') out.push({ msg: fields.msg, fields });
+    }
+    return out;
+}
+
+describe("npm run pause / resume against the bot's dashboard routes (OPS-LIVE-11)", () => {
+    let server: http.Server;
     let baseUrl: string;
-    const DASHBOARD_API_KEY = 'cli-test-api-key-1234567890';
+    const seen: Seen[] = [];
 
     beforeAll(async () => {
-        // Mimic the dashboard surface the CLI hits: POST /api/auth/login (auth)
-        // + POST /api/controls/{pause,resume} behind authMiddleware.
-        process.env.DASHBOARD_API_KEY = DASHBOARD_API_KEY;
-
-        const express = (await import('express')).default;
-        const cookieParser = (await import('cookie-parser')).default;
-        const { authRoutes } = await import('../../src/api/routes/auth.ts');
-        const { controlRoutes } = await import('../../src/api/routes/controls.ts');
-        const { authMiddleware } = await import('../../src/api/middleware/auth.ts');
-
         const app = express();
+        // Records each request as it arrived and the session cookie a response set; it changes nothing.
+        app.use((req, res, next) => {
+            const entry: Seen = { method: req.method, path: req.path, cookie: sessionOf(req.headers.cookie?.split(/;\s*/)), setSession: null };
+            seen.push(entry);
+            res.on('finish', () => {
+                entry.setSession = sessionOf(res.getHeader('set-cookie'));
+            });
+            next();
+        });
         app.use(express.json());
         app.use(cookieParser());
         app.use('/api/auth', authRoutes());
         const apiRouter = express.Router();
         apiRouter.use('/controls', controlRoutes([]));
         app.use('/api', authMiddleware, apiRouter);
-
         await new Promise<void>((resolve) => {
             server = app.listen(0, '127.0.0.1', () => {
-                const port = (server.address() as { port: number }).port;
-                baseUrl = `http://127.0.0.1:${port}`;
                 resolve();
             });
         });
+        baseUrl = `http://127.0.0.1:${(server.address() as net.AddressInfo).port}`;
     });
 
     afterAll(async () => {
-        if (server) {
-            await new Promise<void>((resolve) => server.close(() => resolve()));
-        }
-        delete process.env.DASHBOARD_API_KEY;
+        await new Promise<void>((resolve) =>
+            server.close(() => {
+                resolve();
+            }),
+        );
     });
 
     beforeEach(() => {
-        setPauseStateRunSpy.mockReset();
-        clearPauseStateRunSpy.mockReset();
-        getPauseStateGetSpy.mockReset();
-        broadcastSpy.mockReset();
-        getPauseStateGetSpy.mockReturnValue({
-            paused: 0,
-            paused_at: null,
-            paused_by: null,
-            reason: null,
-        });
+        vi.stubEnv('DASHBOARD_API_KEY', DASHBOARD_API_KEY);
+        seen.length = 0;
+        clearPauseState.run();
     });
 
-    /**
-     * Simulate the CLI's two-step login-then-action flow with axios. This is
-     * structurally IDENTICAL to scripts/pause.ts / scripts/resume.ts (same
-     * axios.post, same Cookie header forwarding, same validateStatus shim).
-     */
-    async function loginAndPost(
-        actionPath: '/api/controls/pause' | '/api/controls/resume',
-        body: unknown = {},
-    ): Promise<{
-        loginStatus: number;
-        actionStatus: number;
-        actionData: any;
-        cookie: string;
-    }> {
-        const loginRes = await axios.post(`${baseUrl}/api/auth/login`, { apiKey: DASHBOARD_API_KEY }, { validateStatus: () => true });
-        const setCookie = loginRes.headers['set-cookie'];
-        const cookie = Array.isArray(setCookie) && setCookie.length > 0 ? setCookie[0] : '';
+    afterEach(() => {
+        vi.unstubAllEnvs();
+    });
 
-        const actionRes = await axios.post(`${baseUrl}${actionPath}`, body, { headers: { Cookie: cookie }, validateStatus: () => true });
-
-        return {
-            loginStatus: loginRes.status,
-            actionStatus: actionRes.status,
-            actionData: actionRes.data,
-            cookie,
-        };
+    /** Login first with no cookie, then the action carrying exactly the session cookie the login set. */
+    function expectLoginThenAction(action: string): void {
+        expect(seen.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /api/auth/login', `POST ${action}`]);
+        const [login, act] = [must(seen[0], 'the login request'), must(seen[1], 'the action request')];
+        expect(login.cookie).toBeNull();
+        expect(login.setSession).toMatch(/^session=./);
+        expect(act.cookie).toBe(login.setSession);
     }
 
-    it('Test 1: pause flow invokes POST /api/controls/pause → setPauseState.run called + broadcast fires', async () => {
-        const res = await loginAndPost('/api/controls/pause', {
-            reason: 'test from cli',
-            pausedBy: 'cli',
-        });
-
-        expect(res.loginStatus).toBe(200);
-        expect(res.actionStatus).toBe(200);
-        expect(res.actionData.ok).toBe(true);
-        expect(res.actionData.paused).toBe(true);
-
-        // setPauseState.run called by the route handler with (ts:number, pausedBy, sanitizedReason).
-        expect(setPauseStateRunSpy).toHaveBeenCalledTimes(1);
-        const [ts, pausedBy, reason] = setPauseStateRunSpy.mock.calls[0] as [number, string, string];
-        expect(typeof ts).toBe('number');
-        expect(pausedBy).toBe('cli');
-        expect(reason).toBe('test from cli');
-
-        // broadcast fires pause_state_change event.
-        expect(broadcastSpy).toHaveBeenCalledTimes(1);
-        const [eventType, payload] = broadcastSpy.mock.calls[0];
-        expect(eventType).toBe('pause_state_change');
-        expect(payload).toMatchObject({ paused: true, pausedBy: 'cli', reason: 'test from cli' });
-    });
-
-    it('Test 2: resume flow invokes POST /api/controls/resume → clearPauseState.run + broadcast({paused:false})', async () => {
-        const res = await loginAndPost('/api/controls/resume', {});
-
-        expect(res.loginStatus).toBe(200);
-        expect(res.actionStatus).toBe(200);
-        expect(res.actionData.ok).toBe(true);
-        expect(res.actionData.paused).toBe(false);
-
-        expect(clearPauseStateRunSpy).toHaveBeenCalledTimes(1);
-
-        expect(broadcastSpy).toHaveBeenCalledTimes(1);
-        const [eventType, payload] = broadcastSpy.mock.calls[0];
-        expect(eventType).toBe('pause_state_change');
-        expect(payload).toMatchObject({ paused: false });
-    });
-
-    it('Test 3: both flows invoke POST /api/auth/login FIRST → forward Cookie header on action POST', async () => {
-        const pauseRes = await loginAndPost('/api/controls/pause', { reason: 'cookie-test', pausedBy: 'cli' });
-        expect(pauseRes.loginStatus).toBe(200);
-        expect(pauseRes.cookie).toMatch(/^session=/); // cookie set by login
-        expect(pauseRes.actionStatus).toBe(200); // cookie accepted by authMiddleware
-        expect(setPauseStateRunSpy).toHaveBeenCalledTimes(1);
-
-        setPauseStateRunSpy.mockReset();
-        clearPauseStateRunSpy.mockReset();
-
-        const resumeRes = await loginAndPost('/api/controls/resume', {});
-        expect(resumeRes.loginStatus).toBe(200);
-        expect(resumeRes.cookie).toMatch(/^session=/);
-        expect(resumeRes.actionStatus).toBe(200);
-        expect(clearPauseStateRunSpy).toHaveBeenCalledTimes(1);
-    });
-
-    it('Test 5: broadcast fires pause_state_change on both pause and resume (real-time WS surface)', async () => {
-        await loginAndPost('/api/controls/pause', { reason: 'ws-spy', pausedBy: 'cli' });
-        expect(broadcastSpy).toHaveBeenCalledWith('pause_state_change', expect.objectContaining({ paused: true }));
-
-        broadcastSpy.mockReset();
-        await loginAndPost('/api/controls/resume', {});
-        expect(broadcastSpy).toHaveBeenCalledWith('pause_state_change', expect.objectContaining({ paused: false }));
-    });
-});
-
-// ---------------------------------------------------------------------------
-// Test 4: subprocess spawn — only ONE subprocess, fast path (immediate exit
-// on missing env so node startup is the only overhead).
-// ---------------------------------------------------------------------------
-
-describe('npm run pause CLI subprocess invariants (OPS-LIVE-11)', () => {
     it(
-        'Test 4: missing DASHBOARD_API_KEY → CLI FATAL exit 1 with stderr containing DASHBOARD_API_KEY not set',
-        () => {
-            // The child runs on the sentinel test env through the railed spawner
-            // (SAFE-02 D-03): the parent env is never copied in, and the child's
-            // rails block any read of the repo .env. The override blanks the key
-            // so the script's `if (!apiKey)` check (which catches '' as falsy)
-            // exits 1 before any network call.
-            const result = spawnRailedChild(process.execPath, ['scripts/pause.ts', '--reason', 'should-not-reach'], {
-                envOverrides: { DASHBOARD_API_KEY: '' },
+        'scripts/pause.ts logs in, then pauses with its --reason as pausedBy cli, prints "Bot paused via CLI" and exits 0; the pause row holds it',
+        async () => {
+            const before = Math.floor(Date.now() / 1000);
+            const r = await runCliScript('pause.ts', { DASHBOARD_API_KEY, DASHBOARD_URL: baseUrl }, ['--reason', 'from the cli test']);
+            expect(r.status, r.output).toBe(0);
+            expectLoginThenAction('/api/controls/pause');
+            const paused = logMessages(r).filter((l) => l.msg === 'Bot paused via CLI');
+            expect(paused).toHaveLength(1);
+            expect(must(paused[0], 'the paused line').fields).toMatchObject({
+                reason: 'from the cli test',
+                response: { ok: true, paused: true, pausedBy: 'cli', reason: 'from the cli test' },
             });
-
-            expect(result.status).toBe(1);
-            const combined = result.stdout + result.stderr;
-            expect(combined).toMatch(/DASHBOARD_API_KEY not set/i);
+            const row = getPauseState.get() as PauseRow;
+            expect(row).toMatchObject({ paused: 1, paused_by: 'cli', reason: 'from the cli test' });
+            expect(must(row.paused_at, 'paused_at')).toBeGreaterThanOrEqual(before);
+            expect(r.output).not.toContain(DASHBOARD_API_KEY);
         },
-        90_000, // give vitest 90s for this single subprocess test (a cold TypeScript start on Windows takes ~3-5s)
+        CLI_TEST_TIMEOUT_MS,
+    );
+
+    it(
+        'scripts/resume.ts logs in, then resumes, prints "Bot resumed via CLI" and exits 0; the pause row is cleared',
+        async () => {
+            setPauseState.run(1_700_000_000, 'dashboard', 'paused before the resume');
+            const r = await runCliScript('resume.ts', { DASHBOARD_API_KEY, DASHBOARD_URL: baseUrl });
+            expect(r.status, r.output).toBe(0);
+            expectLoginThenAction('/api/controls/resume');
+            const resumed = logMessages(r).filter((l) => l.msg === 'Bot resumed via CLI');
+            expect(resumed).toHaveLength(1);
+            expect(must(resumed[0], 'the resumed line').fields).toMatchObject({ response: { ok: true, paused: false } });
+            expect(getPauseState.get()).toEqual({ paused: 0, paused_at: null, paused_by: null, reason: null });
+            expect(r.output).not.toContain(DASHBOARD_API_KEY);
+        },
+        CLI_TEST_TIMEOUT_MS,
     );
 });
 
@@ -309,13 +203,22 @@ async function loginRefuser(): Promise<LoginRefuser> {
             res.end(JSON.stringify({ error: 'not found' }));
         });
     });
-    await new Promise<void>((resolve) => srv.listen(0, '127.0.0.1', () => resolve()));
+    await new Promise<void>((resolve) =>
+        srv.listen(0, '127.0.0.1', () => {
+            resolve();
+        }),
+    );
     const { port } = srv.address() as net.AddressInfo;
     return {
         url: `http://127.0.0.1:${port}`,
         port,
         logins,
-        close: () => new Promise<void>((resolve) => srv.close(() => resolve())),
+        close: () =>
+            new Promise<void>((resolve) =>
+                srv.close(() => {
+                    resolve();
+                }),
+            ),
     };
 }
 

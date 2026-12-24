@@ -60,6 +60,8 @@ import {
 } from './loopbackChain.ts';
 import { loadBotModules } from '../../../helpers/botModules.ts';
 import { initChildBotConfigs, initChildDb, initChildLogger } from '../../../rails/initChild.ts';
+import { must } from '../../../helpers/must.ts';
+import { readNow } from '../../../../src/infra/guardReads.ts';
 
 const TARGET = START_HEAD + 1;
 const MINE_AFTER_MS = 2_000;
@@ -67,7 +69,10 @@ const SLOT_MS = 12_000;
 const WINDOW_MS = 40_000;
 
 function firstLine(e: unknown): string {
-    return (e instanceof Error ? `${e.name}: ${e.message}` : String(e)).split('\n')[0].slice(0, 300);
+    return must(
+        (e instanceof Error ? `${e.name}: ${e.message}` : String(e)).split('\n')[0],
+        "(e instanceof Error ? `${e.name}: ${e.message}` : String(e)).split('\\n')[0]",
+    ).slice(0, 300);
 }
 
 async function main(): Promise<void> {
@@ -151,7 +156,7 @@ async function main(): Promise<void> {
 
     await until(() => firstSend.at !== null, 30_000, 'the first eth_sendBundle');
     const windowEnd = (firstSend.at ?? Date.now()) + WINDOW_MS;
-    while (!settled && Date.now() < windowEnd) await sleep(50);
+    while (!readNow(() => settled) && Date.now() < windowEnd) await sleep(50);
     await finishAlive(ticker, () => ctx.httpProvider.getBlockNumber(), settled);
 }
 

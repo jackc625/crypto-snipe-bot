@@ -1,4 +1,5 @@
 import type { WebSocketProvider } from 'ethers';
+import { readNow } from '../guardReads.ts';
 import type WsWebSocket from 'ws';
 import { clear, every } from '../timers.ts';
 import { retryOwed } from './wsBackfill.ts';
@@ -144,8 +145,9 @@ async function checkStale(s: WsOwnerState, ws: HeartbeatSocket, gen: number, sta
         if (gen !== s.generation || !s.up || s.reconnecting || s.destroyed) return;
         const silentMs = Date.now() - s.lastBlockAt;
         if (silentMs < staleMs) return;
-        const head = await s.readHead!();
-        if (gen !== s.generation || !s.up) return;
+        if (!s.readHead) throw new Error('the WebSocket owner has no head read');
+        const head = await s.readHead();
+        if (readNow(() => gen !== s.generation || !s.up)) return;
         // The newest block known covered: delivered live, read by a reconnect backfill, or (before any)
         // the head an earlier check read. Plan 24-24 Task 3 (WR-19): an HTTP head never enters lastLiveBlock.
         const known = [s.lastLiveBlock, s.backfilledThrough, s.staleBase].filter((b): b is number => b !== null);

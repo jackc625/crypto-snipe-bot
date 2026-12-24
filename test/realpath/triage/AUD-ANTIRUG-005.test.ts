@@ -58,15 +58,12 @@ import { afterExitPoll, breaker, driveFor, liveGates, liveOverrides } from './fi
 import { heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { buyRow, opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { byLength, must } from '../../helpers/must.ts';
 
 const TRIGGERS = 100;
 
 function cursor(sc: Scenario): number | undefined {
     return (sc.graph.db.prepare('SELECT last_seen_block AS b FROM chain_state WHERE chain = ?').get('eth') as { b: number } | undefined)?.b;
-}
-
-function antiRugSubmitted(from: number): boolean {
-    return opEntries('exit.full.submitted', from).some((o) => o.reason === 'anti-rug');
 }
 
 describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract', () => {
@@ -75,7 +72,7 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         const { node } = sc;
         liveGates(sc, TRIGGERS);
         const pos = await heldPosition(sc);
-        const armedAt = cursor(sc)!;
+        const armedAt = must(cursor(sc), 'cursor(sc)');
 
         await afterExitPoll(sc);
         const fromLog = recordedLogs().length;
@@ -90,12 +87,13 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         });
         const window = opEntries('antirug.backfill.window', fromLog);
         expect(window).toHaveLength(1);
-        expect(Number(window[0].fromBlock)).toBeLessThanOrEqual(pull.block);
-        expect(Number(window[0].toBlock)).toBeGreaterThanOrEqual(pull.block);
+        expect(Number(must(window[0], 'window[0]').fromBlock)).toBeLessThanOrEqual(pull.block);
+        expect(Number(must(window[0], 'window[0]').toBlock)).toBeGreaterThanOrEqual(pull.block);
         node.mine({ include: [] });
-        await driveFor(sc, () => buyRow(sc)!.status === 'sold', 120_000);
+        await driveFor(sc, () => must(buyRow(sc), 'buyRow(sc)').status === 'sold', 120_000);
         const eventId = `trade:${pos.tradeId}@${pull.hash.slice(0, 18).toLowerCase()}`;
-        const dispatches = opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId);
+        // Typed by length, so the proof's dispatches[0] after its length check reads no unchecked index (its text is fixed).
+        const dispatches = byLength(opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId));
 
         // closes-finding: AUD-ANTIRUG-005
         fixedBug(ctx, 'AUD-ANTIRUG-005', {
@@ -114,7 +112,7 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         await driveFor(sc, () => (cursor(sc) ?? -1) >= pull.block, 60_000);
         expect(cursor(sc)).toBeGreaterThanOrEqual(pull.block);
         expect(opEntries('antirug.ws.reconnected', fromLog)).toHaveLength(1);
-        expect(buyRow(sc)!.status).toBe('sold');
+        expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('sold');
         expect((await breaker()).getRecentTriggers('eth')).toHaveLength(1);
         expect(opLogged('antirug.backfill.too-late', fromLog)).toBe(false);
     });
@@ -124,7 +122,7 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         const { node } = sc;
         liveGates(sc, TRIGGERS);
         const pos = await heldPosition(sc);
-        const armedAt = cursor(sc)!;
+        const armedAt = must(cursor(sc), 'cursor(sc)');
 
         await afterExitPoll(sc);
         const fromLog = recordedLogs().length;
@@ -138,8 +136,8 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
             what: 'the live anti-rug exit being dispatched',
             maxSteps: 2_000,
         });
-        await driveFor(sc, () => buyRow(sc)!.status === 'sold', 120_000);
-        expect(buyRow(sc)!.status).toBe('sold');
+        await driveFor(sc, () => must(buyRow(sc), 'buyRow(sc)').status === 'sold', 120_000);
+        expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('sold');
 
         // The live stream advances the processed checkpoint on its next heartbeat (every 30 s).
         await driveFor(sc, () => (cursor(sc) ?? -1) >= pull.block, 60_000);
@@ -152,8 +150,8 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
         });
         // Details: the cursor moved from the arming block with no backfill (the live stream moved it),
         // and never past the node's head.
-        expect(cursor(sc)!).toBeGreaterThan(armedAt);
-        expect(cursor(sc)!).toBeLessThan(node.head);
+        expect(must(cursor(sc), 'cursor(sc)')).toBeGreaterThan(armedAt);
+        expect(must(cursor(sc), 'cursor(sc)')).toBeLessThan(node.head);
         expect(opEntries('antirug.backfill.window', fromLog)).toEqual([]);
         expect(opLogged('antirug.backfill.unsafe', fromLog)).toBe(false);
     });
@@ -172,7 +170,7 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
             await afterExitPoll(sc);
             const fromLog = recordedLogs().length;
             const fromSubmit = node.submitted.length;
-            const preGap = cursor(sc)!;
+            const preGap = must(cursor(sc), 'cursor(sc)');
             node.dropSocket();
             const pull = await pullLiquidity(sc, { removeBps: 9_500n });
             expect(node.subscriptions).toEqual([]);
@@ -205,11 +203,11 @@ describe('AUD-ANTIRUG-005: the anti-rug backfill does not keep its own contract'
             expect(fault.fired).toBe(1);
             expect(preGap).toBeLessThan(pull.block);
             expect(opEntries('antirug.backfill.getlogs-failed', fromLog)).toHaveLength(1);
-            expect(recordedAlerts().filter((x) => String(x.message).includes('[ANTI-RUG BACKFILL FAILED]'))).toHaveLength(1);
+            expect(recordedAlerts().filter((x) => x.message.includes('[ANTI-RUG BACKFILL FAILED]'))).toHaveLength(1);
             const dispatches = opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId);
             expect(dispatches.map((o) => o.rugEventId)).toEqual([`trade:${pos.tradeId}@${pull.hash.slice(0, 18).toLowerCase()}`]);
-            await driveFor(sc, () => buyRow(sc)!.status === 'sold', 120_000);
-            expect(buyRow(sc)!.status).toBe('sold');
+            await driveFor(sc, () => must(buyRow(sc), 'buyRow(sc)').status === 'sold', 120_000);
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('sold');
         },
     );
 });

@@ -313,7 +313,7 @@
       "it_count_before": 5,
       "it_count_after": 5,
       "change": "Source-text read of scripts/preflight.ts (regexes for an import of ../src/bot and a startMultiChainBot call) replaced by a real run: the CLI runs in a railed child under test/integration/fixtures/loadedModulesProbe.ts, which records require.cache at exit; the test asserts the run ended 0 or 1, that the module exporting preflightDryRun was loaded, and that no loaded module exports startMultiChainBot. The bot module is found by the symbol it exports, not by its file name.",
-      "reason": "CHAR-06 / SPEC Requirement 8 (plan 23-31): a text-reading test fails on a file move (Phase 27) and passes when the behavior is gone. RED proof: mutant preflight-imports-bot (scripts/red-proof-conversions.ts group cli-preflight, reach child).",
+      "reason": "CHAR-06 / SPEC Requirement 8 (plan 23-31): a text-reading test fails on a file move (Phase 27) and passes when the behavior is gone. RED proof: mutant preflight-imports-bot (scripts/red-proof-conversions.ts group cli-preflight, reach child).; scripts/red-proof-conversions.ts was deleted in Phase 28 plan 28-03 (operator answer, AC-40) and is readable at f71004cc93d9a62ba9e917f707c4fdde75d2be7f",
       "register_as": "test-quality",
       "found_in_plan": "23-31",
       "title_before": "Static OPS-LIVE-10 invariant: scripts/preflight.ts does not import bot.ts / invoke startMultiChainBot",

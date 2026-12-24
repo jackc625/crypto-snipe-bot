@@ -1,7 +1,9 @@
 import { Contract } from 'ethers';
+import { asUnknown } from '../infra/guardReads.ts';
 import { readEnvNumber } from '../config/envNumber.ts';
 import type { ChainContext, DexConfig } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { exitLadderBudgetMs, type ExitBudget } from './exitBudget.ts';
 import {
     tryAcquireSellLock,
@@ -227,7 +229,14 @@ async function antiRugHandoffBody(
     lockOpts: NonceLockOptions,
 ): Promise<boolean> {
     if (lockOpts.signal?.aborted) return false;
-    const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+    const held = await readContract(ctx, {
+        address: tokenAddress,
+        abi: ERC20_ABI,
+        fn: 'balanceOf',
+        args: [ctx.wallet.address],
+        runner: ctx.wallet,
+        role: 'held',
+    });
     const dust = await dustThresholdFor(ctx, tokenAddress, ref);
     if (held <= dust) {
         ctx.log.info(
@@ -280,7 +289,14 @@ async function fullSellLocked(
     try {
         adoptUpgrade();
         const token = new Contract(tokenAddress, ERC20_ABI, ctx.wallet);
-        const balance: bigint = await token.balanceOf(ctx.wallet.address);
+        const balance = await readContract(ctx, {
+            address: tokenAddress,
+            abi: ERC20_ABI,
+            fn: 'balanceOf',
+            args: [ctx.wallet.address],
+            runner: ctx.wallet,
+            role: 'held',
+        });
 
         if (balance === 0n) {
             ctx.log.info({ token: tokenAddress, reason: run.reason, op: 'exit.cleanup.zero-balance' }, 'Zero balance, cleaning up');
@@ -312,7 +328,9 @@ async function fullSellLocked(
             ctx.log.error({ token: tokenAddress, dexType: dex.dexType }, 'Unknown DEX type for sell');
             // Plan 24-17 Task 5 (AUD-EXIT-007, D-35): a refusal, so a failed exit (counted, alerted once per
             // streak, routine-paused at EXIT_ROUTINE_MAX_FAILURES), with the position kept armed.
-            await nonClosing(position, run.reason, 'unknown-dex', { detail: `${dex.name}, ${dex.dexType}${dex.dexType === 'v3' ? ', no fee tier' : ''}` });
+            await nonClosing(position, run.reason, 'unknown-dex', {
+                detail: `${dex.name}, ${dex.dexType}${asUnknown(dex.dexType) === 'v3' ? ', no fee tier' : ''}`,
+            });
             return false;
         }
 

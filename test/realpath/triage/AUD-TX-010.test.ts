@@ -35,6 +35,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { seamBuyIntent } from './fixtures/AUD-BUY-053-intent.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 1_000_000_000n;
 const DEAD = '0x000000000000000000000000000000000000dEaD';
@@ -121,7 +122,7 @@ describe('AUD-TX-010: the strategies always run the buy model (OD-55, D-17)', ()
         // Counterpart (old -> new, plan 24-12 Task 4): "the refusal reserved a further sell at
         // maxGasLimit" -> no refusal line, and the sell went to the relay with its own gas limit.
         expect(unaffordable).toBeUndefined();
-        expect(firstSimulatedTx(sc)!.gasLimit).toBe(SELL_GAS);
+        expect(must(firstSimulatedTx(sc), 'firstSimulatedTx(sc)').gasLimit).toBe(SELL_GAS);
     });
 
     it('alert-names-dead-knob: a buy not included at its tip ceiling is reported naming a shared tip-cap key that nothing reads, not the buy ceiling that bound it', async (ctx) => {
@@ -149,7 +150,7 @@ describe('AUD-TX-010: the strategies always run the buy model (OD-55, D-17)', ()
             maxSteps: 60_000,
         });
         const line = recordedLogs().find((l) => l.obj?.op === 'mev.escalation.ceiling-hit');
-        const text = String(line?.msg ?? '');
+        const text = line?.msg ?? '';
         // closes-finding: AUD-TX-010
         fixedBug(ctx, 'AUD-TX-010', {
             claim: 'alert-names-dead-knob',

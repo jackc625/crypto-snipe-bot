@@ -168,7 +168,6 @@ export async function pollExitStrategy(
     // Step 1: Query price. Plan 24-17 Task 2 (AUD-EXIT-003, OD-36, D-30): WETH wei per whole token from
     // the position's stored probe (one-thousandth of the held raw balance at arming) and decimals. Task 3
     // (AUD-EXIT-015, D-30): never the buy amount; a state with no stored probe is re-baselined first.
-    void buyAmountWei;
     // Plan 24-17 Task 11 (AUD-EXIT-023, OD-42, D-36): a closed position's monitor does nothing ('exited' clears its timer).
     if (monitorClosed(state)) return 'exited';
     const ref = stateRef(state);

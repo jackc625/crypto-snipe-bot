@@ -23,6 +23,7 @@ import type { AddressInfo } from 'node:net';
 import { harnessState, isRelayHttpReply, nextSeq } from '../harness/chain.ts';
 import type { Scenario } from '../harness/world.ts';
 import { killProcessTree, spawnRailedChildAsync } from '../../rails/spawnRailedChild.ts';
+import { must } from '../../helpers/must.ts';
 
 // Real timers, captured when this module loads (before any scenario installs the fake clock).
 const REAL_SET_TIMEOUT: (cb: () => void, ms: number) => unknown = globalThis.setTimeout;
@@ -48,7 +49,9 @@ function readBody(req: http.IncomingMessage): Promise<string> {
     return new Promise((resolve, reject) => {
         const chunks: Buffer[] = [];
         req.on('data', (c: Buffer) => chunks.push(c));
-        req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+        req.on('end', () => {
+            resolve(Buffer.concat(chunks).toString('utf8'));
+        });
         req.on('error', reject);
     });
 }
@@ -79,6 +82,7 @@ export async function serveThirdParty(sc: Scenario): Promise<ThirdParty> {
                     });
                     return;
                 }
+                // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a forwarded request field of any type: String() keeps the text the child sent
                 const text = payload.body ? Buffer.from(String(payload.body), 'base64').toString('utf8') : '';
                 const reply = await sc.node.handle(text, undefined, { endpoint, url });
                 if (isRelayHttpReply(reply)) {
@@ -146,7 +150,9 @@ export async function serveThirdParty(sc: Scenario): Promise<ThirdParty> {
     const close = (): Promise<void> => {
         closed ??= new Promise<void>((resolve) => {
             server.closeAllConnections();
-            server.close(() => resolve());
+            server.close(() => {
+                resolve();
+            });
         });
         return closed;
     };
@@ -189,7 +195,7 @@ export function startBuyChild(args: string[], envOverrides: Record<string, strin
         await ended.catch(() => undefined);
     });
     return {
-        pid: child.pid!,
+        pid: must(child.pid, 'child.pid'),
         out: () => `${stdout}\n--- stderr ---\n${stderr}`,
         alive: () => running,
         ended,

@@ -1,0 +1,18 @@
+# lefthook.yml — TOOL-08 (AC-16..AC-19): pre-commit checks on staged files only.
+# `npm ci` installs the hook (lefthook's postinstall); `npx lefthook install` when it did not.
+# Jobs: empty-files (refuses a staged empty file), format (Prettier on the staged files, globs
+# copied from `format:check` in package.json) and lint (ESLint on the staged files, globs copied
+# from the `files` of eslint.config.mjs; any error or warning refuses the commit, QUAL-01). The
+# lint job was turned on by 28-43 once lint reached zero.
+glob_matcher: doublestar
+pre-commit:
+  parallel: true
+  jobs:
+    - name: empty-files
+      run: bash scripts/check-empty-files.sh
+    - name: format
+      glob: ["src/**/*.ts", "scripts/**/*.{ts,cjs}", "test/**/*.{ts,cjs}", "*.{ts,mjs,cjs}", "dashboard/src/**/*.{ts,tsx,css}"]
+      run: node node_modules/prettier/bin/prettier.cjs --check {staged_files}
+    - name: lint
+      glob: ["src/**/*.ts", "test/**/*.{ts,cjs,mjs,js}", "scripts/**/*.{ts,cjs,mjs,js}", "dashboard/src/**/*.{ts,tsx}"]
+      run: node node_modules/eslint/bin/eslint.js --max-warnings=0 --no-warn-ignored {staged_files}

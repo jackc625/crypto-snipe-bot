@@ -31,6 +31,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { botAlphaDropHandlers, deliverTelegramMessage } from '../harness/telegram.ts';
 import { createScenario, stepFor, stepUntil, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 const SENDER = '111222333';
 const ZERO = '0x0000000000000000000000000000000000000000';
@@ -44,7 +45,7 @@ async function existingV3Pool(): Promise<Scenario<'v3'>> {
     });
     await sc.fireNewPool();
     for (let i = 0; i < 5; i++) sc.node.mine({});
-    const fee = sc.feeTier!;
+    const fee = must(sc.feeTier, 'sc.feeTier');
     for (const d of sc.ctx.chain.dexes) {
         if (d.dexType === 'v2') sc.node.setRead(d.factoryAddress, 'getPair(address,address)', encodeResult(['address'], [ZERO]));
     }
@@ -93,7 +94,12 @@ describe('AUD-BUY-017: a V3 alpha drop is passed block 0 and dropped unless a ne
 
         const low = recordedLogs().filter((l) => l.obj?.op === 'alpha.v3.liquidity-low');
         expect(low).toHaveLength(1);
-        expect(low[0].obj).toMatchObject({ token: sc.token.toLowerCase(), pool: sc.pair, feeTier: sc.feeTier, reason: expect.any(String) });
+        expect(must(low[0], 'low[0]').obj).toMatchObject({
+            token: sc.token.toLowerCase(),
+            pool: sc.pair,
+            feeTier: sc.feeTier,
+            reason: expect.any(String) as unknown,
+        });
         expect(recordedLogs().some((l) => l.msg === 'New V3 pool detected')).toBe(false);
         expect(checkV3Calls(sc)).toBe(0);
         expect(

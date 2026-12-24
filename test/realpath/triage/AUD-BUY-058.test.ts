@@ -69,7 +69,7 @@ describe('AUD-BUY-058: the WebSocket DEX listener subscribes through ethers Cont
                 error: { code: -32000, message: 'subscription limit reached' },
             });
 
-            await stepUntil(sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry), { maxSteps: 10_000 });
+            await stepUntil(sc.graph.bot.startDexListener(sc.ctx, sc.dex), { maxSteps: 10_000 });
             await stepUntilTrue(() => refusal.fired >= 1, { what: 'the node refusing the factory eth_subscribe', maxSteps: 5_000 });
             await stepFor(2_000);
             const subscriber = `dex:${sc.dex.name}`;
@@ -79,7 +79,7 @@ describe('AUD-BUY-058: the WebSocket DEX listener subscribes through ethers Cont
             const subscribeFailed = opEntries('dex.ws.subscribe-failed', fromLog).some((o) => o.dex === sc.dex.name);
             const alerted = recordedAlerts()
                 .slice(fromAlert)
-                .some((a) => String(a.message).includes('[DEX NOT LISTENING]'));
+                .some((a) => a.message.includes('[DEX NOT LISTENING]'));
             const listening = recordedLogs()
                 .slice(fromLog)
                 .some((l) => l.msg === 'Listening for PairCreated events via WebSocket');
@@ -107,7 +107,7 @@ describe('AUD-BUY-058: the WebSocket DEX listener subscribes through ethers Cont
 
             // The listener's attach queues its eth_subscribe in ethers' send queue, which ethers drains on a
             // 0 ms timer; only microtasks run here, so no timer fires and nothing reaches the node.
-            const started = sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+            const started = sc.graph.bot.startDexListener(sc.ctx, sc.dex);
             for (let i = 0; i < 200; i++) await Promise.resolve();
             expect(factorySubscribeCalls(sc, fromCall), 'the node has not received the factory eth_subscribe yet').toBe(0);
             // The bot's shutdown destroys the chain's WebSocket owner, its provider at once.

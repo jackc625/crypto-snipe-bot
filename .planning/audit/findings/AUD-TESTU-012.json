@@ -36,7 +36,7 @@
     }
   ],
   "sibling_sites_checked": "mevStrategies/gasMultiplier.test.ts proves the strategies apply a multiplier they are given (real); no test proves executeFullSell hands the anti-rug multiplier to the strategy. Other source-grep tests in the slice (twoStageSigint Test 4b, inclusionReconciliation :920 and :967, api/antiRug, codeQuality) are labelled per file.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -61,5 +61,11 @@
     "Test 3b: gasMultiplier is threaded into the private escalation (Gap-1 closure + Finding A)",
     "Test 7: executePartialSell does NOT call unsubscribeAntiRug"
   ],
-  "escaped_regression": "Pass undefined instead of gasMultiplier to submitPrivateSell at src/exitEngine.ts:909: Test 3b still matches the seam definition at :788 and Test 2 still finds the conditional, so every case stays green while the anti-rug private sell bids the normal fee."
+  "escaped_regression": "Pass undefined instead of gasMultiplier to submitPrivateSell at src/exitEngine.ts:909: Test 3b still matches the seam definition at :788 and Test 2 still finds the conditional, so every case stays green while the anti-rug private sell bids the normal fee.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "The anti-rug fee is read off the signed private sell (priority fee x ETH_ANTIRUG_GAS_MULTIPLIER 2.0 and 3.5; routine reasons at the raw fee) with its antirug attempt row (test/realpath/modules/exit/antiRugReason.test.ts)",
+    "fix_commit": "4216e6555ab982f8769ce80cd6ab2c67d1bf31b8"
+  }
 }

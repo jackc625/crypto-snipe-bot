@@ -30,6 +30,7 @@ import { dashboardOverrides, heldPosition, openDashboard } from './fixtures/AUD-
 import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { sellSideRows } from './fixtures/AUD-DB-013-shares.ts';
+import { must } from '../../helpers/must.ts';
 
 const GET_AMOUNTS_OUT = 'getAmountsOut(uint256,address[])';
 
@@ -53,12 +54,12 @@ describe('AUD-API-016: the dashboard position value falls back to made-up number
         let failing = false;
         const fault = sc.node.failNext('eth_call', { selector: GET_AMOUNTS_OUT, to: sc.dex.routerAddress, times: 1_000, after: () => failing });
         failing = true;
-        const [p] = await positions(sc);
+        const p = must((await positions(sc))[0], 'the first position');
         failing = false;
         // Setup facts: the route's quote really failed, and the position has its exit_state high-water mark.
         expect(fault.fired).toBeGreaterThanOrEqual(1);
         expect(p.token).toBe(sc.token.toLowerCase());
-        expect(Number(state!.high_water_mark)).toBeGreaterThan(0);
+        expect(Number(must(state, 'state').high_water_mark)).toBeGreaterThan(0);
 
         // closes-finding: AUD-API-016
         fixedBug(ctx, 'AUD-API-016', {
@@ -84,14 +85,14 @@ describe('AUD-API-016: the dashboard position value falls back to made-up number
             what: 'the partial sell row',
             maxSteps: 20_000,
         });
-        const [partial] = sellSideRows(sc);
-        const held = pos.bought - BigInt(partial.amount_in!);
+        const partial = must(sellSideRows(sc)[0], 'the partial sell row');
+        const held = pos.bought - BigInt(must(partial.amount_in, 'partial.amount_in'));
         // Setup facts: a quarter sold, three quarters still held, the position open.
-        expect(BigInt(partial.amount_in!)).toBe((pos.bought * 25n) / 100n);
-        expect(String(exitStateRow(sc, pos.tradeId)!.original_token_amount)).toBe(pos.bought.toString());
+        expect(BigInt(must(partial.amount_in, 'partial.amount_in'))).toBe((pos.bought * 25n) / 100n);
+        expect(must(exitStateRow(sc, pos.tradeId), 'exitStateRow(sc, pos.tradeId)').original_token_amount).toBe(pos.bought.toString());
         const heldValue = Number(v2AmountOut(held, sc.reserves.token, sc.reserves.weth)) / 1e18;
         const fullValue = Number(v2AmountOut(pos.bought, sc.reserves.token, sc.reserves.weth)) / 1e18;
-        const [p] = await positions(sc);
+        const p = must((await positions(sc))[0], 'the first position');
 
         // closes-finding: AUD-API-016
         fixedBug(ctx, 'AUD-API-016', {

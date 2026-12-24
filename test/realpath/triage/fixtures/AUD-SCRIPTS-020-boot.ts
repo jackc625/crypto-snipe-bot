@@ -26,6 +26,7 @@
 import * as fs from 'fs';
 import { runMain } from '../../../../src/app/main.ts';
 import { legacyPerUserLockDirs } from '../../../../src/infra/processLock.ts';
+import { must } from '../../../helpers/must.ts';
 
 function say(line: string): void {
     fs.writeSync(1, `${line}\n`);
@@ -58,7 +59,11 @@ if (mode !== 'boot' || rest.length !== 4 || rest.some((a) => !a)) {
     say(`ERROR ${JSON.stringify(`bad arguments ${JSON.stringify(process.argv.slice(2))}`)}`);
     process.exit(2);
 }
-const [lockDir, legacyDir1, legacyDir2, dbPath] = rest;
+// Four non-empty arguments (checked above).
+const lockDir = must(rest[0], 'the lock folder argument');
+const legacyDir1 = must(rest[1], 'the first legacy lock folder argument');
+const legacyDir2 = must(rest[2], 'the second legacy lock folder argument');
+const dbPath = must(rest[3], 'the database path argument');
 try {
     const opts = {
         env: { PRIVATE_KEY: process.env.PRIVATE_KEY },
@@ -70,7 +75,7 @@ try {
         },
         onStartupFailure: (err: unknown) => fail(err),
     };
-    runMain(opts as unknown as Parameters<typeof runMain>[0]);
+    runMain(opts);
 } catch (err) {
     fail(err);
 }

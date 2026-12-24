@@ -25,8 +25,10 @@
 import { describe, it } from 'vitest';
 import { Contract, JsonRpcProvider, Network, ethers } from 'ethers';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor, stepUntil, stepUntilTrue } from '../harness/world.ts';
 import { ROUTER_ABI } from '../../../src/infra/abis.ts';
+import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const GWEI = 1_000_000_000n;
 
@@ -35,7 +37,7 @@ describe("AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
         'bloxroute-signs-hardcoded-chainid: a bloXroute send through a chain-97 provider relays a transaction signed for chain 97',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'bsc', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'bsc', dexType: 'v2' });
             const { node } = sc;
             const { BloxrouteMevStrategy } = await import('../../../src/submission/mev/bloxroute.ts');
             const { withNonceLock } = await import('../../../src/infra/concurrency/nonceAuthority.ts');
@@ -50,7 +52,7 @@ describe("AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
                 value: ethers.parseEther(sc.ctx.chain.snipeAmount),
                 gasLimit: 300_000n,
             };
-            const strategy = new BloxrouteMevStrategy(sc.ctx.chain.mevConfig as Record<string, string>, sc.ctx.chain);
+            const strategy = new BloxrouteMevStrategy(sc.ctx.chain.mevConfig, sc.ctx.chain);
             let ended = false;
             withNonceLock(sc.ctx.chain.name, wallet.address, () => strategy.sendTransaction(txRequest, wallet, provider, 0, undefined, { leg: 'buy' }), {
                 op: 'buy.snipe',
@@ -59,7 +61,7 @@ describe("AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
                 () => (ended = true),
             );
             await stepUntilTrue(() => node.submitted.length > 0, { what: 'the relay accepting the transaction', maxSteps: 20_000 });
-            const relayed = node.submitted[0];
+            const relayed = must(node.submitted[0], 'relayed');
             // AUD-TX-039 (D-426): once its one attempt misses its window, the send cancels the still-open nonce with a
             // public 0-value transfer signed for the provider's chain (97), which this chain-56 node refuses, and
             // keeps the lock until the nonce is decided. Once that cancel reached the node, another 0-value
@@ -67,7 +69,7 @@ describe("AUD-TX-049: bloXroute signs with a hardcoded chainId; the public tip i
             // the nonce, so the send ends by itself.
             const end = Date.now() + 2 * 60_000;
             let consumed = false;
-            while (!ended && Date.now() < end) {
+            while (!readNow(() => ended) && Date.now() < end) {
                 await stepFor(250, 50);
                 if (!consumed && node.callLog.some((c) => c.method === 'eth_sendRawTransaction')) {
                     consumed = true;

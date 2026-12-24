@@ -2,37 +2,37 @@
 gsd_state_version: "1.0"
 milestone: v7.0
 milestone_name: Full Audit & Modernization
-current_phase: 28
-current_phase_name: Lint-Zero & Real-Path Test Quality
+current_phase: 29
+current_phase_name: Remaining Findings, Relay Client & Dashboard
 status: planning
-stopped_at: Phase 27 complete, ready to plan Phase 28
-last_updated: "2026-12-21T17:51:15.877Z"
-last_activity: 2026-12-21
-last_activity_desc: Phase 27 shipped (PR to main opened)
-state_head: 121b77dbc03e2d1d22dfb523e467bfbb1f8d5208
+stopped_at: Phase 28 complete, ready to plan Phase 29
+last_updated: "2026-12-23T19:40:27.025Z"
+last_activity: 2026-12-23
+last_activity_desc: Phase 28 shipped (PR to main opened)
+state_head: 110ccc3fdeb00bd23f6ba323dafe7337ca4c4e07
 progress:
   total_phases: 11
-  completed_phases: 6
-  total_plans: 170
-  completed_plans: 170
-  percent: 55
+  completed_phases: 7
+  total_plans: 226
+  completed_plans: 226
+  percent: 64
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-21 at the Phase 27 transition)
+See: .planning/PROJECT.md (updated 2026-12-23 at the Phase 28 transition)
 
 **Core value:** Reliably detect, validate, and profitably snipe new token listings across multiple EVM chains with proper risk management — never lose money to preventable bugs, race conditions, or security flaws.
-**Current focus:** Phase 28 — Lint-Zero & Real-Path Test Quality
+**Current focus:** Phase 29 — Remaining Findings, Relay Client & Dashboard
 
 ## Current Position
 
-Phase: 28 — Lint-Zero & Real-Path Test Quality
+Phase: 29 — Remaining Findings, Relay Client & Dashboard
 Plan: Not started
 Status: Ready to plan
-Last activity: 2026-12-21 -- Phase 27 shipped (PR to main opened)
+Last activity: 2026-12-23 -- Phase 28 shipped (PR to main opened)
 Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requirements mapped; risk isolation lives in waves/plans/commits; decimal phases reserved for D-STOP-THE-LINE insertions
 
 ## Milestone Baseline (measured 2026-11-06, cold start after 5 months)
@@ -54,8 +54,9 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 ## Blockers / Concerns
 
 - **Before any live start (Phase 29 owns the fixes, D-61, D-62):** AUD-TX-075 first (a second anti-rug bundle on a lent nonce is never reported to the lender; read, not proven), then AUD-TX-076, and AUD-TX-070 to AUD-TX-073 (a public send whose answer is lost releases the wallet lock). Design input from three reviews is in 27-REVIEW-FIX.md. Also Phase 29: AUD-BUY-069 (BSC only; BSC is not refused at boot), H1 to H3, the shutdown sell drain. See the Phase 27 deferred-items.md.
+- **Also before any live start (found by Phase 28, owner Phase 29):** AUD-BUY-074 (S2), AUD-ANTIRUG-047 (S2) and AUD-EXIT-054 (S2), then AUD-EXIT-056 (graded S3; the orchestrator reads it as S2). AUD-BUY-075 (S3 candidate, PancakeSwap V3 buys on BSC) needs a decision card. The full list with the open questions for the operator is in the Phase 28 deferred-items.md.
 - **Before the next live start, operator:** run the read-only `npm run preflight`; since OD-63 a malformed setting refuses the boot. The bot now starts from `src/app/main.ts` with Node 26.15.0's node.exe by full path.
-- **Phase 27 ship gate (deferred follow-up):** the branch is not pushed, so the new CI steps (dependency rules, file size, function size) have never run on Linux. Confirm every job is green on the ship pull request before merging.
+- **Phase 28 ship gate (deferred follow-up):** the branch is not pushed, so its new CI steps (lint, format, type coverage, fake ban, coverage floors) have never run on Linux. On the ship pull request confirm every job is green, the three coverage reports merge, and the job stays under the 35-minute line of D-19 (estimate about 27 of 45 minutes). The Phase 27 gate is closed: its CI passed on main (run 50882475728).
 
 - **Phase 24 owns the real fork run (UFV-01..UFV-09; 24-SPEC R8, moved from Phase 25 by plan 24-01 under AC-55):** deferred at the Phase 22 UAT on 2026-11-09 and first owned by Phase 25 (its success criterion 6 named UFV-01..UFV-05); Phase 24 pulls it forward, so Phase 25 criterion 6 now names no UFV ID and every UFV entry's owner is Phase 24. Plan 24-04's operator run (2026-11-15) ran the fork-project halves of the isolation rails for real: UFV-01..05 passed, UFV-06..09 are answered at pinned blocks (24-FORK-RESULTS.json), and AUD-TESTQ-030..035 are closed fixed (before that run they were rehearsed only). Plan 23-16 added UFV-06..UFV-09 (the fork questions of AUD-ANTIRUG-003, AUD-BUY-015, AUD-BUY-033, AUD-EXIT-003; operator "5. fork questions: all go to Phase 25", changed in the Phase 24 SPEC interview, 24-SPEC.md R8 and its Interview Log). AUD-TESTQ-030..035 (UFV-01..05 and the Phase-22-changed fork files not yet run) are owned by Phase 24 and closed by 24-04 Task 11 from the operator's run. **Done in Phase 24:** the fork run is `.planning/phases/24-capital-safety-fixes/24-FORK-RESULTS.json` (24-04) and the post-fix production-sell replay is `24-FORK-POSTFIX.json` (24-16); nothing fork-related is open for Phase 24.
 - **Phase 24 item (found by the 22 security audit after the seal):** the startup DB probe copies a WAL-mode database to the OS temp folder, and a crash or failed cleanup can leave that copy behind (trade data, no keys). Registered by plan 24-01 as AUD-DB-025 (S3, capital none; card OD-73, ruling D-51: the copy moves beside the database and leftovers are removed at every start); **fixed by plan 24-06 in c3b4801** (proof provedAt c3b4801; a full railed run now leaves no probe copy in the OS temp folder; the 103 csb-db-probe-* folders earlier runs left there are not swept by the fix and can be removed by hand). See 22-SECURITY.md. **Done in Phase 24:** verified at the Wave A gate (24-08), proof `.planning/phases/24-capital-safety-fixes/proofs/wave-A/AUD-DB-025.json` (PROOF VALID again at 24-21).
@@ -139,7 +140,6 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - **Behavior preservation** — v7.0 refactors must not change trading behavior; any behavior change is an explicit, logged operator decision.
 - **Phase 25 closing notes (plan 25-26, 2026-12-10):**
   - pino-pretty is no longer a dependency (25-20, A7): nothing in the code enables it; to read logs pretty, pipe them through `npx pino-pretty`.
-  - `scripts/red-proof-conversions.ts` holds stale exact `find:` strings after the fmt: commit 20a90da8 (20 of 67 rows no longer match, measured at 7d9fb10c in Phase 26; 14 at Phase 25 close; no test runs it); for Phase 29 HYG-03.
   - `contracts/scripts/deploy-honeypot-checker.ts` no longer imports the root logger (26-03, D-14): it builds its own, because the root package is ES modules now.
   - The `telegram` package (2.26.22) is archived upstream and continues as teleproto; note only, no action in v7.0 so far.
   - The Linux halves of AC-40 (full suite on Node 26 in CI) and AC-47 (`npm ci` in Linux CI) are observed on the ship pull request's CI run (see the Phase 25 ship gate under Blockers / Concerns); locally both passed on Node 26.15.0 (W4 gate, 25-26).
@@ -311,50 +311,71 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 | Phase 27 P33 | about 1h 40m | 3 tasks | 14 files |
 | Phase 27 P34 | 1h 47m | 3 tasks | 28 files |
 | Phase 27 P35 | about 15 min + close-out | 3 tasks | 2 files |
+| Phase 28 P01 | 8min | 3 tasks | 16 files |
+| Phase 28 P02 | 2 sessions | 2 tasks | 2 files |
+| Phase 28 P03 | 12min | 2 tasks | 25 files |
+| Phase 28 P04 | 12min | 3 tasks | 8 files |
+| Phase 28 P05 | 14min | 3 tasks | 25 files |
+| Phase 28 P06 | 12min | 3 tasks | 15 files |
+| Phase 28 P07 | 14min | 3 tasks | 7 files |
+| Phase 28 P08 | 14min | 2 tasks | 5 files |
+| Phase 28 P09 | 78min | 3 tasks | 25 files |
+| Phase 28 P10 | 18min | 3 tasks | 46 files |
+| Phase 28 P11 | 22min | 3 tasks | 115 files |
+| Phase 28 P12 | 18min | 3 tasks | 62 files |
+| Phase 28 P13 | 29min | 2 tasks | 15 files |
+| Phase 28 P14 | 15min | 3 tasks | 6 files |
+| Phase 28 P15 | 25min | 3 tasks | 15 files |
+| Phase 28 P16 | 23min | 3 tasks | 20 files |
+| Phase 28 P17 | 19min | 3 tasks | 14 files |
+| Phase 28 P18 | 19min | 3 tasks | 15 files |
+| Phase 28 P19 | 24min | 3 tasks | 16 files |
+| Phase 28 P20 | 15min | 3 tasks | 23 files |
+| Phase 28 P21 | 21min | 3 tasks | 14 files |
+| Phase 28 P22 | 30min | 3 tasks | 16 files |
+| Phase 28 P23 | 12min | 3 tasks | 14 files |
+| Phase 28 P24 | 19min | 3 tasks | 16 files |
+| Phase 28 P25 | 23min | 3 tasks | 12 files |
+| Phase 28 P26 | 25min | 3 tasks | 14 files |
+| Phase 28 P27 | 17min | 3 tasks | 16 files |
+| Phase 28 P28 | 15min | 3 tasks | 13 files |
+| Phase 28 P29 | 17min | 3 tasks | 17 files |
+| Phase 28 P30 | 50min | 3 tasks | 42 files |
+| Phase 28 P31 | 18min | 3 tasks | 16 files |
+| Phase 28 P32 | 23min | 2 tasks | 13 files |
+| Phase 28 P33 | 20min | 3 tasks | 27 files |
+| Phase 28 P34 | 13min | 2 tasks | 2 files |
+| Phase 28 P35 | 22min | 3 tasks | 18 files |
+| Phase 28 P36 | 75min | 3 tasks | 15 files |
+| Phase 28 P37 | 85 min | 3 tasks | 117 files |
+| Phase 28 P38 | 150min | 3 tasks | 179 files |
+| Phase 28 P39 | 37 min | 3 tasks | 77 files |
+| Phase 28 P40 | 3h | 3 tasks | 72 files |
+| Phase 28 P41 | 40min | 3 tasks | 50 files |
+| Phase 28 P42 | 19min | 3 tasks | 54 files |
+| Phase 28 P43 | 41m | 3 tasks | 114 files |
+| Phase 28 P44 | 8m | 3 tasks | 6 files |
+| Phase 28 P45 | 27 min | 2 tasks | 5 files |
+| Phase 28 P46 | 6 min | 3 tasks | 10 files |
+| Phase 28 P47 | 47 min | 3 tasks | 21 files |
+| Phase 28 P48 | 3 min | 3 tasks | 6 files |
+| Phase 28 P49 | 40 min | 3 tasks | 9 files |
+| Phase 28 P50 | 29min | 3 tasks | 12 files |
+| Phase 28 P51 | 3min | 3 tasks | 32 files |
+| Phase 28 P52 | 46min | 3 tasks | 29 files |
+| Phase 28 P53 | 40min | 3 tasks | 28 files |
+| Phase 28 P54 | 21 min | 3 tasks | 12 files |
+| Phase 28 P55 | 37 min | 2 tasks | 4 files |
+| Phase 28 P56 | 1 min | 3 tasks | 3 files |
 
 ## Session
 
-**Last session:** 2026-12-21T17:39:27.187Z
-**Stopped at:** Phase 27 complete, ready to plan Phase 28
+**Last session:** 2026-12-23T17:53:11.168Z
+**Stopped at:** Phase 28 complete, ready to plan Phase 29
 **Resume file:** None
 
 ## Decisions
 
-- [Phase 26]: 26-01: 26-VITEST-COUNT-DIFF.json holds the Vitest 4.1.2 baseline at 9bc382f3 (476 files, 2,689 tests, all passed) under the top-level key vitest4 {version, commit, totals, projects.<project>.<file>}; 26-08 adds its Vitest 5 counts beside it
-- [Phase 26]: 26-02: every command script is inert on import (exported runCli() under a main guard); a fixture that loads a CLI must call runCli()
-- [Phase 26]: 26-02: the script Node floor is the side-effect import scripts/lib/requireNodeFloor.ts, which names the tool from process.argv[1]; a new script that needs the floor imports it first (second after the env loader) and adds a table row
-- [Phase 26]: 26-03: src/main.ts imports the bot's Node floor first (src/guards/nodeFloor.ts, 26.15.0 by major, minor and patch; pre-release and unreadable versions refused) and the env loader second
-- [Phase 26]: 26-03: the two-stage shutdown is src/twoStageShutdown.ts, moved verbatim; bot.ts re-exports it and closes the database through its static import, so in-process boot tests assert shutdown.complete and exit 0
-- [Phase 26]: Test children start as node <file>.ts; TS_RUNNER in test/rails/spawnRailedChild.ts is the one line that adds ts-node, and 26-10 deletes it
-- [Phase 26]: spawnRailedChild refuses npx and every flag that loads code, including the underscore loader spelling and the config-file flags
-- [Phase 26]: 26-05: exitTrigger Test 10 was corrected after the plan (23c32c21, D-12): it asserts the same position object reaches executeFullSell; no type error is left in test/ outside test/realpath
-- [Phase 26]: 26-05: the canSnipe stubs in botWiring, pauseFlow and inclusionReconciliation compare the amount with the cap they are given, and the reservation forwards to them
-- [Phase 26]: v2Dex() in test/realpath/harness narrows a scenario's DEX to V2 and throws on any other type; it imports types only (26-06)
-- [Phase 26]: The capture test keeps its bigint above 2^53: the real upsert gets a wider parameter type, not a smaller value (26-06)
-- [Phase 26]: 26-07: every relative specifier names its .ts file (a folder import names index.ts) and an all-types import is import type; tsconfig.bot.json and tsconfig.fork24.json are gone and tsconfig.json has noEmit
-- [Phase 26]: 26-07: singleton.test.ts imports its casing aliases as literals cast to string and the spawn-site gate reads a literal through such a cast, so the gate needs no exemption
-- [Phase 26]: 26-07: CI's tsconfig.bot.json type-check step (test.yml lines 110-111) fails until 26-15 removes it; do not push before that
-- [Phase 26]: 26-08: W1 gate GATE_FAIL=0 at 743b8a15 on Node v26.15.0 and Vitest 5.1.2 (2700/2700 in 477 files, recordings 158/158, census 17/floor 17); every count difference from Vitest 4 (2689 in 476 files) traced to a commit; static fork count 66 cases in 19 files
-- [Phase 26]: 26-08: a deleted or renamed file that was added after the audit base loses its audit ledger row in the same commit (moduleScopeDb.cjs now, duplicateLoadProbe.cjs in 26-10)
-- [Phase 26]: 26-09: the root package is ES modules on plain Node; ts-node is removed with no fallback, npm start is node src/main.ts, and the bot loads by import() after the lock
-- [Phase 26]: 26-09: the signing census filters its root names to src/ and scripts/ in code, because tsconfig.json now also lists test/
-- [Phase 26]: 26-10: fixtures record loads with module.registerHooks through test/helpers/recordLoads.ts; what ran (not only what loaded) comes from V8 precise coverage, used by db-upgrade's floor case
-- [Phase 26]: 26-10: the realpath project loads ethers as production does (no alias); installSeams hooks and checks both copies, and check:realpath-mocks refuses any resolve key on the project
-- [Phase 26]: 26-11: the import smoke records better-sqlite3 opens at the native addon's Database class (as the rails wrap it), checked by its own in-memory open; replacing module.exports is invisible to ES module importers
-- [Phase 26]: 26-11: check:realpath-mocks reads the seeded-dashboard config as a companion of vitest.config.ts (project realpath-seeded-dashboard, setupFiles from the repo root); the config writes root: root
-- [Phase 26]: 26-12: the wave gate resolves typescript from check.ts's folder and records it as a step before the phase24 check (check.ts prints no compiler version); W2 used @typescript/typescript6 6.0.2, compiler 6.0.3
-- [Phase 26]: 26-12: hardhat compile was also run with --force through the rails because the plain run said Nothing to compile; the rebuilt artifacts and typings were byte-identical
-- [Phase 26]: 26-14: OD-4, OD-5 and the OD-23 target are recorded as ruled in the ROADMAP Operator Decision Index, each naming its decision, with no card files (D-19); 26-SPEC carries a note beside each text D-03..D-19 amend, the D-06/D-07 notes conditional on the Ctrl+C proof
-- [Phase 26]: 26-14: REQUIREMENTS TOOL-03 and TOOL-F1 name typescript-eslint issue #10940 (D-15); 25-REVIEW IN-33 is fixed for the root by 26-09 (9137b77c) and re-owned to Phase 30 for contracts/
-- [Phase 26]: 26-13: Ctrl+C proof 2026-12-15: npm fails D-06 in Git Bash (prompt before EXITING); direct node passes in Git Bash and PowerShell; D-07 applies, D-08 not needed. Start and deliberate buy are Node 26 node.exe by full path on src/main.ts, one line per shell; stop is one Ctrl+C then wait for the prompt; npm start kept in package.json but not for real runs
-- [Phase 26]: 26-13: scripts/deliberate-buy.ts is no longer documented as an equivalent command; its own single-Ctrl+C stop was not part of the proof, so the docs name the direct-node line
-- [Phase 26]: 26-15: CI pins every action to a 40-hex commit SHA with its tag comment (checkout v7.0.1, setup-node v7.2.0, setup-python v7.1.0, paths-filter v4.0.3, all as the plan listed), npm run check:pins blocks any other form; the token is contents: read, with pull-requests: read only on detect-contract-changes
-- [Phase 26]: 26-15: ESLint 10 strictTypeChecked over src/, test/, scripts/ and dashboard/src with the OD-4 (D-09, unused directives reported as errors), OD-5 and D-10 exceptions only; npm run lint fails only on an unsound run; Phase 26 baseline 826 files, 8196 errors, 4 warnings, 0 fatal (26-LINT-BASELINE.json)
-- [Phase 26]: 26-16: AC-04/AC-44 pass on the ESM bot: operator fork run 2026-12-15 had 65 passed + 1 labelled skip = 66, the static count, verdict untouched; the skip is honeypotChecker's unpinned V3 fixture (AUD-TESTI-021, Phase 28); the 7 production-sell-replay cases drive the real Flashbots strategy against the capture relay
-- [Phase 26]: 26-16: D-11 closed with no findings (no finding ID, no knownBug( added, 0 behavior: commits in Phase 26), so no operator batch and no W3 gate; AC-49 keeps test/unit/ci/actionPins.test.ts:104 (asserts CI has no ts-node, NAC-02)
-
-- [Phase 26]: phase gates 2026-12-15: 26-REVIEW (270 substantive files; 469 mechanical-only excluded) found 0 critical, 3 warning, 2 info, all fixed inline (26-REVIEW-FIX.md, 26-REVIEW-DISPOSITION.md 0 of 5 open). WR-03 went to the operator under D-11: ruling D-20 on card OD-79 "Fix now", RED 2ae9af56 then behavior(26-findings) ac5bc48d (alert, refusal and usage text name Node 26's node.exe on src/main.ts; no trading decision or recording changed). This supersedes the 26-16 line "0 behavior: commits". The W2 wave gate re-ran once at 8a213ee9 (GATE_FAIL=0, 2,709 passed, 158 recordings equal) as D-11's re-run and the regression gate; 26-VERIFICATION.md passed 11/11
-- [Phase 26]: 26-REVIEW IN-01 rest (singleton.test.ts's six 'as string' alias imports, harnessCapture's widened upsertExitState binding) is recorded for Phase 28 in 26 deferred-items.md under D-12; the action-pin and realpath-config gates were hardened (WR-01 any YAML uses form, WR-02 any root resolve key)
 - [Phase 27]: 27-01: OD-12 decided decompose (D-24), OD-63 typed-schema (D-25), poll-overlap card OD-80 skip-in-flight for four loops incl. WebSocket health check (D-26), all via set-ruling.ts
 - [Phase 27]: 27-01: closure-record phases live in lib.ts CLOSURE_RECORD_PHASES ['25','27']; set-triage.ts --phase 27 uses the Phase 25 contract (judgePhase25Fix unchanged), PROTOCOL.md section 12
 - [Phase 27]: 27-02: size counter counts a whitespace-only line inside a multi-line template as a code line (AC-11); reproduces SPEC 16 files / 29 functions
@@ -448,6 +469,125 @@ Roadmap: .planning/ROADMAP.md — v7.0 Phases 22–32 (11 phases), 101/101 requi
 - [Phase 27]: 27-34: W4R gate GATE_FAIL=0 at abf54431 (517 files, 3267/3267; 152/152 recordings equal; register triage and phase24 PASS); the code the 27-35 fork run tests is final
 - [Phase 27]: 27-35 (AC-50): operator fork run 2026-12-20 on final code commit 6fd2a1f6 passed (65 passed, 1 skipped, 0 failed = static 66; verdict untouched), through verify-prod-untouched --redact-fork-url; a later commit to src/, test/ or scripts/ needs a new fork run
 - [Phase 27]: 27-35: 27-VALIDATION.md validated and nyquist_compliant from the SUMMARYs, the W4R gate record and the fork run, with nothing re-run (D-02)
+- [Phase 28]: 28-01: card ruling IDs recorded in 28-CONTEXT.md order (set-ruling.ts contract): OD-20 D-03..D-06,D-22; OD-23 D-18,D-23; OD-24 D-14,D-24
+- [Phase 28]: 28-01: operator won't-fix records store the operator's answer in triage key ruling (free text); ruling_ref stays a reviews/<ID>.json record
+- [Phase 28]: D-15 stop 1 (AC-39): proposed-plus-red-proof; 28-03 deletes 8 finished scripts; revert-proof.ts and check-knownbug-flips.ts kept in scripts/ and lint-cleaned under R1
+- [Phase 28]: 28-03: hash-pinned register inputs (nac01-backup-scan.json, FIXTURES.json) keep their nac01 mention; a deleted post-base script's ledger row is removed (check.ts extra-row rule, Phase 27 precedent)
+- [Phase 28]: 28-04: wave gate also runs the CI-blocking checks the Phase 27 gate lacked (check:pins, .todo ban, root-docs ban, contracts tsc), per CLAUDE.md
+- [Phase 28]: 28-04: npm audit fix accepted; only change was type-coverage-core's nested minimatch 10.2.6 -> 6.2.3 (CONTEXT's choice)
+- [Phase 28]: 28-05: readContract (src/infra/contractRead.ts) types every exit read from the as-const ABI text via abitype; ESLint no-deprecated off for contractRead.ts only (abitype 1.3.0 ParseAbi, ox not a dependency)
+- [Phase 28]: 28-05: signing census applies the staticCall/estimateGas/populateTransaction exclusion before its computed-name check (readContract's getFunction(fn).staticCall); census unchanged at 17 sites, floor 17
+- [Phase 28]: 28-06: snipeFloorV2 and privateLegFloor take the router address; the quote is read from ctx.wallet as the router Contract did (same eth_call)
+- [Phase 28]: 28-06: dexListener/httpPolling left unchanged (no filters index; on/off by event name keeps listener identity)
+- [Phase 28]: 28-07: parseRevert and decodeResult declare typed results via an overload over an unknown implementation (ethers has no generic for parseError/decodeFunctionResult); 28-08's CheckedInterface makes them true
+- [Phase 28]: 28-07: Revert<A> includes ethers' built-in Error(string) and Panic(uint256), which parseError matches for any ABI
+- [Phase 28]: 28-08 OD-20 live: readContract/decodeResult/parseRevert decode through a cached CheckedInterface; a bad answer (ContractResultError, code BAD_DATA, or ethers BAD_DATA) is logged as contract-read.bad-result and alerted once per chain:address:fn for held/buying/shared reads (re-armed by a good answer); candidate logs only; optional silent on empty, never alerts
+- [Phase 28]: 28-09: the confirm-gate and V3-grace block listeners log with an op and rethrow, so an unexpected rejection still reaches the process-level handler (BOT STOPPED, controlled shutdown) as before; whether to contain() them instead is an operator behavior decision
+- [Phase 28]: 28-09: the V3 pending entry keeps runTimeout beside blockHandler so the rug-event closer's watcherFailed path keeps its logTickerFailed catch
+- [Phase 28]: 28-10: no-unsafe-assignment is off for src/exit/strategyMath.ts only (VolatilityTracker.fromJSON keeps stored samples as stored; a per-element check would change which rows restore)
+- [Phase 28]: 28-10: approve writes go through getFunction('approve').send(...); the census still counts 17 sites
+- [Phase 28]: 28-10: index-access errors already in the changed files stay with 28-12 Task 2; only lines this plan had to change were made index-clean (amountOutOf)
+- [Phase 28]: 28-11: no no-control-regex exception for sanitize.ts (the rule is not on; the regex is unchanged and lints clean)
+- [Phase 28]: 28-11: the one guard exception keeps errorMiddleware's _next (Express needs four parameters for an error handler); no-unused-vars argsIgnorePattern ^_next$ for that file only
+- [Phase 28]: 28-11: startDexListener(ctx, dex) and handleUpgrade(wss) drop never-read parameters; 66 test call sites and AUD-API-023 updated
+- [Phase 28]: 28-12: a missing V2 buy-quote element refuses through v2QuoteOut with FloorRefused('quote-zero'), same refusal and text as before
+- [Phase 28]: 28-12: the exit attempt's unreachable empty decided list takes the inconclusive path (left open), never a reasonless not-landed
+- [Phase 28]: 28-12: dashboard wire-data checks kept with truthful types (D-11); four dead dashboard fallbacks removed with proof (D-12)
+- [Phase 28]: W1 passed under the operator's 39-file ruling at eacca1b3 (gate_fail_after_ruling 0); six run-1 defects from this wave fixed in 4c63907f..eacca1b3
+- [Phase 28]: 28-14: fake-ban gate spies outside realpath may target the AC-02 list and src/infra/botLog.ts (a logger child only); other src/, ethers or @flashbots/* spies fail
+- [Phase 28]: 28-14: D-10 cast rule follows calls to test-side functions returning a hand-built value and judges files under test/ only; PENDING holds 132 entries (81 fake, 51 cast-only)
+- [Phase 28]: 28-15: test/unit/exitEngine.test.ts stays in the unit suite with its fakes removed (35 pure-logic cases; D-07), not moved to test/realpath as the plan named
+- [Phase 28]: 28-15: exitWorker and exitWorkerRealPath merged into test/realpath/modules/exit/exitWorker.test.ts; worker queue order observed with empty-token exits on the real executor
+- [Phase 28]: 28-16: AUD-EXIT-054 registered (S2, STRAND, owner phase 29): the V2 public fallback signs its swap on its approval's nonce when the approval's receipt is seen within ethers' 250 ms request cache; knownBug test test/realpath/triage/AUD-EXIT-054.test.ts
+- [Phase 28]: 28-16: AUD-EXIT-054 confirmed with set-triage --phase 24 --outcome confirmed (check.ts takes phase-28 records only as fixed or operator-wont-fix; AUD-BUY-069 precedent)
+- [Phase 28]: 28-17: the private attempt budget is tested on the ETH Flashbots route; with the real settle helper a passthrough send is held on its nonce and never resubmitted
+- [Phase 28]: 28-17: AUD-TESTU-016's branch list is taken from executeFullSell's code (every return false of it, fullSellLocked and their steps): 21 real-path cases
+- [Phase 28]: 28-18: the arm-monitoring cases drive the deliberate buy through the in-bot startup step runDeliberateBuy and read the running bot's monitor timer, exit_state poll, LP baseline, anti-rug registration and restart scan (AUD-TESTU-006)
+- [Phase 28]: 28-18: the arm-monitoring landed-not-ours case uses the wallet's own transaction at the attempt's nonce, so 'arms nothing' is asserted only where nothing of the buy landed
+- [Phase 28]: 28-18: noDoubleBuyReconcile gets no concurrent-trigger case: the old file had none and AUD-SCRIPTS-004's race case covers a same-token snipe during a deliberate buy
+- [Phase 28]: 28-19: chainRestart's unhealthy-relay case runs on BSC (bloXroute pings its relay); the throw case is deleted because the real strategies never throw from healthCheck
+- [Phase 28]: 28-19: wiring tests boot the real startMultiChainBot through test/realpath/wiring/inProcessBoot.ts and end it through the signal listeners it added
+- [Phase 28]: 28-19: the periodic loops' rejecting-tick cases use the real trigger, a failing alert; the WebSocket skip case raises RPC_TIMEOUT_MS above the 36 s check interval
+- [Phase 28]: 28-20: AUD-TESTU-011's sell-ceiling assertion is a real-path case (test/realpath/modules/submission/inclusionReconciliationConfig.test.ts); the unit config file cannot reach a real strategy without fakes
+- [Phase 28]: 28-20: the realpath harness keeps a relay call's HTTP request headers on its RelayEntry (the X-Flashbots-Signature check)
+- [Phase 28]: 28-20: AUD-TESTI-003's never-mined case asserts the replacement within PUBLIC_TX_WAIT_MS and its reconcile (Phase 24 replaces a never-mined public transaction; there is no time-out to assert)
+- [Phase 28]: 28-21: dryRunTimestamp stays a unit test on the real statements; the listener's stamp is pinned by test/realpath/triage/AUD-ANTIRUG-024.test.ts
+- [Phase 28]: 28-21: anti-rug evaluator cases call the real evaluateRugSignals with real ethers Log objects (no mined log, so the live subscription adds no second evaluation)
+- [Phase 28]: 28-21: the anti-rug subscription lists a pair once per position on it; diagnosed harmless, not registered
+- [Phase 28]: 28-22: botWiring Tests 22-26 were mocked call-order checks since 23-18, not source text; each logged as rewritten or covered by a named real-path test
+- [Phase 28]: 28-22: AUD-TESTI-005 false/pending/one-dispatch-per-rug cases already on the real path (AUD-ANTIRUG-004, -003); only the exit that throws added, no duplicates
+- [Phase 28]: 28-23: the chains case whose onRestart rejects passes a rejecting callback to chainRoutes (the bot's own onRestart turns every failure into a warning); AUD-TESTI-007's failed-held and second-DEX rows are one sushiswap-v2 position; api.fixtures.ts left PENDING in 28-23, not 28-41
+- [Phase 28]: 28-24: AUD-API-042 (S4, owner phase 29) registered: the dashboard broadcast's bounded quotes share one JSON-RPC batch, so one quote the node never answers fails every quote batched with it (AC-37 holds); knownBug test test/realpath/triage/AUD-API-042.test.ts
+- [Phase 28]: 28-24: antiRug.test.ts's 8 dashboard source checks moved unchanged to test/unit/dashboard/antiRugPushTypes.test.ts; wsPush env through the scenario overrides
+- [Phase 28]: 28-25: the plan's '(paused, stopped, circuit breaker)' kill-switch checkpoints: only the pause checkpoints existed in the old file and are rewritten through the whole bot; the dashboard chain stop is pinned by triage/AUD-BUY-011, and the circuit breaker halts only anti-rug exits and deliberate buys (triage/AUD-SCRIPTS-004), never a snipe, so no case was added
+- [Phase 28]: 28-25: V3 CP1 is asserted as no quote after the checkpoint line (the V3 safety bank quotes the pool before CP1); pauseCli's broadcast case merged into the pauseFlow wiring test (the harness broadcaster), no broadcaster fake in the integration file
+- [Phase 28]: 28-26: the pure-function cases of the old exitMonitor file are logged as covered by test/unit/exitEngine.test.ts (the same real functions and inputs, nothing faked; D-07)
+- [Phase 28]: 28-26: the plan's unknown-fails-closed check is one real-path case per handler (V2 and V3); honeypotDispatch moved to realpath (the real checker module needs the chain's provider)
+- [Phase 28]: 28-27: telegramListener stays a unit test; accepted messages are observed on a real ETH chain context whose chain is stopped from the dashboard (buy.skip.chain-stopped), so no RPC request is made and no context is cast (D-10)
+- [Phase 28]: 28-27: the old telegramListener multi-chain routing case is logged as covered (D-09) by harnessTelegram.test.ts and preflightInvocation.test.ts; the fake chain hosts one chain per scenario
+- [Phase 28]: 28-27: over range for a uint256 limit probe is a 31-byte answer (BAD_DATA), logged with role optional and never alerted (D-06)
+- [Phase 28]: 28-28: exitAffordability moved to the real path (its balance and fee reads need a chain); the preflight checks run on a scenario's chain context as a typed PreflightChain, no cast
+- [Phase 28]: 28-28: rpcHealth's two wrong-chain cases covered by test/realpath/triage/AUD-TX-028.test.ts (D-09); the Flashbots false case passes a non-key mevConfig.authKey (the boot refuses a malformed FLASHBOTS_AUTH_KEY)
+- [Phase 28]: 28-29: AUD-TESTU-023 closed by removing configEnvVar's database and exit-manager fakes (D-07); the exit engine case loads the real database module, so every statement it imports is real
+- [Phase 28]: 28-29: the migration tests build their older database with the production steps (testDb.ts createTestDbAtVersion), run the real upgrade (runUpgradeTransaction) and the bot's own statements via openBotDbOn; 7 production-module cases merged
+- [Phase 28]: 28-29: three db.test.ts P&L cases covered (D-09) by AUD-DB-002 › partial-sell-makes-exposure-negative and AUD-DB-013 › exposure-subtracts-proceeds / partial-sell-charged-full-cost
+- [Phase 28]: 28-30: antiRugDetector fork test carries no vi.mock; it asserts the bot's own records (breaker trigger record, rug event status, rows) and rugs real pairs and pools built from RugPull.sol
+- [Phase 28]: 28-30: honeypot fork cases assert the reasons a real funded pool gives; the three unpinned honeypot fixtures go to the 28-51 list (new mainnet data)
+- [Phase 28]: 28-31: AUD-TESTQ-004 fixed by wrapping process.loadEnvFile with the fs dot-env and data checks (railLoadEnvFile), not by moving the rails' sentinel load onto it; scrub-then-load unchanged
+- [Phase 28]: 28-31: the whole real-path per-test teardown runs from onTestFinished (registered in setup.ts beforeEach); stepping helpers stop on harnessState().testGeneration
+- [Phase 28]: 28-32: one React copy for the dashboard render tests via resolve.dedupe ['react','react-dom'] on the unit project; the fake-ban gate allows exactly that dedupe on the unit project (src/ never loads React), realpath stays strict
+- [Phase 28]: 28-32: dashboard render tests type-checked by test/unit/dashboard/tsconfig.json (dashboard compiler options), left out of the root tsconfig; npm run typecheck runs it
+- [Phase 28]: 28-32: under the jsdom environment the page WebSocket opens the ws package client (jsdom's and Node's WebSocket fail: undici builds its open event with jsdom's Event); answers and pushes come from a loopback test server
+- [Phase 28]: 28-33: singleton.test.ts loads casing aliases with vi.importActual('<literal>') (no cast, no TS1149, the spawn-site rail checks the literal); harnessCapture binds the 2^53+1 value through a plain UPDATE, upsertExitState gets ExitStateParams
+- [Phase 28]: 28-33: AUD-TESTU-008 and AUD-TESTI-016 closed; AUDIT-FINDINGS.md renders triage and review records; test-identity.ts follows describe renames (title_path_before); all 11 R16 carried items settled
+- [Phase 28]: 28-33: spawn-site rail green (riskRows/risk/trades exec receivers); antiRugPushTypes reads no dashboard source (type-level checks plus pushes through the real WebSocketProvider)
+- [Phase 28]: 28-34: W2 gate passed on the first run at f6a4c45f (3112/3112 tests, 152/152 recordings, census 17); 48 cast-only PENDING files left for W3
+- [Phase 28]: 28-35: scripts/ index reads go through scripts/lib/must.ts (twin of test/helpers/must.ts); a missing value throws naming it, never a default
+- [Phase 28]: 28-35: SQLite integer reads in check-real-db-migration typed number | bigint, Number() kept; truly unknown values (cells, chain reads, parsed JSON) pass through unknown-typed helpers
+- [Phase 28]: 28-36: validateProofRecord, classifyRun and RunResult.report take unknown instead of any (callers unchanged); untrusted JSON in scripts/ is read through field/asArray helpers
+- [Phase 28]: 28-36: recover-sell-ladys contract calls go through getFunction(name) (the proxy's own resolution); reads checked as bigint before signing, sends via .send
+- [Phase 28]: 28-37: fixedBug correct/actual text is never edited for lint; a hit there gets an eslint-disable-next-line naming PROTOCOL.md section 10 (printer hash strips comments)
+- [Phase 28]: 28-37: four index reads inside fixedBug actual values (AUD-ANTIRUG-001:161, -005:103, AUD-BUY-030:311, -057:55) stay for 28-43 (assertion-edit record needed)
+- [Phase 28]: 28-37: no-unnecessary-type-assertion autofix is judged without noUncheckedIndexedAccess; re-run the flag typecheck after it and use must() where the flag needs the assertion
+- [Phase 28]: 28-38: railed child fixtures build a real ChainContext (buildChainRegistry + createChainContext, HTTP side only, fixtures/childChainContext.ts) instead of a hand-built object cast to never
+- [Phase 28]: 28-38: fixedBug proof text stays byte-identical; index reads in it are made clean by typing the variable outside the call (tuple, length-typed union, undefined-accepting helper); lint hits in it get a rule-named disable
+- [Phase 28]: 28-38: fixtures/scriptsStatic.ts mirrors the signing census's getFunction('m')(...) and .send forms (28-36 moved recover-sell-ladys to them; AUD-SCRIPTS-002 was failing)
+- [Phase 28]: 28-39: globalRejectionChild's dashboard client is a real ws WebSocket built as ws's server builds one (no connection), its send printing BROADCAST synchronously; buyKillChild's forwarded axios answer is an AxiosResponse literal
+- [Phase 28]: 28-39: fixedBug proof text stays byte-identical (ordering/boot AUD-BUY-038 keeps its ! under a named disable); the 4 triage index lines in proof text remain for 28-41
+- [Phase 28]: 28-40: test/unit stand-in casts replaced by real values (real chain context, real JsonRpcProvider on test/helpers/loopbackRpc.ts, or the real-path harness); 14 cases needing a signing wallet or fee market moved to test/realpath/modules/
+- [Phase 28]: 28-40: AUD-TX-077 (S4, owner phase 29) registered: decodeReceipt's null-gas-price guard never fires through ethers (a missing gas price reads 0n); knownBug test test/realpath/triage/AUD-TX-077.test.ts
+- [Phase 28]: 28-41: botModules imports each module by a literal import() and types its live view as the intersection of the namespaces, checked against BotModules (the cast-only PENDING entry removed; the PENDING map is empty)
+- [Phase 28]: 28-41: AUD-BUY-030's computed-index proof line carries @ts-ignore TS2532 with its reason (an @ts-expect-error would be unused until the 28-42 flip); the other three proof lines are typed outside the proof (byLength, a non-empty opEntries); phase24 hashes unchanged
+- [Phase 28]: 28-42: blockTimeMs/confirmDepth fallbacks (19 sites) removed on the proof of src/chain/registry.ts:308/348/350; txSettle.ts:104 keeps its 12_000 (bloXroute/passthrough pass a chain whose blockTimeMs can be undefined)
+- [Phase 28]: 28-42: a guard the cond rule flags keeps its code and reads through src/infra/guardReads.ts (mayBeMissing, asUnknown, readNow); database-read values keep their guard, D-12 removals only where one JS line computes the value; no config exception
+- [Phase 28]: 28-43: scripts/ and test/ import src/infra/guardReads.ts (no twin); the fork config closure may not reach src/, so test/fork/setup.ts keeps a rule-named disable comment
+- [Phase 28]: 28-43: lint-report exits 1 on any lint error or warning and 2 on an unsound run (was 1); CI step Lint (QUAL-01, CI-01 part moved from Phase 31) blocks; lefthook lints staged files
+- [Phase 28]: 28-43: fixedBug proof lines with a condition hit keep their text and carry a rule-named disable comment (6 lines in 5 files); phase24 check PASS
+- [Phase 28]: 28-44: test/ type coverage includes the four dashboard render tests checked by test/unit/dashboard/tsconfig.json
+- [Phase 28]: 28-44: type-coverage floors src 99.3, test 99.5, scripts 99.5, dashboard/src 99.6; a missing floors file fails the gate (exit 2)
+- [Phase 28]: 28-45: W3 gate passes at 61f46eb1; the two AUD-SCRIPTS-002 census rows name the .send call form (same sites, floor 17 unchanged)
+- [Phase 28]: 28-46: the minimum-output property asserts the documented refusal at 0% and 100% slippage (floorFromQuote allows 1 to 9999 bps), not the plan text 'slippage 0 gives the quote'
+- [Phase 28]: 28-46: AUD-DB-052 (S4, owner phase 29): a native amount above its maximum by less than a number can hold is accepted; found by the env parser property, asserted by its knownBug test
+- [Phase 28]: 28-47: Stryker's timeoutMS is 60000 in every module file; at the default 5000, 20 changes no test noticed were counted as detected by timeout
+- [Phase 28]: 28-47: the Stryker runs set CI=1, so the property tests use their fixed seed and the results can be repeated
+- [Phase 28]: 28-47: alert wording and log ops count as 'needs a test'; wording of thrown errors, log messages and timeout labels is 'cannot matter'
+- [Phase 28]: 28-48: a listed case can catch a change that Stryker reports as survived when an earlier case already loaded the module; a static import of the module in a listed unit file makes Stryker run every listed case for it
+- [Phase 28]: 28-49: final mutation scores minOut 88.33, amounts 90.08, affordability 98.48, gasMath 92.70, strategyMath 98.33, sellFloor 92.82; every remaining survivor has a written reason in 28-MUTATION.md
+- [Phase 28]: 28-49: fee-market reads the real-path fake node cannot answer (negative or non-numeric gas price, no head block) are unit cases on a real JsonRpcProvider over the loopback node
+- [Phase 28]: 28-50: the coverage gate judges branch arms per money-path area from one merged report, matches branches to the source by type and order, and counts a file listed under two letter cases once
+- [Phase 28]: 28-50: measured branch coverage is buy 80.89, exit 88.80, anti-rug 75.26, nonce 81.99, submission 89.39 percent; 353 of 771 uncovered arms are reachable, 418 are proposed unreachable for the operator (28-51)
+- [Phase 28]: D-25 (operator, 2026-12-22): 396 of 418 proposed unreachable arms are approved; 22 (failed rug-watcher block listener, wallet-lock guards) are tested in 28-53
+- [Phase 28]: D-25 (operator, 2026-12-22): AUD-TESTQ-005 to -029 and AUD-SECRET-002 are won't-fix; IN-95 keeps both names; 28-54 fixes AUD-ROOT-002, AUD-REAUDIT-003 and AUD-REAUDIT-004
+- [Phase 28]: 28-52: 8 of the 179 reachable buy and exit rows cannot be run by any real path; marked not reached in 28-COVERAGE.md for the operator, not added to the approved list
+- [Phase 28]: 28-52: the suspected S3 of 28-50 is confirmed and registered as AUD-EXIT-057 (owner phase 29)
+- [Phase 28]: 28-53: 13 of the 196 reachable anti-rug, nonce and submission rows cannot be run by any real path; marked not reached in 28-COVERAGE.md, waiting for the operator, not on the approved list
+- [Phase 28]: 28-53: seven approved unreachable arms are covered by new tests; their entries left scripts/coverage-unreachable.json (389 stay)
+- [Phase 28]: 28-53: AUD-BUY-074 and AUD-ANTIRUG-047 graded S2 STRAND, AUD-ANTIRUG-048 S3; owner phase 29
+- [Phase 28]: 28-54: coverage floors stored by D-18 (buy 99, exit 99, anti-rug 98, nonce 100, submission 99), keyed by area folder and judged by one blocking CI step on one coverage run
+- [Phase 28]: 28-54: each CI suite step writes its coverage report to its own folder, because Vitest empties the reports directory at a run's start and would delete the earlier blobs
+- [Phase 28]: 28-54: the spawn-site gate bans process.getBuiltinModule and accepts a railsEntry other than 'preload' only in the two rail proof test files (D-25)
+- [Phase 28]: 28-55: W4 gate passed on its second run (3362 tests, 152 recordings, five coverage floors); run 1 failed on a timing-dependent logger test, fixed in the test with unchanged assertions
+- [Phase 28]: 28-56: the fork run is compared with 54 expected cases, not the static 51: two for loops run 3 more cases than the static method counts; the static count stays as it is
 
 ### Blockers
 None

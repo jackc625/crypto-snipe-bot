@@ -33,6 +33,7 @@ import { encodeResult } from '../harness/chain.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { v2Dex } from '../harness/v2Dex.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 1_000_000_000n;
 const ESTIMATE = 200_000n;
@@ -103,13 +104,14 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
             claim: 'reserve-omits-priority-fee',
             correct: { refusedAsUnaffordable: true, reservedSellTipWei: sellTipCeiling.toString() },
             // prettier-ignore
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
             actual: { refusedAsUnaffordable: unaffordable !== undefined, reservedSellTipWei: unaffordable?.sellPriorityReserveWei !== undefined ? String(unaffordable.sellPriorityReserveWei) : null },
         });
         // Counterparts (old -> new, plan 24-12 Task 3): "one bundle sent" -> nothing sent; the refusal
         // reserves the sell at the chain maxGasLimit and counts no L1 fee on eth.
         expect(node.submitted).toHaveLength(0);
-        expect(unaffordable!.sellGasLimit).toBe(sellGas.toString());
-        expect(unaffordable!.l1ExitFeeWei).toBe('0');
+        expect(must(unaffordable, 'unaffordable').sellGasLimit).toBe(sellGas.toString());
+        expect(must(unaffordable, 'unaffordable').l1ExitFeeWei).toBe('0');
     });
 
     it('reserve-omits-l1-fee: on base the strategy reserves no L1 data fee for the sell, and sends a buy that cannot pay the L1 fee of its exit', async (ctx) => {
@@ -140,6 +142,7 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
             claim: 'reserve-omits-l1-fee',
             correct: { refusedAsUnaffordable: true, reservedL1FeeAtLeast: true },
             // prettier-ignore
+            // eslint-disable-next-line @typescript-eslint/no-base-to-string -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
             actual: { refusedAsUnaffordable: unaffordable !== undefined, reservedL1FeeAtLeast: unaffordable?.l1ExitFeeWei !== undefined && BigInt(String(unaffordable.l1ExitFeeWei)) >= L1_FEE },
         });
         // Counterparts (old -> new, plan 24-12 Task 3): "one public transaction sent, the oracle never
@@ -147,8 +150,8 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         // answer and the sell tip ceiling.
         expect(node.submitted).toHaveLength(0);
         expect(node.callLog.some((c) => c.method === 'eth_call' && c.to === L1_ORACLE.toLowerCase())).toBe(true);
-        expect(unaffordable!.l1ExitFeeWei).toBe(L1_FEE.toString());
-        expect(unaffordable!.sellPriorityReserveWei).toBe(sellTipCeiling.toString());
+        expect(must(unaffordable, 'unaffordable').l1ExitFeeWei).toBe(L1_FEE.toString());
+        expect(must(unaffordable, 'unaffordable').sellPriorityReserveWei).toBe(sellTipCeiling.toString());
     });
 
     it('a failed L1 data-fee read on base refuses the buy as unaffordable (fail closed): mev.fee.l1fee-unavailable logged and alerted, nothing sent (plain case)', async () => {
@@ -162,8 +165,6 @@ describe('AUD-TX-021: the exit reserve counts only the buffered base fee (OD-55,
         const refused = opEntry('mev.fee.l1fee-unavailable');
         expect(refused).toEqual(expect.objectContaining({ chain: 'base', oracle: L1_ORACLE }));
         expect(node.submitted).toHaveLength(0);
-        expect(
-            recordedAlerts().some((a) => String(a.message).startsWith('MEV submit unaffordable on base: the L1 data fee of the exit could not be read')),
-        ).toBe(true);
+        expect(recordedAlerts().some((a) => a.message.startsWith('MEV submit unaffordable on base: the L1 data fee of the exit could not be read'))).toBe(true);
     });
 });

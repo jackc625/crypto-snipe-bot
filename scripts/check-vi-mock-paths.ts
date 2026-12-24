@@ -89,7 +89,7 @@ export interface ResolverOptions {
 
 export function loadResolverOptions(root: string = REPO_ROOT): ResolverOptions {
     const configPath = path.join(root, 'tsconfig.json');
-    const read = ts.readConfigFile(configPath, ts.sys.readFile);
+    const read = ts.readConfigFile(configPath, (file) => ts.sys.readFile(file));
     if (read.error !== undefined) {
         throw new Error(`cannot read ${configPath}: ${ts.flattenDiagnosticMessageText(read.error.messageText, ' ')}`);
     }
@@ -167,7 +167,7 @@ export function collectViBindings(sf: ts.SourceFile): ViBindings {
         if (!ts.isImportDeclaration(statement) || !ts.isStringLiteralLike(statement.moduleSpecifier)) continue;
         if (statement.moduleSpecifier.text !== 'vitest') continue;
         const clause = statement.importClause;
-        if (clause === undefined || clause.isTypeOnly || clause.namedBindings === undefined) continue;
+        if (clause === undefined || clause.phaseModifier === ts.SyntaxKind.TypeKeyword || clause.namedBindings === undefined) continue;
         if (ts.isNamespaceImport(clause.namedBindings)) {
             namespaces.add(clause.namedBindings.name.text);
             continue;
@@ -281,7 +281,8 @@ export function collectSourceFiles(root: string): string[] {
 
 function parseRoot(argv: string[]): string {
     if (argv.length === 0) return path.join(REPO_ROOT, 'test');
-    if (argv.length === 2 && argv[0] === '--root' && argv[1] !== '') return argv[1];
+    const [flag, root] = argv;
+    if (argv.length === 2 && flag === '--root' && root !== undefined && root !== '') return root;
     throw new Error('usage: check-vi-mock-paths.ts [--root <dir>]');
 }
 

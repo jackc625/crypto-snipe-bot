@@ -26,6 +26,7 @@ import { Transaction, parseEther, type TransactionResponse } from 'ethers';
 import { labelAddress } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { must } from '../../helpers/must.ts';
 
 type TxSettleModule = typeof import('../../../src/submission/txSettle.ts');
 type NonceAuthorityModule = typeof import('../../../src/infra/concurrency/nonceAuthority.ts');
@@ -47,7 +48,7 @@ async function graphModules(): Promise<{ settle: TxSettleModule; lock: NonceAuth
 
 interface Run {
     sent: TransactionResponse;
-    done(): boolean;
+    done: () => boolean;
     value(): unknown;
 }
 
@@ -80,7 +81,7 @@ async function sendAndSettle(
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -106,12 +107,12 @@ async function blocksUntil(sc: Scenario, pred: () => boolean, windowMs: number, 
 function ops(op: string): Array<Record<string, unknown>> {
     return recordedLogs()
         .filter((l) => l.obj?.op === op)
-        .map((l) => l.obj!);
+        .map((l) => must(l.obj, 'l.obj'));
 }
 
 function alertsMatching(re: RegExp): string[] {
     return recordedAlerts()
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => re.test(m));
 }
 
@@ -139,7 +140,7 @@ async function queueWaiter(
             done = true;
             value = v;
         },
-        (e) => {
+        (e: unknown) => {
             done = true;
             value = e;
         },
@@ -159,7 +160,7 @@ async function signTakeover(
     const r = rec.replacementBid(t.payload.previousBid, market, t.payload.ceilings, t.payload.feeMarket, { takeover: true });
     if (r.kind !== 'bid') throw new Error(`signTakeover: no valid takeover bid (${r.field})`);
     const raw = await sc.ctx.wallet.signTransaction({ chainId: sc.ctx.chain.chainId, nonce: t.grant.nonce, gasLimit: 60_000n, ...tx, ...r.bid });
-    return { raw, hash: Transaction.from(raw).hash! };
+    return { raw, hash: must(Transaction.from(raw).hash, 'Transaction.from(raw).hash') };
 }
 
 /**
@@ -190,7 +191,7 @@ async function unreadableTakeover(hiddenReads: number): Promise<{ sc: Scenario; 
     let takerHash = '';
     let hidden: { readonly hidden: number } | undefined;
     const taker = await queueWaiter(sc, 'antirug.sell', async () => {
-        const t = settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)!;
+        const t = must(settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address), 'settle.currentTakeover(sc.ctx.chain.name, sc.ctx.wallet.address)');
         const s = await signTakeover(sc, t, { to: labelAddress('char-settle.antirug'), data: '0x', value: 0n });
         t.payload.recordSigned(s.hash, t.grant.nonce);
         await sc.ctx.httpProvider.broadcastTransaction(s.raw);
@@ -224,7 +225,7 @@ async function expectPreemptedAndFree(sc: Scenario, run: Run, takerHash: string)
     expect(taken[0]).toContain('could not be read');
     expect(taken[0]).not.toContain('Nothing of the cancelled');
     const next = await queueWaiter(sc, 'antirug.sell');
-    await blocksUntil(sc, next.done, 2_000);
+    await blocksUntil(sc, () => next.done(), 2_000);
     expect(next.value()).toBe('ran');
 }
 
@@ -254,7 +255,13 @@ describe('AUD-TX-069: an undecided anti-rug takeover holds the wallet lock only 
 
     it('reorg: the taker is un-mined and mined again; the clock starts again from there', { timeout: 60_000 }, async () => {
         const { sc, run, takerHash } = await unreadableTakeover(0);
-        const block = sc.node.submitted.find((s) => s.hash === takerHash)!.block!;
+        const block = must(
+            must(
+                sc.node.submitted.find((s) => s.hash === takerHash),
+                'sc.node.submitted.find((s) => s.hash === takerHash)',
+            ).block,
+            'sc.node.submitted.find((s) => s.hash === takerHash).block',
+        );
         await blocksUntil(sc, run.done, 40_000);
         sc.node.reorg({ fromBlock: block, drop: [takerHash] });
         await blocksUntil(sc, run.done, 9_000);

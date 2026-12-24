@@ -47,7 +47,7 @@ function run(mode: 'async-reject' | 'sync-throw' | 'default-async'): CliResult {
 }
 
 function describeRun(r: CliResult): string {
-    return `status ${r.status}\nstdout:\n${r.stdout.slice(-2000)}\nstderr:\n${r.stderr.slice(-3000)}`;
+    return `status ${String(r.status)}\nstdout:\n${r.stdout.slice(-2000)}\nstderr:\n${r.stderr.slice(-3000)}`;
 }
 
 function expectEscalated(r: CliResult, code: number, reason: string): void {

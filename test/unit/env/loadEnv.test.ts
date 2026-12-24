@@ -23,6 +23,8 @@ import * as path from 'node:path';
 import * as ts from 'typescript';
 import { REPO_ROOT, loadRepoModules, moduleExporting, type RepoModule } from '../../helpers/sourceGraph.ts';
 import { spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const PROBE = path.join(REPO_ROOT, 'test', 'unit', 'env', 'fixtures', 'loadEnvProbe.ts');
 const FAKE_ENV_TEXT = 'FAKE_ENV_PROBE_KEY=from-fake-env-file\nLOG_LEVEL=debug\n';
@@ -43,7 +45,7 @@ function topLevelLoaders(mods: Map<string, RepoModule>): string[] {
             ts.forEachChild(n, visit);
         };
         for (const s of mod.sf.statements) visit(s);
-        if (calls) out.push(mod.file);
+        if (readNow(() => calls)) out.push(mod.file);
     }
     return out;
 }
@@ -89,7 +91,12 @@ function runProbeRaw(first: Variant, vitestCase: string, opts: ProbeOpts = {}): 
         });
         expect(r.status, `probe ${first}/${vitestCase}: status ${String(r.status)}\nstderr:\n${r.stderr.slice(-2000)}`).toBe(0);
         const lines = r.stdout.split(/\r?\n/).filter((l) => l.trim() !== '');
-        return { out: JSON.parse(lines[lines.length - 1]) as ProbeOut, stdout: r.stdout, stderr: r.stderr, dir: path.basename(tmp) };
+        return {
+            out: JSON.parse(must(lines[lines.length - 1], 'the probe result line')) as ProbeOut,
+            stdout: r.stdout,
+            stderr: r.stderr,
+            dir: path.basename(tmp),
+        };
     } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
     }
@@ -207,9 +214,10 @@ describe('env loader (CLEAN-04, AC-14, AC-15, D-03)', () => {
         const countLine = (r: { stderr: string; dir: string }, text: string): void => {
             const lines = envLines(r.stderr);
             expect(lines, `stderr:\n${r.stderr}`).toHaveLength(1);
-            expect(lines[0].startsWith('env: loaded '), lines[0]).toBe(true);
-            expect(lines[0]).toMatch(ENV_PATH_END(r.dir));
-            expect(lines[0].replace(/ from .+ \(/, ' from <path> (')).toBe(text);
+            const line = must(lines[0], 'the env line');
+            expect(line.startsWith('env: loaded '), line).toBe(true);
+            expect(line).toMatch(ENV_PATH_END(r.dir));
+            expect(line.replace(/ from .+ \(/, ' from <path> (')).toBe(text);
         };
         countLine(
             runProbeRaw('plain', 'unset', { dropLogLevel: true }),

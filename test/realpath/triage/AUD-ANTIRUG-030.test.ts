@@ -39,6 +39,7 @@ import { afterExitPoll, driveFor, liveGates, liveOverrides } from './fixtures/AU
 import { heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { opEntries, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
+import { must } from '../../helpers/must.ts';
 
 const TRIGGERS = 100;
 const WINDOW_MS = 60_000;
@@ -114,7 +115,7 @@ describe('AUD-ANTIRUG-030: the confirm gate drops a confirmed rug on one RPC err
             expect(fault.fired).toBeGreaterThanOrEqual(1);
             const errors = opEntries('antirug.evaluator.v2-error', fromLog).filter((o) => o.tradeId === pos.tradeId);
             expect(errors.length).toBeGreaterThanOrEqual(1);
-            expect(String(errors[0].err)).toMatch(/header not found/);
+            expect(String(must(errors[0], 'errors[0]').err)).toMatch(/header not found/);
 
             // closes-finding: AUD-ANTIRUG-030
             fixedBug(ctx, 'AUD-ANTIRUG-030', {

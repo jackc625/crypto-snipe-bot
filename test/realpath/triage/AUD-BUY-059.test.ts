@@ -32,6 +32,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
 import { listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** EIP-1967: bytes32(uint256(keccak256('eip1967.proxy.implementation')) - 1). */
 const IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
@@ -62,7 +63,7 @@ async function launchAndWatch(sc: Scenario): Promise<{ bought: boolean; skippedC
         .slice(fromLog)
         .find((l) => l.msg === 'Safety checks failed, skipping');
     if (bought) {
-        sc.node.mine({ include: [sc.node.submitted[0].hash] });
+        sc.node.mine({ include: [must(sc.node.submitted[0], 'sc.node.submitted[0]').hash] });
         await waitAntiRugArmed(sc);
     }
     return { bought, skippedChecks: skipped?.obj?.checks as Record<string, unknown> | undefined };

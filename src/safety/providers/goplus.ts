@@ -44,6 +44,12 @@ export function goplusFlagSet(v: unknown): boolean {
     return String(v) === '1';
 }
 
+/** GoPlus's token_security answer: code 1 is success; result maps the lower-case token address. */
+interface GoPlusReply {
+    code?: number;
+    result?: Record<string, GoPlusTokenResult> | null;
+}
+
 /**
  * GoPlus token_security for one token, or null (logged) when the request fails, times out or GoPlus
  * returns no data.
@@ -60,7 +66,7 @@ async function fetchGoPlusTokenSecurity(chainId: number, tokenAddress: string): 
         const timeoutMs = rpcTimeoutMs();
         const { data } = await withTimeout(
             () =>
-                axios.get(`${GOPLUS_BASE_URL}/token_security/${chainId}`, {
+                axios.get<GoPlusReply>(`${GOPLUS_BASE_URL}/token_security/${chainId}`, {
                     params: { contract_addresses: tokenAddress },
                     timeout: timeoutMs,
                 }),
@@ -91,6 +97,7 @@ function lpBaseUnits(v: unknown): bigint | null {
     const text = typeof v === 'number' && Number.isFinite(v) && v >= 0 ? String(v) : typeof v === 'string' ? v.trim() : '';
     if (!/^\d+(\.\d+)?$/.test(text)) return null;
     const [whole, frac = ''] = text.split('.');
+    if (whole === undefined) return null;
     // Digits past the LP token's decimals are below one base unit: dropped (rounded down).
     return BigInt(whole) * 10n ** BigInt(V2_LP_DECIMALS) + BigInt((frac + '0'.repeat(V2_LP_DECIMALS)).slice(0, V2_LP_DECIMALS));
 }
@@ -139,7 +146,7 @@ export async function goplusLocks(ctx: ChainContext, tokenAddress: string, pairA
         }
         for (const detail of details) {
             const amount = lpBaseUnits(detail.amount);
-            const end = parseInt(String(detail.end_time), 10);
+            const end = parseInt(detail.end_time, 10);
             const unlockTs = Number.isFinite(end) ? end : null;
             records.push({
                 provider: 'goplus',

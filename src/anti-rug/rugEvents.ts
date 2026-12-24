@@ -3,11 +3,12 @@ import type { ChainContext } from '../chain/index.ts';
 import { PAIR_BURN_TOPIC, rugEventIdOf } from './events.ts';
 import { positionKey, positionLabel, positionLogFields } from '../chain/positionRef.ts';
 import type { RugEvaluation } from './types.ts';
-import { rugEvents, type RegisteredPosition, type RugEventState } from './registry.ts';
+import { rugEvents, offBlockListener, type RegisteredPosition, type RugEventState } from './registry.ts';
 import { log, alertQuietly } from './detectorLog.ts';
 import { pendingV3Burn, rugEventHandle } from './eventState.ts';
 import { markInFlight } from './checkpoints.ts';
 import { evaluateV2MultiSignal } from './signals/evaluate.ts';
+import { mayBeMissing } from '../infra/guardReads.ts';
 
 /** Per chain: the block listener that closes complete events, installed while any event is kept. */
 export const rugEventTickers = new Map<string, { provider: ChainContext['httpProvider']; handler: (block: number) => void }>();
@@ -30,7 +31,7 @@ export function rugEventFor(ctx: ChainContext, position: RegisteredPosition, log
     if (!ev) {
         ev = {
             id,
-            txHash: (logEvent.transactionHash ?? '').toLowerCase(),
+            txHash: (mayBeMissing(logEvent.transactionHash) ?? '').toLowerCase(),
             blockNumber: logEvent.blockNumber,
             logs: [],
             status: 'open',
@@ -69,15 +70,17 @@ export function closeCompleteRugEvents(ctx: ChainContext, block: number, opts: {
     for (const p of [...pendingV3Burn.values()]) {
         if (p.watcherFailed && p.position.chain === chainName && block >= p.timeoutBlockNumber) {
             void Promise.resolve()
-                .then(() => p.blockHandler(block))
-                .catch((err: unknown) => logTickerFailed(ctx, err));
+                .then(() => p.runTimeout(block))
+                .catch((err: unknown) => {
+                    logTickerFailed(ctx, err);
+                });
         }
     }
     const perChain = rugEvents.get(chainName);
     if (!perChain) return;
     const retention = Math.max(ctx.chain.antiRug.maxBackfillBlocks, 1);
     const waitingV3 = new Set<string>();
-    for (const p of pendingV3Burn.values()) waitingV3.add((p.burnEvent.transactionHash ?? '').toLowerCase());
+    for (const p of pendingV3Burn.values()) waitingV3.add((mayBeMissing(p.burnEvent.transactionHash) ?? '').toLowerCase());
     for (const [position, perPosition] of perChain) {
         for (const [id, ev] of perPosition) {
             // Plan 24-31 Task 13 (AUD-ANTIRUG-039, CR-25): an event with an evaluation still running stays open.
@@ -93,7 +96,7 @@ export function closeCompleteRugEvents(ctx: ChainContext, block: number, opts: {
                     ev.retry = { rerun, due: true, blocksSeen: 0, lastBlock: null, inFlight: false };
                 }
                 if (ev.retry) {
-                    retryRugEvent(ctx, position, id, ev, block, replay);
+                    retryRugEvent(ctx, position, id, ev, ev.retry, block, replay);
                 } else {
                     ev.status = 'closed-safe';
                     logEventClosedSafe(chainName, position, id, ev);
@@ -107,7 +110,7 @@ export function closeCompleteRugEvents(ctx: ChainContext, block: number, opts: {
         rugEvents.delete(chainName);
         const ticker = rugEventTickers.get(chainName);
         if (ticker) {
-            ticker.provider.off('block', ticker.handler);
+            offBlockListener(ticker.provider, ticker.handler, chainName, 'antirug.rug-events.ticker-off-failed');
             rugEventTickers.delete(chainName);
         }
     }
@@ -133,9 +136,16 @@ function logEventClosedSafe(chainName: string, position: RegisteredPosition, id:
  * unsafe verdict claimed it already); otherwise the owed evaluation runs again, one run at a time,
  * until retryBlocks blocks have passed, and then the event is closed unevaluated and alerted once.
  */
-function retryRugEvent(ctx: ChainContext, position: RegisteredPosition, id: string, ev: RugEventState, block: number, replay = false): void {
+function retryRugEvent(
+    ctx: ChainContext,
+    position: RegisteredPosition,
+    id: string,
+    ev: RugEventState,
+    r: NonNullable<RugEventState['retry']>,
+    block: number,
+    replay = false,
+): void {
     const chainName = ctx.chain.name;
-    const r = ev.retry!;
     // Plan 24-31 Task 13 (AUD-ANTIRUG-040): a replayed chunk end is not a block; it neither counts nor
     // moves lastBlock (closeCompleteRugEvents).
     if (!replay) {
@@ -205,11 +215,15 @@ function retryRugEvent(ctx: ChainContext, position: RegisteredPosition, id: stri
 function ensureRugEventTicker(ctx: ChainContext): void {
     const chainName = ctx.chain.name;
     if (rugEventTickers.has(chainName)) return;
-    const handler = (block: number): void => closeCompleteRugEvents(ctx, block);
+    const handler = (block: number): void => {
+        closeCompleteRugEvents(ctx, block);
+    };
     // The ticker only closes complete events; a provider that cannot deliver blocks must never stop
     // the log from being evaluated (its events then stay open, so later logs are still evaluated).
     try {
-        void Promise.resolve(ctx.httpProvider.on('block', handler)).catch((err: unknown) => logTickerFailed(ctx, err));
+        void Promise.resolve(ctx.httpProvider.on('block', handler)).catch((err: unknown) => {
+            logTickerFailed(ctx, err);
+        });
         rugEventTickers.set(chainName, { provider: ctx.httpProvider, handler });
     } catch (err) {
         logTickerFailed(ctx, err);

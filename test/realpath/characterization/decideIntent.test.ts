@@ -32,6 +32,7 @@ import { REVERT_EMPTY, labelAddress } from '../harness/chain.ts';
 import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { opEntries } from '../triage/fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const ROUTER = new Interface([
     'function swapExactETHForTokens(uint256 amountOutMin, address[] path, address to, uint256 deadline) payable returns (uint256[] amounts)',
@@ -59,7 +60,7 @@ interface IntentRow {
 }
 
 async function world(): Promise<Scenario<'v2'>> {
-    return (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+    return await createScenario({ chain: 'eth', dexType: 'v2' });
 }
 
 /** An intent as the bot writes it: inserted claimed at `createdBlock`, then each signed hash appended before its send. */
@@ -161,14 +162,14 @@ async function nextBlock(sc: Scenario): Promise<void> {
 /** decideIntent called as the boot pass calls it, for the decision it returns. */
 async function decide(sc: Scenario, id: number): Promise<unknown> {
     await stepFor(1_000, 100);
-    const row = sc.graph.dbModule.getBuyIntent.get(id)!;
+    const row = must(sc.graph.dbModule.getBuyIntent.get(id), 'sc.graph.dbModule.getBuyIntent.get(id)');
     return stepUntil(sc.graph.bot.decideIntent(sc.ctx, row, false), { maxSteps: 20_000 });
 }
 
 function alertsSince(from: number, text: string): string[] {
     return recordedAlerts()
         .slice(from)
-        .map((a) => String(a.message))
+        .map((a) => a.message)
         .filter((m) => m.includes(text));
 }
 
@@ -209,8 +210,8 @@ describe('decideIntent characterization (src/execution/intents.ts 35-220)', () =
             await bootPass(sc);
             const rows = buyRows(sc);
             expect(rows).toEqual([expect.objectContaining({ tx_hash: buy, status: 'pending' })]);
-            expect(intent(sc, id)).toMatchObject({ state: 'landed', trade_id: rows[0].id });
-            expect(sc.graph.db.prepare('SELECT block FROM trades WHERE id = ?').get(rows[0].id)).toEqual({ block });
+            expect(intent(sc, id)).toMatchObject({ state: 'landed', trade_id: must(rows[0], 'rows[0]').id });
+            expect(sc.graph.db.prepare('SELECT block FROM trades WHERE id = ?').get(must(rows[0], 'rows[0]').id)).toEqual({ block });
         },
     );
 
@@ -280,7 +281,7 @@ describe('decideIntent characterization (src/execution/intents.ts 35-220)', () =
             expect(hidden.hidden).toBe(1);
             const rows = buyRows(sc);
             expect(rows).toEqual([expect.objectContaining({ tx_hash: buy })]);
-            expect(intent(sc, id)).toMatchObject({ state: 'held-receipt-pending', trade_id: rows[0].id });
+            expect(intent(sc, id)).toMatchObject({ state: 'held-receipt-pending', trade_id: must(rows[0], 'rows[0]').id });
             expect(opEntries('buy.intent.held-receipt-pending', fromLog)).toHaveLength(1);
             // The first re-check still finds no receipt: the intent stays held (no resolution).
             const again = sc.node.hideReceipt(buy, 1);
@@ -293,9 +294,9 @@ describe('decideIntent characterization (src/execution/intents.ts 35-220)', () =
             // The next one sees the receipt: landed, the position already tracked.
             sc.node.mine({ include: [] });
             await stepUntilTrue(() => intent(sc, id).state === 'landed', { what: 'the re-check confirming the receipt', stepMs: 100, maxSteps: 200 });
-            expect(intent(sc, id)).toMatchObject({ state: 'landed', trade_id: rows[0].id });
+            expect(intent(sc, id)).toMatchObject({ state: 'landed', trade_id: must(rows[0], 'rows[0]').id });
             expect(opEntries('buy.intent.receipt-confirmed', fromLog)).toEqual([
-                expect.objectContaining({ intentId: id, tradeId: rows[0].id, hash: buy, received: '456' }),
+                expect.objectContaining({ intentId: id, tradeId: must(rows[0], 'rows[0]').id, hash: buy, received: '456' }),
             ]);
             expect(buyRows(sc)).toHaveLength(1);
         },

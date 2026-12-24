@@ -103,12 +103,12 @@ describe('UFV-07: QuoterV2 on a V3 pool far thinner than the 0.5 ETH quote (AUD-
 
         // How much of 0.5 WETH the pool really takes: a real exactInputSingle through SwapRouter02.
         const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
-        await (await weth.getFunction('deposit')({ value: AMOUNT_IN })).wait();
-        await (await weth.getFunction('approve')(V3_SWAP_ROUTER02, AMOUNT_IN)).wait();
+        await ((await weth.getFunction('deposit')({ value: AMOUNT_IN })) as ethers.ContractTransactionResponse).wait();
+        await ((await weth.getFunction('approve')(V3_SWAP_ROUTER02, AMOUNT_IN)) as ethers.ContractTransactionResponse).wait();
         const before = (await weth.getFunction('balanceOf')(wallet.address)) as bigint;
         const router = new ethers.Contract(V3_SWAP_ROUTER02, V3_ROUTER02_ABI, wallet);
         await (
-            await router.getFunction('exactInputSingle')({
+            (await router.getFunction('exactInputSingle')({
                 tokenIn: WETH,
                 tokenOut: tokenAddress,
                 fee: THIN_FEE,
@@ -116,7 +116,7 @@ describe('UFV-07: QuoterV2 on a V3 pool far thinner than the 0.5 ETH quote (AUD-
                 amountIn: AMOUNT_IN,
                 amountOutMinimum: 0n,
                 sqrtPriceLimitX96: 0n,
-            })
+            })) as ethers.ContractTransactionResponse
         ).wait();
         const after = (await weth.getFunction('balanceOf')(wallet.address)) as bigint;
 

@@ -19,7 +19,7 @@
   "classes": [],
   "capital_impact": "none",
   "origin": "rails-discovery",
-  "status": "confirmed",
+  "status": "wont-fix",
   "severity_rationale": "S3: the variable name and the test claim promise a passing run that the rails make impossible; the assertion that matters (no bot-startup markers) still holds.",
   "area": "test",
   "slice": "TESTQ",
@@ -38,5 +38,11 @@
     }
   ],
   "sibling_sites_checked": "Every entry of rails-test-edits.json is registered individually or merged with its discovery. The diff of test/integration/preflightCli.test.ts was re-read against audit_base_sha.",
-  "recommendation": "None; the edit stands."
+  "recommendation": "None; the edit stands.",
+  "triage": {
+    "outcome": "operator-wont-fix",
+    "phase": "28",
+    "note": "A passing run would need your real settings and network. What the test must prove still holds: preflight never starts the bot.",
+    "ruling": ".planning/phases/28-lint-zero-real-path-test-quality/28-CONTEXT.md D-25"
+  }
 }

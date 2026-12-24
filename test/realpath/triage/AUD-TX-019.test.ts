@@ -60,7 +60,7 @@ function ceilingRefusals(): string[] {
 }
 
 function alertsNaming(knob: string): number {
-    return recordedAlerts().filter((a) => String(a.message).includes(knob)).length;
+    return recordedAlerts().filter((a) => a.message.includes(knob)).length;
 }
 
 /** A private sell through the real escalatePrivateSell (one attempt), inside the wallet lock, run until it settles. */

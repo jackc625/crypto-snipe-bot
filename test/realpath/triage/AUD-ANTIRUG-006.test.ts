@@ -57,6 +57,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepUntil, v3AmountOut, type Scenario } from '../harness/world.ts';
 import { buyAndMine, listen, opEntries, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const V3_POOL = new Interface([
     'event Collect(address indexed owner, address recipient, int24 indexed tickLower, int24 indexed tickUpper, uint128 amount0, uint128 amount1)',
@@ -108,7 +109,7 @@ async function collectLog(sc: Scenario<'v3'>, owner: string = ACTOR.address): Pr
     const block = node.mine({ include: [hash], logs: [{ address: sc.pair, topics: ev.topics, data: ev.data, transactionHash: hash }] });
     const logs = await stepUntil(sc.ctx.httpProvider.getLogs({ address: sc.pair, fromBlock: block, toBlock: block }));
     expect(logs).toHaveLength(1);
-    return logs[0];
+    return must(logs[0], 'the Collect log');
 }
 
 interface Signal3 {
@@ -128,28 +129,29 @@ async function evaluate(sc: Scenario<'v3'>, owner?: string): Promise<Evaluation>
     const position = sc.graph.registry.getRegisteredPositions('eth').find((p) => p.tokenAddress.toLowerCase() === sc.token.toLowerCase());
     expect(position, 'the bot registered the position with anti-rug').toBeDefined();
     const log = await collectLog(sc, owner);
-    const evaluation = (await stepUntil(sc.graph.detector.evaluateRugSignals(sc.ctx, position!, log))) as Evaluation;
+    const evaluation = (await stepUntil(sc.graph.detector.evaluateRugSignals(sc.ctx, must(position, 'position'), log))) as Evaluation;
     expect(evaluation.signals?.sellSimSlippagePct, `the evaluation reports signal 3 (verdict ${evaluation.verdict})`).not.toBeNull();
     return evaluation;
 }
 
 /** The wallet's token balance, read as the detector reads it. */
 async function heldRaw(sc: Scenario<'v3'>): Promise<bigint> {
-    return BigInt(
-        ERC20.decodeFunctionResult(
-            'balanceOf',
-            await stepUntil(sc.ctx.httpProvider.call({ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [sc.wallet.address]) })),
-        )[0] as bigint,
-    );
+    return ERC20.decodeFunctionResult(
+        'balanceOf',
+        await stepUntil(sc.ctx.httpProvider.call({ to: sc.token, data: ERC20.encodeFunctionData('balanceOf', [sc.wallet.address]) })),
+    )[0] as bigint;
 }
 
 async function signal3(sc: Scenario<'v3'>): Promise<Signal3> {
     const evaluation = await evaluate(sc);
     // The same inputs the detector used: the wallet's balance, the quote for it, the pool's reserves.
     const probe = await heldRaw(sc);
-    const out = v3AmountOut(probe, sc.reserves.token, sc.reserves.weth, sc.feeTier!);
+    const out = v3AmountOut(probe, sc.reserves.token, sc.reserves.weth, must(sc.feeTier, 'sc.feeTier'));
     const spotValue = (probe * sc.reserves.weth) / sc.reserves.token;
-    return { detectorSlippagePct: evaluation.signals!.sellSimSlippagePct!, realImpactPct: 100 - Number((out * 10_000n) / spotValue) / 100 };
+    return {
+        detectorSlippagePct: must(must(evaluation.signals, 'evaluation.signals').sellSimSlippagePct, 'evaluation.signals.sellSimSlippagePct'),
+        realImpactPct: 100 - Number((out * 10_000n) / spotValue) / 100,
+    };
 }
 
 /** Arm a bought V3 position on eth at the launch reserves; returns the baseline active liquidity. */
@@ -163,7 +165,7 @@ async function armedPosition(sc: Scenario<'v3'>, launch: { weth: bigint; token: 
 
 describe('AUD-ANTIRUG-006: V3 anti-rug signal 3 compares raw units', () => {
     it('v3-signal3-compares-raw-units: on a 9-decimal token, a small real sell impact reads as a large one and a large real impact (a rug) reads as none', async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
         const { node } = sc;
         // A 9-decimal token at 1e-6 WETH per whole token (1000 wei of WETH per base unit).
         node.setRead(sc.token, 'decimals()', encodeResult(['uint8'], [9]));
@@ -200,7 +202,7 @@ describe('AUD-ANTIRUG-006: V3 anti-rug signal 3 compares raw units', () => {
     });
 
     it('signal 3 trips below half of the held value at the pool price: a pull leaving 60 percent does not trip it, one leaving 44 percent does, a full drain does', async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
         // An 18-decimal token (the scenario default) at 1e-3 WETH per whole token.
         const launch = { weth: sc.reserves.weth, token: sc.reserves.weth * 1_000n };
         const baselineLiquidity = await armedPosition(sc, launch);
@@ -219,31 +221,31 @@ describe('AUD-ANTIRUG-006: V3 anti-rug signal 3 compares raw units', () => {
         sc.reserves.weth = 0n;
         const drained = await evaluate(sc);
 
-        expect(keeps60.signals!.sellSimSlippagePct).toBeGreaterThan(39);
-        expect(keeps60.signals!.sellSimSlippagePct).toBeLessThan(41);
-        expect(keeps44.signals!.sellSimSlippagePct).toBeGreaterThan(55);
-        expect(keeps44.signals!.sellSimSlippagePct).toBeLessThan(57);
-        expect(drained.signals!.sellSimSlippagePct).toBe(100);
+        expect(must(keeps60.signals, 'keeps60.signals').sellSimSlippagePct).toBeGreaterThan(39);
+        expect(must(keeps60.signals, 'keeps60.signals').sellSimSlippagePct).toBeLessThan(41);
+        expect(must(keeps44.signals, 'keeps44.signals').sellSimSlippagePct).toBeGreaterThan(55);
+        expect(must(keeps44.signals, 'keeps44.signals').sellSimSlippagePct).toBeLessThan(57);
+        expect(must(drained.signals, 'drained.signals').sellSimSlippagePct).toBe(100);
         // Signal 1 never trips here, so every verdict is the partial-signal safe one.
         expect([keeps60.verdict, keeps44.verdict, drained.verdict]).toEqual(['safe', 'safe', 'safe']);
     });
 
     it('V3 has no lock suppression: a Collect whose owner is a V3 allowlisted locker is evaluated, not suppressed, and the pool says so once', async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v3' })) as Scenario<'v3'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v3' });
         const launch = { weth: sc.reserves.weth, token: sc.reserves.weth * 1_000n };
         await armedPosition(sc, launch);
         const locker = sc.ctx.chain.antiRug.allowlistV3.find((e) => e.address.toLowerCase() !== '0x000000000000000000000000000000000000dead');
         expect(locker, 'the eth V3 allowlist names a locker').toBeDefined();
         const fromLog = recordedLogs().length;
 
-        const first = await evaluate(sc, locker!.address);
-        const second = await evaluate(sc, locker!.address);
+        const first = await evaluate(sc, must(locker, 'locker').address);
+        const second = await evaluate(sc, must(locker, 'locker').address);
 
         expect([first.verdict, second.verdict]).toEqual(['safe', 'safe']);
-        expect([first.signals!.allowlistHit, second.signals!.allowlistHit]).toEqual(['unsafe', 'unsafe']);
+        expect([must(first.signals, 'first.signals').allowlistHit, must(second.signals, 'second.signals').allowlistHit]).toEqual(['unsafe', 'unsafe']);
         expect(opEntries('antirug.allowlist-hit', fromLog)).toEqual([]);
         const notes = opEntries('antirug.v3.no-lock-suppression', fromLog);
         expect(notes).toHaveLength(1);
-        expect(String(notes[0].pool).toLowerCase()).toBe(sc.pair.toLowerCase());
+        expect(String(must(notes[0], 'notes[0]').pool).toLowerCase()).toBe(sc.pair.toLowerCase());
     });
 });

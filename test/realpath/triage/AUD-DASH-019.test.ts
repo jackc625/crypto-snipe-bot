@@ -33,13 +33,14 @@
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, createTempDbFile, restartGraph, type Scenario } from '../harness/world.ts';
+import { createScenario, createTempDbFile, restartGraph } from '../harness/world.ts';
 import { currentJobView, initialJobView, nextPoll } from '../../../dashboard/src/lib/emergencyJob.ts';
 import { heldPosition, openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { openEmergencyDash } from './fixtures/AUD-API-004-emergency.ts';
 import { markBlocked, pressed } from './fixtures/AUD-API-019-job.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { callsOf, dashboardSource, nodesUnder, stringTextsUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
+import { must } from '../../helpers/must.ts';
 
 const GONE_MESSAGE = 'The job is no longer known to the bot (restarted?). Check positions.';
 
@@ -65,12 +66,12 @@ describe('AUD-DASH-019: the job panel loops on a gone job, cannot be closed, out
         'job-404-polls-forever: a job id the restarted bot no longer knows keeps the panel polling and retrying, with no Close and no stop at unmount',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({
+            const sc = await createScenario({
                 chain: 'eth',
                 dexType: 'v2',
                 overrides: { ...LOOPBACK_DASHBOARD_ENV },
                 db: { file: createTempDbFile() },
-            })) as Scenario<'v2'>;
+            });
             const first = await openDashboard(sc);
             const press = await first.dash.request('POST', '/api/controls/emergency-sell', { cookie: first.cookie });
             const jobId = (press.body as { jobId?: unknown }).jobId;
@@ -132,7 +133,7 @@ describe('AUD-DASH-019: the job panel loops on a gone job, cannot be closed, out
     );
 
     it('job-lost-on-reload: a running job cannot be read back without its id, so a reloaded page loses the panel', { timeout: 240_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
         await heldPosition(sc);
         await markBlocked(sc);
         const d = await openEmergencyDash(sc);
@@ -151,7 +152,7 @@ describe('AUD-DASH-019: the job panel loops on a gone job, cannot be closed, out
         const reattached = currentJobView({ status: current.status, body: current.body });
         const readOnMount =
             mountEffects.length === 1 &&
-            callsOf(mountEffects[0], 'currentJobView').length === 1 &&
+            callsOf(must(mountEffects[0], 'mountEffects[0]'), 'currentJobView').length === 1 &&
             reattached !== null &&
             reattached.jobId === jobId &&
             reattached.keepPolling;

@@ -32,6 +32,7 @@
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { must } from '../../helpers/must.ts';
 
 // The built-ins' CommonJS objects, which can be patched (an ES namespace object cannot); syncBuiltinESMExports
 // below then hands the patched functions to every ES named import of them.
@@ -79,7 +80,7 @@ function listModules(): string[] {
 
 const modules = listModules();
 
-for (const k of Object.keys(process.env)) if (!KEPT_ENV.test(k)) delete process.env[k];
+for (const k of Object.keys(process.env)) if (!KEPT_ENV.test(k)) Reflect.deleteProperty(process.env, k);
 
 // ---- the watch ------------------------------------------------------------------------------------------
 
@@ -131,7 +132,7 @@ function wrap(target: Record<string, unknown>, name: string, kind: string): void
     for (const key of Reflect.ownKeys(original)) {
         if (key === 'length' || key === 'name' || key === 'prototype') continue;
         try {
-            Object.defineProperty(wrapped, key, Object.getOwnPropertyDescriptor(original, key)!);
+            Object.defineProperty(wrapped, key, must(Object.getOwnPropertyDescriptor(original, key), 'an own property descriptor of the original'));
         } catch {
             // a non-configurable own property; the copy is best effort
         }
@@ -176,22 +177,22 @@ for (const name of ['open', 'readFile', 'writeFile', 'appendFile', 'mkdir', 'mkd
 const timersRec = timers as unknown as Record<string, unknown>;
 for (const name of ['setTimeout', 'setInterval', 'setImmediate']) {
     wrap(timersRec, name, 'timer');
-    wrap(globalThis as unknown as Record<string, unknown>, name, 'timer');
+    wrap(globalThis, name, 'timer');
 }
 const timersPromisesRec = timersPromises as unknown as Record<string, unknown>;
 for (const name of ['setTimeout', 'setInterval', 'setImmediate', 'scheduler']) wrap(timersPromisesRec, name, 'timer');
 
 wrap(net.Socket.prototype as unknown as Record<string, unknown>, 'connect', 'network');
 wrap(net.Server.prototype as unknown as Record<string, unknown>, 'listen', 'network');
-wrap(net as unknown as Record<string, unknown>, 'connect', 'network');
-wrap(net as unknown as Record<string, unknown>, 'createConnection', 'network');
+wrap(net, 'connect', 'network');
+wrap(net, 'createConnection', 'network');
 for (const mod of [http, https] as unknown as Record<string, unknown>[]) {
     wrap(mod, 'request', 'network');
     wrap(mod, 'get', 'network');
 }
-wrap(dns as unknown as Record<string, unknown>, 'lookup', 'network');
-wrap(dns.promises as unknown as Record<string, unknown>, 'lookup', 'network');
-wrap(globalThis as unknown as Record<string, unknown>, 'fetch', 'network');
+wrap(dns, 'lookup', 'network');
+wrap(dns.promises, 'lookup', 'network');
+wrap(globalThis, 'fetch', 'network');
 
 // better-sqlite3's constructor, through its CommonJS module object (every importer gets this same object).
 const requireFromRoot = createRequire(path.join(REPO_ROOT, 'package.json'));
@@ -213,14 +214,14 @@ cached.exports = SqliteWatched;
 
 syncBuiltinESMExports();
 
-process.stdout.write = ((chunk: unknown, ...rest: unknown[]) => {
+process.stdout.write = (chunk: unknown, ...rest: unknown[]) => {
     note('stdout', String(chunk).slice(0, 200));
     return (writeOut as (...a: unknown[]) => boolean)(chunk, ...rest);
-}) as typeof process.stdout.write;
-process.stderr.write = ((chunk: unknown, ...rest: unknown[]) => {
+};
+process.stderr.write = (chunk: unknown, ...rest: unknown[]) => {
     note('stderr', String(chunk).slice(0, 200));
     return (writeErr as (...a: unknown[]) => boolean)(chunk, ...rest);
-}) as typeof process.stderr.write;
+};
 
 class ExitCalled extends Error {
     constructor(code: unknown) {
@@ -228,10 +229,10 @@ class ExitCalled extends Error {
         this.name = 'ExitCalled';
     }
 }
-process.exit = ((code?: unknown) => {
+process.exit = (code?: unknown) => {
     note('exit', `process.exit(${String(code)})`);
     throw new ExitCalled(code);
-}) as typeof process.exit;
+};
 
 // ---- the snapshots --------------------------------------------------------------------------------------
 
@@ -283,7 +284,9 @@ async function run(): Promise<void> {
             error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
         }
         // Let a promise job the import queued run before the comparison.
-        await new Promise<void>((resolve) => queueMicrotask(resolve));
+        await new Promise<void>((resolve) => {
+            queueMicrotask(resolve);
+        });
         watching = false;
         if (error === null) imported += 1;
         else findings.push({ module: rel, kind: 'threw', detail: [error] });

@@ -13,6 +13,7 @@
 // Per D-06: extracts receipt.blockNumber.
 
 import { Interface } from 'ethers';
+import { mayBeMissing } from '../infra/guardReads.ts';
 import type { JsonRpcProvider, TransactionReceipt } from 'ethers';
 import { WETH_ABI } from '../infra/abis.ts';
 import { logger } from '../infra/logger.ts';
@@ -21,6 +22,22 @@ import { delay } from '../infra/timers.ts';
 const log = logger.child({ module: 'receiptDecoder' });
 
 const wethIface = new Interface(WETH_ABI);
+
+/**
+ * A decoded log argument's text, as `value.toString()` gives it. A missing argument throws, as that call did, so
+ * the caller's catch skips the log.
+ */
+function argText(value: unknown): string {
+    const text = String(value);
+    if (value === undefined || value === null) throw new TypeError('the log argument is missing');
+    return text;
+}
+
+/** A decoded address argument in lower case; anything but text throws, as `.toLowerCase()` on it did. */
+function argLower(value: unknown): string {
+    if (typeof value !== 'string') throw new TypeError('the log argument is not text');
+    return value.toLowerCase();
+}
 
 /**
  * Decoded receipt data written to the trades table.
@@ -51,11 +68,12 @@ export async function decodeReceipt(txHash: string, provider: JsonRpcProvider, w
     // Defensive: some chains/forks may return null gasPrice -- record null instead of throwing
     // or computing a wrong value.
     let gasCost: string | null;
-    if (receipt.gasPrice == null) {
-        log.warn({ txHash, gasUsed: receipt.gasUsed?.toString() }, 'receipt.gasPrice is null/undefined, recording gasCost as null');
+    const gasPrice = mayBeMissing(receipt.gasPrice);
+    if (gasPrice == null) {
+        log.warn({ txHash, gasUsed: mayBeMissing(receipt.gasUsed)?.toString() }, 'receipt.gasPrice is null/undefined, recording gasCost as null');
         gasCost = null;
     } else {
-        gasCost = (receipt.gasUsed * receipt.gasPrice).toString();
+        gasCost = (receipt.gasUsed * gasPrice).toString();
     }
 
     const blockNumber = receipt.blockNumber;
@@ -71,12 +89,12 @@ export async function decodeReceipt(txHash: string, provider: JsonRpcProvider, w
         if (logEntry.address.toLowerCase() !== wethLower) continue;
         try {
             const parsed = wethIface.parseLog({
-                topics: logEntry.topics as string[],
+                topics: logEntry.topics,
                 data: logEntry.data,
             });
             if (parsed && parsed.name === 'Withdrawal') {
-                log.info({ txHash, blockNumber, amountOut: parsed.args.wad.toString() }, 'Decoded WETH Withdrawal (V2)');
-                return { amountOut: parsed.args.wad.toString(), gasCost, blockNumber };
+                log.info({ txHash, blockNumber, amountOut: argText(parsed.args.wad) }, 'Decoded WETH Withdrawal (V2)');
+                return { amountOut: argText(parsed.args.wad), gasCost, blockNumber };
             }
         } catch {
             /* malformed log at WETH address -- fall through */
@@ -89,12 +107,12 @@ export async function decodeReceipt(txHash: string, provider: JsonRpcProvider, w
         if (logEntry.address.toLowerCase() !== wethLower) continue;
         try {
             const parsed = wethIface.parseLog({
-                topics: logEntry.topics as string[],
+                topics: logEntry.topics,
                 data: logEntry.data,
             });
-            if (parsed && parsed.name === 'Transfer' && parsed.args.to.toLowerCase() === walletLower) {
-                log.info({ txHash, blockNumber, amountOut: parsed.args.value.toString() }, 'Decoded WETH Transfer (V3)');
-                return { amountOut: parsed.args.value.toString(), gasCost, blockNumber };
+            if (parsed && parsed.name === 'Transfer' && argLower(parsed.args.to) === walletLower) {
+                log.info({ txHash, blockNumber, amountOut: argText(parsed.args.value) }, 'Decoded WETH Transfer (V3)');
+                return { amountOut: argText(parsed.args.value), gasCost, blockNumber };
             }
         } catch {
             /* malformed log at WETH address -- fall through */

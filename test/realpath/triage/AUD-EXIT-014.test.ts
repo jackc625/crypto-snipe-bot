@@ -67,8 +67,9 @@ import { decodeSellRaw, foreignTrade, sellRouterOf } from './fixtures/AUD-EXIT-0
 import { pullLiquidity } from './fixtures/AUD-EXIT-014-rug.ts';
 import { graphWithNonceLock } from './fixtures/AUD-TX-002-lock.ts';
 import { secondLaunch } from './fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../../helpers/must.ts';
 
-const APPROVE_SELECTOR = ERC20.getFunction('approve')!.selector;
+const APPROVE_SELECTOR = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 /** The V2 public fallback's sell call (src/exitEngine.ts publicFallbackV2). */
 const FOT_SELL_SIG = 'swapExactTokensForETHSupportingFeeOnTransferTokens(uint256,uint256,address[],address,uint256)';
 
@@ -135,8 +136,8 @@ async function parkedRoutineExitThenRug(): Promise<ParkedRug> {
     const fromSubmit = node.submitted.length;
     const approvalMined = (): boolean =>
         node.submitted.slice(fromSubmit).some((s) => s.tx.data.startsWith(APPROVE_SELECTOR) && node.statusOf(s.hash) === 'mined');
-    let sim: HoldHandle | undefined;
-    sim = node.hold('eth_callBundle', { after: () => opLogged('exit.full.submitted') && approvalMined() && (sim?.heldCount ?? 0) === 0 });
+    // node.hold never calls `after` while arming (test/realpath/harness/chain.ts hold), so sim is set by then.
+    const sim: HoldHandle = node.hold('eth_callBundle', { after: () => opLogged('exit.full.submitted') && approvalMined() && sim.heldCount === 0 });
     await foreignTrade(sc, { sellTokens: (sc.reserves.token * 3n) / 10n });
     await stepUntilTrue(
         () => {
@@ -151,7 +152,7 @@ async function parkedRoutineExitThenRug(): Promise<ParkedRug> {
                 )
                 .map((s) => s.hash);
             if (approves.length > 0) node.mine({ include: approves });
-            return sim!.parkedNow === 1;
+            return must(sim, 'sim').parkedNow === 1;
         },
         { what: "the routine exit's private sell simulation being held", maxSteps: 20_000 },
     );
@@ -181,10 +182,10 @@ async function parkedRoutineExitThenRug(): Promise<ParkedRug> {
         submittedWhileHeld,
         fromSubmit,
         breakerBefore,
-        sim: sim!,
+        sim: must(sim, 'sim'),
         at2s: {
             refusedAtOnce: firedAtOnce.length > 0 && firedAtOnce.every((f) => f.success === false),
-            parked: sim!.parkedNow,
+            parked: must(sim, 'sim').parkedNow,
             lockFree,
             submitted: node.submitted.length,
             sells: sellsSince(sc, fromSubmit).length,
@@ -226,7 +227,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             await releaseAndDrive(
                 p,
                 'land',
-                () => buyRow(sc)!.status === 'sold' && exitFiredSince(p.fromBroadcast, p.tradeId).length > 0,
+                () => must(buyRow(sc), 'buyRow(sc)').status === 'sold' && exitFiredSince(p.fromBroadcast, p.tradeId).length > 0,
                 'the position closing and the anti-rug exit reporting',
             );
             const fired = exitFiredSince(p.fromBroadcast, p.tradeId);
@@ -281,7 +282,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             await driveChain(sc, {
                 mode: 'land',
                 landIf: (s) => s.hash !== inFlight(),
-                until: () => buyRow(sc)!.status === 'sold' && exitFiredSince(p.fromBroadcast, p.tradeId).length > 0,
+                until: () => must(buyRow(sc), 'buyRow(sc)').status === 'sold' && exitFiredSince(p.fromBroadcast, p.tradeId).length > 0,
                 what: 'the position closing and the anti-rug exit reporting',
             });
             // The first sell sent after the release is the routine exit's in-flight attempt, signed
@@ -338,7 +339,10 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
                 if (who !== wallet) return encodeResult(['uint256'], [0n]);
                 const sold = sellsSince(sc, 0)
                     .filter((s) => sc.node.succeeded(s.hash))
-                    .reduce((a, s) => a + decodeSellRaw(s.raw, sellRouterOf(sc), sc.token)!.amountIn, 0n);
+                    .reduce(
+                        (a, s) => a + must(decodeSellRaw(s.raw, sellRouterOf(sc), sc.token), 'decodeSellRaw(s.raw, sellRouterOf(sc), sc.token)').amountIn,
+                        0n,
+                    );
                 const left = p.bought - sold;
                 return encodeResult(['uint256'], [left > 0n ? left : 0n]);
             });
@@ -379,7 +383,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             expect(opEntries('exit.full.upgraded-to-antirug', p.fromLog).map((o) => o.from)).toEqual(['stop-loss']);
             expect(opEntries('exit.fallback.public.submit', p.fromLog).map((o) => o.reason)).toEqual(['anti-rug']);
             expect(opEntries('exit.fallback.public.reverted', p.fromLog)).toHaveLength(1);
-            expect(buyRow(sc)!.status).not.toBe('sold');
+            expect(must(buyRow(sc), 'buyRow(sc)').status).not.toBe('sold');
         },
     );
 
@@ -390,24 +394,26 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
         'queued-routine-exit-promoted-ahead-of-buy: a routine exit queued in the routine lane behind a buy escalation is promoted, the buy yields at its current attempt and the anti-rug sell is signed before any further buy attempt',
         { timeout: 60_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ETH_ANTIRUG_LIVE_EXECUTE: 'true' } });
             const { node } = sc;
             const b = secondLaunch(sc);
             // Plan 24-16 Task 4 (AUD-EXIT-004, OD-37, D-31): T's exit approves first in this case, so T's own
             // approval at buy time (approve-at-buy) is refused once and fails.
             refuseApproveAtBuy(sc);
             const pos = await heldPosition(sc);
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             const wallet = getAddress(sc.wallet.address);
             const bRouter = getAddress(b.dex.routerAddress);
             const fromSubmit = node.submitted.length;
-            const fromLog = recordedLogs().length;
             const bBuys = (): Submitted[] =>
                 node.submitted
                     .slice(fromSubmit)
-                    .filter((s) => s.route === 'bundle' && s.tx.to !== null && getAddress(s.tx.to) === bRouter && getAddress(s.tx.from!) === wallet);
+                    .filter(
+                        (s) =>
+                            s.route === 'bundle' && s.tx.to !== null && getAddress(s.tx.to) === bRouter && getAddress(must(s.tx.from, 's.tx.from')) === wallet,
+                    );
             // T's exit-time approvals, on any route (plan 24-16, D-31: a private bundle transaction now; was:
             // a public approve).
             const tApprovals = (): Submitted[] =>
@@ -417,7 +423,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
                         (s) =>
                             s.tx.to !== null &&
                             getAddress(s.tx.to) === getAddress(sc.token) &&
-                            Transaction.from(s.raw).data.startsWith(ERC20.getFunction('approve')!.selector),
+                            Transaction.from(s.raw).data.startsWith(must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector),
                     );
 
             // (1) T's routine stop-loss exit sends its exit-time approval, left unmined: the approval body
@@ -430,7 +436,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             expect(bBuys()).toEqual([]);
             // (3) The approval is mined: B is granted the lock (queued first) and signs its first private
             // attempt, which no builder includes; T's sell acquisition queues behind B in the routine lane.
-            node.mine({ include: [tApprovals()[0].hash] });
+            node.mine({ include: [must(tApprovals()[0], 'tApprovals()[0]').hash] });
             await driveChain(sc, {
                 mode: 'land',
                 landIf: () => false,
@@ -493,7 +499,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             });
             expect(promoted.map((o) => o.fromOp)).toEqual(['exit.sell']);
             // T's sell signed on the nonce B's dropped bundle never consumed.
-            expect(Transaction.from(tSellsAfterTrigger()[0].raw).nonce).toBe(bBuys()[0].tx.nonce);
+            expect(Transaction.from(must(tSellsAfterTrigger()[0], 'tSellsAfterTrigger()[0]').raw).nonce).toBe(must(bBuys()[0], 'bBuys()[0]').tx.nonce);
             expect(opEntries('buy.preempted-by-antirug', fromRugLog)).toHaveLength(1);
         },
     );
@@ -560,7 +566,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             };
             await stepUntilTrue(sellLockHeld, { what: 'the partial sell being dispatched', maxSteps: 20_000 });
             await stepFor(5_000, 100);
-            expect(node.submitted.slice(fromSubmit).filter((s) => getAddress(s.tx.from!) === getAddress(sc.wallet.address))).toEqual([]);
+            expect(node.submitted.slice(fromSubmit).filter((s) => getAddress(must(s.tx.from, 's.tx.from')) === getAddress(sc.wallet.address))).toEqual([]);
             const fromRugLog = recordedLogs().length;
             const fromBroadcast = harnessState().broadcasts.length;
             await pullLiquidity(sc, { removeBps: 9_500n });
@@ -684,7 +690,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
                 if (who !== wallet) return encodeResult(['uint256'], [0n]);
                 const sold = sellsSince(sc, 0)
                     .filter((x) => node.succeeded(x.hash))
-                    .reduce((a, x) => a + decodeSellRaw(x.raw, router, sc.token)!.amountIn, 0n);
+                    .reduce((a, x) => a + must(decodeSellRaw(x.raw, router, sc.token), 'decodeSellRaw(x.raw, router, sc.token)').amountIn, 0n);
                 const left = pos.bought - sold;
                 return encodeResult(['uint256'], [left > 0n ? left : 0n]);
             });
@@ -767,7 +773,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             const cancelledAt = recordedLogs().findIndex((l, i) => i >= fromLog && l.obj?.op === 'exit.antirug.upgrade-cancelled');
             expect(publicSells().some((x) => node.statusOf(x.hash) === 'mined' && !node.succeeded(x.hash))).toBe(true);
             expect(publicSells().some((x) => node.succeeded(x.hash))).toBe(false);
-            expect(buyRow(sc)!.status).toBe('pending');
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('pending');
             // The re-arm itself: when the lock is released with the upgrade cancelled, the poll timer the dispatch
             // cleared is registered again, re-armed once since the watchdog gave up. Today the routine exit's own
             // failed-held handling (handleNonClosingExit) re-arms it first; the release's rearmPollIfHeld then finds the
@@ -783,7 +789,7 @@ describe('AUD-EXIT-014: an anti-rug exit is no longer refused while another exit
             const fromRearm = recordedLogs().length;
             revertFallback = false;
             await drive(() => opLogged('exit.poll.cycle', fromRearm), 60_000, 'the re-armed poll running');
-            await drive(() => buyRow(sc)!.status === 'sold', 15 * 60_000, 'the position selling after the re-arm');
+            await drive(() => must(buyRow(sc), 'buyRow(sc)').status === 'sold', 15 * 60_000, 'the position selling after the re-arm');
             expect(sellsSince(sc, fromSubmit).filter((x) => node.succeeded(x.hash))).toHaveLength(1);
         },
     );
@@ -799,7 +805,7 @@ function signedRelayTxs(sc: Scenario, at: number): () => { raw: string; at: numb
     return () => {
         const entries = sc.timeline.entries;
         for (; scanned < entries.length; scanned++) {
-            const e = entries[scanned];
+            const e = must(entries[scanned], 'e');
             if (e.kind !== 'relay' || e.at < at || (e.method !== 'eth_callBundle' && e.method !== 'eth_sendBundle')) continue;
             const first = Array.isArray(e.params) ? (e.params[0] as { txs?: unknown }) : undefined;
             for (const raw of Array.isArray(first?.txs) ? first.txs : []) {
@@ -840,8 +846,8 @@ async function partialInFlightThenRug(): Promise<PartialInFlight> {
     });
     const { node } = sc;
     const pos = await heldPosition(sc);
-    let sim: HoldHandle | undefined;
-    sim = node.hold('eth_callBundle', { after: () => opLogged('exit.partial.submitted') && (sim?.heldCount ?? 0) === 0 });
+    // node.hold never calls `after` while arming (test/realpath/harness/chain.ts hold), so sim is set by then.
+    const sim: HoldHandle = node.hold('eth_callBundle', { after: () => opLogged('exit.partial.submitted') && sim.heldCount === 0 });
     const fromSubmit = node.submitted.length;
     const fromLog = recordedLogs().length;
     await foreignTrade(sc, { buyEth: sc.reserves.weth / 2n });
@@ -852,7 +858,7 @@ async function partialInFlightThenRug(): Promise<PartialInFlight> {
                 .filter((s) => s.route === 'public' && s.status === 'accepted')
                 .map((s) => s.hash);
             if (approves.length > 0) node.mine({ include: approves });
-            return sim!.parkedNow === 1;
+            return must(sim, 'sim').parkedNow === 1;
         },
         { what: "the partial sell's tier-sell simulation being held", maxSteps: 20_000 },
     );
@@ -864,7 +870,7 @@ async function partialInFlightThenRug(): Promise<PartialInFlight> {
     await stepUntilTrue(() => opLogged('antirug.confirm-gate.scheduled', fromRugLog), { what: 'the anti-rug confirm gate being scheduled', maxSteps: 2_000 });
     node.mine({ include: [] });
     await stepUntilTrue(() => opLogged('antirug.exit.dispatch', fromRugLog), { what: 'the anti-rug exit being dispatched', maxSteps: 2_000 });
-    return { sc, pos, sim: sim!, fromSubmit, fromLog, fromRugLog, fromBroadcast, fromAlert, breakerBefore };
+    return { sc, pos, sim: must(sim, 'sim'), fromSubmit, fromLog, fromRugLog, fromBroadcast, fromAlert, breakerBefore };
 }
 
 /**

@@ -80,7 +80,7 @@
     }
   ],
   "sibling_sites_checked": "envscan.js over all 84 files: save-and-restore idioms (SAVED_ENV loops, process.env = { ...originalEnv }, snapshot/restore) in bot/deliberateBuy*, bot/noDoubleBuyReconcile, exitEngine/exitInclusionLadder, exitEngine/noDoubleSellReconcile, mevStrategies/inclusionReconciliation, telegramListener, preflight/crossEnvRules, preflight/exitAffordability, preflight/staleData, preflight/walletBalance (correct). Delete-only or no cleanup: attemptBudget, failedExitBalanceTruth, antiRugBounded, flashbotsMultiBuilder, inclusionReconciliationConfig, configEnvVar, chainRegistry, chainRegistry/antiRugConfig, v3Abis, riskManager, preflight/antiRugLiveGate.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -103,5 +103,11 @@
   "affected_cases": [
     "every case in the listed files that sets or deletes a key"
   ],
-  "escaped_regression": "A change that makes the exit engine read EXIT_ROUTINE_MAX_FAILURES at import instead of per call passes or fails depending on which file ran earlier in the worker (failedExitBalanceTruth.test.ts:289 leaves 5 behind), so the suite result depends on file order rather than on the code."
+  "escaped_regression": "A change that makes the exit engine read EXIT_ROUTINE_MAX_FAILURES at import instead of per call passes or fails depending on which file ran earlier in the worker (failedExitBalanceTruth.test.ts:289 leaves 5 behind), so the suite result depends on file order rather than on the code.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "Every named test file sets env through vi.stubEnv with vi.unstubAllEnvs after each case, or is gone (rewritten in 28-16..28-29); no direct process env write remains in them",
+    "fix_commit": "2e71ea3c40e4544a2c8c3597228d60d5bde379d0"
+  }
 }

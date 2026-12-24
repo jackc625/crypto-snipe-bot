@@ -16,6 +16,10 @@ This is a private repository (`"private": true` in `package.json`), so contribut
    ```bash
    npm ci
    ```
+   `npm ci` also installs the lefthook pre-commit hook (`lefthook.yml`: it refuses a staged empty file, a staged file Prettier would reformat, and a staged file with any ESLint error or warning, naming the file and the rule; a commit with no lintable file skips ESLint). In a clone where the hook did not install, run this once:
+   ```bash
+   npx lefthook install
+   ```
 3. Copy the environment template and populate secrets and per-chain RPC endpoints:
    ```bash
    cp .env.example .env
@@ -52,7 +56,7 @@ All commands are defined in `package.json` `scripts` and run via `npm run <name>
 | `npm run test:realpath` | Runs only the `realpath` Vitest project (`test/realpath/**/*.test.ts`, 15s timeout): the real bot modules on a fake chain. |
 | `npm run test:fork` | Runs the `fork` Vitest project through `scripts/run-fork-suite.ts` (`test/fork/**/*.test.ts`, 120s timeout, requires `ETH_FORK_RPC_URL` in the shell); fails when no node-talking fork test executed. |
 | `npm run test:all` | Runs every Vitest project, fork included (not the same as `npm test`). |
-| `npm run test:coverage` | Runs the `unit` and `integration` projects with the v8 coverage provider; writes reports to `./coverage`. |
+| `npm run test:coverage` | Runs the `unit`, `integration` and `realpath` projects with the v8 coverage provider; writes reports to `./coverage`. |
 
 `src/app/main.ts` takes the single-instance process lock and then starts the bot (see `README.md`); it is the only file that starts anything. `npm start` runs the same `node src/app/main.ts`, but do not use it for real runs: under npm the prompt returns while the bot is still stopping, so closing the window then can end the bot in the middle of its shutdown. A script runs the same way, as `node scripts/<name>.ts`. `npm run lint` runs the lint report (see below). Formatting uses Prettier: `npm run format` rewrites, `npm run format:check` checks.
 
@@ -80,7 +84,7 @@ Run the lint report with:
 npm run lint
 ```
 
-It runs ESLint over the four folders and prints the file count per folder and the totals by rule. It never fixes anything; do not run ESLint with `--fix` to satisfy it, since Phase 28 burns the count down rule by rule. Violations do not fail it: lint reports only until Phase 31. It fails (exit 1) when the lint run itself is unsound: an ESLint crash or config error, a fatal parse error, a file the TypeScript project service does not know, or a folder with no file linted. CI runs it as the `Lint report` step. `npm run lint -- --out <file>` also writes the counts by rule and by file; the Phase 26 baseline is `.planning/phases/26-toolchain-esm/26-LINT-BASELINE.json`.
+It runs ESLint over the four folders and prints the file count per folder and the totals by rule. It never fixes anything; do not run ESLint with `--fix` to satisfy it. Lint is at zero since plan 28-43 (QUAL-01), and the report blocks: it fails (exit 1) on any error or warning, listing each file with its rules, and (exit 2) when the lint run itself is unsound: an ESLint crash or config error, a fatal parse error, a file the TypeScript project service does not know, or a folder with no file linted. CI runs it as the blocking `Lint (QUAL-01, CI-01 part moved from Phase 31)` step, and the pre-commit hook lints the staged files. `npm run lint -- --out <file>` also writes the counts by rule and by file; the Phase 26 baseline is `.planning/phases/26-toolchain-esm/26-LINT-BASELINE.json`.
 
 TypeScript is configured in strict mode (`"strict": true`) in the one root `tsconfig.json`, which covers `src/`, `test/` and `scripts/`. Type-check with:
 
@@ -108,7 +112,7 @@ No branch-naming convention is documented in the repository. No `CONTRIBUTING.md
 Because no PR template is committed, the following minimum expectations are derived from the CI configuration and repository state:
 
 - Open a pull request against `main` or `master` (both trigger CI).
-- CI must pass. The `Tests` workflow runs on the Node version in `.nvmrc` (Ubuntu): `npm ci`, the action pin check (`npm run check:pins`), the three test projects, the gates (`check:recordings-compared`, `check:vi-mock`, `check:realpath-mocks`, `check:census`, `check:commits`), `npm run typecheck`, the import smoke (`npm run check:smoke`), the lint report (`npm run lint`, which fails only on an unsound lint run) and the contracts type check; the contract jobs run when `contracts/` changes. Every `uses:` in the workflow is pinned to a commit SHA with its tag in a comment (`owner/repo@<40-hex SHA> # vX.Y.Z`); `npm run check:pins` fails on any other form. The workflow token is read-only (`contents: read`).
+- CI must pass. The `Tests` workflow runs on the Node version in `.nvmrc` (Ubuntu): `npm ci`, the action pin check (`npm run check:pins`), the three test projects (each once, with coverage on), the gates (`check:recordings-compared`, the coverage floors (`npm run check:coverage-floors` on the merged report of the three projects, which fails when a money-path area is below 90% of its branches or below its floor in `scripts/coverage-floors.json`, when an area matches no file, or when there is no coverage to merge), `check:vi-mock`, `check:realpath-mocks` (the fake-ban gate over the unit, integration, real-path and fork suites, TEST-06), `check:census`, `check:commits`), `npm run typecheck`, the import smoke (`npm run check:smoke`), the format check (`npm run format:check`, which fails on any file Prettier would reformat or a glob that matches no file), the lint step (`npm run lint`, which fails on any lint error or warning and on an unsound lint run), the type-coverage step (`npm run check:type-coverage`, which fails when any of `src/`, `test/`, `scripts/` and `dashboard/src` is below 99% in `--strict` mode, compared unrounded, or below its floor in `scripts/type-coverage-floors.json`, or measures nothing) and the contracts type check; the contract jobs run when `contracts/` changes. Every `uses:` in the workflow is pinned to a commit SHA with its tag in a comment (`owner/repo@<40-hex SHA> # vX.Y.Z`); `npm run check:pins` fails on any other form. The workflow token is read-only (`contents: read`).
 - Fork tests (`npm run test:fork`) are **not** part of CI because they require an RPC fork URL; run them locally when changes touch on-chain execution paths (`src/exitEngine.ts`, chain-registry code, or anything that calls a provider).
 - Run `npm run typecheck` and `npm run lint` locally before opening the PR; they surface type and BigInt-safety regressions early.
 - Never commit secrets. `.env`, `.env.*` (except `.env.example`), `cookies.txt`, `*.pem`, `*.key`, `data/`, and `.bot-state.json*` are all listed in `.gitignore`; verify any new credentials path is ignored before pushing.

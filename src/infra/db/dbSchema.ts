@@ -42,7 +42,9 @@ export const CURRENT_SCHEMA_VERSION = 18;
  * Each step also stamps its own version as its last statement.
  */
 export function migrateSchema(db: Database.Database): void {
-    db.transaction(() => migrateSchemaSteps(db))();
+    db.transaction(() => {
+        migrateSchemaSteps(db);
+    })();
 }
 
 function migrateSchemaSteps(db: Database.Database): void {

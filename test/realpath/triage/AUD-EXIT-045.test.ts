@@ -23,7 +23,7 @@
 import { describe, it } from 'vitest';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepUntil, type Scenario } from '../harness/world.ts';
+import { createScenario, stepUntil } from '../harness/world.ts';
 import { collectEnvProblems, readEnvNumber } from '../../../src/config/envNumber.ts';
 import { floorFromQuote } from '../../../src/submission/minOut.ts';
 import { driveChain, heldPosition, sellsSince } from './fixtures/AUD-API-001-dashboard-sell.ts';
@@ -31,6 +31,7 @@ import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { openEmergencyDash } from './fixtures/AUD-API-004-emergency.ts';
+import { must } from '../../helpers/must.ts';
 
 /** What a read gave: its value, or `refused <key>` when it threw an error carrying a key. */
 function readOrRefusal<T>(read: () => T): T | string {
@@ -47,16 +48,16 @@ describe('AUD-EXIT-045: the Emergency fallback slippage can differ from the priv
         'emergency-fallback-slippage-differs: with MEV_SELL_ANTIRUG_SLIPPAGE_PCT=3 the private Emergency floor and its public fallback both use 3 %',
         { timeout: 300_000 },
         async (ctx) => {
-            const sc = (await createScenario({
+            const sc = await createScenario({
                 chain: 'eth',
                 dexType: 'v2',
                 overrides: { ...LOOPBACK_DASHBOARD_ENV, MEV_SELL_ANTIRUG_SLIPPAGE_PCT: '3' },
-            })) as Scenario<'v2'>;
+            });
             const pos = await heldPosition(sc);
             const quote = await stepUntil(
                 sc.graph.exitEngine.sellQuoteForFloor(
                     sc.ctx,
-                    { dex: sc.dex, tokenAddress: sc.token, feeTier: null, ref: { kind: 'trade', tradeId: pos.tradeId } } as never,
+                    { dex: sc.dex, tokenAddress: sc.token, feeTier: null, ref: { kind: 'trade', tradeId: pos.tradeId } },
                     pos.bought,
                 ),
             );
@@ -76,7 +77,9 @@ describe('AUD-EXIT-045: the Emergency fallback slippage can differ from the priv
             const privateSell = sells.find((s) => s.route === 'bundle');
             const publicSell = sells.find((s) => s.route === 'public');
             const submit = opEntries('exit.fallback.public.submit', fromLog)[0];
-            const fallbackMinOut = publicSell ? decodeSellRaw(publicSell.raw, router, sc.token)!.minOut : null;
+            const fallbackMinOut = publicSell
+                ? must(decodeSellRaw(publicSell.raw, router, sc.token), 'decodeSellRaw(publicSell.raw, router, sc.token)').minOut
+                : null;
             const expectedOut = submit ? BigInt(String(submit.expectedOut)) : null;
 
             // closes-finding: AUD-EXIT-045
@@ -84,6 +87,7 @@ describe('AUD-EXIT-045: the Emergency fallback slippage can differ from the priv
                 claim: 'emergency-fallback-slippage-differs',
                 correct: { privateFloorAt3Pct: true, fallbackSlippagePct: 3, fallbackMinOutAt3Pct: true },
                 actual: {
+                    // eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- fixedBug proof text: an edit here changes the recorded proof hash (PROTOCOL.md section 10)
                     privateFloorAt3Pct: privateSell !== undefined && decodeSellRaw(privateSell.raw, router, sc.token)!.minOut === floorFromQuote(quote, 300),
                     fallbackSlippagePct: submit?.slippagePct ?? null,
                     fallbackMinOutAt3Pct: fallbackMinOut !== null && expectedOut !== null && fallbackMinOut === (expectedOut * 9_700n) / 10_000n,

@@ -57,7 +57,7 @@
     }
   ],
   "sibling_sites_checked": "Every unit test that mocks src/utils/nonceAuthority: exitInclusionLadder, antiRugReason, failedExitBalanceTruth (pass-through, but makes no lock claim), exitEngineSell.test.ts (pass-through; labelled in Task 2), exitWorker (spy that keeps the real lock), noDoubleSellReconcile, partialSellDecoupled, pollTelemetry (real lock via importActual). The real-lock tests sellNonceLock and exitWorkerRealPath do not pin the call sites either (AUD-TESTU-004).",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -83,5 +83,11 @@
     "exitInclusionLadder.test.ts: Test 6 (nonce-wrapped): the public fallback swap + approval each run inside withNonceLock(ctx.wallet.address, ...)",
     "antiRugReason.test.ts: Test 9 (D-NONCE-AUTHORITY-ALL): the anti-rug-triggered exit submit routes through withNonceLock"
   ],
-  "escaped_regression": "Change src/exitEngine.ts:909 back to calling escalatePrivateSell(txBuilder, ctx, attempts, gasMultiplier) directly (the INT-NONCE-SELL bug): antiRugReason Test 9 stays green because calls[0] is the approval lock at :874, and exitInclusionLadder Test 6 stays green with 3 calls (approval, public approval, swap) >= 3. Removing the swap lock at :552 also leaves Test 6 at 3 calls."
+  "escaped_regression": "Change src/exitEngine.ts:909 back to calling escalatePrivateSell(txBuilder, ctx, attempts, gasMultiplier) directly (the INT-NONCE-SELL bug): antiRugReason Test 9 stays green because calls[0] is the approval lock at :874, and exitInclusionLadder Test 6 stays green with 3 calls (approval, public approval, swap) >= 3. Removing the swap lock at :552 also leaves Test 6 at 3 calls.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "The real withNonceLock held from outside: the private sell, the exit-time approval, the fallback approval and swap sign nothing until release (test/realpath/modules/exit/sellNonceLock.test.ts, exitInclusionLadder.test.ts, antiRugReason.test.ts)",
+    "fix_commit": "4216e6555ab982f8769ce80cd6ab2c67d1bf31b8"
+  }
 }

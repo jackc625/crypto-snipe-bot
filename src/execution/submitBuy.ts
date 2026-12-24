@@ -1,4 +1,5 @@
 import { sendCtxAlert } from '../infra/notifier.ts';
+import { mayBeMissing } from '../infra/guardReads.ts';
 import { insertBuyIntent, appendIntentHash, resolveBuyIntent, getBuyIntent } from '../infra/db/index.ts';
 import type { BroadcastHandle } from '../submission/mev/types.ts';
 import { BuyGasAboveMaxError } from '../submission/mev/types.ts';
@@ -21,7 +22,12 @@ import { inFlightBuys, BuySkipError, refuseIfStoppedOrPaused, refuseIfTokenHeld,
  * skipped before anything is signed: logged `buy.skip.gas-above-max`, alerted, and a
  * BuyGasAboveMaxError thrown (a skip, never a failure or "not landed").
  */
-export async function capBuyGasLimit(ctx: ChainContext, tx: TransactionRequest, token: string, route: string): Promise<TransactionRequest> {
+export async function capBuyGasLimit(
+    ctx: ChainContext,
+    tx: TransactionRequest,
+    token: string,
+    route: string,
+): Promise<TransactionRequest & { gasLimit: bigint }> {
     const maxGasLimit = ctx.chain.gas.maxGasLimit;
     if (tx.gasLimit === undefined || tx.gasLimit === null) return { ...tx, gasLimit: maxGasLimit };
     const estimate = BigInt(tx.gasLimit);
@@ -89,9 +95,9 @@ export function takeoverAppendFailed(
         ctx,
         `*[TAKEOVER NOT RECORDED]* \`${f.token}\` on ${ctx.chain.name}: the buy (intent ${f.intentId}, op ${f.lenderOp}) could not record the anti-rug transaction ${f.hash} (${f.takerOp}) ` +
             `that takes its nonce ${f.nonce} over (${err instanceof Error ? err.message : String(err)}). The anti-rug transaction is sent anyway. If the buy is later reported as a nonce used by another transaction, that transaction is this anti-rug one.`,
-    ).catch((e: unknown) =>
-        ctx.log.warn({ err: e, op: 'tx.takeover.alert-failed', intentId: f.intentId }, 'The takeover-not-recorded alert could not be sent'),
-    );
+    ).catch((e: unknown) => {
+        ctx.log.warn({ err: e, op: 'tx.takeover.alert-failed', intentId: f.intentId }, 'The takeover-not-recorded alert could not be sent');
+    });
 }
 
 /**
@@ -108,10 +114,12 @@ export async function submitBuyTx(
     broadcast: BroadcastHandle | undefined,
     intent: BuyIntentHandle,
 ): Promise<string> {
-    if (!intent) throw new Error('submitBuyTx: a buy needs its write-ahead intent (D-12); nothing was signed');
+    if (!mayBeMissing(intent)) throw new Error('submitBuyTx: a buy needs its write-ahead intent (D-12); nothing was signed');
     // AUD-TX-027 (OD-72, D-18): every snipe's gas limit is capped at the chain maxGasLimit; a buy whose
     // estimate exceeds it is skipped before anything is signed.
-    const txBuilder = cappedBuyBuilder(ctx, rawTxBuilder, intent.token, intent.source, () => refuseIfStoppedOrPaused(ctx, 'attempt'));
+    const txBuilder = cappedBuyBuilder(ctx, rawTxBuilder, intent.token, intent.source, () => {
+        refuseIfStoppedOrPaused(ctx, 'attempt');
+    });
     // AUD-TX-003 (OD-17, D-02): a buy escalation; it yields the wallet to an anti-rug exit queued in
     // the lock's priority lane once its current attempt can no longer land (NONCE_LOCK_PREEMPTED).
     const handle: BroadcastHandle = broadcast ?? {};
@@ -143,7 +151,10 @@ export async function submitBuyTx(
             // and the exposure, so the buy is counted exactly once (riskManager.ts, the hand-over rule).
             const recheck = canSnipe(ctx.chain.name, ctx.chain.snipeAmount, ctx.chain.maxCapital, { exclude: intent.reservation ?? null });
             if (!recheck.allowed)
-                throw new BuySkipError('buy.skip.risk', `the risk re-check inside the wallet lock refused the buy (${recheck.reason}: ${recheck.details})`);
+                throw new BuySkipError(
+                    'buy.skip.risk',
+                    `the risk re-check inside the wallet lock refused the buy (${String(recheck.reason)}: ${String(recheck.details)})`,
+                );
             const id = Number(
                 insertBuyIntent.run({
                     chain: ctx.chain.name,

@@ -78,6 +78,7 @@ import {
 import { foreignTrade, landNextSell } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, exitStateRow, opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { runDeliberateUpgrade } from './fixtures/deliberateUpgrade.ts';
+import { must } from '../../helpers/must.ts';
 
 /**
  * Each claim drives a real buy and up to two real sells or a restart; measured alone 0.2 to 2.1 s of
@@ -95,9 +96,12 @@ interface Bought {
 /** A real bought and armed position, with its stored cost and the gas its buy receipt paid. */
 async function boughtPosition(sc: Scenario): Promise<Bought> {
     const pos = await heldPosition(sc);
-    const row = tradeRows(sc).find((r) => r.id === pos.tradeId)!;
-    const cost = BigInt(row.amount_in!);
-    const buyGas = await buyGasFromChain(sc, row.tx_hash!);
+    const row = must(
+        tradeRows(sc).find((r) => r.id === pos.tradeId),
+        'tradeRows(sc).find((r) => r.id === pos.tradeId)',
+    );
+    const cost = BigInt(must(row.amount_in, 'row.amount_in'));
+    const buyGas = await buyGasFromChain(sc, must(row.tx_hash, 'row.tx_hash'));
     // Setup facts, true under the bug and every fix: the buy's cost is stored in wei (AUD-DB-002) and
     // the buy really paid gas.
     expect(cost).toBe(parseEther(sc.ctx.chain.snipeAmount));
@@ -189,9 +193,9 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
             const rows = sellSideRows(sc);
             // Setup facts: two partial sells of 20% each, the position still open, each row losing on cost basis.
             expect(rows.map((r) => r.action)).toEqual(['partial_sell', 'partial_sell']);
-            expect(rows.map((r) => BigInt(r.amount_in!))).toEqual([(pos.bought * 20n) / 100n, (pos.bought * 20n) / 100n]);
+            expect(rows.map((r) => BigInt(must(r.amount_in, 'r.amount_in')))).toEqual([(pos.bought * 20n) / 100n, (pos.bought * 20n) / 100n]);
             expect(buyRow(sc)?.status).toBe('pending');
-            for (const r of rows) expect(BigInt(r.amount_out!)).toBeLessThan((cost * 20n) / 100n + BigInt(r.gas_cost!));
+            for (const r of rows) expect(BigInt(must(r.amount_out, 'r.amount_out'))).toBeLessThan((cost * 20n) / 100n + BigInt(must(r.gas_cost, 'r.gas_cost')));
             const expected = expectedCostBasisLoss({ cost, buyGas, totalUnits: pos.bought, rows: rows.map(amountsOf), closed: false });
             const loss = await dailyLoss24hWei(sc);
 
@@ -217,9 +221,9 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
             const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { PARTIAL_SELL_TARGETS: '2x:90' } });
             const { pos, cost } = await boughtPosition(sc);
             await landPartial(sc, sc.reserves.weth / 2n, 0);
-            const [partial] = sellSideRows(sc);
-            const sold = BigInt(partial.amount_in!);
-            const proceeds = BigInt(partial.amount_out!);
+            const partial = must(sellSideRows(sc)[0], 'the partial sell row');
+            const sold = BigInt(must(partial.amount_in, 'partial.amount_in'));
+            const proceeds = BigInt(must(partial.amount_out, 'partial.amount_out'));
             // Setup facts: 90% sold at a profit through the real partial path, the position still open.
             expect(sold).toBe((pos.bought * 90n) / 100n);
             expect(proceeds).toBeGreaterThan(cost);
@@ -245,7 +249,7 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
         const { pos, cost, buyGas } = await boughtPosition(sc);
         await landStopLossClose(sc);
         const rows = sellSideRows(sc);
-        expect(rows.map((r) => [r.action, BigInt(r.amount_in!)])).toEqual([['sell', pos.bought]]);
+        expect(rows.map((r) => [r.action, BigInt(must(r.amount_in, 'r.amount_in'))])).toEqual([['sell', pos.bought]]);
         const expected = expectedCostBasisLoss({ cost, buyGas, totalUnits: pos.bought, rows: rows.map(amountsOf), closed: true });
         const loss = await dailyLoss24hWei(sc);
 
@@ -257,7 +261,7 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
         });
         // Counterparts of the old pins (no buy gas in the loss): the loss counts the buy receipt's gas,
         // which the buy row now stores.
-        const [s] = rows.map(amountsOf);
+        const s = must(rows.map(amountsOf)[0], 'the sell amounts');
         expect(loss).toBe(s.proceeds - cost - buyGas - s.gas);
         expect(buyRow(sc)).toMatchObject({ status: 'sold' });
         expect(storedPosition(sc, pos.tradeId).buy_gas_wei).toBe(buyGas.toString());
@@ -320,7 +324,9 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
             });
             const { pos, cost, buyGas } = await boughtPosition(sc);
             await landPartial(sc, (sc.reserves.weth * 3n) / 2000n, 0);
-            expect(BigInt(sellSideRows(sc)[0].amount_out!)).toBeLessThan((cost * 40n) / 100n + BigInt(sellSideRows(sc)[0].gas_cost!));
+            expect(BigInt(must(must(sellSideRows(sc)[0], 'sellSideRows(sc)[0]').amount_out, 'sellSideRows(sc)[0].amount_out'))).toBeLessThan(
+                (cost * 40n) / 100n + BigInt(must(must(sellSideRows(sc)[0], 'sellSideRows(sc)[0]').gas_cost, 'sellSideRows(sc)[0].gas_cost')),
+            );
             walletHoldsNothing(sc);
             await restartKeepingTime(sc);
             await resumeZeroBalance(sc);
@@ -331,7 +337,7 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
             expect(rows[1]).toMatchObject({ tx_hash: null, amount_in: (pos.bought - (pos.bought * 40n) / 100n).toString(), amount_out: '0', gas_cost: '0' });
             const expected = expectedCostBasisLoss({ cost, buyGas, totalUnits: pos.bought, rows: rows.map(amountsOf), closed: true });
             const loss = await dailyLoss24hWei(sc);
-            expect(expected).toBe(amountsOf(rows[0]).proceeds - cost - buyGas - amountsOf(rows[0]).gas);
+            expect(expected).toBe(amountsOf(must(rows[0], 'rows[0]')).proceeds - cost - buyGas - amountsOf(must(rows[0], 'rows[0]')).gas);
 
             // closes-finding: AUD-DB-013
             fixedBug(ctx, 'AUD-DB-013', {
@@ -370,7 +376,7 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
             });
             // Counterparts of the old pins (the cost only): cost + buy gas; the close row names its buy.
             expect(loss).toBe(-(cost + buyGas));
-            expect(linkOf(sc, rows[0].id)).toBe(pos.tradeId);
+            expect(linkOf(sc, must(rows[0], 'rows[0]').id)).toBe(pos.tradeId);
         },
     );
 
@@ -386,12 +392,14 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
             const rows = sellSideRows(sc);
             // Setup facts: the partial sold 40%, the full sell the remaining 60%; the genuine close deleted
             // exit_state, so the loss below is read after the close.
-            expect(rows.map((r) => [r.action, BigInt(r.amount_in!)])).toEqual([
+            expect(rows.map((r) => [r.action, BigInt(must(r.amount_in, 'r.amount_in'))])).toEqual([
                 ['partial_sell', (pos.bought * 40n) / 100n],
                 ['sell', pos.bought - (pos.bought * 40n) / 100n],
             ]);
             expect(exitStateRow(sc, pos.tradeId)).toBeUndefined();
-            const [p, s] = rows.map(amountsOf);
+            const amounts = rows.map(amountsOf);
+            const p = must(amounts[0], 'the partial sell amounts');
+            const s = must(amounts[1], 'the final sell amounts');
             const expected = expectedCostBasisLoss({ cost, buyGas, totalUnits: pos.bought, rows: [p, s], closed: true });
             expect(expected).toBe(p.proceeds + s.proceeds - cost - buyGas - p.gas - s.gas);
             const loss = await dailyLoss24hWei(sc);
@@ -416,7 +424,7 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
             const sc = await createScenario({ chain: 'eth', dexType: 'v2', db: { file: createTempDbFile() } });
             const first = await boughtPosition(sc);
             await landStopLossClose(sc);
-            const [firstSell] = sellSideRows(sc);
+            const firstSell = must(sellSideRows(sc)[0], 'the first sell row');
             // The second position is bought later (a later second than the first position's sell).
             await stepFor(2_000, 50);
             // The second position of the same token, as an older build left it (see the file header), a
@@ -444,7 +452,9 @@ describe('AUD-DB-013: the daily-loss and exposure formulas are not cost-basis, p
             await restartKeepingTime(sc);
             const rows = sellSideRows(sc);
             expect(rows.map((r) => r.id)).toEqual([firstSell.id, second.sellId]);
-            const [a, b] = rows.map(amountsOf);
+            const amounts = rows.map(amountsOf);
+            const a = must(amounts[0], "the first token's sell amounts");
+            const b = must(amounts[1], "the second token's sell amounts");
             const expected =
                 expectedCostBasisLoss({ cost: first.cost, buyGas: first.buyGas, totalUnits: first.pos.bought, rows: [a], closed: true }) +
                 expectedCostBasisLoss({ cost: costB, buyGas: 0n, totalUnits: totalB, rows: [b], closed: false });

@@ -1,4 +1,5 @@
 import { JsonRpcProvider, Wallet, type TransactionRequest, isError, keccak256 } from 'ethers';
+import { mayBeMissing } from '../../infra/guardReads.ts';
 import { FlashbotsBundleProvider, type FlashbotsTransaction, type FlashbotsTransactionResponse } from '@flashbots/ethers-provider-bundle';
 import { type BroadcastHandle, type StrategyChainConfig, type TakeoverInput, applyGasMultiplier } from './types.ts';
 import {
@@ -117,9 +118,9 @@ export async function openFlashbotsRun(
     // legacy branches fold it in (AUD-TX-030, 24-12 Task 8).
     let chainPriorityWei: bigint;
     if (market.kind === 'eip1559') {
-        chainPriorityWei = (applyGasMultiplier(feeData.maxPriorityFeePerGas, gasMultiplier) ?? 0n) as bigint;
+        chainPriorityWei = applyGasMultiplier(feeData.maxPriorityFeePerGas, gasMultiplier) ?? 0n;
     } else {
-        const scaledGasPrice = (applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n) as bigint;
+        const scaledGasPrice = applyGasMultiplier(baseFeeWei, gasMultiplier) ?? 0n;
         chainPriorityWei = scaledGasPrice > baseFeeWei ? scaledGasPrice - baseFeeWei : 0n;
     }
 
@@ -145,6 +146,16 @@ export async function openFlashbotsRun(
         cfg,
         feeInputs: { walletBalanceWei, baseFeeWei, snipeValueWei, buyGasLimit, chainPriorityWei, l1ExitFeeWei },
     };
+}
+
+/**
+ * Plan 28-12 (QUAL-07): the one signed transaction of a one-transaction bundle. A bundle without it throws at the same
+ * point hashing the missing element threw (keccak256 refused it), so nothing is reported, simulated or sent from it.
+ */
+function signedTxOf(signedBundle: readonly string[]): string {
+    const tx = signedBundle[0];
+    if (tx === undefined) throw new Error('Flashbots bundle holds no signed transaction');
+    return tx;
 }
 
 /** D-57: the takeover bid over the settling transaction, or nothing signed (tx.takeover.below-bump). */
@@ -231,11 +242,11 @@ export async function signAttemptBundle(
     // the bundle reaches the relay (simulate, sendBundle and the fanout below), so a write-ahead
     // record holds it before any send. The signature is deterministic, so sendBundle's own signing
     // of the same transaction yields this same hash. A throw from the hook sends nothing.
-    if (broadcast?.onSigned) broadcast.onSigned({ hash: keccak256(signedBundle[0]), nonce: a.nonce, lastTargetBlock });
+    if (broadcast?.onSigned) broadcast.onSigned({ hash: keccak256(signedTxOf(signedBundle)), nonce: a.nonce, lastTargetBlock });
     if (tk !== null) {
         // D-57: the takeover transaction's hash reaches the lender's write-ahead record before the
         // bundle reaches the relay; a throw sends nothing and leaves the grant unsettled.
-        const takeoverHash = keccak256(signedBundle[0]);
+        const takeoverHash = keccak256(signedTxOf(signedBundle));
         // AUD-TX-040 (WR-25): with its last target block, so the lender's ladder is not stopped by it once it can no longer land.
         tk.recordSigned(takeoverHash, a.nonce, { token: tk.token, lastTargetBlock });
         log.warn(
@@ -278,7 +289,7 @@ export async function simulateAttemptBundle(
         // Plan 24-31 Task 1 (AUD-TX-053, 24-REVIEW.md WR-73; D-05, D-57): a simulation refusal (or a failed
         // simulate call) comes before sendBundle, so the takeover never reached the relay: its hash no longer
         // holds back the lender's own replacement ladder.
-        if (tk !== null) tk.withdrawSigned(keccak256(signedBundle[0]));
+        if (tk !== null) tk.withdrawSigned(keccak256(signedTxOf(signedBundle)));
         throw simErr;
     }
 }
@@ -315,7 +326,7 @@ export async function sendAttemptBundle(
         // not have reached it. The signed bytes are the same ones simulated above (deterministic
         // signature), so this attempt's outcome is decided from chain truth on that hash: return it
         // unconfirmed and let the shared reconciliation read its receipt and the wallet nonce.
-        const signedTxHash = keccak256(signedBundle[0]);
+        const signedTxHash = keccak256(signedTxOf(signedBundle));
         log.warn(
             { op: 'flashbots.send.relay-timeout', attempt: a.attempt, signedTxHash, targetBlock, err: sendErr },
             'Flashbots sendBundle timed out (RPC_TIMEOUT_MS) — deferring to chain-state reconciliation of the signed hash',
@@ -349,7 +360,7 @@ export function acceptSentBundle(
         // bundle is not live: a takeover's hash is taken back from its lender. Never after the non-timeout sendBundle
         // throw above, the missing-hash guard or a fan-out throw below: the bundle may be live for its target block,
         // and a withdrawn live hash would re-open the lender's replacement ladder against a live anti-rug bundle.
-        if (tk !== null) tk.withdrawSigned(keccak256(signedBundle[0]));
+        if (tk !== null) tk.withdrawSigned(keccak256(signedTxOf(signedBundle)));
         throw new Error(`Flashbots error: ${bundle.error.message}`);
     }
 
@@ -357,11 +368,12 @@ export function acceptSentBundle(
     // the reconciler probes its receipt. Defensive guard throws loudly if the
     // library response shape is malformed (missing hash) rather than silently
     // casting undefined to string.
-    const realHash = bundle.bundleTransactions?.[0]?.hash;
-    if (!realHash) {
+    const first = mayBeMissing(bundle.bundleTransactions)?.[0];
+    const realHash = first?.hash;
+    if (first === undefined || !realHash) {
         throw new Error(`Flashbots bundle response missing bundleTransactions[0].hash for block ${targetBlock}`);
     }
-    const submittedNonce = bundle.bundleTransactions[0].nonce ?? a.nonce;
+    const submittedNonce = mayBeMissing(first.nonce) ?? a.nonce;
 
     // WR-01 (21.3-06): write the reconcile hash + submitted nonce into the caller's
     // BroadcastHandle NOW — BEFORE the raw fanout below can throw. submitWithReconciliation
@@ -493,7 +505,7 @@ export async function logBundleStats(run: FlashbotsRun, bundle: FlashbotsTransac
     if (bundle.bundleHash) {
         try {
             const stats = await run.flashbotsProvider.getBundleStatsV2(bundle.bundleHash, targetBlock);
-            if (stats && !('error' in stats)) {
+            if (mayBeMissing(stats) && !('error' in stats)) {
                 log.info(
                     {
                         op: 'flashbots.bundle.stats',

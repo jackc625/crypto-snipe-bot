@@ -61,7 +61,7 @@
     }
   ],
   "sibling_sites_checked": "Every env key set by a fork file (grep process.env.X = over test/fork) against the keys src reads (git grep process.env over src): STOP_LOSS_PERCENT is the only key set that src never reads. PARTIAL_SELL_TARGETS, TRAILING_STOP_PCT, MAX_POSITION_SIZE, MAX_OPEN_POSITIONS, SNIPE_COOLDOWN_MS, DAILY_LOSS_PCT, MAX_TOTAL_EXPOSURE and DB_PATH are read by src. captureRehearsal asserts the stop-loss reason explicitly (:464-478); realLaunchReplay is the only replay that leaves the exit path unasserted.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -88,5 +88,11 @@
     "eth-v3-trailing (v3, stop-loss) drives the REAL handler"
   ],
   "escaped_regression": "Break the 2x partial-sell tier in pollExitStrategy (for example skip getUnfilledTiers): the LADYS replay still passes because the trailing stop or the 30-minute urgency exit later writes a sell row, so a release that never takes profit at 2x ships green.",
-  "owner_phase": "28"
+  "owner_phase": "28",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/fork/realLaunchReplay.fork.test.ts: STOP_LOSS_PCT through vi.stubEnv, each fixture's exit path asserted (partial_sell row; trailing-stop and stop-loss full-sell reasons); run proof: the 28-56 operator fork run; a failure there reopens it",
+    "fix_commit": "8e79b22536f2d24a6bbc04adc1ae48fb12862cb5"
+  }
 }

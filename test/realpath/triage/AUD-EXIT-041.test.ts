@@ -34,8 +34,9 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { buyRow, ERC20, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
 import { decodeSellRaw, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { TAKEOVER_WINDOW_MS, dispatchAntiRug, driveBlocks, heldTAndSettlingU, senderOf, walletAccepted } from './fixtures/AUD-TX-036-takeover.ts';
+import { must } from '../../helpers/must.ts';
 
-const APPROVE = ERC20.getFunction('approve')!.selector;
+const APPROVE = must(ERC20.getFunction('approve'), "ERC20.getFunction('approve')").selector;
 
 describe('AUD-EXIT-041: a takeover approval over a short non-zero allowance skips the reset to 0', () => {
     it(
@@ -77,7 +78,9 @@ describe('AUD-EXIT-041: a takeover approval over a short non-zero allowance skip
 
             const tApprovals = node.submitted.slice(d.from).filter((s) => senderOf(s) === wallet && isTApprove(s));
             const onLent = tApprovals.filter((s) => s.tx.nonce === w.stuckNonce);
-            const amountOf = (s: { tx: { data: string } }): bigint => ERC20.decodeFunctionData('approve', s.tx.data)[1] as bigint;
+            // Takes undefined so the proof's onLent[0] (read after its length check) needs no unchecked index.
+            const amountOf = (s: { tx: { data: string } } | undefined): bigint =>
+                ERC20.decodeFunctionData('approve', must(s, 'the approval').tx.data)[1] as bigint;
             // Precondition: T's approval wrap was lent U's settling nonce.
             expect(opEntries('tx.takeover.lend', fromLog).length).toBeGreaterThanOrEqual(1);
 

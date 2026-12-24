@@ -76,6 +76,7 @@ import { heldPosition, sellsSince } from './triage/fixtures/AUD-API-001-dashboar
 import { buyRow } from './triage/fixtures/AUD-EXIT-002-position.ts';
 import { pullLiquidity } from './triage/fixtures/AUD-EXIT-014-rug.ts';
 import { secondLaunch } from './triage/fixtures/AUD-TX-003-second-launch.ts';
+import { must } from '../helpers/must.ts';
 
 function ownerOf(sc: Scenario): ChainWsOwner {
     const owner = sc.ctx.wsOwner;
@@ -129,7 +130,7 @@ async function settleSubscriptions(sc: Scenario): Promise<void> {
 }
 
 async function startDex(sc: Scenario, dex: DexConfig): Promise<void> {
-    await stepUntil(sc.graph.bot.startDexListener(sc.ctx, dex, sc.registry));
+    await stepUntil(sc.graph.bot.startDexListener(sc.ctx, dex));
     await stepUntilTrue(() => covering(sc, dex.factoryAddress) === 1, { what: `the ${dex.name} factory subscription` });
 }
 
@@ -145,8 +146,8 @@ describe('the chain WebSocket owner: lifecycle concurrency (review L174@0b6e6a0)
         const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
         const owner = ownerOf(sc);
         const [dexA, dexB] = sc.ctx.chain.dexes;
-        await startDex(sc, dexA);
-        await startDex(sc, dexB);
+        await startDex(sc, must(dexA, 'dexA'));
+        await startDex(sc, must(dexB, 'dexB'));
         await settleSubscriptions(sc);
 
         const sockets = chainSockets(sc).length;
@@ -154,19 +155,19 @@ describe('the chain WebSocket owner: lifecycle concurrency (review L174@0b6e6a0)
         sc.node.dropSocket();
         await stepUntilTrue(() => owner.reconnecting && attemptOpen(sc, sockets), { what: 'a reconnect attempt holding an unopened socket' });
         const fromCall = sc.node.callLog.length;
-        const unregistered = owner.unregister(sc.graph.bot.dexWsSubscriberName(dexA));
-        expect(owner.subscribers().find((s) => s.name === sc.graph.bot.dexWsSubscriberName(dexA))?.state).toBe('unregistered');
+        const unregistered = owner.unregister(sc.graph.bot.dexWsSubscriberName(must(dexA, 'dexA')));
+        expect(owner.subscribers().find((s) => s.name === sc.graph.bot.dexWsSubscriberName(must(dexA, 'dexA')))?.state).toBe('unregistered');
         sc.node.hangSocketOpens(false);
         await stepUntil(unregistered);
         await stepUntilTrue(() => !owner.reconnecting && owner.isUp(), { what: 'the reconnect completing' });
         await settleSubscriptions(sc);
 
-        expect(subscribesFor(sc, dexA.factoryAddress, fromCall)).toBe(0);
-        expect(covering(sc, dexA.factoryAddress)).toBe(0);
+        expect(subscribesFor(sc, must(dexA, 'dexA').factoryAddress, fromCall)).toBe(0);
+        expect(covering(sc, must(dexA, 'dexA').factoryAddress)).toBe(0);
         // The other DEX was re-attached on the new socket, exactly once.
-        expect(subscribesFor(sc, dexB.factoryAddress, fromCall)).toBe(1);
+        expect(subscribesFor(sc, must(dexB, 'dexB').factoryAddress, fromCall)).toBe(1);
         expect(sc.node.subscriptions.filter((s) => s.kind === 'logs').map((s) => s.connection.socket)).toEqual([currentSocket(sc)]);
-        expect(owner.subscribers().map((s) => s.name)).toEqual([sc.graph.bot.dexWsSubscriberName(dexB)]);
+        expect(owner.subscribers().map((s) => s.name)).toEqual([sc.graph.bot.dexWsSubscriberName(must(dexB, 'dexB'))]);
     });
 
     it(
@@ -261,11 +262,9 @@ describe('the chain WebSocket owner: lifecycle concurrency (review L174@0b6e6a0)
             expect(owner.current).toBeNull();
             expect(sc.ctx.wsProvider).toBeNull();
             expect(openSockets(sc)).toEqual([]);
-            // No live subscription: none on a socket that is not closed. (The node answers the parked
-            // eth_subscribe calls on release even though their connection had closed, and the harness
-            // records those subscriptions against the closed connection; nothing can reach the bot over
-            // it, so they are counted as dead here, not as the bot's.)
-            expect(sc.node.subscriptions.filter((s) => (s.connection.socket as FakeWebSocket).readyState !== FakeWebSocket.CLOSED)).toEqual([]);
+            // No subscription at all: the parked eth_subscribe calls released after their connection
+            // closed are refused by the node as a closed socket refuses them (AUD-TESTI-032).
+            expect(sc.node.subscriptions).toEqual([]);
             expect(owner.subscribers()).toEqual([]);
             // Nothing reconnects after destroy.
             expect(chainSockets(sc).length).toBe(sockets);
@@ -290,7 +289,7 @@ describe('the chain WebSocket owner: opening deadline (review L175@0b6e6a0)', ()
             sc.node.hangSocketOpens(true);
             sc.node.dropSocket();
             await stepUntilTrue(() => attemptOpen(sc, sockets), { what: 'the first reconnect attempt holding an unopened socket' });
-            const first = chainSockets(sc)[sockets];
+            const first = must(chainSockets(sc)[sockets], 'chainSockets(sc)[sockets]');
             const firstProvider = sc.ctx.wsProvider;
             // The deadline is RPC_TIMEOUT_MS (15 s): not yet 14 s after the attempt, done by 16 s.
             await stepFor(14_000, 100);
@@ -314,7 +313,7 @@ describe('the chain WebSocket owner: opening deadline (review L175@0b6e6a0)', ()
             await stepFor(1_000, 100);
             const failed = recordedAlerts()
                 .slice(fromAlert)
-                .filter((a) => String(a.message).includes('[WS RECONNECT FAILED]') && String(a.message).includes('eth'));
+                .filter((a) => a.message.includes('[WS RECONNECT FAILED]') && a.message.includes('eth'));
             expect(failed).toHaveLength(1);
             expect(opEntries('antirug.ws.reconnect-failed', fromLog).length).toBeGreaterThanOrEqual(3);
 
@@ -370,7 +369,7 @@ describe('AC-42 (reconnect half): five forced reconnects keep every held positio
             await buyAndMine(sc);
             await waitAntiRugArmed(sc);
             // A second position: token B launches on sushiswap-v2 after the per-chain snipe cooldown.
-            const b = secondLaunch(sc as Scenario<'v2'>);
+            const b = secondLaunch(sc);
             await stepFor(31_000);
             await b.fire();
             await driveChain(sc, { mode: 'land', until: () => opEntries('antirug.register').length === 2, what: "token B's buy registering with anti-rug" });
@@ -465,7 +464,7 @@ describe('AC-42 (dashboard Stop/Start half, plan 24-18): Stop, Start and a secon
         '(AC-42 c) two held positions: after Stop both pairs stay subscribed and only the DEX subscriptions are gone; after Start and a second Start the counts equal the boot baseline, on one live socket',
         { timeout: 180_000 },
         async () => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_OVERRIDES })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_OVERRIDES });
             deployBootContracts(sc);
             await withRealBoot(
                 sc,
@@ -524,7 +523,7 @@ describe('AC-42 (dashboard Stop/Start half, plan 24-18): Stop, Start and a secon
     );
 
     it('(AC-42 d) no held position: Stop, Start and a second Start subscribe nothing for positions and leak nothing', { timeout: 120_000 }, async () => {
-        const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_OVERRIDES })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: BOOT_OVERRIDES });
         deployBootContracts(sc);
         await withRealBoot(sc, async ({ dash, cookie }) => {
             const baseline = await stepFacts(sc, []);
@@ -565,8 +564,8 @@ describe('AC-43: a rug during a disconnect is handled exactly once after the rec
             const pull = await pullLiquidity(sc, { removeBps: 9_500n });
             expect(node.subscriptions.filter((s) => s.kind === 'logs')).toEqual([]);
             await stepUntilTrue(() => opLogged('antirug.ws.reconnected', fromLog), { what: 'the first reconnect', maxSteps: 2_000 });
-            await driveFor(sc, () => buyRow(sc)!.status === 'sold', 120_000);
-            expect(buyRow(sc)!.status).toBe('sold');
+            await driveFor(sc, () => must(buyRow(sc), 'buyRow(sc)').status === 'sold', 120_000);
+            expect(must(buyRow(sc), 'buyRow(sc)').status).toBe('sold');
             const sellsAfterFirst = sellsSince(sc, fromSubmit).length;
 
             // A second reconnect: the gap's rug is not replayed into a second exit.
@@ -578,7 +577,7 @@ describe('AC-43: a rug during a disconnect is handled exactly once after the rec
             expect({ sellsAfterFirst, sellsAfterSecond: sellsSince(sc, fromSubmit).length }).toEqual({ sellsAfterFirst: 1, sellsAfterSecond: 1 });
             const dispatches = opEntries('antirug.exit.dispatch', fromLog).filter((o) => o.tradeId === pos.tradeId);
             expect(dispatches).toHaveLength(1);
-            expect(dispatches[0].rugEventId).toBe(`trade:${pos.tradeId}@${pull.hash.slice(0, 18).toLowerCase()}`);
+            expect(must(dispatches[0], 'dispatches[0]').rugEventId).toBe(`trade:${pos.tradeId}@${pull.hash.slice(0, 18).toLowerCase()}`);
         },
     );
 });

@@ -10,10 +10,11 @@
 // (not the mechanism under test), so they are recorded through plain functions that the
 // project's mockReset cannot clear.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import axios from 'axios';
 import { createRequire } from 'node:module';
 import type { ChainContext } from '../../../src/chain/index.ts';
+import { must } from '../../helpers/must.ts';
 
 const recorded = vi.hoisted(() => ({
     broadcasts: [] as Array<{ type: string; data: Record<string, unknown> }>,
@@ -41,7 +42,6 @@ vi.mock('../../../src/infra/logger.ts', () => {
 import { sendCtxAlert, sendTelegramAlert } from '../../../src/infra/notifier.ts';
 
 const req = createRequire(import.meta.url);
-// eslint-disable-next-line @typescript-eslint/no-require-imports
 const core = req('../../rails/core.cjs') as {
     readLedger(): Array<{ kind: string; target: unknown }>;
 };
@@ -50,10 +50,17 @@ function refusals(): number {
     return core.readLedger().filter((e) => e.kind === 'notifier-refused').length;
 }
 
-const ctxStub = { chain: { displayName: '[ETH]', name: 'eth' } } as unknown as ChainContext;
+// The real eth chain context, built as boot builds it (buildChainRegistry, createChainContext; plan 28-40, D-10: no
+// hand-built stand-in). HTTP side only, so no WebSocket owner starts; nothing is sent on its provider here.
+let ctx: ChainContext;
+beforeAll(async () => {
+    const reg = await import('../../../src/chain/index.ts');
+    const config = must(reg.buildChainRegistry().get('eth'), 'the eth chain config');
+    ctx = reg.createChainContext({ ...config, wsRpcUrl: null });
+});
 const savedToken = process.env.TELEGRAM_BOT_TOKEN;
 
-let postSpy: ReturnType<typeof vi.spyOn>;
+let postSpy: MockInstance<typeof axios.post>;
 
 beforeEach(() => {
     recorded.broadcasts.length = 0;
@@ -68,8 +75,8 @@ afterEach(() => {
 
 function refusalFromWarn(): { code?: unknown; message?: unknown } {
     expect(recorded.warns).toHaveLength(1);
-    expect(recorded.warns[0].msg).toBe('Telegram alert error');
-    return (recorded.warns[0].obj as { err: { code?: unknown; message?: unknown } }).err;
+    expect(must(recorded.warns[0], 'the warning').msg).toBe('Telegram alert error');
+    return (must(recorded.warns[0], 'the warning').obj as { err: { code?: unknown; message?: unknown } }).err;
 }
 
 describe('notifier refusal under Vitest (SAFE-02 src layer, D-04 amended)', () => {
@@ -82,8 +89,8 @@ describe('notifier refusal under Vitest (SAFE-02 src layer, D-04 amended)', () =
         expect(postSpy.mock.calls.length).toBe(0);
         expect(refusals()).toBe(before + 1);
         expect(recorded.broadcasts).toHaveLength(1);
-        expect(recorded.broadcasts[0].type).toBe('notification');
-        expect(recorded.broadcasts[0].data).toMatchObject({ severity: 'info', message: 'x', category: 'system' });
+        expect(must(recorded.broadcasts[0], 'the broadcast').type).toBe('notification');
+        expect(must(recorded.broadcasts[0], 'the broadcast').data).toMatchObject({ severity: 'info', message: 'x', category: 'system' });
         const err = refusalFromWarn();
         expect(err.code).toBe('RAIL_NOTIFIER_REFUSED');
         expect(String(err.message)).toContain('RAIL_NOTIFIER_REFUSED');
@@ -93,12 +100,12 @@ describe('notifier refusal under Vitest (SAFE-02 src layer, D-04 amended)', () =
     it('sendCtxAlert is refused through its catch path: no post, broadcast keeps the chain, ledger entry', async () => {
         const before = refusals();
 
-        await expect(sendCtxAlert(ctxStub, 'y')).resolves.toBeUndefined();
+        await expect(sendCtxAlert(ctx, 'y')).resolves.toBeUndefined();
 
         expect(postSpy.mock.calls.length).toBe(0);
         expect(refusals()).toBe(before + 1);
         expect(recorded.broadcasts).toHaveLength(1);
-        expect(recorded.broadcasts[0].data).toMatchObject({ message: 'y', chain: 'eth' });
+        expect(must(recorded.broadcasts[0], 'the broadcast').data).toMatchObject({ message: 'y', chain: 'eth' });
         const err = refusalFromWarn();
         expect(err.code).toBe('RAIL_NOTIFIER_REFUSED');
         expect(String(err.message)).not.toContain(String(savedToken));
@@ -111,7 +118,7 @@ describe('notifier refusal under Vitest (SAFE-02 src layer, D-04 amended)', () =
         try {
             // Deliberately not awaited: this is how the money paths call the notifier.
             void sendTelegramAlert('fire-and-forget');
-            void sendCtxAlert(ctxStub, 'fire-and-forget');
+            void sendCtxAlert(ctx, 'fire-and-forget');
             await new Promise((resolve) => setTimeout(resolve, 25));
         } finally {
             process.off('unhandledRejection', onUnhandled);
@@ -136,11 +143,11 @@ describe('notifier refusal under Vitest (SAFE-02 src layer, D-04 amended)', () =
         delete process.env.TELEGRAM_BOT_TOKEN;
         const before = refusals();
 
-        await expect(sendCtxAlert(ctxStub, 'y')).resolves.toBeUndefined();
+        await expect(sendCtxAlert(ctx, 'y')).resolves.toBeUndefined();
 
         expect(postSpy.mock.calls.length).toBe(0);
         expect(refusals()).toBe(before);
         expect(recorded.broadcasts).toHaveLength(1);
-        expect(recorded.broadcasts[0].data).toMatchObject({ message: 'y', chain: 'eth' });
+        expect(must(recorded.broadcasts[0], 'the broadcast').data).toMatchObject({ message: 'y', chain: 'eth' });
     });
 });

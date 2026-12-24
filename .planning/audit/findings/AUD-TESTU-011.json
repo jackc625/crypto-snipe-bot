@@ -38,7 +38,7 @@
     }
   ],
   "sibling_sites_checked": "mevStrategies/gasMultiplier.test.ts and inclusionReconciliation.test.ts (CR-01 clamp cases) drive the strategies with the default buy leg; exitEngine tests mock escalatePrivateSell. No unit test drives a private sell through a strategy and inspects its fee ceiling.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -63,5 +63,11 @@
     "Test 5 — sell ceiling defaults to 25 gwei when MEV_SELL_MAX_PRIORITY_FEE_GWEI is unset",
     "respects an operator override of the sell ceiling (e.g. 40 gwei)"
   ],
-  "escaped_regression": "Today's code already escapes (AUD-TX-010): every strategy calls buildReconcileConfig without a leg (flashbots.ts:182), so private sells use the buy ceiling while these cases stay green."
+  "escaped_regression": "Today's code already escapes (AUD-TX-010): every strategy calls buildReconcileConfig without a leg (flashbots.ts:182), so private sells use the buy ceiling while these cases stay green.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "28-20: a real private sell through escalatePrivateSell and the Flashbots strategy signs its bundle at MEV_SELL_MAX_PRIORITY_FEE_GWEI, read from the relay, test/realpath/modules/submission/inclusionReconciliationConfig.test.ts",
+    "fix_commit": "714b0801cce8ec69fbb16b136ab7aaf22fe132dd"
+  }
 }

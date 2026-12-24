@@ -35,6 +35,7 @@ import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, type Scenario } from '../harness/world.ts';
 import { listen, opEntries } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The snipe's swap deadline window (src/bot.ts, now + 60 s). */
 const WINDOW_SEC = 60n;
@@ -56,7 +57,7 @@ async function missBundlesEarly(sc: Scenario, until: () => boolean, what: string
         await stepFor(stepMs);
         const bundled = sc.node.submitted.filter((s) => s.route === 'bundle' && s.status === 'accepted' && (s.tx.from ?? '').toLowerCase() === wallet);
         for (const s of bundled) if (!seen.has(s.hash)) seen.set(s.hash, Date.now());
-        const due = bundled.filter((s) => Date.now() - seen.get(s.hash)! >= 2_000);
+        const due = bundled.filter((s) => Date.now() - must(seen.get(s.hash), 'seen.get(s.hash)') >= 2_000);
         if (due.length === 0) continue;
         sc.node.mine({ include: [] });
         for (const s of due) seen.set(s.hash, Date.now() + 12_000 - 2_000);
@@ -83,7 +84,9 @@ describe("AUD-BUY-018: later escalation attempts of a snipe reuse the first atte
                 'the escalation sending its second attempt',
             );
             expect(opEntries('flashbots.simulate.revert', fromLog)).toEqual([]);
-            const [s0, s1] = buys().slice(0, 2);
+            const firstTwo = buys().slice(0, 2);
+            const s0 = must(firstTwo[0], 'the first buy send');
+            const s1 = must(firstTwo[1], 'the second buy send');
             const [t0, t1] = [Transaction.from(s0.raw), Transaction.from(s1.raw)];
             // Setup facts: both are the bot's V2 buy of this token, at one nonce.
             expect(t0.from).toBe(sc.wallet.address);
@@ -95,7 +98,10 @@ describe("AUD-BUY-018: later escalation attempts of a snipe reuse the first atte
             ]);
             expect(opEntries('mev.reconcile.not-landed', fromLog).length).toBeGreaterThanOrEqual(1);
             const [d0, d1] = [deadlineOf(t0), deadlineOf(t1)];
-            const sentAt1 = sc.timeline.entries.find((e: TimelineEntry) => e.kind === 'submit' && (e as { hash?: string }).hash === s1.hash)!.at;
+            const sentAt1 = must(
+                sc.timeline.entries.find((e: TimelineEntry) => e.kind === 'submit' && (e as { hash?: string }).hash === s1.hash),
+                "sc.timeline.entries.find((e: TimelineEntry) => e.kind === 'submit' && (e as { hash?: string }).hash === s1.hash)",
+            ).at;
             const sentSec1 = BigInt(Math.floor(sentAt1 / 1000));
 
             // closes-finding: AUD-BUY-018

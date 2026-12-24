@@ -17,13 +17,13 @@ export const MAX_SCAN_BLOCKS = 256;
 /** Scans in a row that may find no transaction at the consumed nonce before the settle stops looking. */
 const MAX_EMPTY_SCANS = 3;
 
-const sameAddr = (a: string | null | undefined, b: string | null | undefined): boolean => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase();
+const sameAddr = (a: string | null | undefined, b: string | null | undefined): boolean => (a ?? '').toLowerCase() === (b ?? '').toLowerCase();
 
 export function bidOf(sent: SentTransaction): FeeBid {
     if (sent.type === 2 || (sent.maxFeePerGas != null && sent.gasPrice == null)) {
-        return { maxFeePerGas: BigInt(sent.maxFeePerGas ?? 0n), maxPriorityFeePerGas: BigInt(sent.maxPriorityFeePerGas ?? 0n) };
+        return { maxFeePerGas: sent.maxFeePerGas ?? 0n, maxPriorityFeePerGas: sent.maxPriorityFeePerGas ?? 0n };
     }
-    return { gasPrice: BigInt(sent.gasPrice ?? 0n) };
+    return { gasPrice: sent.gasPrice ?? 0n };
 }
 
 /** One bounded RPC read; a failure is logged and read as `undefined` (the settle keeps the lock and tries again). */
@@ -117,7 +117,9 @@ export const markStuck = (st: SettleState, reason: string, takeoverBlocked: bool
     if (st.stuckSince === null) st.stuckSince = Date.now();
     markWalletStuck(st.ctx.chain.name, st.wallet, {
         nonce: st.nonce,
-        hash: st.hashes[st.hashes.length - 1],
+        // Plan 28-12 (QUAL-07): the latest hash at this nonce. The list starts as [sent.hash] (txSettle.ts settle state)
+        // and is only appended to, so it is never empty; sent.hash is its first element. The wallet is marked either way.
+        hash: st.hashes.at(-1) ?? st.sent.hash,
         since: st.stuckSince,
         reason,
         ownerOp: st.ownerOp,
@@ -236,7 +238,7 @@ export const takenOverOutcome = async (st: SettleState, t: Taker, r: Transaction
         const tx = await bounded(sink, `transaction ${hash}`, () => ctx.httpProvider.getTransaction(hash));
         if (tx === undefined) return 'unknown';
         if (tx === null) return false;
-        return sameAddr(tx.to, sent.to) && String(tx.data).toLowerCase() === String(sent.data).toLowerCase() && BigInt(tx.value) === BigInt(sent.value);
+        return sameAddr(tx.to, sent.to) && tx.data.toLowerCase() === sent.data.toLowerCase() && tx.value === sent.value;
     };
     const same = await takerSentOurs(t.hash);
     if (same === 'unknown') {
@@ -348,8 +350,7 @@ export async function consumedOutcome(st: SettleState, takenOver: TakenOver): Pr
             }
             for (const tx of block.prefetchedTransactions) {
                 if (!sameAddr(tx.from, wallet) || tx.nonce !== nonce) continue;
-                const ours =
-                    sameAddr(tx.to, sent.to) && String(tx.data).toLowerCase() === String(sent.data).toLowerCase() && BigInt(tx.value) === BigInt(sent.value);
+                const ours = sameAddr(tx.to, sent.to) && tx.data.toLowerCase() === sent.data.toLowerCase() && tx.value === sent.value;
                 return { kind: 'found', hash: tx.hash, ours };
             }
         }

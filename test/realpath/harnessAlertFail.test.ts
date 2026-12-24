@@ -9,9 +9,8 @@
 import { describe, expect, it } from 'vitest';
 import { failAlerts, recordedAlerts } from './harness/capture.ts';
 import { harnessState } from './harness/chain.ts';
+import { createScenario } from './harness/world.ts';
 import { sendChainAlert, sendCtxAlert, sendTelegramAlert } from '../../src/infra/notifier.ts';
-
-const ctx = { chain: { name: 'eth', displayName: '[ETH]' } } as never;
 
 async function drain(): Promise<void> {
     for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -19,17 +18,18 @@ async function drain(): Promise<void> {
 
 describe('harness: failAlerts (a notifier whose send throws)', () => {
     it('records each call, rejects it for every kind of handler, and counts only the discarded ones as unobserved', async () => {
+        const { ctx } = await createScenario({ chain: 'eth', dexType: 'v2' });
         const from = recordedAlerts().length;
         const fail = failAlerts(new Error('send threw'));
         // Discarded with no handler: never rejects here, counted unobserved.
         void sendCtxAlert(ctx, 'discarded');
         // Each handled form sees the rejection.
         const seen: string[] = [];
-        sendChainAlert('[ETH]', 'caught').catch((e: Error) => seen.push(`catch:${e.message}`));
-        void Promise.resolve(sendTelegramAlert('resolved')).catch((e: Error) => seen.push(`resolve:${e.message}`));
+        sendChainAlert('[ETH]', 'caught').catch((e: unknown) => seen.push(`catch:${e instanceof Error ? e.message : String(e)}`));
+        void Promise.resolve(sendTelegramAlert('resolved')).catch((e: unknown) => seen.push(`resolve:${e instanceof Error ? e.message : String(e)}`));
         await sendCtxAlert(ctx, 'awaited').then(
             () => seen.push('awaited:fulfilled'),
-            (e: Error) => seen.push(`awaited:${e.message}`),
+            (e: unknown) => seen.push(`awaited:${e instanceof Error ? e.message : String(e)}`),
         );
         let thrown: unknown;
         try {
@@ -60,6 +60,7 @@ describe('harness: failAlerts (a notifier whose send throws)', () => {
 
     it('the next test starts with the channel answering', async () => {
         expect(harnessState().alertFail).toBeNull();
+        const { ctx } = await createScenario({ chain: 'eth', dexType: 'v2' });
         await expect(sendCtxAlert(ctx, 'answering')).resolves.toBeUndefined();
     });
 });

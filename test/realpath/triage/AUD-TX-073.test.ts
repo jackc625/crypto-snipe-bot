@@ -18,22 +18,23 @@
 import { describe, expect, it } from 'vitest';
 import { recordedLogs } from '../harness/capture.ts';
 import { knownBug } from '../harness/knownBug.ts';
-import { createScenario, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { createScenario, stepUntilTrue } from '../harness/world.ts';
 import { opLogged } from './fixtures/AUD-EXIT-002-position.ts';
 import { probeWalletLock } from './fixtures/AUD-TX-002-lock.ts';
 import { alertsMatching, answerSends, blocksUntil, GWEI, passthroughBuy, type SendFate } from './fixtures/AUD-TX-072-sends.ts';
+import { must } from '../../helpers/must.ts';
 
 const NEVER_ARRIVED: SendFate = { taken: false, lost: '502' };
 
 describe('AUD-TX-073: a send whose broadcast got no answer is never sent again', () => {
     it('Base buy: a 502 that never reached the node, no bump fits; nothing is in any pool and the lock stays held', { timeout: 120_000 }, async (ctx) => {
-        const sc = (await createScenario({ chain: 'base', dexType: 'v2' })) as Scenario<'v2'>;
+        const sc = await createScenario({ chain: 'base', dexType: 'v2' });
         sc.node.mine({ include: [], baseFeePerGas: 3n * GWEI });
         const sends = answerSends(sc, (_raw, i) => (i === 0 ? NEVER_ARRIVED : 'pass'));
         const fromLog = recordedLogs().length;
         const run = await passthroughBuy(sc);
         await stepUntilTrue(() => opLogged('passthrough.send.unconfirmed', fromLog), { what: 'the buy settling its unanswered send', maxSteps: 20_000 });
-        const { hash } = sends[0];
+        const { hash } = must(sends[0], 'the first send');
         const probe = await probeWalletLock(sc);
         // Past the wait bound (PUBLIC_TX_WAIT_MS, 60 s): the settle tries a replacement, none fits, and the wallet is marked stuck.
         await blocksUntil(sc, () => false, 150_000, 3n);

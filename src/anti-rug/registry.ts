@@ -27,6 +27,18 @@ import { registerSingleton } from '../infra/singleton.ts';
 
 const log = logger.child({ module: 'antiRug:detector' });
 
+/**
+ * Plan 28-09 (QUAL-02, AC-6, AC-7): remove an anti-rug block listener. ethers 6's `off` is async; on
+ * ethers 6.17 it does not reject for 'block' (the polling subscriber's stop only clears its timer), and
+ * a rejection would be logged with `op` here. The listener given is the one given to `on`. Plan 28-13: it
+ * lives here (not in detectorLog.ts, a piece of the detector's split) so the registry may use it (R-FRAGMENT).
+ */
+export function offBlockListener(provider: ChainContext['httpProvider'], listener: (block: number) => void, chain: string, op: string): void {
+    Promise.resolve(provider.off('block', listener)).catch((err: unknown) => {
+        log.warn({ chain, err, op }, 'An anti-rug block listener could not be removed');
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Types — the registered position and the per-position state
 // ---------------------------------------------------------------------------
@@ -190,7 +202,7 @@ export function stopEscapeTickerIfIdle(chainName: string): void {
     pendingEscapes.delete(chainName);
     const ticker = escapeTickers.get(chainName);
     if (!ticker) return;
-    ticker.provider.off('block', ticker.handler);
+    offBlockListener(ticker.provider, ticker.handler, chainName, 'antirug.escape.ticker-off-failed');
     escapeTickers.delete(chainName);
 }
 
@@ -215,8 +227,10 @@ export function unregisterAntiRugPosition(chain: string, ref: PositionRef): void
 
     for (const [addr, bucket] of perChain.entries()) {
         const idx = bucket.findIndex((p) => positionKey(p.ref) === key);
-        if (idx !== -1) {
-            const [gone] = bucket.splice(idx, 1);
+        // Plan 28-12 (QUAL-07): the position is read once; none in this bucket (index -1) goes on as before.
+        const gone = bucket[idx];
+        if (gone !== undefined) {
+            bucket.splice(idx, 1);
             forgetRugEvents(chain, gone);
             // Plan 24-19 Task 2: a genuine close ends the position's pending escape.
             pendingEscapes.get(chain)?.delete(gone);
@@ -301,7 +315,7 @@ export function getRegisteredPositions(chain: string): RegisteredPosition[] {
 export function _resetRegistryStateForTesting(): void {
     positionRegistry.clear();
     rugEvents.clear();
-    for (const t of escapeTickers.values()) t.provider.off('block', t.handler);
+    for (const [chain, t] of escapeTickers) offBlockListener(t.provider, t.handler, chain, 'antirug.escape.ticker-off-failed');
     escapeTickers.clear();
     pendingEscapes.clear();
 }

@@ -58,7 +58,7 @@
     }
   ],
   "sibling_sites_checked": "Every WebSocketProvider stand-in in the slice at the base SHA (grep WebSocketProvider, websocket.on, terminate): wsReconnectBackfill.test.ts (constructor-throw model), wsReconnect.test.ts:50-62 (no websocket object at all, see AUD-TESTI-013), multiSignalEnd2End.test.ts (wsProvider null). None models the async error event. Backfill assertions: only Test 25, which uses the evaluator shim; Tests 23/24/29 assert chunking and the gap alert with no events to evaluate.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -103,5 +103,11 @@
       ],
       "status": "confirmed"
     }
-  ]
+  ],
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/realpath/modules/anti-rug/wsReconnectBackfill.test.ts on the harness transport: heartbeat with the owner's listeners kept, one reconnect with the chunked backfill, refused attempts and the alert, the fail-closed gap; the backfill's real evaluator is triage/AUD-ANTIRUG-005.test.ts",
+    "fix_commit": "21a358c8248ed572bca80f991b278842a1e7f651"
+  }
 }

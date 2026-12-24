@@ -35,6 +35,7 @@ import { recordedAlerts, recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { createScenario, stepFor, stepUntil, stepUntilTrue, type Scenario } from '../harness/world.ts';
 import { encodeResult } from '../harness/chain.ts';
+import { must } from '../../helpers/must.ts';
 
 const GWEI = 1_000_000_000n;
 const BASE_FEE = 20n * GWEI;
@@ -52,7 +53,7 @@ function opEntry(op: string): Record<string, unknown> | undefined {
 }
 
 async function listen(sc: Scenario): Promise<void> {
-    await sc.graph.bot.startDexListener(sc.ctx, sc.dex, sc.registry);
+    await sc.graph.bot.startDexListener(sc.ctx, sc.dex);
     await stepUntilTrue(
         () =>
             sc.node.subscriptions.some(
@@ -63,7 +64,7 @@ async function listen(sc: Scenario): Promise<void> {
 }
 
 function skipAlerted(): boolean {
-    return recordedAlerts().some((a) => String(a.message).startsWith('*Buy SKIPPED*') && String(a.message).includes('maxGasLimit'));
+    return recordedAlerts().some((a) => a.message.startsWith('*Buy SKIPPED*') && a.message.includes('maxGasLimit'));
 }
 
 describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () => {
@@ -126,8 +127,8 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
         // the buy's own gas limit (the estimate) and this wallet's balance.
         expect(node.relay.some((r) => r.method === 'eth_sendBundle')).toBe(false);
         expect(node.submitted).toHaveLength(0);
-        expect(unaffordable!.buyGasLimit).toBe(LOW_ESTIMATE.toString());
-        expect(unaffordable!.walletBalanceWei).toBe(((needed(LOW_ESTIMATE) + needed(maxGasLimit)) / 2n).toString());
+        expect(must(unaffordable, 'unaffordable').buyGasLimit).toBe(LOW_ESTIMATE.toString());
+        expect(must(unaffordable, 'unaffordable').walletBalanceWei).toBe(((needed(LOW_ESTIMATE) + needed(maxGasLimit)) / 2n).toString());
     });
 
     it('buy-gas-limit-uncapped: a V2 snipe whose node estimate (1 000 000 gas) exceeds the ETH maxGasLimit is sent with that gas limit, not skipped', async (ctx) => {
@@ -142,7 +143,7 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
             { what: 'the snipe deciding', maxSteps: 20_000 },
         );
         await stepFor(1_000);
-        const sentGasLimit = node.submitted.length > 0 ? Transaction.from(node.submitted[0].raw).gasLimit.toString() : null;
+        const sentGasLimit = node.submitted.length > 0 ? Transaction.from(must(node.submitted[0], 'node.submitted[0]').raw).gasLimit.toString() : null;
         // closes-finding: AUD-TX-027
         fixedBug(ctx, 'AUD-TX-027', {
             claim: 'buy-gas-limit-uncapped',
@@ -187,7 +188,7 @@ describe('AUD-TX-027: one gas basis, the chain maxGasLimit (OD-72, D-18)', () =>
             },
         );
         await stepUntilTrue(() => node.submitted.length > 0 || settled, { what: 'the private leg sending (or the deliberate buy settling)', maxSteps: 20_000 });
-        const sentGasLimit = node.submitted.length > 0 ? Transaction.from(node.submitted[0].raw).gasLimit.toString() : null;
+        const sentGasLimit = node.submitted.length > 0 ? Transaction.from(must(node.submitted[0], 'node.submitted[0]').raw).gasLimit.toString() : null;
         // closes-finding: AUD-TX-027
         fixedBug(ctx, 'AUD-TX-027', {
             claim: 'deliberate-buy-gas-limit-uncapped',

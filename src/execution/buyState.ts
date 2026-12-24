@@ -268,6 +268,6 @@ export async function holdWhileBuyCanLand(ctx: ChainContext, row: BuyIntentRow, 
         } catch {
             return;
         }
-        await sleepMs(ctx.chain.blockTimeMs ?? 12_000);
+        await sleepMs(ctx.chain.blockTimeMs);
     }
 }

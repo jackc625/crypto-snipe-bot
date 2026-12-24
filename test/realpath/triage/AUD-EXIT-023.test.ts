@@ -36,7 +36,7 @@ import { describe, expect, it } from 'vitest';
 import type { HoldHandle } from '../harness/chain.ts';
 import { recordedLogs } from '../harness/capture.ts';
 import { fixedBug } from '../harness/fixedBug.ts';
-import { createScenario, stepFor, stepUntilTrue, type Scenario } from '../harness/world.ts';
+import { createScenario, stepFor, stepUntilTrue } from '../harness/world.ts';
 import { driveChain, heldPosition } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { foreignTrade, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyRow, exitStateRow } from './fixtures/AUD-EXIT-002-position.ts';
@@ -46,7 +46,7 @@ describe('AUD-EXIT-023: closing a trade does not cancel in-flight exit work', ()
         'closed-trade-state-rewritten: an exit poll in flight across the teardown re-writes exit_state for the closed trade',
         { timeout: 60_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
             const pos = await heldPosition(sc);
             const sellMined = (): boolean => sellsSubmitted(sc).some((s) => node.isMined(s.hash));

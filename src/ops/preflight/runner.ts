@@ -222,15 +222,16 @@ export async function preflight(registry: PreflightRegistry): Promise<void> {
             );
         }
         const alertPromises = failed.map((r) =>
-            Promise.race<void>([
+            Promise.race([
                 sendTelegramAlert(`*PREFLIGHT FATAL* [${r.chain}] ${r.check}: ${r.reason ?? 'no reason'} — see ${REMEDIATION_DOC}`),
                 new Promise<void>((_, reject) => {
-                    once('preflight.alert-timeout', 5000, () => reject(new Error('Telegram alert timed out')));
+                    once('preflight.alert-timeout', 5000, () => {
+                        reject(new Error('Telegram alert timed out'));
+                    });
                 }),
-            ]).catch((err) =>
-                // Telegram failure (or timeout) must not mask the FATAL exit path.
-                log.warn({ err: errorText(err), chain: r.chain, check: r.check }, 'Telegram alert during preflight FATAL failed'),
-            ),
+            ]).catch((err: unknown) => {
+                log.warn({ err: errorText(err), chain: r.chain, check: r.check }, 'Telegram alert during preflight FATAL failed');
+            }),
         );
         // allSettled bounds the wait to ≤5s total (every race resolves or rejects within 5s).
         await Promise.allSettled(alertPromises);

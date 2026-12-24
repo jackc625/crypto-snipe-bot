@@ -97,7 +97,7 @@ async function handleChainStop(contexts: ChainContext[], buildChainStatus: Chain
         .then((chains) => {
             broadcast('chain_status_change', { chains });
         })
-        .catch((err) => {
+        .catch((err: unknown) => {
             log.warn({ err }, 'Failed to broadcast chain status after stop');
         });
 }
@@ -146,7 +146,7 @@ async function handleChainStart(
                 .then((chains) => {
                     broadcast('chain_status_change', { chains });
                 })
-                .catch((err) => {
+                .catch((err: unknown) => {
                     log.warn({ err }, 'Failed to broadcast chain status after start');
                 });
         } catch (err) {
@@ -164,7 +164,7 @@ async function handleChainStart(
                 .then((chains) => {
                     broadcast('chain_status_change', { chains });
                 })
-                .catch((broadcastErr) => {
+                .catch((broadcastErr: unknown) => {
                     log.warn({ err: broadcastErr }, 'Failed to broadcast chain status after failed restart');
                 });
         }
@@ -182,7 +182,7 @@ async function handleChainStart(
             .then((chains) => {
                 broadcast('chain_status_change', { chains });
             })
-            .catch((err) => {
+            .catch((err: unknown) => {
                 log.warn({ err }, 'Failed to broadcast chain status after start (no callback)');
             });
     }

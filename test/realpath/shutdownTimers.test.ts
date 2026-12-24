@@ -60,7 +60,7 @@ describe('AC-41, AC-42, D-17: a completed shutdown leaves no timer but the named
 
             let atClose: AtClose | null = null;
             const conn = sc.graph.db;
-            const close = conn.close;
+            const close = conn.close.bind(conn);
             Object.defineProperty(conn, 'close', {
                 configurable: true,
                 writable: true,
@@ -72,7 +72,7 @@ describe('AC-41, AC-42, D-17: a completed shutdown leaves no timer but the named
                         inFlightBuys: buyState.inFlightBuys.size,
                         sellLockHolder: sc.graph.exitManager.sellLockHolder('eth', sc.token),
                     };
-                    return close.call(this);
+                    return close();
                 },
             });
 

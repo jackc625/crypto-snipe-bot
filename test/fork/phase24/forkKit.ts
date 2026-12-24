@@ -13,6 +13,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ethers } from 'ethers';
 import { FORK_ONLY_TEST_KEY, requireRealMainnetGate } from '../helpers/realMainnetGate.ts';
+import { must } from '../../helpers/must.ts';
+import { readNow } from '../../../src/infra/guardReads.ts';
 
 const LOCAL_FORK_URL = 'http://127.0.0.1:8545';
 
@@ -107,7 +109,7 @@ export async function prepareFork(provider: ethers.JsonRpcProvider, wallet: ethe
 function nodeRpcError(err: unknown): { message?: unknown; data?: unknown } | null {
     const e = err as { error?: unknown; info?: { error?: unknown } } | null;
     for (const c of [e?.error, e?.info?.error]) {
-        if (c && typeof c === 'object' && typeof (c as { message?: unknown }).message === 'string') return c as { message?: unknown; data?: unknown };
+        if (c && typeof c === 'object' && typeof (c as { message?: unknown }).message === 'string') return c;
     }
     return null;
 }
@@ -157,8 +159,7 @@ export function safeReason(err: unknown): string {
     } else {
         reason = String(e?.shortMessage ?? e?.message ?? err);
     }
-    reason = reason
-        .split('\n')[0]
+    reason = must(reason.split('\n')[0], 'the first line of the revert reason')
         .replace(/0x[0-9a-fA-F]{65,}/g, (m) => `${m.slice(0, 10)}...(${(m.length - 2) / 2} bytes)`)
         .slice(0, 240);
     return /:\/\/|https?:|wss?:/i.test(reason) ? 'revert (message withheld: it held a URL)' : reason;
@@ -361,13 +362,13 @@ export async function createThinV3Pool(
     tokenAmount: bigint,
 ): Promise<{ pool: string; token0: string; token1: string; tokenId: bigint; liquidity: bigint }> {
     const weth = new ethers.Contract(WETH, WETH_RW_ABI, wallet);
-    await (await weth.getFunction('deposit')({ value: wethAmount })).wait();
-    await (await weth.getFunction('approve')(V3_NPM, ethers.MaxUint256)).wait();
+    await ((await weth.getFunction('deposit')({ value: wethAmount })) as ethers.ContractTransactionResponse).wait();
+    await ((await weth.getFunction('approve')(V3_NPM, ethers.MaxUint256)) as ethers.ContractTransactionResponse).wait();
     const tok = new ethers.Contract(token, ERC20_RW_ABI, wallet);
-    await (await tok.getFunction('approve')(V3_NPM, ethers.MaxUint256)).wait();
+    await ((await tok.getFunction('approve')(V3_NPM, ethers.MaxUint256)) as ethers.ContractTransactionResponse).wait();
     const [token0, token1] = token.toLowerCase() < WETH.toLowerCase() ? [token, WETH] : [WETH, token];
     const npm = new ethers.Contract(V3_NPM, V3_NPM_ABI, wallet);
-    await (await npm.getFunction('createAndInitializePoolIfNecessary')(token0, token1, fee, 1n << 96n)).wait();
+    await ((await npm.getFunction('createAndInitializePoolIfNecessary')(token0, token1, fee, 1n << 96n)) as ethers.ContractTransactionResponse).wait();
     const factory = new ethers.Contract(V3_FACTORY, V3_FACTORY_RW_ABI, wallet.provider);
     const pool = (await factory.getFunction('getPool')(token0, token1, fee)) as string;
     const [amount0Desired, amount1Desired] = token0 === WETH ? [wethAmount, tokenAmount] : [tokenAmount, wethAmount];
@@ -385,7 +386,7 @@ export async function createThinV3Pool(
         deadline: await deadlineFrom(wallet.provider as ethers.JsonRpcProvider),
     };
     const minted = (await npm.getFunction('mint').staticCall(params)) as [bigint, bigint, bigint, bigint];
-    await (await npm.getFunction('mint')(params)).wait();
+    await ((await npm.getFunction('mint')(params)) as ethers.ContractTransactionResponse).wait();
     return { pool, token0, token1, tokenId: minted[0], liquidity: minted[1] };
 }
 
@@ -551,7 +552,7 @@ export function zeroV2RemovalMins(data: string): string | null {
     }
     if (!parsed) return null;
     const p = parsed;
-    const args = p.fragment.inputs.map((input, i) => (/^amount.*Min$/.test(input.name) ? 0n : p.args[i]));
+    const args = p.fragment.inputs.map((input, i): unknown => (/^amount.*Min$/.test(input.name) ? 0n : p.args[i]));
     return V2_REMOVE_IFACE.encodeFunctionData(p.fragment, args);
 }
 
@@ -618,7 +619,7 @@ export function zeroV3RemovalMins(data: string): string | null {
         changed = true;
         return z;
     });
-    return changed ? V3_NPM_REMOVE_IFACE.encodeFunctionData('multicall', [out]) : null;
+    return readNow(() => changed) ? V3_NPM_REMOVE_IFACE.encodeFunctionData('multicall', [out]) : null;
 }
 
 /**
@@ -714,11 +715,10 @@ export async function replayTx(
             const times = prefixTimestamps(prefixTxs.length, tx.blockTimestamp, latest?.timestamp ?? 0);
             let reverted = 0;
             let feesRaised = 0;
-            for (let i = 0; i < prefixTxs.length; i++) {
-                const p = prefixTxs[i];
+            for (const [i, p] of prefixTxs.entries()) {
                 await provider.send('hardhat_impersonateAccount', [p.from]);
                 impersonated.add(p.from);
-                await setNextTimestamp(provider, times.prefix[i]);
+                await setNextTimestamp(provider, must(times.prefix[i], `the timestamp of block prefix transaction ${String(i)}`));
                 const fee = replayFeeFields(p.fees, await nextBlockBaseFee(provider));
                 if (fee.source !== 'original') feesRaised++;
                 // Only top up a sender that could not pay for its own transaction here; a real balance is kept.
@@ -771,7 +771,7 @@ export async function evmSnapshot(provider: ethers.JsonRpcProvider): Promise<str
 }
 
 export async function evmRevert(provider: ethers.JsonRpcProvider, id: string): Promise<void> {
-    const ok = (await provider.send('evm_revert', [id])) as boolean;
+    const ok: unknown = await provider.send('evm_revert', [id]);
     if (ok !== true) throw new Error(`evm_revert ${id} failed`);
 }
 
@@ -859,7 +859,8 @@ export async function v2QuoteSell(provider: ethers.JsonRpcProvider, token: strin
     const router = new ethers.Contract(V2_ROUTER, V2_ROUTER_RW_ABI, provider);
     try {
         const a = (await router.getFunction('getAmountsOut')(amount, [token, WETH])) as bigint[];
-        return a[1];
+        // A quote without its WETH output is no quote (the null this function returns for a failed quote).
+        return must(a[1], 'the WETH output of getAmountsOut');
     } catch {
         return null;
     }

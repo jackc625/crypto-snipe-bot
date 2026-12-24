@@ -329,7 +329,7 @@ function selfTestCases(): CaseOutcome[] {
             const name = 'WR-36-the-vitest-run-gets-a-one-run-token-whose-file-exists-only-during-the-run';
             let seen = { token: '', fileOk: false, record: '' };
             const r = runCase(['--all'], {}, (root, _args, env, tmp) => {
-                const token = String(env[SWITCH] ?? '');
+                const token = env[SWITCH] ?? '';
                 const file = path.join(tmp, `${UPDATE_TOKEN_PREFIX}${token}`);
                 const fileOk = /^[0-9a-f]{32}$/.test(token) && fs.existsSync(file);
                 seen = { token, fileOk, record: fileOk ? fs.readFileSync(file, 'utf8') : '' };
@@ -422,8 +422,12 @@ function realDeps(): UpdateDeps {
             const r = spawnSync(process.execPath, [VITEST_BIN, ...args], { cwd: REPO_ROOT, stdio: 'inherit', env });
             return { status: r.status, signal: r.signal, error: r.error };
         },
-        log: (s) => console.log(s),
-        error: (s) => console.error(s),
+        log: (s) => {
+            console.log(s);
+        },
+        error: (s) => {
+            console.error(s);
+        },
     };
 }
 

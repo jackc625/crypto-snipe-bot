@@ -66,6 +66,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { parse as parseDotenv } from 'dotenv';
+import { asUnknown, mayBeMissing } from '../../src/infra/guardReads.ts';
 
 export interface CliResult {
     status: number | null;
@@ -101,7 +102,7 @@ function findRepoRoot(start: string): string {
         const pkg = path.join(dir, 'package.json');
         if (fs.existsSync(pkg)) {
             try {
-                if (JSON.parse(fs.readFileSync(pkg, 'utf8')).name === 'crypto-snipe-bot') return dir;
+                if ((JSON.parse(fs.readFileSync(pkg, 'utf8')) as { name?: unknown }).name === 'crypto-snipe-bot') return dir;
             } catch {
                 /* keep walking */
             }
@@ -240,7 +241,7 @@ interface Plan {
  * directly, so even a neutralised check (RED proof 22-08-8) can never start a forbidden child.
  */
 export function checkSpawnLimits(cmd: string, args: string[], opts: SpawnRailedOptions = {}): void {
-    const o = opts || {};
+    const o = mayBeMissing(opts) || {};
     // [limit: command]
     if (cmd !== process.execPath && cmd !== 'node') {
         refuse('command', `${JSON.stringify(cmd)} is not process.execPath or 'node' (a non-Node program would get no rails preload)`);
@@ -273,7 +274,8 @@ export function checkSpawnLimits(cmd: string, args: string[], opts: SpawnRailedO
     // [limit: envOverrides]
     const overrides = o.envOverrides;
     if (overrides !== undefined) {
-        if (!overrides || typeof overrides !== 'object' || Array.isArray(overrides)) refuse('envOverrides', 'envOverrides must be a plain object');
+        if (!mayBeMissing(overrides) || typeof overrides !== 'object' || Array.isArray(overrides))
+            refuse('envOverrides', 'envOverrides must be a plain object');
         for (const [k, v] of Object.entries(overrides)) {
             if (!sentinelKeys.includes(k)) refuse('envOverrides', `${k} is not a test/.env.test app key`);
             if (typeof v !== 'string') refuse('envOverrides', `value for ${k} must be a string`);
@@ -291,7 +293,8 @@ export function checkSpawnLimits(cmd: string, args: string[], opts: SpawnRailedO
     // [limit: inheritedEnv]
     const inherited = o.inheritedEnv;
     if (inherited !== undefined) {
-        if (!inherited || typeof inherited !== 'object' || Array.isArray(inherited)) refuse('inheritedEnv', 'inheritedEnv must be a plain object');
+        if (!mayBeMissing(inherited) || typeof inherited !== 'object' || Array.isArray(inherited))
+            refuse('inheritedEnv', 'inheritedEnv must be a plain object');
         for (const [k, v] of Object.entries(inherited)) {
             const up = k.toUpperCase();
             const bad =
@@ -307,20 +310,20 @@ export function checkSpawnLimits(cmd: string, args: string[], opts: SpawnRailedO
     }
 
     // [limit: railsEntry] / [limit: timeoutMs]
-    if (o.railsEntry !== undefined && o.railsEntry !== 'preload' && o.railsEntry !== 'setup-fork') {
+    if (o.railsEntry !== undefined && o.railsEntry !== 'preload' && asUnknown(o.railsEntry) !== 'setup-fork') {
         refuse('railsEntry', `${JSON.stringify(o.railsEntry)} is not 'preload' or 'setup-fork'`);
     }
     if (o.timeoutMs !== undefined && (!Number.isInteger(o.timeoutMs) || o.timeoutMs <= 0)) refuse('timeoutMs', 'timeoutMs must be a positive integer');
 
     // [limit: ledgerRunId]
     if (o.ledgerRunId !== undefined && (typeof o.ledgerRunId !== 'string' || !LEDGER_RUN_ID_RE.test(o.ledgerRunId))) {
-        refuse('ledgerRunId', `${JSON.stringify(o.ledgerRunId)} does not match ${LEDGER_RUN_ID_RE}`);
+        refuse('ledgerRunId', `${JSON.stringify(o.ledgerRunId)} does not match ${String(LEDGER_RUN_ID_RE)}`);
     }
 }
 
 function buildPlan(cmd: string, args: string[], opts: SpawnRailedOptions): Plan {
     checkSpawnLimits(cmd, args, opts);
-    const o = opts || {};
+    const o = mayBeMissing(opts) || {};
     const cwd = o.cwd === undefined ? REPO_ROOT : o.cwd;
     const nodeOptions = o.nodeOptions || [];
     const sentinels = readSentinels();
@@ -389,7 +392,7 @@ export function spawnRailedChild(cmd: string, args: string[], opts: SpawnRailedO
             windowsHide: true,
         });
         const err = r.error ? `\n[spawnRailedChild] spawn error: ${r.error.message}` : '';
-        return { status: r.status, stdout: r.stdout ?? '', stderr: (r.stderr ?? '') + err };
+        return { status: r.status, stdout: mayBeMissing(r.stdout) ?? '', stderr: (mayBeMissing(r.stderr) ?? '') + err };
     } finally {
         cleanup(p.overridesDir);
     }
@@ -405,8 +408,12 @@ export function spawnRailedChildAsync(cmd: string, args: string[], opts: SpawnRa
         cleanup(p.overridesDir);
         throw e;
     }
-    child.once('close', () => cleanup(p.overridesDir));
-    child.once('error', () => cleanup(p.overridesDir));
+    child.once('close', () => {
+        cleanup(p.overridesDir);
+    });
+    child.once('error', () => {
+        cleanup(p.overridesDir);
+    });
     if (opts.input !== undefined && child.stdin) child.stdin.end(opts.input);
     return child;
 }
@@ -712,8 +719,9 @@ function watchPosixTree(pid: number): ProcessTreeWatch {
     const table = posixChildrenTable();
     if (table === null) return failedWatch('the process table could not be read (ps -A -o pid=,ppid=), so the process tree is unknown');
     const watched = [pid];
-    for (let i = 0; i < watched.length; i++) {
-        for (const c of table.get(watched[i]) ?? []) if (!watched.includes(c)) watched.push(c);
+    // for-of reads the length at each step, so a child pushed here is walked too.
+    for (const w of watched) {
+        for (const c of table.get(w) ?? []) if (!watched.includes(c)) watched.push(c);
     }
     return {
         watched,

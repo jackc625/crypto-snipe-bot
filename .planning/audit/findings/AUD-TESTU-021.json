@@ -42,7 +42,7 @@
     }
   ],
   "sibling_sites_checked": "Other unit tests of inbound Telegram trust: none (preflight/crossEnvRules checks the five Telegram keys are set together, not the allowlist). alphaDrop is mocked here.",
-  "status": "confirmed",
+  "status": "fixed",
   "origin": "independent",
   "rc": [],
   "research_suggested_severity": null,
@@ -67,5 +67,11 @@
     "allows message when channel is whitelisted (OR logic)",
     "allows all when both whitelist env vars are empty"
   ],
-  "escaped_regression": "Today's code already escapes (AUD-BUY-006): with TELEGRAM_ALLOWED_SENDERS and TELEGRAM_ALLOWED_CHANNELS empty every message is routed to the buy handler, and the third case requires exactly that."
+  "escaped_regression": "Today's code already escapes (AUD-BUY-006): with TELEGRAM_ALLOWED_SENDERS and TELEGRAM_ALLOWED_CHANNELS empty every message is routed to the buy handler, and the third case requires exactly that.",
+  "triage": {
+    "outcome": "fixed",
+    "phase": "28",
+    "note": "test/unit/telegramListener.test.ts rewritten to the D-10 allow-mode rule on the real alphaDrop: one case per mode (sender, channel, both, either) over four sources, and the empty-list rule",
+    "fix_commit": "ffcba24f1cff22bc49df207e8eb2b2303e74e6ef"
+  }
 }

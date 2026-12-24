@@ -14,6 +14,7 @@ import * as path from 'path';
 import * as ts from 'typescript';
 import { buildHardhatChildEnv } from '../../fork/helpers/hardhatChildEnv.ts';
 import { readSentinels, REPO_ROOT, spawnRailedChild } from '../../rails/spawnRailedChild.ts';
+import { must } from '../../helpers/must.ts';
 
 const SETUP_FORK = path.join(REPO_ROOT, 'test', 'rails', 'setup-fork.cjs');
 // AC-27: the three secret-shaped keys no Hardhat child env may hold, sentinel or not.
@@ -63,7 +64,13 @@ describe('buildHardhatChildEnv', () => {
     it('(b) a child under the same preload has its .env read blocked and a sentinel private key', () => {
         const result = spawnRailedChild(process.execPath, ['test/rails/probes/childProbe.cjs', '--dotenv-gate'], { railsEntry: 'setup-fork' });
         expect(result.status).toBe(0);
-        const out = JSON.parse(result.stdout.trim());
+        const out = JSON.parse(result.stdout.trim()) as {
+            rails: { mode: string; envBlockInstalled: boolean };
+            dotenvGate: string;
+            ledger: { kinds: string[] };
+            env: Record<string, string | undefined>;
+            forkShell: Record<string, string | undefined>;
+        };
         expect(out.rails.mode).toBe('fork');
         expect(out.rails.envBlockInstalled).toBe(true);
         expect(out.dotenvGate).toBe('attempted');
@@ -94,16 +101,16 @@ describe('test/fork/setup.ts child launches (AST, setup() is never called)', () 
 
     it('(c) every execSync/spawn except taskkill passes env: buildHardhatChildEnv(...)', () => {
         const { calls } = collect();
-        const hardhatCalls = calls.filter((c) => !c.arguments[0].getText(sf).includes('taskkill'));
+        const hardhatCalls = calls.filter((c) => !must(c.arguments[0], 'the command argument').getText(sf).includes('taskkill'));
         expect(hardhatCalls.length).toBeGreaterThanOrEqual(2);
         for (const call of hardhatCalls) {
-            const opts = call.arguments[call.arguments.length - 1];
+            const opts = must(call.arguments[call.arguments.length - 1], 'the options argument');
             expect(ts.isObjectLiteralExpression(opts)).toBe(true);
             const envProp = (opts as ts.ObjectLiteralExpression).properties.find(
                 (p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(sf) === 'env',
             );
             expect(envProp, call.getText(sf)).toBeDefined();
-            const value = envProp!.initializer;
+            const value = must(envProp, 'the env property').initializer;
             expect(ts.isCallExpression(value) && value.expression.getText(sf) === 'buildHardhatChildEnv').toBe(true);
         }
     });
@@ -117,7 +124,7 @@ describe('test/fork/setup.ts child launches (AST, setup() is never called)', () 
     // test/fork/, so that is <repo>/contracts).
     it('(d) the compile and the node launch both run with cwd contracts/', () => {
         const { calls } = collect();
-        const hardhatCalls = calls.filter((c) => !c.arguments[0].getText(sf).includes('taskkill'));
+        const hardhatCalls = calls.filter((c) => !must(c.arguments[0], 'the command argument').getText(sf).includes('taskkill'));
         const launches = hardhatCalls.map((c) => c.getText(sf).replace(/\s+/g, ' '));
         expect(launches.some((t) => t.startsWith("execSync('npx hardhat compile"))).toBe(true);
         // 25-REVIEW PRE-D2: the node launch runs Hardhat's own CLI under this Node with no shell, and the
@@ -128,10 +135,12 @@ describe('test/fork/setup.ts child launches (AST, setup() is never called)', () 
         expect(nodeLaunch).not.toContain('--fork');
         expect(nodeLaunch).not.toContain('rpcUrl');
         for (const call of hardhatCalls) {
-            const opts = call.arguments[call.arguments.length - 1] as ts.ObjectLiteralExpression;
+            const opts = must(call.arguments[call.arguments.length - 1], 'the options argument') as ts.ObjectLiteralExpression;
             const cwdProp = opts.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(sf) === 'cwd');
             expect(cwdProp, call.getText(sf)).toBeDefined();
-            expect(cwdProp!.initializer.getText(sf).replace(/\s+/g, '')).toBe("path.resolve(import.meta.dirname,'..','..','contracts')");
+            expect(must(cwdProp, 'the cwd property').initializer.getText(sf).replace(/\s+/g, '')).toBe(
+                "path.resolve(import.meta.dirname,'..','..','contracts')",
+            );
         }
         expect(path.resolve(path.dirname(file), '..', '..', 'contracts')).toBe(path.join(REPO_ROOT, 'contracts'));
     });

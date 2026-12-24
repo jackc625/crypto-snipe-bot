@@ -28,7 +28,7 @@ import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 import { fixedBug } from '../harness/fixedBug.ts';
 import { pauseStateFromRest, resumeAnswered, resumeButton, resumePressed } from '../../../dashboard/src/lib/pauseState.ts';
-import { createScenario, type Scenario } from '../harness/world.ts';
+import { createScenario } from '../harness/world.ts';
 import { openDashboard } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { callsOf, dashboardSource, importsOf, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
@@ -41,7 +41,7 @@ describe('AUD-DASH-021: the Resume button stays disabled after a successful Resu
         'resume-stays-disabled: after a successful Resume and a new pause the button is still "Resuming...", and a failed Resume shows no message',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2', overrides: { ...LOOPBACK_DASHBOARD_ENV } });
             const { dash, cookie } = await openDashboard(sc);
             const pause = async (): Promise<void> => {
                 expect((await dash.request('POST', '/api/controls/pause', { cookie, json: { reason: 'AUD-DASH-021', pausedBy: 'dashboard' } })).status).toBe(

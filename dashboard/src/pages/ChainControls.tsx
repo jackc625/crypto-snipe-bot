@@ -8,6 +8,7 @@ import { currentJobView, initialJobView, nextPoll, startOrReuse, type HttpAnswer
 import { useApi } from '../hooks/useApi';
 import { useWs } from '../hooks/WebSocketContext';
 import { stopNote } from '../lib/stopNote';
+import { withoutKey } from '../lib/withoutKey';
 
 interface ChainsResponse {
   chains: ChainStatus[];
@@ -33,6 +34,8 @@ export function ChainControls() {
   // flight schedules nothing.
   useEffect(() => {
     let mounted = true;
+    // Plan 28-12 (D-11): read through a call, as the cleanup below can clear it while the request is awaited.
+    const isMounted = (): boolean => mounted;
     void (async () => {
       let answer: HttpAnswer;
       try {
@@ -42,10 +45,12 @@ export function ChainControls() {
         answer = { status: 0, body: null };
       }
       const view = currentJobView(answer);
-      if (!mounted || view === null || view.jobId === null || pollingJobId.current !== null) return;
+      if (!isMounted() || view === null || view.jobId === null || pollingJobId.current !== null) return;
       pollingJobId.current = view.jobId;
       setJobView(view);
-      pollTimer.current = setTimeout(() => pollJob(view.jobId as string, view), 1000);
+      pollTimer.current = setTimeout(() => {
+        pollJob(view.jobId as string, view);
+      }, 1000);
     })();
     return () => {
       mounted = false;
@@ -68,7 +73,9 @@ export function ChainControls() {
       const view = nextPoll(prev ?? initialJobView(jobId), answer);
       setJobView(view);
       if (view.keepPolling) {
-        pollTimer.current = setTimeout(() => pollJob(jobId, view), 1000);
+        pollTimer.current = setTimeout(() => {
+          pollJob(jobId, view);
+        }, 1000);
       } else {
         pollingJobId.current = null;
         refetch();
@@ -89,11 +96,7 @@ export function ChainControls() {
     const chainName = dialog.chain.name;
     setDialog({ type: 'none' });
     setActionError(null);
-    setChainWarnings((prev) => {
-      const next = { ...prev };
-      delete next[chainName];
-      return next;
-    });
+    setChainWarnings((prev) => withoutKey(prev, chainName));
 
     try {
       const res = await fetch(`/api/chains/${chainName}/stop`, {
@@ -101,14 +104,15 @@ export function ChainControls() {
         credentials: 'include',
       });
       if (!res.ok) {
-        const body = await res.json().catch(() => ({ error: 'Unknown error' }));
+        const body = (await res.json().catch(() => ({ error: 'Unknown error' }))) as { error?: string };
         throw new Error(body.error || 'Unknown error');
       }
       // Plan 24-28 Task 4 (AUD-API-028, IN-39): a Stop that holds but whose listener pause or save failed answers
       // ok with a warning; it is shown on the chain's card.
-      const data = await res.json().catch(() => ({}));
-      if (typeof data.warning === 'string' && data.warning.length > 0) {
-        setChainWarnings((prev) => ({ ...prev, [chainName]: [data.warning] }));
+      const data = (await res.json().catch(() => ({}))) as { warning?: unknown };
+      const warning = data.warning;
+      if (typeof warning === 'string' && warning.length > 0) {
+        setChainWarnings((prev) => ({ ...prev, [chainName]: [warning] }));
       }
       refetch();
     } catch (err) {
@@ -122,11 +126,7 @@ export function ChainControls() {
     const chainName = dialog.chain.name;
     setDialog({ type: 'none' });
     setActionError(null);
-    setChainWarnings((prev) => {
-      const next = { ...prev };
-      delete next[chainName];
-      return next;
-    });
+    setChainWarnings((prev) => withoutKey(prev, chainName));
 
     try {
       const res = await fetch(`/api/chains/${chainName}/start`, {
@@ -134,12 +134,13 @@ export function ChainControls() {
         credentials: 'include',
       });
       if (!res.ok) {
-        const body = await res.json().catch(() => ({ error: 'Unknown error' }));
+        const body = (await res.json().catch(() => ({ error: 'Unknown error' }))) as { error?: string };
         throw new Error(body.error || 'Unknown error');
       }
-      const data = await res.json();
-      if (data.warnings?.length > 0) {
-        setChainWarnings((prev) => ({ ...prev, [chainName]: data.warnings }));
+      const data = (await res.json()) as { warnings?: string[] | null };
+      const warnings = data.warnings;
+      if (warnings && warnings.length > 0) {
+        setChainWarnings((prev) => ({ ...prev, [chainName]: warnings }));
       }
       refetch();
     } catch (err) {
@@ -197,7 +198,9 @@ export function ChainControls() {
       <div className="mb-6 flex items-center justify-between">
         <h1 className="text-xl leading-[1.2] font-bold">Chain Controls</h1>
         <button
-          onClick={() => setDialog({ type: 'emergency' })}
+          onClick={() => {
+            setDialog({ type: 'emergency' });
+          }}
           className="rounded bg-loss px-6 py-3 text-sm font-bold text-white transition-colors hover:opacity-90"
         >
           Emergency Sell All
@@ -228,17 +231,17 @@ export function ChainControls() {
           <ChainStatusCard
             key={chain.name}
             chain={chain}
-            onStop={() => setDialog({ type: 'stop', chain })}
-            onStart={() => setDialog({ type: 'start', chain })}
+            onStop={() => {
+              setDialog({ type: 'stop', chain });
+            }}
+            onStart={() => {
+              setDialog({ type: 'start', chain });
+            }}
             warnings={chainWarnings[chain.name]}
             stoppedNote={stoppedNote(chain.name)}
-            onDismissWarnings={() =>
-              setChainWarnings((prev) => {
-                const next = { ...prev };
-                delete next[chain.name];
-                return next;
-              })
-            }
+            onDismissWarnings={() => {
+              setChainWarnings((prev) => withoutKey(prev, chain.name));
+            }}
           />
         ))}
       </div>
@@ -258,8 +261,12 @@ export function ChainControls() {
           confirmLabel={`Stop ${dialog.chain.displayName}`}
           dismissLabel="Keep Running"
           variant="destructive"
-          onConfirm={handleStopConfirm}
-          onDismiss={() => setDialog({ type: 'none' })}
+          onConfirm={() => {
+            void handleStopConfirm();
+          }}
+          onDismiss={() => {
+            setDialog({ type: 'none' });
+          }}
         />
       )}
 
@@ -272,13 +279,25 @@ export function ChainControls() {
           confirmLabel={`Start ${dialog.chain.displayName}`}
           dismissLabel="Keep Stopped"
           variant="neutral"
-          onConfirm={handleStartConfirm}
-          onDismiss={() => setDialog({ type: 'none' })}
+          onConfirm={() => {
+            void handleStartConfirm();
+          }}
+          onDismiss={() => {
+            setDialog({ type: 'none' });
+          }}
         />
       )}
 
       {/* Emergency sell dialog */}
-      <EmergencyConfirmDialog open={dialog.type === 'emergency'} onConfirm={handleEmergencySell} onDismiss={() => setDialog({ type: 'none' })} />
+      <EmergencyConfirmDialog
+        open={dialog.type === 'emergency'}
+        onConfirm={() => {
+          void handleEmergencySell();
+        }}
+        onDismiss={() => {
+          setDialog({ type: 'none' });
+        }}
+      />
     </div>
   );
 }

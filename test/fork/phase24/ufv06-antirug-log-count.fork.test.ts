@@ -33,6 +33,7 @@ import { ethers } from 'ethers';
 import { PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC } from '../../../src/anti-rug/events.ts';
 import { pinFork, recordForkResult, validateForkFixture } from './forkResults.ts';
 import { localForkProvider, forkWallet, prepareFork, fixtureFile, readRemoteTx, replayTx } from './forkKit.ts';
+import { must } from '../../helpers/must.ts';
 
 const UNION = [PAIR_BURN_TOPIC, PAIR_TRANSFER_TOPIC, POOL_BURN_TOPIC, POOL_COLLECT_TOPIC];
 const NAMES: Record<string, string> = {
@@ -57,14 +58,20 @@ function matched(
     pair: string,
 ): { index: number; event: string; from: string | null; to: string | null }[] {
     return logs
-        .filter((l) => l.address.toLowerCase() === pair.toLowerCase() && UNION.includes(l.topics[0]))
+        .filter((l) => l.address.toLowerCase() === pair.toLowerCase() && l.topics[0] !== undefined && UNION.includes(l.topics[0]))
         .sort((a, b) => a.index - b.index)
-        .map((l) => ({
-            index: l.index,
-            event: NAMES[l.topics[0]],
-            from: l.topics[0] === PAIR_TRANSFER_TOPIC ? ethers.getAddress('0x' + l.topics[1].slice(26)) : null,
-            to: l.topics[0] === PAIR_TRANSFER_TOPIC || l.topics[0] === PAIR_BURN_TOPIC ? ethers.getAddress('0x' + l.topics[2].slice(26)) : null,
-        }));
+        .map((l) => {
+            const topic0 = must(l.topics[0], 'topic 0 of a matched log');
+            return {
+                index: l.index,
+                event: must(NAMES[topic0], `the event name of topic ${topic0}`),
+                from: topic0 === PAIR_TRANSFER_TOPIC ? ethers.getAddress('0x' + must(l.topics[1], 'the from topic of an LP Transfer').slice(26)) : null,
+                to:
+                    topic0 === PAIR_TRANSFER_TOPIC || topic0 === PAIR_BURN_TOPIC
+                        ? ethers.getAddress('0x' + must(l.topics[2], 'the to topic of an LP Transfer or Burn').slice(26))
+                        : null,
+            };
+        });
 }
 
 describe('UFV-06: matched anti-rug logs of one real V2 liquidity removal (AUD-ANTIRUG-003, D-40)', () => {

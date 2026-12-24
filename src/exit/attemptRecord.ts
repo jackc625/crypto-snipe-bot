@@ -1,6 +1,7 @@
-import { ethers, Contract } from 'ethers';
+import { ethers } from 'ethers';
 import type { ChainContext } from '../chain/index.ts';
 import { ERC20_ABI } from '../infra/abis.ts';
+import { readContract } from '../infra/contractRead.ts';
 import { updateTradeStatusById, getTradeById, recordLandedExitSell } from '../infra/db/index.ts';
 import type { ExitAttemptRow, UnresolvedExitAttempt } from '../infra/db/index.ts';
 import { decodeReceipt } from '../submission/receiptDecoder.ts';
@@ -25,6 +26,7 @@ export function receiptSoldToken(receipt: ethers.TransactionReceipt, token: stri
             l.address.toLowerCase() === token.toLowerCase() &&
             l.topics[0] === topic &&
             l.topics.length >= 3 &&
+            l.topics[1] !== undefined &&
             `0x${l.topics[1].slice(26)}`.toLowerCase() === wallet.toLowerCase(),
     );
 }
@@ -68,7 +70,14 @@ export async function recordAttemptFromChain(
     if (row.kind === 'partial') {
         return await recordPartialFromChain(ctx, { row, ref, tokenAddress, hash, receipt, base });
     }
-    const held: bigint = await new Contract(tokenAddress, ERC20_ABI, ctx.wallet).balanceOf(ctx.wallet.address);
+    const held = await readContract(ctx, {
+        address: tokenAddress,
+        abi: ERC20_ABI,
+        fn: 'balanceOf',
+        args: [ctx.wallet.address],
+        runner: ctx.wallet,
+        role: 'held',
+    });
     const dust = await dustThresholdFor(ctx, tokenAddress, ref);
     const closed = held <= dust;
     const rec = recordLandedExitSell(row.id, { ...base, action: closed ? 'sell' : 'partial_sell' }, () => {

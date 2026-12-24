@@ -12,6 +12,11 @@ import path from 'path';
 
 const REPO_PACKAGE_NAME = 'crypto-snipe-bot';
 
+/** Plan 28-11 (QUAL-01): the `name` of a parsed package.json, or undefined when it is not an object with one. */
+export function packageName(parsed: unknown): unknown {
+    return typeof parsed === 'object' && parsed !== null && 'name' in parsed ? parsed.name : undefined;
+}
+
 export function findRepoRoot(fromFile: string = import.meta.filename): string {
     let dir = path.dirname(path.resolve(fromFile));
     for (;;) {
@@ -19,7 +24,7 @@ export function findRepoRoot(fromFile: string = import.meta.filename): string {
         if (fs.existsSync(pkg)) {
             let name: unknown;
             try {
-                name = JSON.parse(fs.readFileSync(pkg, 'utf8')).name;
+                name = packageName(JSON.parse(fs.readFileSync(pkg, 'utf8')));
             } catch {
                 name = undefined; // an unreadable package.json is not the one we want; keep walking
             }

@@ -51,12 +51,13 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { runRailedChildToEnd, serveLoopback, type ChildRun } from '../harness/loopback.ts';
 import { createScenario, createTempDbFile } from '../harness/world.ts';
 import { buyAndMine, buyRow, listen, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 const CHILD_TIMEOUT_MS = 110_000;
 const TEST_TIMEOUT_MS = 120_000;
 const LEDGER_ROOT = path.join(os.tmpdir(), 'crypto-snipe-bot-rail-ledger');
 const ERC20 = new Interface(['function balanceOf(address) view returns (uint256)']);
-const BALANCE_OF = ERC20.getFunction('balanceOf')!.selector;
+const BALANCE_OF = must(ERC20.getFunction('balanceOf'), "ERC20.getFunction('balanceOf')").selector;
 
 /** A second fixed test key (never a real wallet). */
 const WALLET_B = new Wallet(ethers.id('realpath.AUD-DB-015.wallet-b'));
@@ -65,7 +66,9 @@ let caseCounter = 0;
 function newCaseId(label: string): string {
     caseCounter += 1;
     const id = `case-realpath-aud-db-015-${label}-${process.pid}-${caseCounter}-${Math.random().toString(36).slice(2, 10)}`;
-    harnessState().disposers.push(async () => fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true }));
+    harnessState().disposers.push(async () => {
+        fs.rmSync(path.join(LEDGER_ROOT, id), { recursive: true, force: true });
+    });
     return id;
 }
 
@@ -97,7 +100,7 @@ function expectLoopbackOnly(runId: string, used = true): void {
 }
 
 function describeRun(r: ChildRun): string {
-    return `status ${r.status} signal ${r.signal}\nstdout (tail):\n${r.stdout.slice(-3000)}\nstderr (tail):\n${r.stderr.slice(-3000)}`;
+    return `status ${String(r.status)} signal ${String(r.signal)}\nstdout (tail):\n${r.stdout.slice(-3000)}\nstderr (tail):\n${r.stderr.slice(-3000)}`;
 }
 
 function lineValue(r: ChildRun, marker: string): string | undefined {
@@ -142,7 +145,7 @@ describe('AUD-DB-015: two wallets share one database', () => {
             const asked = sc.node.callLog
                 .slice(fromCall)
                 .filter((c) => c.url === lb.httpUrl && c.method === 'eth_call' && c.selector === BALANCE_OF && c.to === sc.token.toLowerCase())
-                .map((c) => getAddress(ERC20.decodeFunctionData('balanceOf', c.data!)[0] as string));
+                .map((c) => getAddress(ERC20.decodeFunctionData('balanceOf', must(c.data, 'c.data'))[0] as string));
             if (refused === undefined) {
                 // Reachability: the child's resume asked the shared chain for wallet B's balance of
                 // wallet A's token, over the loopback port.

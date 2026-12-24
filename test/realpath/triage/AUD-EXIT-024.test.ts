@@ -26,6 +26,7 @@ import { driveChain } from './fixtures/AUD-API-001-dashboard-sell.ts';
 import { approvalsSubmitted, installSellPath, sellsSubmitted } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
 import { recordedLogs } from '../harness/capture.ts';
+import { must } from '../../helpers/must.ts';
 
 /** The leftover allowance the position starts its exit with (raw token units, short of the balance). */
 const LEFTOVER = 1000n;
@@ -55,7 +56,7 @@ describe('AUD-EXIT-024: an exit-time approval replaces a non-zero allowance dire
         'nonzero-allowance-replaced-directly: a reset-required token with a small leftover allowance is approved to 0 first, then to the amount, and the exit sells',
         { timeout: 120_000 },
         async (ctx) => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             const { node } = sc;
             await listen(sc);
             refuseApproveAtBuy(sc);
@@ -63,7 +64,7 @@ describe('AUD-EXIT-024: an exit-time approval replaces a non-zero allowance dire
             await waitAntiRugArmed(sc);
             installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
             resetRequiredToken(sc, sc.dex.routerAddress);
-            const tradeId = buyRow(sc)!.id;
+            const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
             const approvalsFrom = approvalsSubmitted(sc).length;
             const sellsFrom = sellsSubmitted(sc).length;
             // Setup fact: no approval of the router went out before the exit (approve-at-buy was refused).
@@ -109,14 +110,14 @@ describe('AUD-EXIT-024: an exit-time approval replaces a non-zero allowance dire
         'normal-token-short-allowance-one-approval: a normal token with a small leftover allowance gets exactly one approval for the amount, no approve(router, 0), and the exit sells',
         { timeout: 120_000 },
         async () => {
-            const sc = (await createScenario({ chain: 'eth', dexType: 'v2' })) as Scenario<'v2'>;
+            const sc = await createScenario({ chain: 'eth', dexType: 'v2' });
             await listen(sc);
             refuseApproveAtBuy(sc);
             const { buy } = await buyAndMine(sc);
             await waitAntiRugArmed(sc);
             installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
             resetRequiredToken(sc, sc.dex.routerAddress, { requiresReset: false });
-            const tradeId = buyRow(sc)!.id;
+            const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
             const approvalsFrom = approvalsSubmitted(sc).length;
             const sellsFrom = sellsSubmitted(sc).length;
             const fromLog = recordedLogs().length;

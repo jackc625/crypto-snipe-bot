@@ -37,6 +37,7 @@ import { jobOf } from './fixtures/AUD-API-019-job.ts';
 import { LOOPBACK_DASHBOARD_ENV } from './fixtures/AUD-BUY-011-dashboard.ts';
 import { decodeSellRaw, installSellPath, sellRouterOf } from './fixtures/AUD-EXIT-001-sell-path.ts';
 import { buyAndMine, buyRow, listen, opEntries, refuseApproveAtBuy, waitAntiRugArmed } from './fixtures/AUD-EXIT-002-position.ts';
+import { must } from '../../helpers/must.ts';
 
 /** A reconcile's longest run (reconcileInclusionBoundMs): MEV_CONFIRM_WINDOW_MS 45 s + 4 x RPC_TIMEOUT_MS 15 s. */
 const CONFIRM_BOUND_MS = 45_000 + 4 * 15_000;
@@ -59,11 +60,11 @@ describe('AUD-API-022: a sell can still be signed after the job gave the positio
         'sell-signed-after-budget-expired: a budget that ends while the strategy reads the nonce still lets the sell be signed and sent',
         { timeout: 300_000 },
         async (ctx) => {
-            const sc = (await createScenario({
+            const sc = await createScenario({
                 chain: 'eth',
                 dexType: 'v2',
                 overrides: { ...LOOPBACK_DASHBOARD_ENV, NONCE_LOCK_PRIORITY_WAIT_MS: String(ETH_BUDGET_MS + 60_000) },
-            })) as Scenario<'v2'>;
+            });
             refuseApproveAtBuy(sc);
             await listen(sc);
             const { buy } = await buyAndMine(sc);
@@ -71,7 +72,7 @@ describe('AUD-API-022: a sell can still be signed after the job gave the positio
             await stepFor(5_000);
             installSellPath(sc, { bought: v2AmountOut(buy.tx.value, sc.reserves.weth, sc.reserves.token) });
             expect(opEntries('approval.at-buy.failed').length).toBeGreaterThanOrEqual(1);
-            const tradeId = buyRow(sc)!.id;
+            const tradeId = must(buyRow(sc), 'buyRow(sc)').id;
 
             const d = await openEmergencyDash(sc);
             const from = sc.node.submitted.length;
@@ -98,7 +99,7 @@ describe('AUD-API-022: a sell can still be signed after the job gave the positio
                 until: () => Date.now() >= budgetStart + ETH_BUDGET_MS + 3_000,
                 what: 'three seconds after the budget ended',
             });
-            const atExpiry = positionOf(await jobOf(d, p.reply()!), tradeId);
+            const atExpiry = positionOf(await jobOf(d, must(p.reply(), 'p.reply()')), tradeId);
             nonceRead.release();
             await driveChain(sc, {
                 mode: 'land',
@@ -110,7 +111,7 @@ describe('AUD-API-022: a sell can still be signed after the job gave the positio
                 () => undefined,
             );
             await stepFor(3_000);
-            const after = positionOf(await jobOf(d, p.reply()!), tradeId);
+            const after = positionOf(await jobOf(d, must(p.reply(), 'p.reply()')), tradeId);
 
             // closes-finding: AUD-API-022
             fixedBug(ctx, 'AUD-API-022', {

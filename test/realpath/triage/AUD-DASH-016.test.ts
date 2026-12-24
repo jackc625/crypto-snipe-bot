@@ -27,6 +27,7 @@ import { fixedBug } from '../harness/fixedBug.ts';
 import { dashboardSource, nodesUnder } from './fixtures/AUD-DASH-012-dashboard-source.ts';
 import { jsxText } from './fixtures/AUD-DASH-016-dashboard-eval.ts';
 import { antiRugView, monitorStatusSentence } from '../../../dashboard/src/lib/antiRugSurfaces.ts';
+import { must } from '../../helpers/must.ts';
 
 const HEADING = 'No anti-rug events yet';
 
@@ -52,7 +53,12 @@ function emptyStateSentence(state: string | undefined): string {
     );
     expect(branch, "the tile's empty-state branch").toBeDefined();
     const wsHealth = state === undefined ? undefined : { chain: 'eth', state, lastPongTs: Date.now() };
-    const text = jsxText(branch!.whenTrue, { chain: 'eth', wsHealth, view: wsHealth ? antiRugView(wsHealth.state as never) : null, monitorStatusSentence })
+    const text = jsxText(must(branch, 'branch').whenTrue, {
+        chain: 'eth',
+        wsHealth,
+        view: wsHealth ? antiRugView(wsHealth.state as never) : null,
+        monitorStatusSentence,
+    })
         .replace(/\s+/g, ' ')
         .trim();
     expect(text.startsWith(HEADING), `the empty state starts with "${HEADING}": ${text}`).toBe(true);

@@ -89,6 +89,7 @@ import * as cp from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import { must } from './lib/must.ts';
 import { computeAddress } from 'ethers';
 import { findRepoRoot } from '../src/infra/repoRoot.ts';
 import { assertDbOpenable, canonicalDbPath, probeExistingDb, resolveDbPath } from '../src/infra/db/dbPath.ts';
@@ -104,6 +105,7 @@ import {
 } from '../src/infra/processLock.ts';
 import { readEnvText } from '../src/config/envNumber.ts';
 import { initLogger } from '../src/infra/logger.ts';
+import { mayBeMissing } from '../src/infra/guardReads.ts';
 
 /** The database no longer equals the backup just taken (thrown inside the upgrade's hold, so it rolls back). */
 class ChangedSinceBackupError extends Error {
@@ -125,9 +127,9 @@ function refuse(code: string, message: string): never {
 }
 
 function argValue(args: string[], name: string): string | undefined {
-    for (let i = 0; i < args.length; i += 1) {
-        if (args[i] === name) return args[i + 1];
-        if (args[i].startsWith(`${name}=`)) return args[i].slice(name.length + 1);
+    for (const [i, arg] of args.entries()) {
+        if (arg === name) return args[i + 1];
+        if (arg.startsWith(`${name}=`)) return arg.slice(name.length + 1);
     }
     return undefined;
 }
@@ -159,10 +161,10 @@ function runBackupState(repoRoot: string, args: string[]): string {
         env: process.env,
         maxBuffer: 64 * 1024 * 1024,
     });
-    const out = `${r.stdout ?? ''}${r.stderr ?? ''}`;
+    const out = `${mayBeMissing(r.stdout) ?? ''}${mayBeMissing(r.stderr) ?? ''}`;
     if (r.error) throw new Error(`backup-state.ts could not run: ${r.error.message}`);
-    if (r.status !== 0) throw new Error(`backup-state.ts ${args[0]} exited ${String(r.status)}:\n${out.trim()}`);
-    return r.stdout ?? '';
+    if (r.status !== 0) throw new Error(`backup-state.ts ${String(args[0])} exited ${String(r.status)}:\n${out.trim()}`);
+    return mayBeMissing(r.stdout) ?? '';
 }
 
 // Prints a JSON array: per file argument, the sha256 of its bytes, or null when it is absent or empty.
@@ -184,7 +186,8 @@ function shaOrNullInChild(files: string[]): (string | null)[] {
         maxBuffer: 1024 * 1024,
     });
     if (r.error) throw new Error(`the hash child could not run: ${r.error.message}`);
-    if (r.status !== 0) throw new Error(`the hash child exited ${String(r.status)}: ${`${r.stdout ?? ''}${r.stderr ?? ''}`.trim()}`);
+    if (r.status !== 0)
+        throw new Error(`the hash child exited ${String(r.status)}: ${`${mayBeMissing(r.stdout) ?? ''}${mayBeMissing(r.stderr) ?? ''}`.trim()}`);
     const out = JSON.parse(r.stdout) as unknown;
     if (!Array.isArray(out) || out.length !== files.length || !out.every((x) => x === null || (typeof x === 'string' && /^[0-9a-f]{64}$/.test(x)))) {
         throw new Error(`the hash child printed ${JSON.stringify(r.stdout)}, not one sha256 or null per file`);
@@ -250,7 +253,8 @@ function main(): void {
     try {
         assertDbOpenable(dbPath, probe, { vitest: false, current: CURRENT_SCHEMA_VERSION });
     } catch (err) {
-        refuse(String((err as { code?: unknown }).code ?? 'DB_UPGRADE_REFUSED'), (err as Error).message);
+        const code = (err as { code?: unknown }).code;
+        refuse(typeof code === 'string' || typeof code === 'number' ? String(code) : 'DB_UPGRADE_REFUSED', (err as Error).message);
     }
 
     // 4. No bot may be using the database: the bot's own process lock, held for the whole run ...
@@ -328,7 +332,7 @@ function main(): void {
         const out = runBackupState(repoRoot, ['--source', source, '--dest', backupRoot]);
         const m = /^dated folder:\s+(.+)$/m.exec(out);
         if (!m || !/^BACKUP OK$/m.test(out)) throw new Error(`backup-state.ts did not report BACKUP OK and its folder:\n${out.trim()}`);
-        folder = m[1].trim();
+        folder = must(m[1], 'the dated folder in the backup-state.ts output').trim();
         const verified = runBackupState(repoRoot, ['--verify', folder]);
         if (!/^VERIFY OK folder /m.test(verified)) throw new Error(`backup-state.ts --verify did not report VERIFY OK:\n${verified.trim()}`);
     } catch (err) {
@@ -410,7 +414,7 @@ export function runCli(): void {
         main();
         process.exit(0);
     } catch (err) {
-        fs.writeSync(2, `db-upgrade: uncaught error: ${(err as Error)?.message ?? String(err)}\n`);
+        fs.writeSync(2, `db-upgrade: uncaught error: ${mayBeMissing(mayBeMissing(err as Error)?.message) ?? String(err)}\n`);
         process.exit(2);
     }
 }

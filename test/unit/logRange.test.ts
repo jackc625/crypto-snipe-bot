@@ -4,10 +4,31 @@
 // only calls provider.getLogs), so each case asserts the exact requests and their order.
 
 import { describe, expect, it, vi } from 'vitest';
-import type { Filter, Log } from 'ethers';
+import { JsonRpcProvider, Log, Network, ZeroHash, type Filter } from 'ethers';
 import { chunkRanges, getLogsChunked } from '../../src/infra/logRange.ts';
 
 const FILTER = { address: ['0x00000000000000000000000000000000000000aa'], topics: [['0x' + '11'.repeat(32)]] };
+
+// The provider each Log belongs to: a real ethers provider that is sent nothing (plan 28-40, D-10: real Log objects, no cast).
+const OFFLINE = new JsonRpcProvider('http://127.0.0.1:1', 1, { staticNetwork: Network.from(1) });
+
+/** A real ethers Log of block `b`. */
+function logAt(b: number): Log {
+    return new Log(
+        {
+            transactionHash: ZeroHash,
+            blockHash: ZeroHash,
+            blockNumber: b,
+            removed: false,
+            address: '0x00000000000000000000000000000000000000aa',
+            data: '0x',
+            topics: [],
+            index: 0,
+            transactionIndex: 0,
+        },
+        OFFLINE,
+    );
+}
 
 /** A provider whose getLogs records each request and answers one fake log per block of the range. */
 function recordingProvider(opts: { failAt?: number } = {}) {
@@ -20,7 +41,7 @@ function recordingProvider(opts: { failAt?: number } = {}) {
             calls.push({ fromBlock: from, toBlock: to, address: f.address, topics: f.topics });
             if (opts.failAt !== undefined && opts.failAt >= from && opts.failAt <= to) throw new Error('query returned more than 10000 results');
             const logs: Log[] = [];
-            for (let b = from; b <= to; b++) logs.push({ blockNumber: b } as unknown as Log);
+            for (let b = from; b <= to; b++) logs.push(logAt(b));
             return logs;
         },
     };

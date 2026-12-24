@@ -66,7 +66,7 @@ describe('AUD-BUY-061: a resumed position registered on a retry during the resum
             await buyAndMine(sc);
             await waitAntiRugArmed(sc);
             // P2: token B on sushiswap-v2, launched past the 30 s per-chain snipe cooldown, bought and armed.
-            await sc.graph.bot.startDexListener(sc.ctx, b.dex, sc.registry);
+            await sc.graph.bot.startDexListener(sc.ctx, b.dex);
             await stepUntilTrue(() => subscribedTo(sc, b.dex.factoryAddress), { what: 'the sushiswap listener subscribing to PairCreated' });
             await stepFor(31_000, 100);
             await b.fire();
@@ -131,7 +131,7 @@ describe('AUD-BUY-061: a resumed position registered on a retry during the resum
             expect(opEntries('antirug.resume.register-retried', fromLog).map((o) => o.armedLate)).toEqual([true]);
             expect(
                 recordedAlerts()
-                    .map((a) => String(a.message))
+                    .map((a) => a.message)
                     .filter((m) => m.includes('[ANTI-RUG ARMED LATE]') && m.includes(`trade ${tradeId}`)),
             ).toHaveLength(1);
         },
